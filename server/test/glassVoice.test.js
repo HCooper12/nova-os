@@ -225,7 +225,8 @@ row('6 neighbours, as before', 'show me the pen on my left', 'empty', { cmd: 'hi
 row('6 neighbours, as before', 'Nova, can you maximize that for me?', 'oneLit', MAX(CHART));
 row('6 neighbours, as before', 'maximise the headset share chart', 'threeUp', MAX(CHART));
 row('6 neighbours, as before', 'maximise the price', 'fourUp', MAX(PRICE));
-row('6 neighbours, as before', 'maximise the protein chart', 'threeUp', null);
+// a named chart that is not up is the honest miss now (mockup 126 state 8), no longer null
+row('6 neighbours, as before', 'maximise the protein chart', 'threeUp', { cmd: 'miss', what: 'protein chart', line: "There's no protein chart up." });
 row('6 neighbours, as before', 'what does the chart say', 'threeUp', null);
 row('6 neighbours, as before', 'maximise that', 'empty', null);
 row('6 neighbours, as before', 'put the video away', 'threeUp', { cmd: 'away', key: 'lk:v1', title: VIDEO.title });
@@ -249,6 +250,33 @@ for (const st of SOME_STAGES) {
 row('7 restore, said bare', 'restore my energy after a bad night', 'threeUp', null);
 row('7 restore, said bare', 'how do I restore a backup', 'threeUp', null);
 
+// ---- 8. THE HONEST MISS (mockup 126 state 8): a display verb naming a thing
+// a panel could be, with none on the glass, moves nothing and Nova says so
+const MISS = (what) => ({ cmd: 'miss', what, line: `There's no ${what} up.` });
+for (const st of SOME_STAGES.filter((x) => x !== 'empty')) {
+  row('8 the honest miss', 'Maximise the map.', st, MISS('map'));
+  row('8 the honest miss', 'make the map bigger', st, MISS('map'));
+  row('8 the honest miss', 'Can you, uh, maximise the map for me, please?', st, MISS('map'));
+  row('8 the honest miss', 'zoom in on the sleep chart', st, MISS('sleep chart'));
+  row('8 the honest miss', 'blow up the photo', st, MISS('photo'));
+  row('8 the honest miss', 'enlarge my training ring', st, MISS('training ring'));
+}
+row('8 the honest miss', 'maximise the Weather Map', 'threeUp', MISS('Weather Map'));
+row('8 the honest miss', 'maximise the map', 'empty', null);   // nothing up: the words go to Nova, as before
+// ...and what must still go to Nova: no plain display verb, no panel-like
+// thing named, or a question in it
+for (const say of [
+  'open the map', 'open my calendar', 'expand on that', 'expand on the chart', 'focus on my sleep',
+  'maximise my savings', 'maximise the use of my time', 'maximise my protein this week', 'maximise the chances of a good night',
+  'zoom in on the map of Paris', 'zoom into the details', 'enlarge the business', 'blow up the balloon',
+  'maximise the chart of what I ate', 'make the list of what I need bigger', 'make my world bigger',
+  'how do I maximise the chart', 'why is the map so small', 'what does the chart say',
+]) row('8 the honest miss', say, 'threeUp', null);
+for (const say of ['maximise that', 'make it bigger', 'zoom in']) row('8 the honest miss', say, 'empty', null);
+// a thing that IS up is never a miss
+row('8 the honest miss', 'maximise the headset share chart', 'threeUp', MAX(CHART));
+row('8 the honest miss', 'make the chart bigger', 'oneUp', MAX(CHART));
+
 const show = (v) => (v == null ? 'null' : JSON.stringify(v));
 for (const [section, rows] of SECTIONS) {
   test(`glass grammar: ${section}`, () => {
@@ -270,6 +298,17 @@ test('a disfluent recall is still a recall, and the words he said travel on unto
 });
 
 // what a matched command says back is not touched by any of this
+test('a miss says its own few words; a display move says nothing', async () => {
+  const { glassSpoken, displayMove } = await import('../../src/glassVoice.js');
+  const miss = glassCommand('maximise the map', STAGES.threeUp);
+  assert.equal(glassReceipt(miss), "There's no map up.");
+  assert.equal(glassSpoken(miss), "There's no map up.");
+  assert.equal(displayMove(miss), false);
+  for (const c of ['tidy', 'clear', 'restore', 'history', 'words', 'nowords', 'maximise', 'away', 'bring', 'clear-except']) {
+    assert.equal(displayMove({ cmd: c }), true, c); assert.equal(glassSpoken({ cmd: c, title: 'X' }), '', c);
+  }
+});
+
 test('the receipts are the ones he already hears', () => {
   assert.equal(glassReceipt({ cmd: 'maximise', title: 'Headset share' }), 'Headset share, larger.');
   assert.equal(glassReceipt({ cmd: 'restore' }), 'Back as it was.');

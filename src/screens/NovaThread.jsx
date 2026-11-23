@@ -94,6 +94,14 @@ export function NovaThread({ v }) {
     let cmd = null;
     try { cmd = glassCommand(t, glass.state()); } catch { cmd = null; }
     if (!cmd) return false;   // not a glass command: the words go to Nova (8 Nov: a missing check here threw on EVERY plain sentence)
+    // THE HONEST MISS (mockup 126 state 8): nothing moves; his words show,
+    // then Nova's few words, said by code as a line of the glass (the stage
+    // keeps its board and never takes it for an answer)
+    if (cmd.cmd === 'miss') {
+      glass.heard?.(t);
+      setTimeout(() => T.sayLine?.(cmd.line, { glassLine: true }), 200);
+      return true;
+    }
     let ran = false;
     try { ran = glass.run(cmd); } catch { ran = false; }
     if (!ran) return false;

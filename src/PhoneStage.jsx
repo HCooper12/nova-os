@@ -47,7 +47,7 @@ const X_D = 'M6 6l12 12M18 6 6 18';
 // sentence that names them; a new question clears it all.
 function usePhonePanels(T, S, said, gone) {
   const speaking = S.key === 'speaking';
-  const lastNova = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'nova' && !m.streaming) || null, [T.lines]);
+  const lastNova = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'nova' && !m.streaming && !m.glassLine) || null, [T.lines]);
   const askedText = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'you')?.text || '', [T.lines]);
   // code's panels only for an answer that arrived while this page was open
   const mountedAt = useRef(lastNova?.at ?? null);
@@ -223,7 +223,12 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   // Read as thinking, it cleared the board and dropped the dealt face before
   // "make that bigger" could reach it. Here it is its own state: the board
   // stays as it is until a question has really been asked.
-  const S = S0.hearing ? { ...S0, key: 'hearing' } : S0;
+  // A LINE THE GLASS SAYS IS NOT AN ANSWER (mockup 126 state 8): while Nova
+  // says "There's no map up." the board stays dealt, nothing is lit or raised
+  // as a hero, and the line stands under the core
+  const lastLine = T.lines[T.lines.length - 1] || null;
+  const glassSays = !!(lastLine && lastLine.who === 'nova' && lastLine.glassLine);
+  const S = S0.hearing ? { ...S0, key: 'hearing' } : S0.key === 'speaking' && glassSays ? { ...S0, key: 'turn' } : S0;
   const speaking = S.key === 'speaking';
   const turning = S.key === 'listening' || S.key === 'hearing' || S.key === 'thinking' || speaking;
   const [gone, setGone] = useState(() => new Set());
@@ -294,9 +299,11 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   // now, and the line stays empty after it.
   const [cmdLine, setCmdLine] = useState(null);   // { text, at, id, out }
   const cmdSeq = useRef(0);
+  const lastCmdAt = useRef(0);
   const heardCmd = (text) => {
     const t = String(text || '').trim();
     lastCap.current = null;
+    lastCmdAt.current = Date.now();
     if (!t) return;
     cmdSeq.current += 1;
     setCmdLine({ text: t, at: Date.now(), id: cmdSeq.current, out: false });
@@ -310,8 +317,10 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   // while the microphone is open or his words are being written down, the
   // line waits for them: the last sentence does not hang there (mockup 126)
   const micTurn = (S.key === 'listening' || S.key === 'hearing') && !heard;
-  const showCmd = cmdLine && !heard && !micTurn ? cmdLine : null;
-  const cap = heard || showCmd || micTurn ? null : capNow || (shown ? lastCap.current : null);
+  // the glass's own line, once said, replaces his words and stays as the held line
+  const missLine = glassSays && !heard && !micTurn && (lastLine.at || 0) >= lastCmdAt.current ? lastLine.text : null;
+  const showCmd = cmdLine && !heard && !micTurn && !missLine ? cmdLine : null;
+  const cap = heard || showCmd || micTurn ? null : missLine ? { lit: missLine, rest: '' } : capNow || (shown ? lastCap.current : null);
 
   // ---- See all: each panel measured at the panel width, then two columns
   const measureRefs = useRef(new Map());

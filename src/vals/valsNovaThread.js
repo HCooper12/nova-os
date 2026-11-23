@@ -57,6 +57,8 @@ export function valsNovaThread(app, ctx, v) {
     return {
       at: m.at, who, agent: AGENT[m.who] || null, text, brief: m.brief || null, ask: !!m.briefAsk,
       typing: !!m.typing, streaming: !!m.streaming,
+      // a line the glass said (a miss, mockup 126): Nova's, but not an answer
+      glassLine: !!m.glassLine,
       // HE CUT IN (1 Nov 2026): where his voice came in, so the stage shows
       // only what he heard (novaStageFacts.lastExchange)
       interrupted: who === 'nova' && m.interrupted?.inAir ? { inAir: m.interrupted.inAir } : null,
@@ -250,7 +252,7 @@ export function valsNovaThread(app, ctx, v) {
       stop: () => app.stopSpeaking(),
       // a word back from code when his words moved the glass (src/glassVoice.js)
       // a line code says (a glass receipt, a camera's answer): in the chat as Nova's, so the record and the next model turn see it, and spoken when his voice is on
-      sayLine: (t) => { if (t) app.sayLine(t); },
+      sayLine: (t, o) => { if (t) app.sayLine(t, o); },
       // a camera frame attached to the next question ("what am I holding?")
       attachSnapshot: (dataUrl) => app.setState((s) => ({ pendingAttach: [...(s.pendingAttach || []), { name: 'camera.jpg', kind: 'image', dataUrl, thumb: dataUrl }].slice(0, 6) })),
       ask: (t) => v.sendOrb(t),

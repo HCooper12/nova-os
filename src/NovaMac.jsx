@@ -209,14 +209,20 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
 
   const contest = S.key === 'speaking' && !!T.contest;
   const st = stageState(S.key, { contest });
-  const turning = S.key === 'listening' || S.key === 'thinking' || S.key === 'speaking';
-  const speaking = S.key === 'speaking';
+  // A LINE THE GLASS SAYS IS NOT AN ANSWER (mockup 126 state 8): the core
+  // speaks it, but the stage keeps its panels as they are and the line
+  // stands under the state word
+  const lastLine = T.lines[T.lines.length - 1] || null;
+  const glassSays = !!(lastLine && lastLine.who === 'nova' && lastLine.glassLine);
+  const glassSpeaking = S.key === 'speaking' && glassSays;
+  const speaking = S.key === 'speaking' && !glassSays;
+  const turning = S.key === 'listening' || S.key === 'thinking' || speaking;
   // the stage reads in sentences: a document's [[artifact:…]] mark is the
   // drawer's to open, never words under the core
-  const ex0 = lastExchange(T.lines);
+  const ex0 = lastExchange(T.lines.filter((m) => !m.glassLine));
   const unmark = (x) => (x ? { ...x, text: x.text.replace(TOKEN_RE, ' ').replace(/\s+/g, ' ').trim() } : x);
   const ex = { you: unmark(ex0.you), nova: unmark(ex0.nova) };
-  const lastNova = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'nova' && !m.streaming) || null, [T.lines]);
+  const lastNova = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'nova' && !m.streaming && !m.glassLine) || null, [T.lines]);
 
   // ---- THE PANELS CODE BUILDS FROM HIS DATA (novaMacFacts codePanels): his
   // week, a Researcher brief the answer stood on, the day a proposal lands
@@ -592,8 +598,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const satSeen = useRef(new Map());
   const yours = lastYours(T.lines);
   const heard = S.key === 'listening' ? (dict.on ? T.composer.value : '') : S.key === 'thinking' ? yours || '' : '';
-  const word = answerHeld ? 'Ready' : st.word;
-  const tone = answerHeld ? 'cy' : st.tone;
+  const word = answerHeld && !glassSpeaking ? 'Ready' : st.word;
+  const tone = answerHeld && !glassSpeaking ? 'cy' : st.tone;
   // THINKING WHILE READING: the lookup's own progress under the state word
   const lookupLine = T.lookup && !T.lookup.done ? `reading ${T.lookup.pages.length ? `${T.lookup.pages.length} pages` : 'the web'} on ${T.lookup.query || 'that'}` : T.lookup?.done && T.lookup.pages.length ? `${T.lookup.pages.filter((p) => p.read).length} of ${T.lookup.pages.length} pages read` : '';
   const line = S.key === 'thinking' ? (lookupLine && !sats.length ? lookupLine : thinkingLine(sats))
@@ -803,10 +809,12 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const [cmdLine, setCmdLine] = useState(null);   // { text, at, id, out }
   const [quiet, setQuiet] = useState(false);
   const cmdSeq = useRef(0);
+  const lastCmdAt = useRef(0);
   const heardRef = useRef(null);
   heardRef.current = (text) => {
     const t = String(text || '').trim();
     setQuiet(true);
+    lastCmdAt.current = Date.now();
     if (!t) return;
     cmdSeq.current += 1;
     setCmdLine({ text: t, at: Date.now(), id: cmdSeq.current, out: false });
@@ -817,7 +825,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
     return () => clearTimeout(id);
   }, [cmdLine]);
   useEffect(() => { if (S.key === 'thinking' || S.key === 'listening') { setQuiet(false); setCmdLine(null); } }, [S.key]);
-  const saidOn = !!cmdLine && S.key !== 'listening' && S.key !== 'thinking';
+  const missLine = glassSays && S.key !== 'listening' && S.key !== 'thinking' && (lastLine.at || 0) >= lastCmdAt.current ? lastLine.text : null;
+  const saidOn = (!!cmdLine && S.key !== 'listening' && S.key !== 'thinking') || !!missLine;
 
   // ---- THE GLASS OBEYS WORDS (src/glassVoice.js): what is up, and the moves
   const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: panelHead(w.card).title || w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '' });
@@ -1031,7 +1040,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
       <div ref={coreRef} className="nv-mac-core" data-state={S.key}>
         <button type="button" className="nv-fx-corehit" onClick={onTalk}
           aria-label={S.key === 'listening' ? 'Nova is listening. Click to send' : speaking ? 'Nova is speaking. Click to stop and talk' : `Nova, ${st.word.toLowerCase()}. Click to talk`}>
-          <CoreFace stateKey={answerHeld ? 'turn' : S.key} engine={T.engine} focus tinted size={300} contest={contest} gold={false} />
+          <CoreFace stateKey={answerHeld && !glassSpeaking ? 'turn' : S.key} engine={T.engine} focus tinted size={300} contest={contest} gold={false} />
         </button>
       </div>
 
@@ -1056,7 +1065,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
           {ex.nova && <button type="button" className="a" onClick={() => goLine(ex.nova.i)} tabIndex={dataState === 'idle' ? 0 : -1}><span>{ex.nova.who}</span><span className="t">{ex.nova.text}</span></button>}
         </div>
         <p className="nv-mac-said" aria-live="polite">
-          {saidOn && <span key={cmdLine.id} className={`you${cmdLine.out ? ' out' : ''}`}>{cmdLine.text}</span>}
+          {missLine ? <span key={`m${lastLine.at}`} className="nova">{missLine}</span>
+            : saidOn && <span key={cmdLine.id} className={`you${cmdLine.out ? ' out' : ''}`}>{cmdLine.text}</span>}
         </p>
         <div className="nv-mac-layer nv-mac-heard" aria-hidden={!(mstate === 'listen' || mstate === 'think')}>
           <small>{S.key === 'thinking' ? 'You asked' : 'Hearing you'}</small>

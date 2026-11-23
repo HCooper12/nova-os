@@ -66,6 +66,28 @@ const OBJECT_VERBS = [
 
 const firstGroup = (m) => m.slice(1).find((g) => g != null);
 
+// THE HONEST MISS (mockup 126 state 8, approved 23 Nov 2026): "maximise the
+// map" with no map on the glass moves nothing, and code says so in a few
+// words ("There's no map up.") instead of starting a slow model turn. Only a
+// plain display verb (not "open", not "show me") and only a named thing a
+// panel could be (a chart, a map, a video ...), and only while something is
+// up (an empty glass sends the words on): "expand on that", "focus on
+// my sleep", "open the door" and every question still go to Nova.
+const MISS_VERB = /^(?:maximi[sz]e|max|enlarge|expand(?! on\b)|zoom (?:in on|into|on)|blow up)\s+(?:the|that|this|my|your)\s+(.+)$/;
+const DISPLAY_NOUN = /^(?:[a-z0-9']+ ){0,3}(?:chart|graph|map|video|clip|page|quote|figure|number|list|image|picture|photo|note|card|panel|ring|report|table|timeline|diagram)s?$/;
+const ASKING = /\b(?:how|why|what|when|where|who|which|whether|if|of|about|and|or)\b/;
+function missOf(s, words) {
+  const m = s.match(MISS_VERB);
+  if (!m) return null;
+  const noun = m[1].replace(/\s+(?:for me|please|now)$/, '').trim();
+  if (!DISPLAY_NOUN.test(noun) || ASKING.test(noun) || THAT.test(noun)) return null;
+  // his own spelling where it can be found ("the Busy Bar video")
+  const raw = String(words || '');
+  const at = raw.toLowerCase().indexOf(noun);
+  const what = at >= 0 ? raw.slice(at, at + noun.length) : noun;
+  return { cmd: 'miss', what, line: `There's no ${what} up.` };
+}
+
 // THE EVERYDAY WAYS TO SAY LARGER AND SMALLER (22 Nov 2026). Said as the verbs
 // the glass already has, so there is one place that finds the panel: "make it
 // bigger" is "maximise it", "zoom out" is the restore it already does. Each
@@ -140,6 +162,7 @@ export function matchPanel(words, panels) {
  *   { cmd: 'tidy' | 'clear' | 'restore' | 'history' }
  *   { cmd: 'maximise' | 'away' | 'bring', key, title }
  *   { cmd: 'clear-except', key, title }
+ *   { cmd: 'miss', what, line }   a display verb naming nothing on the glass
  * `panels` are the cards on the glass ({ key, title, label, kind, … }), oldest
  * first (the last came up last); `hero` is the one lit or open, for "that
  * one". `history` are past cards he may bring back ({ key, title, label, kind },
@@ -189,7 +212,9 @@ export function glassCommand(words, { panels = [], hero = null, history = [] } =
     if (ALL.test(what)) return v.cmd === 'away' ? { cmd: 'clear' } : null;
     const pool = v.cmd === 'bring' ? [...panels, ...history] : panels;
     const target = THAT.test(what) ? (v.cmd === 'bring' ? history[0] || null : v.cmd === 'maximise' ? newest : hero) : matchPanel(what, pool);
-    if (!target) return null;
+    // a miss only while something is on the glass: with nothing up his words
+    // go to Nova as before
+    if (!target) return v.cmd === 'maximise' && panels.length ? missOf(s, words) : null;
     return { cmd: v.cmd, key: target.key, title: target.title || target.label };
   }
   return null;
@@ -231,6 +256,7 @@ export function glassReceipt(cmd) {
     case 'bring': return `${cmd.title || 'That'} is back.`;
     case 'clear-except': return `Just ${cmd.title || 'that'} now.`;
     case 'recall': return '';   // the server's line, once it has looked (lib/wallRecall.js)
+    case 'miss': return cmd.line || '';
     default: return '';
   }
 }

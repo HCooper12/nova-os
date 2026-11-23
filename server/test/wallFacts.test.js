@@ -79,7 +79,9 @@ test('his words move the glass: maximise, put away, bring back, tidy, clear, tha
 
 test('a miss sends the words on: a question, a name that fits nothing, a long sentence', () => {
   assert.equal(glassCommand('what does the chart say', { panels: PANELS }), null);
-  assert.equal(glassCommand('maximise the protein chart', { panels: PANELS }), null);
+  // a named chart that is not up is the honest miss since mockup 126: nothing moves, code says so
+  assert.equal(glassCommand('maximise the protein chart', { panels: PANELS }).cmd, 'miss');
+  assert.equal(glassCommand('maximise the protein chart', {}), null);
   assert.equal(glassCommand('open the garage door and then clear the screen and also tell me about my day tomorrow please', {}), null);
   assert.equal(glassCommand('', {}), null);
   // "the chart" is ambiguous when two charts are up

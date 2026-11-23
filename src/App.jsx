@@ -11280,8 +11280,10 @@ export default class App extends Component {
     return api.profileReach(conn).then((r) => (Array.isArray(r?.readers) ? r.readers : Promise.reject(new Error('no readers list'))));
   }
   // one line from Nova into the chat, spoken if he has voice on
-  sayLine(line) {
-    this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'nova', text: line }] }));
+  // `glassLine`: said by the glass about itself (a miss, mockup 126); the
+  // stage keeps its board and never takes it for an answer
+  sayLine(line, { glassLine = false } = {}) {
+    this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'nova', text: line, ...(glassLine ? { glassLine: true } : {}) }] }));
     if (this.state.voiceSpeak) this.speakTtsSentence(line, () => {});
   }
 
