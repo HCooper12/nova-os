@@ -273,6 +273,11 @@ for (const say of [
   'how do I maximise the chart', 'why is the map so small', 'what does the chart say',
 ]) row('8 the honest miss', say, 'threeUp', null);
 for (const say of ['maximise that', 'make it bigger', 'zoom in']) row('8 the honest miss', say, 'empty', null);
+// mockup 126's own words: a ring panel is named by its subject and "ring"
+const RING = { key: 'lk:t', kind: 'metric', title: '', label: 'TRAINING · mon to sun' };
+STAGES.ringUp = { panels: [CHART, RING] };
+row('8 the honest miss', 'Maximise the training ring.', 'ringUp', { cmd: 'maximise', key: 'lk:t', title: 'TRAINING · mon to sun' });
+row('8 the honest miss', 'make the ring bigger', 'ringUp', { cmd: 'maximise', key: 'lk:t', title: 'TRAINING · mon to sun' });
 // a thing that IS up is never a miss
 row('8 the honest miss', 'maximise the headset share chart', 'threeUp', MAX(CHART));
 row('8 the honest miss', 'make the chart bigger', 'oneUp', MAX(CHART));

@@ -335,6 +335,12 @@ test('mockup 126 on the Mac stage: the enlarge goes to the free middle at 1.4 ti
   // a tall one keeps its foot above the composer
   const t = stageEnlarge({ x: 100, y: 100, w: 300 }, 400, { width: 1440, height: h });
   assert.ok(100 + 200 + t.dy + 280 <= h - 84);
+  // never over his line under the core: the top waits below minTop
+  const low = stageEnlarge({ x: 1000, y: 452, w: 340 }, 188, { width: 1440, height: h, minTop: 520 });
+  assert.equal(452 + 94 + low.dy - 188 * 1.4 / 2 >= 520, true);
+  // ...unless the composer would be covered: its foot wins
+  const tall = stageEnlarge({ x: 0, y: 0, w: 300 }, 300, { width: 1440, height: h, minTop: 600 });
+  assert.ok(150 + tall.dy + 210 <= h - 84);
   assert.equal(stageEnlarge(null, 100), null);
   assert.equal(stageEnlarge({ x: 0, y: 0, w: 10 }, 0), null);
 });

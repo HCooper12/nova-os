@@ -318,14 +318,16 @@ export function stageFocus(width = 1440, height = 900 - STAGE_TITLE) {
   return { cx: Math.round(width / 2), cy: Math.round((STAGE_BIG.focusY / 900) * (height + STAGE_TITLE)) - STAGE_TITLE };
 }
 /** The move that takes a placed slot ({ x, y, w } and its height `h`) to the
- *  focus, scaled about its centre: { dx, dy, k }. One taller than the room
- *  above the composer keeps its foot clear of it. Pure. */
-export function stageEnlarge(slot, h, { width = 1440, height = 900 - STAGE_TITLE, scale = STAGE_BIG.scale } = {}) {
+ *  focus, scaled about its centre: { dx, dy, k }. Its top stays below
+ *  `minTop` (the foot of the words under the core, so his line is never
+ *  covered) and its foot clear of the composer, the composer winning when
+ *  both cannot hold. Pure. */
+export function stageEnlarge(slot, h, { width = 1440, height = 900 - STAGE_TITLE, scale = STAGE_BIG.scale, minTop = STAGE.top } = {}) {
   if (!slot || !(h > 0)) return null;
   const f = stageFocus(width, height);
   const bh = h * scale;
   const foot = height - STAGE.bottomGap + 24;   // the composer's top, less a breath
-  const cy = Math.max(STAGE.top + bh / 2, Math.min(f.cy, foot - bh / 2));
+  const cy = Math.max(STAGE.top + bh / 2, Math.min(Math.max(f.cy, minTop + bh / 2), foot - bh / 2));
   return { dx: Math.round(f.cx - (slot.x + slot.w / 2)), dy: Math.round(cy - (slot.y + h / 2)), k: scale };
 }
 

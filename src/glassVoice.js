@@ -132,11 +132,11 @@ export function recallCommand(words) {
  *  title or label; null when nothing fits two words in three. Pure. */
 export function matchPanel(words, panels) {
   // "the chart", "that chart" and "this video" name the panel the same way
-  const w = norm(words).replace(/^(?:the|that|this)\s+/, '').replace(/\s+(?:one|card|panel|chart|video|page|quote|figure|note)$/, '').trim();
+  const w = norm(words).replace(/^(?:the|that|this)\s+/, '').replace(/\s+(?:one|card|panel|chart|graph|ring|video|page|quote|figure|note)$/, '').trim();
   if (!w) return null;
   const want = w.split(' ').filter((x) => x.length > 1);
   if (!want.length) return null;
-  const KIND_WORDS = { chart: ['bars', 'metric', 'figure'], video: ['video', 'media'], page: ['page'], quote: ['quote'], figure: ['figure', 'metric'], number: ['figure', 'metric'], price: ['figure'], note: ['note', 'key'], list: ['list', 'steps'], map: ['map'], image: ['image'], picture: ['image'], body: ['body'], program: ['program'], session: ['session'] };
+  const KIND_WORDS = { chart: ['bars', 'metric', 'figure'], video: ['video', 'media'], page: ['page'], quote: ['quote'], figure: ['figure', 'metric'], number: ['figure', 'metric'], ring: ['metric'], price: ['figure'], note: ['note', 'key'], list: ['list', 'steps'], map: ['map'], image: ['image'], picture: ['image'], body: ['body'], program: ['program'], session: ['session'] };
   let best = null;
   for (const p of panels || []) {
     const name = norm(`${p.title || ''} ${p.label || ''} ${p.name || ''} ${p.host || ''} ${p.channel || ''}`);

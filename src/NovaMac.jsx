@@ -866,7 +866,12 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const glassApi = useRef(null);
   glassApi.current = {
     state: () => {
-      const up = wallOn ? wallAll : docked.filter((d) => !d.out);
+      // in the order they came up, so "that" with nothing lit is the newest
+      // (mockup 126: "No name means the newest panel"); the lookup's cards
+      // otherwise sort by key, and "make that bigger" took an older one
+      const seen = new Map((arrivals || []).map((e, i) => [e.key, i]));
+      const at = (d) => (seen.has(d.key) ? seen.get(d.key) : -1);
+      const up = (wallOn ? wallAll : docked.filter((d) => !d.out)).map((d, i) => [d, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map(([d]) => d);
       const k = bigKey || litShown || openKey;
       const h = up.find((x) => x.key === k);
       return { panels: up.map(asNamed), hero: h ? asNamed(h) : null, history: wallHistory.map(asNamed) };
@@ -1168,7 +1173,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
             const lit = stageLit(d.key);
             const isIn = !l.wait && !l.folded && shown.has(d.key);
             const isBig = bigKey === d.key;
-            const to = isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h }) : null;
+            // below the state word and his one line (34 + 26 under the words' top), with a breath
+            const to = isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h, minTop: frame.cy + frame.off * frame.s + 34 + 26 + 24 }) : null;
             return (
               <div key={rin ? `${d.key}#${rin}` : d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${back === d.key ? ' back' : ''}`}
                 style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg`, '--i': arriveAt.current.get(d.key) || 0,

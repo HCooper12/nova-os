@@ -16,7 +16,7 @@ assert.ok(a0 > 0 && a1 > a0, 'found the Mac glass api block');
 const apiText = src.slice(a0, a1);
 const NAMES = ['wallOn', 'wallAll', 'docked', 'bigKey', 'litShown', 'openKey', 'wallHistory', 'asNamed', 'setTidy', 'putAway', 'setOpenKey', 'setBig', 'putBack', 'enlarge',
   'stageOn', 'setHist', 'setCamera', 'T', 'setBoxes', 'setCamSource', 'camera', 'camSource', 'peerStream', 'peerVideo', 'snapshotOf', 'snapshot', 'phoneFrame', 'phoneFrameDataUrl',
-  'setGone', 'gone', 'lookupCards', 'allModel', 'setBrought'];
+  'setGone', 'gone', 'lookupCards', 'allModel', 'setBrought', 'arrivals'];
 const makeApi = new Function(...NAMES, `const glassApi = { current: null }; ${apiText} return glassApi.current;`);
 
 const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '' });
@@ -38,7 +38,7 @@ function mac({ panels = [CHART, VIDEO, PAGE], stageOn = true, openKey = null } =
       () => { s.putBack += 1; s.big = null; },
       (k) => { s.enlarged.push(k); s.big = k; s.openKey = null; },
       stageOn, set('hist'), () => {}, { recallGlass: undefined }, () => {}, () => {}, false, 'mac', null, { current: null }, null, null, null, null,
-      (f) => { s.gone = f(s.gone); }, s.gone, [], [], (f) => { s.brought = f(s.brought); });
+      (f) => { s.gone = f(s.gone); }, s.gone, [], [], (f) => { s.brought = f(s.brought); }, s.arrivals || []);
   };
   const say = (words) => {
     const api = view();
@@ -80,6 +80,12 @@ test('Mac: bring back a panel that is still up is false; one put away comes back
   assert.equal(t.say('put the video away').ran, true);
   const r = t.say('bring back the review video');
   assert.equal(r.cmd.key, 'lk:v1'); assert.equal(r.ran, true); assert.equal(t.s.gone.has('lk:v1'), false);
+});
+test('Mac: "make that bigger" with nothing lit takes the panel that came up last, not the last by key', () => {
+  const t = mac({ panels: [PAGE, VIDEO, CHART] });
+  t.s.arrivals = [{ key: 'v1' }, { key: 'lk:v1' }, { key: 'lk:p1' }];
+  t.say('make that bigger');
+  assert.deepEqual(t.s.enlarged, ['lk:p1']);
 });
 test('Mac: a bring for a key that was never up or put away is false', () => {
   assert.equal(mac().view().run({ cmd: 'bring', key: 'nope', title: 'x' }), false);
