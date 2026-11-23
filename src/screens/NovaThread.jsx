@@ -110,6 +110,9 @@ export function NovaThread({ v }) {
     glass.heard?.(t);
     // the camera's moves answer with their own line, once the Mac has looked
     if (ran && typeof ran.then === 'function') {
+      // a recall's line is the glass's own (mockup 126 state 5: "It's up."):
+      // no island, and the stage keeps the board it brought back
+      if (cmd.cmd === 'recall') { ran.then((line) => { if (line) T.sayLine?.(line, { glassLine: true }); }).catch(() => {}); return true; }
       ran.then((line) => { if (line) { notify({ id: 'glass-move', title: 'NOVA', message: line, tone: 'nova', duration: 2600 }); T.sayLine?.(line); } }).catch(() => {});
       return true;
     }

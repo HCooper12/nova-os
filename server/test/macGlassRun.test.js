@@ -109,3 +109,15 @@ test('the Mac and the phone answer the same words the same way', () => {
     assert.equal(m.say(w).ran, p.say(w), w);
   }
 });
+
+// RECALL AS A BOARD (mockup 126 state 5): the board is the answer, so Nova
+// says two words, as a line of the glass (no island; the stage keeps the
+// board it brought back), and the phone deals it straight into the columns
+test('recall: "It\'s up." said by the glass, and the phone deals the board', () => {
+  const app = readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8');
+  const r0 = app.indexOf('async recallGlass(cmd)');
+  assert.ok(r0 > 0 && app.slice(r0, r0 + 1200).includes(`return "It's up.";`));
+  const thread = readFileSync(new URL('../../src/screens/NovaThread.jsx', import.meta.url), 'utf8');
+  assert.match(thread, /cmd\.cmd === 'recall'\) \{ ran\.then\(\(line\) => \{ if \(line\) T\.sayLine\?\.\(line, \{ glassLine: true \}\)/);
+  assert.match(phoneSrc, /seenRecall\.current = recalled;[\s\S]{0,60}setForced\('all'\)/);
+});

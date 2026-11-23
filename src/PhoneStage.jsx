@@ -256,6 +256,16 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const [forced, setForced] = useState(null);
   const [openKey, setOpenKey] = useState(null);
   useEffect(() => { setForced(null); setOpenKey(null); }, [turnId]);
+  // RECALL AS A BOARD (mockup 126 state 5): a past lookup brought back by
+  // name deals straight into the columns, not one hero at a time
+  const recalled = T.lookup?.recalled || null;
+  const seenRecall = useRef(recalled);
+  useEffect(() => {
+    if (!recalled || recalled === seenRecall.current) return;
+    seenRecall.current = recalled;
+    setOpenKey(null);
+    setForced('all');
+  }, [recalled]);
   // asleep: the stage clears to the core (his yes, 8 Nov)
   useEffect(() => { if (T.standby) setGone((x) => new Set([...x, ...ordered.map((p) => p.key)])); }, [T.standby]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (S.key === 'thinking') setGone(new Set()); }, [S.key]);

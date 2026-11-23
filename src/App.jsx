@@ -11334,6 +11334,8 @@ export default class App extends Component {
       if (r?.entry?.cards && Object.keys(r.entry.cards).length) {
         const entry = r.entry;
         this.setState((s) => ({ askLookup: { query: entry.query, name: entry.name, recalled: entry.id, done: true }, glassVisuals: { ...dropLookupVisuals(s.glassVisuals), ...entry.cards } }));
+        // the board is the answer (mockup 126 state 5): two words, said by the glass
+        return "It's up.";
       }
       return r?.line || '';
     } catch (e) {
