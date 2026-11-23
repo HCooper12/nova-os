@@ -97,6 +97,9 @@ export function NovaThread({ v }) {
     let ran = false;
     try { ran = glass.run(cmd); } catch { ran = false; }
     if (!ran) return false;
+    // WHAT HE SAID, SHOWN (mockup 126 state 7): the stage shows his words as
+    // one line under the core for a moment, so he sees what was taken
+    glass.heard?.(t);
     // the camera's moves answer with their own line, once the Mac has looked
     if (ran && typeof ran.then === 'function') {
       ran.then((line) => { if (line) { notify({ id: 'glass-move', title: 'NOVA', message: line, tone: 'nova', duration: 2600 }); T.sayLine?.(line); } }).catch(() => {});

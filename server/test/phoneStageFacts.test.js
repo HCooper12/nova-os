@@ -96,3 +96,14 @@ test('mockup 126: the enlarge goes to the middle of the grid\'s room at 1.4 time
   assert.equal(300 + 250 + t.dy - 350, 8);
   assert.equal(enlargeTo(null), null);
 });
+
+test('mockup 126 state 7: his command\'s words, 200 ms in, held 1.6 s, 300 ms out, on the phone and the Mac', async () => {
+  const { STAGE_BIG } = await import('../../src/wallFacts.js');
+  for (const m of [PH, STAGE_BIG]) { assert.equal(m.heardInMs, 200); assert.equal(m.heardHoldMs, 1600); assert.equal(m.heardOutMs, 300); }
+  // the thread hands the stage his words once a command has run, before any line is said
+  const { readFileSync } = await import('node:fs');
+  const thread = readFileSync(new URL('../../src/screens/NovaThread.jsx', import.meta.url), 'utf8');
+  const a = thread.indexOf('if (!ran) return false;');
+  const b = thread.indexOf('glass.heard?.(t);', a);
+  assert.ok(a > 0 && b > a && b < thread.indexOf('glassSpoken(cmd)', a), 'heard runs after a command ran, before its line');
+});

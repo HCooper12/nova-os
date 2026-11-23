@@ -796,6 +796,29 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   };
   const putBack = () => { if (!bigKey) return; setBack(bigKey); lift(bigKey); setBig(null); };
 
+  // ---- HIS COMMAND, SHOWN (mockup 126 state 7): the words a command was
+  // taken from stand as one line under the state word, 200 ms in, held
+  // 1.6 s, 300 ms out. A command also quiets the held caption: after it the
+  // board is his, and the line stays empty until he next asks something.
+  const [cmdLine, setCmdLine] = useState(null);   // { text, at, id, out }
+  const [quiet, setQuiet] = useState(false);
+  const cmdSeq = useRef(0);
+  const heardRef = useRef(null);
+  heardRef.current = (text) => {
+    const t = String(text || '').trim();
+    setQuiet(true);
+    if (!t) return;
+    cmdSeq.current += 1;
+    setCmdLine({ text: t, at: Date.now(), id: cmdSeq.current, out: false });
+  };
+  useEffect(() => {
+    if (!cmdLine) return undefined;
+    const id = setTimeout(() => setCmdLine((c) => (c && c.id === cmdLine.id ? (c.out ? null : { ...c, out: true }) : c)), cmdLine.out ? STAGE_BIG.heardOutMs : STAGE_BIG.heardHoldMs);
+    return () => clearTimeout(id);
+  }, [cmdLine]);
+  useEffect(() => { if (S.key === 'thinking' || S.key === 'listening') { setQuiet(false); setCmdLine(null); } }, [S.key]);
+  const saidOn = !!cmdLine && S.key !== 'listening' && S.key !== 'thinking';
+
   // ---- THE GLASS OBEYS WORDS (src/glassVoice.js): what is up, and the moves
   const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: panelHead(w.card).title || w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '' });
   const glassApi = useRef(null);
@@ -865,7 +888,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   };
   useEffect(() => {
     if (!glassRef) return undefined;
-    glassRef.current = { state: () => glassApi.current.state(), run: (c) => glassApi.current.run(c) };
+    glassRef.current = { state: () => glassApi.current.state(), run: (c) => glassApi.current.run(c), heard: (t) => heardRef.current?.(t) };
     return () => { glassRef.current = null; };
   }, [glassRef]);
 
@@ -962,7 +985,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const edgeOn = focus;
   return (
     <div ref={rootRef} className="nv-mac" data-fixed="" data-state={dataState} data-focus={focus ? '1' : undefined} data-peek={peek ? '1' : undefined}
-      data-hist={hist ? '1' : undefined} data-open={openKey ? '1' : undefined} data-wall={cornerOn ? '1' : undefined} data-stage={stageLook ? '1' : undefined} data-sleep={asleep ? '1' : undefined} data-camera={camera ? '1' : undefined} onWheel={onWheel}
+      data-hist={hist ? '1' : undefined} data-open={openKey ? '1' : undefined} data-wall={cornerOn ? '1' : undefined} data-stage={stageLook ? '1' : undefined} data-sleep={asleep ? '1' : undefined} data-camera={camera ? '1' : undefined} data-said={saidOn ? '1' : undefined} data-quiet={quiet ? '1' : undefined} onWheel={onWheel}
       style={{ '--fx-hue': sayHue }}>
       <canvas ref={emberRef} className="nv-mac-embers" aria-hidden="true" />
       {/* THE CAMERA as the wall's ground (Rose), with the boxes code drew */}
@@ -1032,6 +1055,9 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
           {ex.you && <button type="button" className="q" onClick={() => goLine(ex.you.i)} tabIndex={dataState === 'idle' ? 0 : -1}><span>You</span><span className="t">{ex.you.text}</span></button>}
           {ex.nova && <button type="button" className="a" onClick={() => goLine(ex.nova.i)} tabIndex={dataState === 'idle' ? 0 : -1}><span>{ex.nova.who}</span><span className="t">{ex.nova.text}</span></button>}
         </div>
+        <p className="nv-mac-said" aria-live="polite">
+          {saidOn && <span key={cmdLine.id} className={`you${cmdLine.out ? ' out' : ''}`}>{cmdLine.text}</span>}
+        </p>
         <div className="nv-mac-layer nv-mac-heard" aria-hidden={!(mstate === 'listen' || mstate === 'think')}>
           <small>{S.key === 'thinking' ? 'You asked' : 'Hearing you'}</small>
           <span>{stageLook ? String(heard || '') : String(heard || '').replace(/[?]\s*$/, '')}</span>

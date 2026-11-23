@@ -313,7 +313,7 @@ export function stageFrame(width = 1440, height = 900 - STAGE_TITLE) {
  *  asks for comes to the free middle under the words, at 1.4 times its slot
  *  (the mockup's focus 720, 612 on 1440 x 900, placed as stageFrame places
  *  the core). Pure. */
-export const STAGE_BIG = { scale: 1.4, focusY: 612, ms: 560, dimTo: 0.1, dimDelayMs: 120, dimMs: 240, liftBlur: 4, liftUpMs: 90, liftDownMs: 210, rmFadeMs: 200 };
+export const STAGE_BIG = { scale: 1.4, focusY: 612, ms: 560, dimTo: 0.1, dimDelayMs: 120, dimMs: 240, liftBlur: 4, liftUpMs: 90, liftDownMs: 210, rmFadeMs: 200, heardInMs: 200, heardHoldMs: 1600, heardOutMs: 300 };
 export function stageFocus(width = 1440, height = 900 - STAGE_TITLE) {
   return { cx: Math.round(width / 2), cy: Math.round((STAGE_BIG.focusY / 900) * (height + STAGE_TITLE)) - STAGE_TITLE };
 }

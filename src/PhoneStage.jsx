@@ -287,7 +287,31 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const heard = S.key === 'listening' ? (T.composer?.value || '') : S.key === 'thinking' ? yours : '';
   // his words, once there are any, take the line; until then (the reply
   // window after a brief) the last sentence stays, as the mockup's held frame
-  const cap = heard ? null : capNow || (shown ? lastCap.current : null);
+  // HIS COMMAND, SHOWN (mockup 126 state 7): the words a display command was
+  // taken from stand as one line for 1.6 s, then go in 300 ms. On the iPhone
+  // they arrive whole once the Mac has written them down; nothing is faked
+  // word by word. A command also lets the last sentence go: the board is his
+  // now, and the line stays empty after it.
+  const [cmdLine, setCmdLine] = useState(null);   // { text, at, id, out }
+  const cmdSeq = useRef(0);
+  const heardCmd = (text) => {
+    const t = String(text || '').trim();
+    lastCap.current = null;
+    if (!t) return;
+    cmdSeq.current += 1;
+    setCmdLine({ text: t, at: Date.now(), id: cmdSeq.current, out: false });
+  };
+  useEffect(() => {
+    if (!cmdLine) return undefined;
+    const id = setTimeout(() => setCmdLine((c) => (c && c.id === cmdLine.id ? (c.out ? null : { ...c, out: true }) : c)), cmdLine.out ? PH.heardOutMs : PH.heardHoldMs);
+    return () => clearTimeout(id);
+  }, [cmdLine]);
+  useEffect(() => { setCmdLine(null); }, [turnId]);
+  // while the microphone is open or his words are being written down, the
+  // line waits for them: the last sentence does not hang there (mockup 126)
+  const micTurn = (S.key === 'listening' || S.key === 'hearing') && !heard;
+  const showCmd = cmdLine && !heard && !micTurn ? cmdLine : null;
+  const cap = heard || showCmd || micTurn ? null : capNow || (shown ? lastCap.current : null);
 
   // ---- See all: each panel measured at the panel width, then two columns
   const measureRefs = useRef(new Map());
@@ -401,6 +425,9 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const bigCell = bigKey ? cellAt.get(bigKey) : null;
   const bigTo = bigCell ? enlargeTo(bigCell, { colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room, scroll: big.st }) : null;
 
+  const heardRef = useRef(null);
+  heardRef.current = heardCmd;
+
   // ---- the glass obeys words on the phone too (src/glassVoice.js)
   // What `run` hands back is what he is told (NovaThread.moveGlass): true means
   // something on this stage really moved, so the receipt ("Back as it was.") is
@@ -457,6 +484,8 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
     if (!glassRef) return undefined;
     glassRef.current = {
       state: () => glassApi.current.state(),
+      // the words a command was taken from, for the line under the core
+      heard: (t) => heardRef.current?.(t),
       // what this layer does not know (the camera) goes to the stage around it
       run: (c) => { const r = glassApi.current.run(c); return r === null ? (outerGlass?.current?.run?.(c) ?? false) : r; },
     };
@@ -495,8 +524,8 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
       style={{ '--ph-vh': `${view.h}px`, '--ph-col': `${g.col}px`, '--ph-colk': g.colScale.toFixed(4), '--ph-minik': g.miniScale.toFixed(4), '--ph-count-dy': `${g.countAllDy}px`, '--ph-openw': `${g.openW}px` }}>
 
       <p className="nv-ph-st" role="status"><i className="sd" data-tone={st.tone} aria-hidden="true" /><b>{st.word}</b></p>
-      <p className={`nv-ph-cap${heard ? ' heard' : ''}`} aria-live="polite">
-        {heard ? heard : cap ? <><span className="s">{cap.lit}</span>{cap.rest ? <span>{cap.rest.startsWith(' ') ? cap.rest : ` ${cap.rest}`}</span> : null}</> : null}
+      <p className={`nv-ph-cap${heard || showCmd ? ' heard' : ''}`} aria-live="polite">
+        {heard ? heard : showCmd ? <span key={showCmd.id} className={`you${showCmd.out ? ' out' : ''}`}>{showCmd.text}</span> : cap ? <><span className="s">{cap.lit}</span>{cap.rest ? <span>{cap.rest.startsWith(' ') ? cap.rest : ` ${cap.rest}`}</span> : null}</> : null}
       </p>
 
       {rest && islandN && (

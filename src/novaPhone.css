@@ -72,6 +72,14 @@
 .nv-ph-cap span { transition: color .18s var(--nv-ease); }
 .nv-ph-cap span.s { color: var(--nv-ink); }
 .nv-ph-cap.heard { font: 400 19px/1.3 var(--nv-font-ui); color: var(--nv-ink60); }
+/* his command's words (mockup 126 .line .you): the cyan dot, 200 ms in out of
+   a 3 px blur, held, 300 ms out. Opacity and the blur are two animations, so
+   an engine that drops the blur still fades the words in. */
+.nv-ph-cap .you { display: inline; color: var(--nv-ink60); animation: nvPhSaidIn .2s var(--nv-ease) both, nvPhSaidSharp .2s var(--nv-ease) both; transition: opacity .3s var(--nv-ease); }
+.nv-ph-cap .you::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 2px 0; border-radius: 50%; background: var(--nv-cy); box-shadow: 0 0 10px var(--nv-cy); vertical-align: middle; }
+.nv-ph-cap .you.out { opacity: 0; }
+@keyframes nvPhSaidIn { from { opacity: 0; } }
+@keyframes nvPhSaidSharp { from { filter: blur(3px); } }
 .nv-ph[data-s="rest"] .nv-ph-st, .nv-ph[data-s="rest"] .nv-ph-cap, .nv-ph[data-s="rest"] .nv-ph-rail, .nv-ph[data-s="rest"] .nv-ph-count, .nv-ph[data-s="rest"] .nv-ph-hero { opacity: 0; pointer-events: none; }
 
 /* rest: the clock, the date, the chips */
@@ -204,7 +212,7 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 
 /* ---- reduced motion: every move becomes a short fade ---- */
 @media (prefers-reduced-motion: reduce) {
-  .nv-ph-heroin, .nv-ph-mini.in .mi, .nv-ph-feed { animation: nvPhFade .2s linear both; }
+  .nv-ph-heroin, .nv-ph-mini.in .mi, .nv-ph-feed, .nv-ph-cap .you { animation: nvPhFade .2s linear both; }
   .nv-ph-spark { display: none; }
   .nv-ph-c, .nv-ph.all .nv-ph-c.in { transform: none !important; }
   .nv-ph *, .nv-ph-top *, .nv-nt-ocore .nv-fx-corehit { transition-duration: .2s !important; transition-delay: 0s !important; transition-timing-function: linear !important; }

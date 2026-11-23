@@ -29,6 +29,8 @@ export const PH = {
   // tenth after 120 ms, over 240; reduced motion a 200 ms cross-fade
   bigScale: 1.4, moveMs: 560, liftBlur: 4, liftUpMs: 90, liftDownMs: 210,
   dimTo: 0.1, dimDelayMs: 120, dimMs: 240, rmFadeMs: 200,
+  // his command's words under the core: 200 ms in, held 1.6 s, 300 ms out
+  heardInMs: 200, heardHoldMs: 1600, heardOutMs: 300,
 };
 
 // the real core (CoreFace at size 300) drawn the size of the mockup's 150 px
