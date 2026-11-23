@@ -175,6 +175,16 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
   transform: scale(.94); filter: blur(12px); transition: transform .25s var(--nv-ease-exit), opacity .18s var(--nv-ease), filter .18s var(--nv-ease); }
 .nv-ph-c .mi { transform: scale(var(--ph-colk, .6429)); }
 .nv-ph.all .nv-ph-grid { opacity: 1; pointer-events: auto; }
+/* RECALL (mockup 126 state 5): the board that was up folds away where it
+   stood (220 ms on the exit curve, to .96 and 6 px of blur), then the
+   recalled board arrives with the arrival's values, 270 ms after the words */
+@keyframes nvPhFoldO { to { opacity: 0; } }
+@keyframes nvPhFoldS { to { transform: scale(.96); } }
+@keyframes nvPhFoldB { to { filter: blur(6px); } }
+.nv-ph.all .nv-ph-c.in.out { pointer-events: none; animation: nvPhFoldO .22s var(--nv-ease-exit) both, nvPhFoldS .22s var(--nv-ease-exit) both, nvPhFoldB .22s var(--nv-ease-exit) both; }
+.nv-ph.all .nv-ph-c.in.rin { --rd: calc(270ms + min(var(--i), 7) * 45ms);
+  animation: nvPhArriveO .32s var(--nv-ease) var(--rd) both, nvPhArriveS .56s var(--nv-spring-smooth) var(--rd) both, nvPhArriveB .42s var(--nv-ease) var(--rd) both; }
+
 /* the board arrives in its own places (mockup 126 state 4), 45 ms apart, capped at 315 */
 .nv-ph.all .nv-ph-c.in { opacity: 1; transform: none; filter: none; --at: calc(min(var(--i), 7) * 45ms);
   transition: opacity .32s var(--nv-ease) var(--at), transform .56s var(--nv-spring-smooth) var(--at), filter .42s var(--nv-ease) var(--at); }
@@ -223,8 +233,12 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 
 /* ---- reduced motion: every move becomes a short fade ---- */
 @media (prefers-reduced-motion: reduce) {
-  .nv-ph-heroin, .nv-ph-mini.in .mi, .nv-ph-feed, .nv-ph-cap .you { animation: nvPhFade .2s linear both; }
+  /* !important: the app-wide reduced-motion rule (index.css) ends every
+     animation in .01 s; these are mockup 126's 200 ms cross-fades */
+  .nv-ph-heroin, .nv-ph-mini.in .mi, .nv-ph-feed, .nv-ph-cap .you { animation: nvPhFade .2s linear both !important; }
   .nv-ph-mini.in .mi { transform: scale(var(--ph-minik, .5714)); }
+  .nv-ph.all .nv-ph-c.in.out { animation: nvPhFoldO .2s linear both !important; }
+  .nv-ph.all .nv-ph-c.in.rin { animation: nvPhFade .2s linear .27s both !important; }
   .nv-ph-c, .nv-ph.all .nv-ph-c.in { transform: none !important; filter: none !important; }
   .nv-ph *, .nv-ph-top *, .nv-nt-ocore .nv-fx-corehit { transition-duration: .2s !important; transition-delay: 0s !important; transition-timing-function: linear !important; }
   /* an enlarge never travels: it fades out where it was and in where it

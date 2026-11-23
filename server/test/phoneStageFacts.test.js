@@ -126,3 +126,23 @@ test('mockup 126 state 4: a panel arrives in its own place, out of blur, on the 
   assert.match(mac, /\.nv-mac-sslot\.in \{[^}]*transition: opacity \.32s var\(--nv-ease\) var\(--at\), transform \.56s var\(--nv-spring-smooth\) var\(--at\), filter \.42s var\(--nv-ease\) var\(--at\)/);
   assert.doesNotMatch(mac, /\.nv-mac-sslot \{[^}]*var\(--ex/);
 });
+
+test('mockup 126 state 5: a recall folds the old board away, then the recalled board arrives', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8');
+  const ph = read('novaPhone.css'); const mac = read('novaMac.css');
+  // out: 220 ms on the exit curve, to .96 and 6 px of blur; in: 270 ms later, the arrival's values
+  for (const [css, p] of [[ph, 'Ph'], [mac, 'Mac']]) {
+    assert.match(css, new RegExp(`@keyframes nv${p}FoldO \\{ to \\{ opacity: 0; \\} \\}`));
+    assert.match(css, new RegExp(`@keyframes nv${p}FoldS \\{ to \\{ transform: scale\\(\\.96\\); \\} \\}`));
+    assert.match(css, new RegExp(`@keyframes nv${p}FoldB \\{ to \\{ filter: blur\\(6px\\); \\} \\}`));
+    assert.match(css, new RegExp(`nv${p}FoldO \\.22s var\\(--nv-ease-exit\\) both, nv${p}FoldS \\.22s var\\(--nv-ease-exit\\) both, nv${p}FoldB \\.22s var\\(--nv-ease-exit\\) both`));
+  }
+  assert.match(ph, /\.nv-ph-c\.in\.rin \{ --rd: calc\(270ms \+ min\(var\(--i\), 7\) \* 45ms\);/);
+  assert.match(mac, /\[data-recall\] \.nv-mac-sslot\.in \{ --at: calc\(270ms \+ min\(var\(--i, 0\), 7\) \* 45ms\); \}/);
+  // the stage hears of a recall (the vals pass the id), and the answer's panels are put away, never dropped
+  assert.match(read('vals/valsNovaThread.js'), /recalled: lk\?\.recalled \|\| null/);
+  assert.match(read('PhoneStage.jsx'), /const answer = was\.items\.filter\(\(x\) => !String\(x\.key\)\.startsWith\('lk:'\)\)[\s\S]{0,120}setGone\(\(s\) => new Set\(\[\.\.\.s, \.\.\.answer\]\)\)/);
+  assert.match(read('NovaMac.jsx'), /const answer = was\.filter\(\(x\) => !String\(x\.key\)\.startsWith\('lk:'\)\)[\s\S]{0,80}putAwayRef\.current\?\.\(answer\)/);
+  assert.equal(PH.recallOutMs, 220); assert.equal(PH.recallInMs, 270);
+});

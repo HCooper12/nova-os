@@ -314,6 +314,9 @@ function lookupView(st) {
     done: lk ? !!lk.done : true,
     pages: lk?.pages || [],
     searchError: lk?.searchError || null,
+    // the id of a past lookup brought back by name (App.recallGlass): the
+    // stage folds what was up and brings the recalled board in (mockup 126)
+    recalled: lk?.recalled || null,
     cards,
   };
 }

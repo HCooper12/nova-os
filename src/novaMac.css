@@ -456,7 +456,7 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 @keyframes nvMacSaidSharp { from { filter: blur(3px); } }
 .nv-mac[data-said] .nv-mac-plate, .nv-mac[data-quiet] .nv-mac-plate { opacity: 0 !important; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  .nv-mac-said .you, .nv-mac-said .nova { animation: nvMacSaidIn .2s linear both; transition: opacity .2s linear; }
+  .nv-mac-said .you, .nv-mac-said .nova { animation: nvMacSaidIn .2s linear both !important; transition: opacity .2s linear !important; }
 }
 
 /* the words under the core: the sentence being said, no plate around it */
@@ -491,6 +491,15 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 .nv-mac-sslot.lit .nv-mac-pnl { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 60%, transparent), inset 0 1px 0 rgba(190, 225, 255, .18), 0 30px 60px -30px rgba(0, 0, 0, .9), 0 0 60px -24px var(--h); }
 .nv-mac-sslot .nv-mac-pnl::before, .nv-mac-sslot .nv-mac-pnl::after { opacity: 0; transition: opacity var(--nv-dur-base) var(--nv-ease); }
 .nv-mac-sslot.lit .nv-mac-pnl::before, .nv-mac-sslot.lit .nv-mac-pnl::after { opacity: .9; }
+/* RECALL (mockup 126 state 5): the board that was up folds away where it
+   stood (220 ms on the exit curve, to .96, 6 px of blur); the recalled one
+   arrives 270 ms after, with the arrival's values */
+@keyframes nvMacFoldO { to { opacity: 0; } }
+@keyframes nvMacFoldS { to { transform: scale(.96); } }
+@keyframes nvMacFoldB { to { filter: blur(6px); } }
+.nv-mac-sslot.in.out { pointer-events: none; animation: nvMacFoldO .22s var(--nv-ease-exit) both, nvMacFoldS .22s var(--nv-ease-exit) both, nvMacFoldB .22s var(--nv-ease-exit) both; }
+.nv-mac-stage[data-recall] .nv-mac-sslot.in { --at: calc(270ms + min(var(--i, 0), 7) * 45ms); }
+
 /* ENLARGE IN PLACE (mockup 126 state 2): the panel he asked for comes to the
    free middle at 1.4 times its slot, lit; the rest stay put at a tenth, with
    no blur. 560 ms on the smooth spring; the dim waits 120 ms and takes 240;
@@ -544,6 +553,8 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
   /* the enlarge never travels: it fades out where it was and in where it
      lands (the fade is the component's), so the place changes at the dip */
   .nv-mac-sslot.in.big { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)) !important; }
+  .nv-mac-sslot.in.out { animation: nvMacFoldO .2s linear both !important; }
+  .nv-mac-stage[data-recall] .nv-mac-sslot.in { transition: opacity .2s linear .27s !important; }
   .nv-mac-stage[data-moved] .nv-mac-sslot.in { transition: transform 0s linear .1s, opacity .2s linear !important; }
   .nv-mac-stage[data-moved] .nv-mac-sslot .nv-mac-pnl { transition: opacity .2s linear, box-shadow .2s linear !important; }
   .nv-mac-sslot .nv-mac-pnl, .nv-mac-sslot .nv-mac-pnl.in { transform: none !important; }

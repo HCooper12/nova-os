@@ -31,6 +31,8 @@ export const PH = {
   dimTo: 0.1, dimDelayMs: 120, dimMs: 240, rmFadeMs: 200,
   // his command's words under the core: 200 ms in, held 1.6 s, 300 ms out
   heardInMs: 200, heardHoldMs: 1600, heardOutMs: 300,
+  // a recall: the old board out in 220 ms, the recalled one in 270 ms after
+  recallOutMs: 220, recallInMs: 270,
 };
 
 // the real core (CoreFace at size 300) drawn the size of the mockup's 150 px

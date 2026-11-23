@@ -526,6 +526,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   }, [stageOn, arrivals]); // eslint-disable-line react-hooks/exhaustive-deps
   const [shown, setShown] = useState(() => new Set());
   const arriveAt = useRef(new Map());
+  const [recallFx, setRecallFx] = useState(null);   // { gen, leaving, settled } (below, RECALL AS A BOARD)
   useEffect(() => {
     if (!stageOn) { setShown((x) => (x.size ? new Set() : x)); return undefined; }
     // panels that arrive together come 45 ms apart, in the plan's order (mockup 126)
@@ -534,7 +535,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
     const id = requestAnimationFrame(go);
     const t = setTimeout(go, 34);
     return () => { cancelAnimationFrame(id); clearTimeout(t); };
-  }, [stageOn, plan]);
+  }, [stageOn, plan, recallFx?.gen]);
   const chip = stageChip(view.w, view.h);
   const folded = plan.filter((l) => l.folded && !gone.has(l.key));
   const lastBeat = arrivals.length ? arrivals[arrivals.length - 1].sent : -1;
@@ -776,6 +777,36 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
     if (replay) setReplay(null);
   };
   putAwayRef.current = putAway;
+
+  // ---- RECALL AS A BOARD (mockup 126 state 5): a past lookup brought back
+  // by name replaces what is up. What was on the stage folds away where it
+  // stands (220 ms, to .96, 6 px of blur), then the recalled board arrives,
+  // 270 ms after, 45 ms apart, with Nova's "It's up.". The app swaps the
+  // lookup's cards; the answer's panels are put away here, so "bring back"
+  // still finds them, and a panel he kept (pinned) stays.
+  const boardRef = useRef([]);
+  useEffect(() => {
+    boardRef.current = stageOn ? plan.filter((l) => !l.folded && shown.has(l.key)).map((l) => ({ key: l.key, l, d: wallAll.find((w) => w.key === l.key) })).filter((x) => x.d && !x.d.pinned) : [];
+  });
+  const recalledId = T.lookup?.recalled || null;
+  const seenRecall = useRef(recalledId);
+  useLayoutEffect(() => {
+    if (!recalledId || recalledId === seenRecall.current) return;
+    seenRecall.current = recalledId;
+    const was = boardRef.current;
+    const answer = was.filter((x) => !String(x.key).startsWith('lk:')).map((x) => x.key);
+    if (answer.length) putAwayRef.current?.(answer);
+    setOpenKey(null); setBig(null); setBack(null);
+    setShown(new Set());
+    setRecallFx((r) => ({ gen: (r?.gen || 0) + 1, leaving: was, settled: false }));
+  }, [recalledId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!recallFx || recallFx.settled) return undefined;
+    const gen = recallFx.gen;
+    const id = setTimeout(() => setRecallFx((r) => (r && r.gen === gen ? { gen, leaving: [], settled: true } : r)), STAGE_BIG.recallInMs + 315 + 700);
+    return () => clearTimeout(id);
+  }, [recallFx]);
+  const rin = recallFx && !recallFx.settled ? recallFx.gen : 0;
   const togglePin = (d) => setPinned((p) => { const n = new Map(p); if (n.has(d.key)) n.delete(d.key); else n.set(d.key, d.card); return n; });
   const focusPanel = (key) => panelRefs.current.get(key)?.focus({ preventScroll: true });
 
@@ -1113,7 +1144,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
           rule around the core, each arriving from it and staying; the lit
           one tethered; what runs out of room folds into Earlier */}
       {stageOn && (
-        <div className="nv-mac-stage" data-sheet={sheet ? '1' : undefined} data-big={bigKey ? '1' : undefined} data-moved={moved ? '1' : undefined}>
+        <div className="nv-mac-stage" data-sheet={sheet ? '1' : undefined} data-big={bigKey ? '1' : undefined} data-moved={moved ? '1' : undefined} data-recall={rin ? '1' : undefined}>
           <svg className="nv-mac-steth" viewBox={`0 0 ${view.w} ${view.h}`} aria-hidden="true">
             {plan.map((l) => {
               const card = wallCards.current.get(l.key);
@@ -1122,6 +1153,13 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
               return <path key={l.key} d={l.tether} pathLength="1" className={on ? 'on' : undefined} style={{ stroke: stageHue(card, panelHead(card).hue) }} />;
             })}
           </svg>
+          {/* the board a recall replaced, folding away where it stood */}
+          {(recallFx?.leaving || []).map(({ key, l, d }) => (
+            <div key={`out:${key}#${recallFx.gen}`} className="nv-mac-sslot in out" aria-hidden="true" style={{ left: l.x, top: l.y, width: l.w, '--ry': `${l.ry}deg` }}>
+              <MacPanel d={d} wall stage={stageEyebrow(d.card, { today: todayIso() })} refFn={() => {}} lit={false} held open={false} dim={false} hover={false} pinned={false} out={false} view={view}
+                onHover={() => {}} onOpen={() => {}} onClose={() => {}} onPin={() => {}} onAway={() => {}} onMove={() => {}} decide={null} proposal={null} onRecord={null} onUndo={null} />
+            </div>
+          ))}
           {arrivals.map((e) => {
             const d = wallAll.find((w) => w.key === e.key);
             if (!d) return null;
@@ -1132,7 +1170,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
             const isBig = bigKey === d.key;
             const to = isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h }) : null;
             return (
-              <div key={d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${back === d.key ? ' back' : ''}`}
+              <div key={rin ? `${d.key}#${rin}` : d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${back === d.key ? ' back' : ''}`}
                 style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg`, '--i': arriveAt.current.get(d.key) || 0,
                   ...(to ? { '--bx': `${to.dx}px`, '--by': `${to.dy}px`, '--bk': to.k } : null) }}
                 aria-hidden={l.folded || undefined}>

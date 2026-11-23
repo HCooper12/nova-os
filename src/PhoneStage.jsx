@@ -256,16 +256,6 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const [forced, setForced] = useState(null);
   const [openKey, setOpenKey] = useState(null);
   useEffect(() => { setForced(null); setOpenKey(null); }, [turnId]);
-  // RECALL AS A BOARD (mockup 126 state 5): a past lookup brought back by
-  // name deals straight into the columns, not one hero at a time
-  const recalled = T.lookup?.recalled || null;
-  const seenRecall = useRef(recalled);
-  useEffect(() => {
-    if (!recalled || recalled === seenRecall.current) return;
-    seenRecall.current = recalled;
-    setOpenKey(null);
-    setForced('all');
-  }, [recalled]);
   // asleep: the stage clears to the core (his yes, 8 Nov)
   useEffect(() => { if (T.standby) setGone((x) => new Set([...x, ...ordered.map((p) => p.key)])); }, [T.standby]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (S.key === 'thinking') setGone(new Set()); }, [S.key]);
@@ -444,6 +434,37 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const bigCell = bigKey ? cellAt.get(bigKey) : null;
   const bigTo = bigCell ? enlargeTo(bigCell, { colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room, scroll: big.st }) : null;
 
+  // ---- RECALL AS A BOARD (mockup 126 state 5): a past lookup brought back
+  // by name replaces what is up. The board that was there folds away where it
+  // stands (220 ms, to .96, 6 px of blur), then the recalled one arrives in
+  // the columns, 45 ms apart, with Nova's "It's up.". The app swaps the
+  // lookup's own cards; the answer's panels are put away here (not dropped:
+  // "bring back" still finds them), as the mockup shows the old board gone.
+  const boardRef = useRef({ all: false, items: [] });
+  useEffect(() => {
+    boardRef.current = { all, items: ordered.map((p) => { const c = cellAt.get(p.key); return { key: p.key, card: p.card, left: c?.col ? g.col + PH.gap : 0, top: c?.top || 0, h: c?.h || 0 }; }) };
+  });
+  const recalled = T.lookup?.recalled || null;
+  const seenRecall = useRef(recalled);
+  const [recallFx, setRecallFx] = useState(null);   // { gen, leaving, settled }
+  useLayoutEffect(() => {
+    if (!recalled || recalled === seenRecall.current) return;
+    seenRecall.current = recalled;
+    setOpenKey(null); setForced('all');
+    const was = boardRef.current;
+    const answer = was.items.filter((x) => !String(x.key).startsWith('lk:')).map((x) => x.key);
+    if (answer.length) setGone((s) => new Set([...s, ...answer]));
+    setBig(null); setBack(null);
+    setRecallFx((r) => ({ gen: (r?.gen || 0) + 1, leaving: was.all ? was.items : [], settled: false }));
+  }, [recalled]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!recallFx || recallFx.settled) return undefined;
+    const gen = recallFx.gen;
+    const id = setTimeout(() => setRecallFx((r) => (r && r.gen === gen ? { gen, leaving: [], settled: true } : r)), PH.recallInMs + 315 + 700);
+    return () => clearTimeout(id);
+  }, [recallFx]);
+  const rin = recallFx && !recallFx.settled ? recallFx.gen : 0;
+
   const heardRef = useRef(null);
   heardRef.current = heardCmd;
 
@@ -584,11 +605,18 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
       {/* everything from this answer, dealt out of the core into two columns */}
       <div ref={gridRef} className="nv-ph-grid" aria-hidden={!all} data-big={bigKey ? '1' : undefined} data-moved={moved ? '1' : undefined}>
         <div className="nv-ph-gridin" style={{ height: gridH }}>
+          {/* the board a recall replaced, folding away where it stood */}
+          {(recallFx?.leaving || []).map((x) => (
+            <div key={`out:${x.key}#${recallFx.gen}`} className="nv-ph-c in out" aria-hidden="true"
+              style={{ '--h': stageHue(x.card, panelHead(x.card).hue), left: x.left, top: x.top, height: x.h }}>
+              <div className="mi"><PhonePanel card={x.card} still T={T} /></div>
+            </div>
+          ))}
           {ordered.map((p) => {
             const c = cellAt.get(p.key);
             const measured = !!heights[p.key];
             return (
-              <div key={p.key} data-key={p.key} className={`nv-ph-c${measured ? ' in' : ''}${bigKey === p.key ? ' big' : ''}${back === p.key ? ' back' : ''}`} role="button" tabIndex={all ? 0 : -1}
+              <div key={rin ? `${p.key}#${rin}` : p.key} data-key={p.key} className={`nv-ph-c${measured ? ' in' : ''}${rin ? ' rin' : ''}${bigKey === p.key ? ' big' : ''}${back === p.key ? ' back' : ''}`} role="button" tabIndex={all ? 0 : -1}
                 aria-label={`Open ${stageEyebrow(p.card, { today: todayIso() }).tag}`}
                 style={{ '--h': stageHue(p.card, panelHead(p.card).hue), left: c.col ? g.col + PH.gap : 0, top: c.top, height: c.h, '--dx': `${c.dx}px`, '--dy': `${c.dy}px`, '--i': c.i,
                   ...(bigKey === p.key && bigTo ? { '--bx': `${bigTo.dx}px`, '--by': `${bigTo.dy}px`, '--bk': bigTo.k } : null) }}
