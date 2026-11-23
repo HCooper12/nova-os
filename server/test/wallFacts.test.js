@@ -1,7 +1,7 @@
 // THE WALL AND THE WORDS THAT MOVE IT (7 Nov 2026, design/ROSE-STUDY.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WALL, WALL_CORE, WALL_MAX, wallCore, wallColumns, wallColWidth, wallLayout, wallWanted, wallOpenRect, eyebrowOf, railCardWidth } from '../../src/wallFacts.js';
+import { WALL, WALL_CORE, WALL_MAX, wallCore, wallColumns, wallColWidth, wallLayout, wallWanted, wallOpenRect, eyebrowOf, railCardWidth, stageFocus, stageEnlarge, STAGE_BIG, STAGE_TITLE } from '../../src/wallFacts.js';
 import { glassCommand, matchPanel, glassReceipt } from '../../src/glassVoice.js';
 import { MAX_DOCKED } from '../../src/novaMacFacts.js';
 
@@ -319,4 +319,20 @@ test('the Mac stage tether: a panel under the caption hangs from the caption\'s 
   assert.ok(under.startsWith(`M720.0 ${(cap[3] + 2).toFixed(1)} Q720.0 `), under);
   const side = stageTether(core, 85, [900, 200, 1200, 360], cap);
   assert.ok(side.startsWith('M805.0 290.0 Q'), side);
+});
+
+test('mockup 126 on the Mac stage: the enlarge goes to the free middle at 1.4 times its slot', () => {
+  assert.equal(STAGE_BIG.scale, 1.4); assert.equal(STAGE_BIG.ms, 560); assert.equal(STAGE_BIG.dimTo, 0.1);
+  const h = 900 - STAGE_TITLE;
+  const f = stageFocus(1440, h);
+  assert.equal(f.cx, 720);
+  assert.equal(f.cy + STAGE_TITLE, Math.round(612 / 900 * 900));
+  // the mockup's sleep slot (1000, 452, 340 wide, 188 tall): its centre lands on the focus
+  const m = stageEnlarge({ x: 1000, y: 452, w: 340 }, 188, { width: 1440, height: h });
+  assert.equal(1000 + 170 + m.dx, 720); assert.equal(452 + 94 + m.dy, f.cy); assert.equal(m.k, 1.4);
+  // a tall one keeps its foot above the composer
+  const t = stageEnlarge({ x: 100, y: 100, w: 300 }, 400, { width: 1440, height: h });
+  assert.ok(100 + 200 + t.dy + 280 <= h - 84);
+  assert.equal(stageEnlarge(null, 100), null);
+  assert.equal(stageEnlarge({ x: 0, y: 0, w: 10 }, 0), null);
 });

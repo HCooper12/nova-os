@@ -5,7 +5,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { stagePanels } from '../../src/stagePanels.js';
-import { glassCommand, glassReceipt } from '../../src/glassVoice.js';
+import { glassCommand, glassReceipt, glassSpoken } from '../../src/glassVoice.js';
 
 const src = readFileSync(new URL('../../src/PhoneStage.jsx', import.meta.url), 'utf8');
 
@@ -14,7 +14,7 @@ const a0 = src.indexOf('glassApi.current = {');
 const a1 = src.indexOf('\n  };\n', a0) + 5;
 assert.ok(a0 > 0 && a1 > a0, 'found the glass api block');
 const apiText = src.slice(a0, a1);
-const makeApi = new Function('ordered', 'away', 'hero', 'openKey', 'closing', 'closeOpen', 'setGone', 'setOpenKey', 'openIt', 'setForced', 'T',
+const makeApi = new Function('ordered', 'away', 'hero', 'openKey', 'closing', 'closeOpen', 'setGone', 'setOpenKey', 'openIt', 'setForced', 'T', 'all', 'bigKey', 'enlarge', 'putBack',
   `const glassApi = { current: null }; ${apiText} return glassApi.current;`);
 
 // ---- the `away` derivation inside usePhonePanels
@@ -30,8 +30,8 @@ const VIDEO = { key: 'lk:v1', card: card('video', { title: 'Busy Bar review', la
 const PAGE = { key: 'lk:p1', card: card('page', { title: 'Busy Bar page', host: 'theverge.com' }) };
 
 // a stage with its own state, so commands can be chained the way a person would say them
-function stage({ panels = [CHART, VIDEO, PAGE], gone = new Set(), openKey = null, closing = false, recall = undefined } = {}) {
-  const s = { panels, gone: new Set(gone), openKey, closing, closed: 0, opened: [], forced: null };
+function stage({ panels = [CHART, VIDEO, PAGE], gone = new Set(), openKey = null, closing = false, recall = undefined, all = false, big = null } = {}) {
+  const s = { panels, gone: new Set(gone), openKey, closing, closed: 0, opened: [], forced: null, all, big, enlarged: [], putBack: 0 };
   const stageIn = { lookup: [], model: panels.map((p) => ({ key: p.key, card: p.card })), proposal: null };
   const view = () => {
     const ordered = stagePanels({ ...stageIn, gone: s.gone });
@@ -43,7 +43,10 @@ function stage({ panels = [CHART, VIDEO, PAGE], gone = new Set(), openKey = null
       (k) => { s.openKey = typeof k === 'function' ? k(s.openKey) : k; },
       (k) => { s.opened.push(k); s.openKey = k; },
       (f) => { s.forced = f; },
-      { recallGlass: recall });
+      { recallGlass: recall },
+      s.all, s.big && ordered.some((p) => p.key === s.big) ? s.big : null,
+      (k) => { s.enlarged.push(k); s.big = k; },
+      () => { s.putBack += 1; s.big = null; });
   };
   // say it: the grammar picks the command from the state, the api acts, the receipt is what he hears
   const say = (words) => {
@@ -51,7 +54,7 @@ function stage({ panels = [CHART, VIDEO, PAGE], gone = new Set(), openKey = null
     const cmd = glassCommand(words, api.state());
     if (!cmd) return { cmd: null, ran: null, receipt: '' };
     const ran = api.run(cmd);
-    return { cmd, ran, receipt: ran ? glassReceipt(cmd) : '' };
+    return { cmd, ran, receipt: ran ? glassReceipt(cmd) : '', heard: ran ? glassSpoken(cmd) : '' };
   };
   return { s, view, say };
 }
@@ -170,4 +173,39 @@ ok('the away list never offers a panel whose data is gone', () => {
 });
 ok('with nothing put away the list is empty and costs no second pass', () => {
   assert.deepEqual(stage().view().state().history, []);
+});
+
+// ---- ENLARGE IN PLACE (mockup 126, approved 23 Nov 2026)
+ok('on the dealt board "make that bigger" brings the newest forward in place: no full-size open', () => {
+  const t = stage({ all: true });
+  const r = t.say('make that bigger');
+  assert.equal(r.ran, true); assert.deepEqual(t.s.enlarged, ['lk:p1']); assert.deepEqual(t.s.opened, []); assert.equal(t.s.openKey, null);
+});
+ok('"put it back" after an enlarge takes it home, true; a second "put it back" has nothing to move and is false', () => {
+  const t = stage({ all: true });
+  t.say('maximise the headset share chart');
+  assert.equal(t.s.big, 'v1');
+  const r = t.say('put it back');
+  assert.equal(r.ran, true); assert.equal(t.s.putBack, 1); assert.equal(t.s.big, null); assert.equal(t.s.closed, 0);
+  assert.equal(t.say('put it back').ran, false);
+});
+ok('"make it smaller" after an enlarge is the same way home', () => {
+  const t = stage({ all: true });
+  t.say('make that bigger');
+  assert.equal(t.say('make it smaller').ran, true); assert.equal(t.s.putBack, 1);
+});
+ok('the hero face keeps the full-size open', () => {
+  const t = stage({ all: false });
+  t.say('make that bigger');
+  assert.deepEqual(t.s.opened, ['lk:p1']); assert.deepEqual(t.s.enlarged, []);
+});
+ok('a move the screen shows is silent; the camera still answers', () => {
+  const t = stage({ all: true });
+  for (const w of ['make that bigger', 'put it back', 'put the video away', 'bring back the review video', 'tidy up', 'clear the screen']) {
+    const r = t.say(w);
+    assert.equal(r.ran, true, w);
+    assert.equal(r.heard, '', `${w} says nothing`);
+  }
+  assert.equal(glassSpoken({ cmd: 'camera-on' }), 'Camera on.');
+  assert.equal(glassSpoken({ cmd: 'camera-off' }), 'Camera off.');
 });

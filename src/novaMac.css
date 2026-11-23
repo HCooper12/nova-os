@@ -469,6 +469,19 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 .nv-mac-sslot.lit .nv-mac-pnl { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 60%, transparent), inset 0 1px 0 rgba(190, 225, 255, .18), 0 30px 60px -30px rgba(0, 0, 0, .9), 0 0 60px -24px var(--h); }
 .nv-mac-sslot .nv-mac-pnl::before, .nv-mac-sslot .nv-mac-pnl::after { opacity: 0; transition: opacity var(--nv-dur-base) var(--nv-ease); }
 .nv-mac-sslot.lit .nv-mac-pnl::before, .nv-mac-sslot.lit .nv-mac-pnl::after { opacity: .9; }
+/* ENLARGE IN PLACE (mockup 126 state 2): the panel he asked for comes to the
+   free middle at 1.4 times its slot, lit; the rest stay put at a tenth, with
+   no blur. 560 ms on the smooth spring; the dim waits 120 ms and takes 240;
+   on the way back nothing waits. No tether follows a panel that has moved. */
+.nv-mac-sslot.in.big { z-index: 3; transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)); }
+.nv-mac-sslot.in.back { z-index: 3; }
+.nv-mac-stage[data-moved] .nv-mac-sslot .nv-mac-pnl { transition: opacity .24s var(--nv-ease), transform var(--nv-dur-slow) var(--nv-ease), box-shadow .26s var(--nv-ease); }
+.nv-mac-stage[data-big] .nv-mac-sslot.in:not(.big) .nv-mac-pnl { opacity: .1; pointer-events: none; transition-delay: .12s, 0s, 0s; }
+.nv-mac-stage .nv-mac-sslot.back .nv-mac-pnl { transition-delay: 0s, 0s, .2s; }
+.nv-mac-sslot.big .nv-mac-pnl { opacity: 1; transform: none; background: var(--nv-glass2); }
+.nv-mac-stage[data-big] .nv-mac-steth { opacity: 0; }
+.nv-mac-steth { transition: opacity .24s var(--nv-ease); }
+
 /* the eyebrow (mockup .peye): a square tag, the subject in the hue, the source on the right */
 .nv-mac-sslot .nv-mac-pnl .ptag, .nv-mac-ssheet .nv-mac-pnl .ptag { position: relative; gap: 8px; margin-bottom: 9px; font: 600 10px var(--nv-font-mono); letter-spacing: .14em; text-transform: uppercase; }
 .nv-mac-sslot .nv-mac-pnl .ptag > i, .nv-mac-ssheet .nv-mac-pnl .ptag > i { border-radius: 2px; box-shadow: 0 0 10px var(--h); }
@@ -506,6 +519,11 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 .nv-mac-ssheet .x .ic { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) {
   .nv-mac-sslot, .nv-mac-sslot.in, .nv-mac-sslot.fold { transform: none !important; filter: none !important; transition: opacity .2s linear !important; }
+  /* the enlarge never travels: it fades out where it was and in where it
+     lands (the fade is the component's), so the place changes at the dip */
+  .nv-mac-sslot.in.big { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)) !important; }
+  .nv-mac-stage[data-moved] .nv-mac-sslot.in { transition: transform 0s linear .1s, opacity .2s linear !important; }
+  .nv-mac-stage[data-moved] .nv-mac-sslot .nv-mac-pnl { transition: opacity .2s linear, box-shadow .2s linear !important; }
   .nv-mac-sslot .nv-mac-pnl, .nv-mac-sslot .nv-mac-pnl.in { transform: none !important; }
   .nv-mac-steth path { stroke-dashoffset: 0; transition: opacity .2s linear; }
   .nv-mac-earlier { transform: none !important; transition: opacity .2s linear; }

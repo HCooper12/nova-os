@@ -22,7 +22,7 @@ import { CAPTIONS_KEY, captionsOn } from '../novaFocusFacts.js';
 import { FiledRows } from '../motion/FiledRows.jsx';
 import { AskTaps } from '../QuickCapture.jsx';
 import { VoiceAttach } from '../VoiceAttach.jsx';
-import { glassCommand, glassReceipt } from '../glassVoice.js';
+import { glassCommand, glassSpoken } from '../glassVoice.js';
 import { notify } from '../island.js';
 
 // THE NOVA THREAD (29 Sep 2026) — design/mockups/63-redesign-nova-r2.html,
@@ -102,7 +102,9 @@ export function NovaThread({ v }) {
       ran.then((line) => { if (line) { notify({ id: 'glass-move', title: 'NOVA', message: line, tone: 'nova', duration: 2600 }); T.sayLine?.(line); } }).catch(() => {});
       return true;
     }
-    const line = glassReceipt(cmd);
+    // A MOVE THE SCREEN SHOWS IS SILENT (mockup 126): no receipt spoken, no
+    // island notice, so the stage never turns to speaking or re-deals for it
+    const line = glassSpoken(cmd);
     if (line) { notify({ id: 'glass-move', title: 'SCREEN', message: line, tone: 'nova', duration: 1800 }); T.sayLine?.(line); }
     return true;
   };

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { scatterLayout, cornerFrame, CORNER, wallOpenRect, eyebrowOf, stagePlan, stageFrame, stageChip, stageArrive, stageWidth, stageEyebrow, stageHue } from './wallFacts.js';
+import { scatterLayout, cornerFrame, CORNER, wallOpenRect, eyebrowOf, stagePlan, stageFrame, stageChip, stageArrive, stageWidth, stageEyebrow, stageHue, stageEnlarge, STAGE_BIG } from './wallFacts.js';
 import { createPeer } from './cameraPeer.js';
 import { CoreFace } from './NovaThreadParts.jsx';
 import { StageCard } from './StageCard.jsx';
@@ -272,6 +272,11 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const [pinned, setPinned] = useState(() => new Map());             // key -> card
   const [gone, setGone] = useState(() => new Set());
   const [openKey, setOpenKey] = useState(null);
+  // THE ENLARGE (mockup 126): the stage panel he asked for, at 1.4 times its
+  // slot in the free middle; the one on its way home; a move has run
+  const [big, setBig] = useState(null);
+  const [back, setBack] = useState(null);
+  const [moved, setMoved] = useState(false);
   const [hoverKey, setHoverKey] = useState(null);
   const [replay, setReplay] = useState(null);                       // { panels, idx }
   const [cut, setCut] = useState(false);                             // Esc stopped him mid-answer
@@ -410,7 +415,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
       // not reset here or when speaking starts; the receipt of "clear them,
       // all but the Wired page" is itself spoken, and that reset brought
       // every card straight back. A new lookup clears its own keys below.
-      setAnswer({ panels: [], from: null }); setOpenKey((o) => (o && pinned.has(o) ? o : null)); setCut(false); setReplay(null); setFreshAt(null); mountedAt.current = lastNova?.at ?? null; setPlaying(null); setTidy(false);
+      setAnswer({ panels: [], from: null }); setOpenKey((o) => (o && pinned.has(o) ? o : null)); setBig(null); setBack(null); setMoved(false); setCut(false); setReplay(null); setFreshAt(null); mountedAt.current = lastNova?.at ?? null; setPlaying(null); setTidy(false);
     }
     if (k === 'speaking' && wasTurn.current !== 'speaking') setCut(false);
     wasTurn.current = k;
@@ -766,13 +771,38 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const togglePin = (d) => setPinned((p) => { const n = new Map(p); if (n.has(d.key)) n.delete(d.key); else n.set(d.key, d.card); return n; });
   const focusPanel = (key) => panelRefs.current.get(key)?.focus({ preventScroll: true });
 
+  // ---- ENLARGE IN PLACE (mockup 126 state 2, approved 23 Nov 2026): the
+  // panel comes to the free middle at 1.4 times its slot, lit, the others
+  // stay where they are at a tenth, no blur on them; "put it back" takes it
+  // home along the same path. Nothing is said: the move is the receipt.
+  const bigKey = stageOn && big && wallAll.some((w) => w.key === big) && !gone.has(big) ? big : null;
+  useEffect(() => { if (!stageOn) { setBig(null); setBack(null); setMoved(false); } }, [stageOn]);
+  useEffect(() => {
+    if (!back) return undefined;
+    const id = setTimeout(() => setBack(null), STAGE_BIG.ms + 60);
+    return () => clearTimeout(id);
+  }, [back]);
+  const lift = (key) => {
+    const el = panelRefs.current.get(key)?.closest('.nv-mac-sslot');
+    if (!el?.animate) return;
+    if (reducedMotion()) { el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: STAGE_BIG.rmFadeMs, easing: 'linear' }); return; }
+    const ease = cssv('--nv-ease') || 'cubic-bezier(.32,.72,0,1)';
+    el.animate([{ filter: 'blur(0px)', easing: ease }, { filter: `blur(${STAGE_BIG.liftBlur}px)`, offset: STAGE_BIG.liftUpMs / (STAGE_BIG.liftUpMs + STAGE_BIG.liftDownMs), easing: ease }, { filter: 'blur(0px)' }], { duration: STAGE_BIG.liftUpMs + STAGE_BIG.liftDownMs });
+  };
+  const enlarge = (key) => {
+    if (bigKey === key) return;
+    if (bigKey) { setBack(bigKey); lift(bigKey); }
+    setOpenKey(null); setMoved(true); setBig(key); lift(key);
+  };
+  const putBack = () => { if (!bigKey) return; setBack(bigKey); lift(bigKey); setBig(null); };
+
   // ---- THE GLASS OBEYS WORDS (src/glassVoice.js): what is up, and the moves
   const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: panelHead(w.card).title || w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '' });
   const glassApi = useRef(null);
   glassApi.current = {
     state: () => {
       const up = wallOn ? wallAll : docked.filter((d) => !d.out);
-      const k = litShown || openKey;
+      const k = bigKey || litShown || openKey;
       const h = up.find((x) => x.key === k);
       return { panels: up.map(asNamed), hero: h ? asNamed(h) : null, history: wallHistory.map(asNamed) };
     },
@@ -780,8 +810,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
       const up = wallOn ? wallAll : docked.filter((d) => !d.out);
       switch (cmd.cmd) {
         case 'tidy': setTidy(true); return true;
-        case 'clear': { const keys = up.filter((d) => !d.pinned).map((d) => d.key); if (keys.length) putAway(keys); setOpenKey(null); return true; }
-        case 'restore': setOpenKey(null); return true;
+        case 'clear': { const keys = up.filter((d) => !d.pinned).map((d) => d.key); if (keys.length) putAway(keys); setOpenKey(null); setBig(null); return true; }
+        case 'restore': { if (bigKey) { putBack(); return true; } setOpenKey(null); return true; }
         case 'history': setHist(true); return true;
         case 'words': setHist(true); return true;
         case 'camera-on': setCamera(true); T.see?.({ warm: true }).catch(() => {}); return true;
@@ -811,7 +841,9 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
           });
         }
         case 'nowords': setHist(false); return true;
-        case 'maximise': setOpenKey(cmd.key); return true;
+        // on the stage it comes forward in place (mockup 126); the squared
+        // wall and the column keep their full-size open
+        case 'maximise': if (stageOn) enlarge(cmd.key); else setOpenKey(cmd.key); return true;
         case 'away': putAway([cmd.key]); return true;
         case 'bring': {
           const h = wallHistory.find((x) => x.key === cmd.key);
@@ -1038,7 +1070,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
           rule around the core, each arriving from it and staying; the lit
           one tethered; what runs out of room folds into Earlier */}
       {stageOn && (
-        <div className="nv-mac-stage" data-sheet={sheet ? '1' : undefined}>
+        <div className="nv-mac-stage" data-sheet={sheet ? '1' : undefined} data-big={bigKey ? '1' : undefined} data-moved={moved ? '1' : undefined}>
           <svg className="nv-mac-steth" viewBox={`0 0 ${view.w} ${view.h}`} aria-hidden="true">
             {plan.map((l) => {
               const card = wallCards.current.get(l.key);
@@ -1054,9 +1086,12 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
             const isOpen = openKey === d.key;
             const lit = stageLit(d.key);
             const isIn = !l.wait && !l.folded && shown.has(d.key);
+            const isBig = bigKey === d.key;
+            const to = isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h }) : null;
             return (
-              <div key={d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit ? ' lit' : ''}${isOpen ? ' open' : ''}`}
-                style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg` }}
+              <div key={d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${back === d.key ? ' back' : ''}`}
+                style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg`,
+                  ...(to ? { '--bx': `${to.dx}px`, '--by': `${to.dy}px`, '--bk': to.k } : null) }}
                 aria-hidden={l.folded || undefined}>
                 <MacPanel d={d} wall stage={stageEyebrow(d.card, { today: todayIso() })} openRect={wallOpenRect(view.w, view.h)} arriving={!speaking && !!d.card.lookup && !(T.lookup?.done ?? true)}
                   refFn={(el) => { if (el) panelRefs.current.set(d.key, el); else panelRefs.current.delete(d.key); }}

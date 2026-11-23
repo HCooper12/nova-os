@@ -9,6 +9,8 @@
    contract on HIS settings, so the stage carries Command's own values here.
    Every other colour is the live --nv-* token. */
 .nv-nt.mob, .nv-ph-top { --ph-radius: 10px; --ph-glass: rgba(16, 20, 36, .62); --ph-edge: rgba(130, 175, 255, .24); --ph-sky: #111a32; }
+/* mockup 126's lit glass, the panel that has come forward (its --ph-glass2) */
+.nv-nt.mob { --ph-glass2: rgba(26, 32, 54, .8); }
 
 /* the ground: the mockup's sky over the whole page (no drifting lights, no
    screen-wide embers on the phone: the core carries its own) */
@@ -143,7 +145,8 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 .nv-ph-mini::before, .nv-ph-c::before { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 42%, transparent); }
 .nv-ph-mini::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 1; pointer-events: none; background: linear-gradient(transparent, rgba(12, 15, 26, .96)); }
 .nv-ph-mini .nv-ph-pnl, .nv-ph-c .nv-ph-pnl { -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; background: none; box-shadow: none; }
-.nv-ph-mini .nv-ph-pnl::before, .nv-ph-mini .nv-ph-pnl::after, .nv-ph-c .nv-ph-pnl::before, .nv-ph-c .nv-ph-pnl::after { display: none; }
+.nv-ph-mini .nv-ph-pnl::before, .nv-ph-mini .nv-ph-pnl::after { display: none; }
+.nv-ph-c .nv-ph-pnl::before, .nv-ph-c .nv-ph-pnl::after { opacity: 0; transition: opacity .24s var(--nv-ease); }
 .nv-ph-mini:focus-visible, .nv-ph-c:focus-visible { outline: 2px solid var(--nv-cy); outline-offset: -2px; }
 .nv-ph-mini:active, .nv-ph-c:active { filter: brightness(1.15); }
 
@@ -165,6 +168,20 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 .nv-ph.all .nv-ph-hero, .nv-ph.all .nv-ph-rail { opacity: 0; pointer-events: none; }
 .nv-ph.all .nv-ph-count { transform: translate3d(0, var(--ph-count-dy, -438px), 0); }
 .nv-ph-top.all .nv-ph-spark { display: none; }
+
+/* ---- ENLARGE IN PLACE (mockup 126 state 2): the panel he named comes to the
+   middle of the grid's room at 1.4 times its column, lit; the rest stay put
+   at a tenth. Once a move has run, the board's own timings hold (no deal
+   stagger): 560 ms on the smooth spring for the travel, 240 ms for the dim,
+   which waits 120 ms on the way down and none on the way back. ---- */
+.nv-ph.all .nv-ph-grid[data-moved] .nv-ph-c.in { transition: transform .56s var(--nv-spring-smooth), opacity .24s var(--nv-ease), box-shadow .26s var(--nv-ease), background-color .24s var(--nv-ease); }
+.nv-ph.all .nv-ph-grid[data-big] .nv-ph-c.in:not(.big) { opacity: .1; pointer-events: none; transition-delay: 0s, .12s, 0s, 0s; }
+.nv-ph.all .nv-ph-c.in.big { z-index: 3; transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4));
+  background: color-mix(in srgb, var(--h) 7%, var(--ph-glass2));
+  box-shadow: 0 0 70px -24px var(--h), 0 40px 80px -30px var(--nv-void); }
+.nv-ph.all .nv-ph-c.in.back { z-index: 3; transition-delay: 0s, 0s, .2s, .2s; }
+.nv-ph-c.big::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 60%, transparent), inset 0 1px 0 color-mix(in srgb, var(--nv-ink) 30%, transparent); }
+.nv-ph-c.big .nv-ph-pnl::before, .nv-ph-c.big .nv-ph-pnl::after { opacity: .9; }
 
 /* ---- a panel opened full size over a dimmed stage ---- */
 .nv-ph-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(4, 5, 10, .62); opacity: 0; pointer-events: none; transition: opacity .25s var(--nv-ease); }
@@ -191,5 +208,9 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
   .nv-ph-spark { display: none; }
   .nv-ph-c, .nv-ph.all .nv-ph-c.in { transform: none !important; }
   .nv-ph *, .nv-ph-top *, .nv-nt-ocore .nv-fx-corehit { transition-duration: .2s !important; transition-delay: 0s !important; transition-timing-function: linear !important; }
+  /* an enlarge never travels: it fades out where it was and in where it
+     lands (the fade is the component's), so the place changes at the dip */
+  .nv-ph.all .nv-ph-grid[data-moved] .nv-ph-c.in { transition: transform 0s linear .1s, opacity .2s linear, box-shadow .2s linear, background-color .2s linear !important; }
+  .nv-ph.all .nv-ph-c.in.big { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)) !important; }
 }
 @keyframes nvPhFade { from { opacity: 0; } }

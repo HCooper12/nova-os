@@ -309,6 +309,26 @@ export function stageFrame(width = 1440, height = 900 - STAGE_TITLE) {
   return { cx, cy, s: 0.5, uw: 460, off: 212, mx: cx };
 }
 
+/** THE ENLARGE ON THE STAGE (mockup 126, approved 23 Nov 2026): the panel he
+ *  asks for comes to the free middle under the words, at 1.4 times its slot
+ *  (the mockup's focus 720, 612 on 1440 x 900, placed as stageFrame places
+ *  the core). Pure. */
+export const STAGE_BIG = { scale: 1.4, focusY: 612, ms: 560, dimTo: 0.1, dimDelayMs: 120, dimMs: 240, liftBlur: 4, liftUpMs: 90, liftDownMs: 210, rmFadeMs: 200 };
+export function stageFocus(width = 1440, height = 900 - STAGE_TITLE) {
+  return { cx: Math.round(width / 2), cy: Math.round((STAGE_BIG.focusY / 900) * (height + STAGE_TITLE)) - STAGE_TITLE };
+}
+/** The move that takes a placed slot ({ x, y, w } and its height `h`) to the
+ *  focus, scaled about its centre: { dx, dy, k }. One taller than the room
+ *  above the composer keeps its foot clear of it. Pure. */
+export function stageEnlarge(slot, h, { width = 1440, height = 900 - STAGE_TITLE, scale = STAGE_BIG.scale } = {}) {
+  if (!slot || !(h > 0)) return null;
+  const f = stageFocus(width, height);
+  const bh = h * scale;
+  const foot = height - STAGE.bottomGap + 24;   // the composer's top, less a breath
+  const cy = Math.max(STAGE.top + bh / 2, Math.min(f.cy, foot - bh / 2));
+  return { dx: Math.round(f.cx - (slot.x + slot.w / 2)), dy: Math.round(cy - (slot.y + h / 2)), k: scale };
+}
+
 /** The Earlier chip beside the composer (mockup .earlier: 16 px right of
  *  it, 34 px off the foot) and the point a folding panel flies to. Pure. */
 export function stageChip(width = 1440, height = 900 - STAGE_TITLE) {

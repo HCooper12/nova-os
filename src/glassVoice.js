@@ -195,6 +195,19 @@ export function glassCommand(words, { panels = [], hero = null, history = [] } =
   return null;
 }
 
+// A MOVE THE SCREEN SHOWS IS SILENT (mockup 126, approved 23 Nov 2026: "Nova
+// says nothing: the move is the receipt"). These commands change only what is
+// on the glass, so the change itself is what he is told: no spoken receipt,
+// no island notice, and the stage does not turn to speaking. The camera's own
+// lines (what it boxed, what he is holding) are answers, not moves, and still
+// speak; so does a miss, which moves nothing.
+const DISPLAY_MOVES = new Set(['tidy', 'clear', 'restore', 'history', 'words', 'nowords', 'maximise', 'away', 'bring', 'clear-except']);
+/** True when the command only moves what is on the glass. Pure. */
+export function displayMove(cmd) { return !!cmd && DISPLAY_MOVES.has(cmd.cmd); }
+/** What he hears once a command has run: nothing for a display move, the
+ *  receipt otherwise. Pure. */
+export function glassSpoken(cmd) { return displayMove(cmd) ? '' : glassReceipt(cmd); }
+
 /** The word said back, in code's voice. Pure. */
 export function glassReceipt(cmd) {
   if (!cmd) return '';

@@ -23,6 +23,12 @@ export const PH = {
   allCore: { dy: -22, s: 0.5 }, allCap: { dy: -82, s: 0.8 },
   restTop: 330,
   dealAfter: 600,       // the mockup deals everything out 600 ms after the voice stops
+  // THE ENLARGE (mockup 126, design/mockups/126-voice-driven-display.html M):
+  // to the middle of the grid's room at 1.4 times the column, 560 ms on the
+  // smooth spring, a 4 px blur up in 90 ms and down in 210; the others to a
+  // tenth after 120 ms, over 240; reduced motion a 200 ms cross-fade
+  bigScale: 1.4, moveMs: 560, liftBlur: 4, liftUpMs: 90, liftDownMs: 210,
+  dimTo: 0.1, dimDelayMs: 120, dimMs: 240, rmFadeMs: 200,
 };
 
 // the real core (CoreFace at size 300) drawn the size of the mockup's 150 px
@@ -49,7 +55,30 @@ export function phoneGeometry(width = 402, height = 874) {
     // (the mockup's 246 below the grid's top on 874)
     dealX: (col + PH.gap) / 2,
     dealY: Math.round(h / 2 - 191),
+    // the middle of the grid's room, where an enlarged panel is centred
+    // (mockup 126: 201, 511 on 402 x 874)
+    focusX: w / 2,
+    focusY: (PH.gridTop + h - PH.gridBottom) / 2,
+    room: h - PH.gridTop - PH.gridBottom,
   };
+}
+
+/**
+ * Where a dealt panel goes when he asks for it bigger: its centre to the
+ * middle of the grid's room, `scale` times its column (mockup 126). `cell`
+ * is a phoneColumns cell ({ col, top, h }); `scroll` is the grid's scroll
+ * when it came forward. A panel taller than the room keeps its top in view
+ * and is cut at the foot under the grid's fade. Returns { dx, dy, k } for
+ * translate(dx, dy) scale(k) about the cell's centre. Pure.
+ */
+export function enlargeTo(cell, { colW = 180, gap = PH.gap, focusX = 201, focusY = 511, room = 534, scroll = 0, scale = PH.bigScale } = {}) {
+  if (!cell) return null;
+  const cx = (cell.col ? colW + gap : 0) + colW / 2;
+  const cy = cell.top + cell.h / 2;
+  const tx = focusX - PH.side;
+  const bh = cell.h * scale;
+  const ty = bh > room - 16 ? scroll + 8 + bh / 2 : focusY - PH.gridTop + scroll;
+  return { dx: Math.round(tx - cx), dy: Math.round(ty - cy), k: scale };
 }
 
 /**

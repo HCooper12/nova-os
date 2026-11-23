@@ -12,7 +12,7 @@ import { clockNow } from './speechClock.js';
 import { islandShown, subscribeIslandShown, dismissIsland } from './island.js';
 import { AlertCard } from './AlertCard.jsx';
 import { holdLazy } from './lazyHold.js';
-import { PH, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords } from './phoneStageFacts.js';
+import { PH, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords, enlargeTo } from './phoneStageFacts.js';
 import './novaPhone.css';
 
 // THE LIVING STAGE ON THE PHONE (10 Nov 2026) — mockup 114's phone (`.ph`,
@@ -216,9 +216,16 @@ function useMinute() {
  * the real core's element (told when to shrink), `glassRef` the glass's voice
  * door (src/glassVoice.js).
  */
-export function PhoneStage({ T, S, st, said, close = null, core = null, glassRef = null, outerGlass = null, asks = [] }) {
+export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glassRef = null, outerGlass = null, asks = [] }) {
+  // WRITING IT DOWN IS NOT A NEW TURN (23 Nov 2026, mockup 126). On his iPhone
+  // the Mac writes his words down after he stops ("Writing it down", which
+  // stateOf files under thinking), and only then is there anything to send.
+  // Read as thinking, it cleared the board and dropped the dealt face before
+  // "make that bigger" could reach it. Here it is its own state: the board
+  // stays as it is until a question has really been asked.
+  const S = S0.hearing ? { ...S0, key: 'hearing' } : S0;
   const speaking = S.key === 'speaking';
-  const turning = S.key === 'listening' || S.key === 'thinking' || speaking;
+  const turning = S.key === 'listening' || S.key === 'hearing' || S.key === 'thinking' || speaking;
   const [gone, setGone] = useState(() => new Set());
   const { ordered, away, proposal, turnId } = usePhonePanels(T, S, said, gone);
   const [view, setView] = useState(() => ({ w: typeof window === 'undefined' ? 402 : window.innerWidth, h: typeof window === 'undefined' ? 874 : window.innerHeight }));
@@ -352,6 +359,48 @@ export function PhoneStage({ T, S, st, said, close = null, core = null, glassRef
     return () => document.removeEventListener('keydown', onKey);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- ENLARGE IN PLACE (mockup 126 state 2, approved 23 Nov 2026): on the
+  // dealt board, "make that bigger" brings the panel to the middle of the
+  // grid's room at 1.4 times its column, lit, while the others stay where
+  // they are at a tenth; no scrim, nothing said. "Put it back" returns it
+  // along the same path. The hero face keeps today's full-size open.
+  const [big, setBig] = useState(null);       // { key, st } st: the grid's scroll when it came forward
+  const [back, setBack] = useState(null);     // the key on its way home
+  const [moved, setMoved] = useState(false);  // a move has run on this board: the move's own timings hold
+  const bigKey = all && big && ordered.some((p) => p.key === big.key) ? big.key : null;
+  useEffect(() => { if (!all) { setBig(null); setBack(null); setMoved(false); } }, [all]);
+  useEffect(() => { setBig(null); setBack(null); }, [turnId]);
+  useEffect(() => {
+    if (!back) return undefined;
+    const id = setTimeout(() => setBack(null), PH.moveMs + 60);
+    return () => clearTimeout(id);
+  }, [back]);
+  // the lift: a 4 px blur that comes and goes as it moves (on the filter
+  // alone, so an engine that will not animate it still moves the panel);
+  // reduced motion fades it out where it was and in where it lands
+  const lift = (key) => {
+    const el = gridRef.current?.querySelector(`.nv-ph-c[data-key="${String(key).replace(/["\\]/g, '\\$&')}"]`);
+    if (!el?.animate) return;
+    if (reducedMotion()) { el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: PH.rmFadeMs, easing: 'linear' }); return; }
+    const ease = cssv('--nv-ease') || 'cubic-bezier(.32,.72,0,1)';
+    el.animate([{ filter: 'blur(0px)', easing: ease }, { filter: `blur(${PH.liftBlur}px)`, offset: PH.liftUpMs / (PH.liftUpMs + PH.liftDownMs), easing: ease }, { filter: 'blur(0px)' }], { duration: PH.liftUpMs + PH.liftDownMs });
+  };
+  const enlarge = (key) => {
+    if (bigKey === key) return;
+    if (bigKey) { setBack(bigKey); lift(bigKey); }
+    setMoved(true);
+    setBig({ key, st: gridRef.current?.scrollTop || 0 });
+    lift(key);
+  };
+  const putBack = () => {
+    if (!bigKey) return;
+    setBack(bigKey);
+    lift(bigKey);
+    setBig(null);
+  };
+  const bigCell = bigKey ? cellAt.get(bigKey) : null;
+  const bigTo = bigCell ? enlargeTo(bigCell, { colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room, scroll: big.st }) : null;
+
   // ---- the glass obeys words on the phone too (src/glassVoice.js)
   // What `run` hands back is what he is told (NovaThread.moveGlass): true means
   // something on this stage really moved, so the receipt ("Back as it was.") is
@@ -372,7 +421,9 @@ export function PhoneStage({ T, S, st, said, close = null, core = null, glassRef
         if (openKey && keys.includes(openKey)) setOpenKey(null);
       };
       switch (cmd.cmd) {
-        case 'maximise': { const p = find(cmd.key); if (p) openIt(p.key, null); return !!p; }
+        // on the dealt board it comes forward in place (mockup 126); on the
+        // hero face it opens full size, as before
+        case 'maximise': { const p = find(cmd.key); if (!p) return false; if (all) enlarge(p.key); else openIt(p.key, null); return true; }
         case 'away': putAway([cmd.key]); return true;
         case 'clear': putAway(ordered.map((p) => p.key)); return true;
         case 'clear-except': putAway(ordered.filter((p) => p.key !== cmd.key).map((p) => p.key)); return true;
@@ -387,6 +438,7 @@ export function PhoneStage({ T, S, st, said, close = null, core = null, glassRef
         // the opened panel goes back to its place, as the cross and the scrim
         // close it; with nothing open there is nothing to put back
         case 'restore': {
+          if (bigKey) { putBack(); return true; }
           if (!openKey) return false;
           if (!closing) closeOpen();
           return true;
@@ -482,15 +534,16 @@ export function PhoneStage({ T, S, st, said, close = null, core = null, glassRef
       </div>
 
       {/* everything from this answer, dealt out of the core into two columns */}
-      <div ref={gridRef} className="nv-ph-grid" aria-hidden={!all}>
+      <div ref={gridRef} className="nv-ph-grid" aria-hidden={!all} data-big={bigKey ? '1' : undefined} data-moved={moved ? '1' : undefined}>
         <div className="nv-ph-gridin" style={{ height: gridH }}>
           {ordered.map((p) => {
             const c = cellAt.get(p.key);
             const measured = !!heights[p.key];
             return (
-              <div key={p.key} data-key={p.key} className={`nv-ph-c${measured ? ' in' : ''}`} role="button" tabIndex={all ? 0 : -1}
+              <div key={p.key} data-key={p.key} className={`nv-ph-c${measured ? ' in' : ''}${bigKey === p.key ? ' big' : ''}${back === p.key ? ' back' : ''}`} role="button" tabIndex={all ? 0 : -1}
                 aria-label={`Open ${stageEyebrow(p.card, { today: todayIso() }).tag}`}
-                style={{ '--h': stageHue(p.card, panelHead(p.card).hue), left: c.col ? g.col + PH.gap : 0, top: c.top, height: c.h, '--dx': `${c.dx}px`, '--dy': `${c.dy}px`, '--i': c.i }}
+                style={{ '--h': stageHue(p.card, panelHead(p.card).hue), left: c.col ? g.col + PH.gap : 0, top: c.top, height: c.h, '--dx': `${c.dx}px`, '--dy': `${c.dy}px`, '--i': c.i,
+                  ...(bigKey === p.key && bigTo ? { '--bx': `${bigTo.dx}px`, '--by': `${bigTo.dy}px`, '--bk': bigTo.k } : null) }}
                 onClick={(e) => openIt(p.key, e.currentTarget)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(p.key, e.currentTarget); } }}>
                 <div className="mi"><PhonePanel card={p.card} still T={T} refFn={(el) => { if (el) measureRefs.current.set(p.key, el); else measureRefs.current.delete(p.key); }} /></div>

@@ -2,7 +2,7 @@
 // facts the phone stage is laid out and ordered by, at the mockup's numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PH, PHONE_CORE_SCALE, CAP_MAX, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords } from '../../src/phoneStageFacts.js';
+import { PH, PHONE_CORE_SCALE, CAP_MAX, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords, enlargeTo } from '../../src/phoneStageFacts.js';
 
 test('on the mockup\'s own 402 x 874, the derived numbers are the mockup\'s', () => {
   const g = phoneGeometry(402, 874);
@@ -74,4 +74,25 @@ test('the count row says what a tap does, in plain words', () => {
   assert.deepEqual(countWords('hero', 1), { from: 'From this answer', act: '' });
   assert.deepEqual(countWords('hero', 4), { from: 'From this answer', act: 'See all 4' });
   assert.deepEqual(countWords('all', 4), { from: 'Everything from this answer', act: 'Show latest' });
+});
+
+test('mockup 126: the enlarge goes to the middle of the grid\'s room at 1.4 times the column', () => {
+  const g = phoneGeometry(402, 874);
+  assert.equal(g.focusX, 201); assert.equal(g.focusY, 511); assert.equal(g.room, 534);
+  assert.equal(PH.bigScale, 1.4); assert.equal(PH.moveMs, 560); assert.equal(PH.dimTo, 0.1); assert.equal(PH.dimDelayMs, 120); assert.equal(PH.dimMs, 240);
+  // the sleep panel of the mockup: left column, 154 tall at the column's scale, 244 below the grid's top
+  const cell = { col: 0, top: 244, h: 154 };
+  const m = enlargeTo(cell, { colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room });
+  // its centre lands on 201, 511 of the screen: the grid starts at 16, 244
+  assert.equal(16 + 90 + m.dx, 201); assert.equal(244 + 244 + 77 + m.dy, 511); assert.equal(m.k, 1.4);
+  // the right column comes left by the same rule; a scrolled grid keeps the screen's middle
+  const r = enlargeTo({ col: 1, top: 0, h: 100 }, { colW: 180, scroll: 40 });
+  assert.equal(16 + 190 + 90 + r.dx, 201); assert.equal(244 + 50 + r.dy - 40, 511);
+  // at 375 x 812 the middle moves with the screen
+  const s = phoneGeometry(375, 812);
+  assert.equal(s.focusX, 187.5); assert.equal(s.focusY, 480);
+  // taller than the room: its top stays in view
+  const t = enlargeTo({ col: 0, top: 300, h: 500 }, { colW: 180, room: 534 });
+  assert.equal(300 + 250 + t.dy - 350, 8);
+  assert.equal(enlargeTo(null), null);
 });

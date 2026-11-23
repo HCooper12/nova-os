@@ -215,7 +215,9 @@ export function stageLine(text, spokenTo) {
 export function stateOf({ listening = false, blind = false, hearing = false, busy = false, speaking = false, offline = false, demo = false, failed = false, lastReplyAt = null } = {}) {
   if (offline) return { key: 'offline', word: 'Offline', hint: lastReplyAt ? `last reply ${clock(lastReplyAt)}` : 'reconnect to ask Nova' };
   if (listening) return { key: 'listening', word: 'Listening', hint: blind ? 'tap Nova to send' : 'a pause sends' };
-  if (hearing) return { key: 'thinking', word: 'Writing it down', hint: 'your Mac is listening back' };
+  // `hearing` marks it apart from a turn in flight: his words are still being
+  // written down, nothing has been asked yet (the stage keeps its panels)
+  if (hearing) return { key: 'thinking', word: 'Writing it down', hint: 'your Mac is listening back', hearing: true };
   if (speaking) return { key: 'speaking', word: 'Speaking', hint: 'tap Nova to stop and talk' };
   if (busy) return { key: 'thinking', word: 'Thinking', hint: 'reading your vault' };
   if (failed) return { key: 'failed', word: 'Didn’t arrive', hint: 'try again, or type it' };
