@@ -37,7 +37,7 @@ const ALL = /^(?:all|all of them|everything|them|them all|the (?:lot|rest|screen
 const VERBS = [
   { cmd: 'tidy', re: /^(?:tidy(?: up| it| them| the (?:glass|wall|screen|panels))?|line (?:them|it) up|square (?:them|it) up|neaten (?:it|them|up)|arrange (?:them|the panels))$/ },
   { cmd: 'clear', re: /^(?:clear (?:the )?(?:screen|glass|wall|view|panels|everything|them|it|all)|clear(?: view| up)?|put (?:them|it|everything|the panels) away|close (?:them|everything|the panels|all of them)|take (?:them|it|everything) down|wipe (?:it|the screen))$/ },
-  { cmd: 'restore', re: /^(?:put (?:it|that|them) back|bring (?:it|that|them) back|un ?maximi[sz]e|minimi[sz]e(?: (?:it|that))?|close (?:it|that)|go back|back)$/ },
+  { cmd: 'restore', re: /^(?:restore(?: (?:it|that|them))?|put (?:it|that|them) back|bring (?:it|that|them) back|un ?maximi[sz]e|minimi[sz]e(?: (?:it|that))?|close (?:it|that)|go back|back)$/ },
   { cmd: 'history', re: /^(?:(?:show|open) (?:the )?history|history)$/ },
   // THE CAMERA (8 Nov 2026, Rose's pumpkin reel): open it, close it, box
   // what he names, say what he is holding

@@ -240,6 +240,15 @@ row('6 neighbours, as before', 'show the chart again', 'withAway', { cmd: 'bring
 row('6 neighbours, as before', 'bring up that one', 'awayOnly', { cmd: 'bring', key: 'v1', title: 'Headset share' });
 row('6 neighbours, as before', 'bring back that', 'empty', null);
 
+// ---- 7. "restore", said bare (mockup 126: it joins the restore verbs; the
+// stage that has nothing to put back answers false and the words go on)
+for (const st of SOME_STAGES) {
+  row('7 restore, said bare', 'restore', st, RESTORE);
+  row('7 restore, said bare', 'Restore it, please.', st, RESTORE);
+}
+row('7 restore, said bare', 'restore my energy after a bad night', 'threeUp', null);
+row('7 restore, said bare', 'how do I restore a backup', 'threeUp', null);
+
 const show = (v) => (v == null ? 'null' : JSON.stringify(v));
 for (const [section, rows] of SECTIONS) {
   test(`glass grammar: ${section}`, () => {

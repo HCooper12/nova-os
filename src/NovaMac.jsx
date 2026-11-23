@@ -811,7 +811,9 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
       switch (cmd.cmd) {
         case 'tidy': setTidy(true); return true;
         case 'clear': { const keys = up.filter((d) => !d.pinned).map((d) => d.key); if (keys.length) putAway(keys); setOpenKey(null); setBig(null); return true; }
-        case 'restore': { if (bigKey) { putBack(); return true; } setOpenKey(null); return true; }
+        // honest, as the phone (23 Nov 2026): with nothing enlarged or open
+        // there is nothing to put back, so his words go on to Nova
+        case 'restore': { if (bigKey) { putBack(); return true; } if (!openKey) return false; setOpenKey(null); return true; }
         case 'history': setHist(true); return true;
         case 'words': setHist(true); return true;
         case 'camera-on': setCamera(true); T.see?.({ warm: true }).catch(() => {}); return true;
@@ -846,7 +848,10 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
         case 'maximise': if (stageOn) enlarge(cmd.key); else setOpenKey(cmd.key); return true;
         case 'away': putAway([cmd.key]); return true;
         case 'bring': {
+          // one still up has nothing to come back from; only what he put away returns
+          if (up.some((w) => w.key === cmd.key)) return false;
           const h = wallHistory.find((x) => x.key === cmd.key);
+          if (!h && !gone.has(cmd.key)) return false;
           setGone((g) => { const n = new Set(g); n.delete(cmd.key); return n; });
           if (h && !up.some((w) => w.key === cmd.key) && !lookupCards.some((l) => l.key === cmd.key) && !allModel.some((p) => p.key === cmd.key)) setBrought((b) => new Map(b).set(cmd.key, h.card));
           return true;
