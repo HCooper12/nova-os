@@ -197,7 +197,10 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
   box-shadow: 0 0 70px -24px var(--h), 0 40px 80px -30px var(--nv-void); }
 .nv-ph.all .nv-ph-c.in.back { z-index: 3; transition-delay: 0s, 0s, .2s, .2s; }
 .nv-ph-c.big::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 60%, transparent), inset 0 1px 0 color-mix(in srgb, var(--nv-ink) 30%, transparent); }
-.nv-ph-c.big .nv-ph-pnl::before, .nv-ph-c.big .nv-ph-pnl::after { opacity: .9; }
+/* the lit corners sit on the panel's edge, so the panel that came forward
+   lets them out past its clip (its copy is exactly the cell's size) */
+.nv-ph-c.big { overflow: visible; }
+.nv-ph-c.big .nv-ph-pnl::before, .nv-ph-c.big .nv-ph-pnl::after { opacity: .9; z-index: 3; }
 
 /* ---- a panel opened full size over a dimmed stage ---- */
 .nv-ph-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(4, 5, 10, .62); opacity: 0; pointer-events: none; transition: opacity .25s var(--nv-ease); }
