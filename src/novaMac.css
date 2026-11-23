@@ -475,9 +475,14 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 .nv-mac-steth { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: visible; }
 .nv-mac-steth path { fill: none; stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .5s var(--nv-ease), opacity .2s var(--nv-ease-exit); }
 .nv-mac-steth path.on { stroke-dashoffset: 0; opacity: .7; }
-.nv-mac-sslot { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transform: translate3d(var(--ex, 0), var(--ey, 0), 0) scale(.92); filter: blur(3.5px);
+/* THE ARRIVAL (mockup 126 state 4): in its own place, out of blur, slightly
+   small to full size; no rise from the core. Opacity 320 ms on the ease,
+   scale .94 to 1 over 560 ms on the smooth spring, blur 12 px to 0 over
+   420 ms; panels that arrive together 45 ms apart (--i, capped at 315). */
+.nv-mac-sslot { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transform: scale(.94); filter: blur(12px);
   transition: opacity .22s var(--nv-ease-exit), transform .22s var(--nv-ease-exit), filter .22s var(--nv-ease-exit); }
-.nv-mac-sslot.in { opacity: 1; pointer-events: auto; transform: none; filter: none; transition: opacity .32s var(--nv-ease), transform .56s var(--nv-spring-smooth), filter .32s var(--nv-ease); }
+.nv-mac-sslot.in { opacity: 1; pointer-events: auto; transform: none; filter: none; --at: calc(min(var(--i, 0), 7) * 45ms);
+  transition: opacity .32s var(--nv-ease) var(--at), transform .56s var(--nv-spring-smooth) var(--at), filter .42s var(--nv-ease) var(--at); }
 .nv-mac-sslot.fold { opacity: 0; pointer-events: none; transform: translate3d(var(--fx, 0), var(--fy, 0), 0) scale(.2); filter: blur(3px); transition: opacity .34s var(--nv-ease-exit), transform .4s var(--nv-ease), filter .34s var(--nv-ease-exit); }
 .nv-mac-sslot.lit, .nv-mac-sslot.open { z-index: 2; }
 .nv-mac-sslot .nv-mac-pnl, .nv-mac-sslot .nv-mac-pnl.in { width: 100%; padding: 14px 16px 16px; filter: none; opacity: .78; transform: rotateY(var(--ry, 0deg));

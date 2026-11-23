@@ -107,3 +107,22 @@ test('mockup 126 state 7: his command\'s words, 200 ms in, held 1.6 s, 300 ms ou
   const b = thread.indexOf('glass.heard?.(t);', a);
   assert.ok(a > 0 && b > a && b < thread.indexOf('glassSpoken(cmd)', a), 'heard runs after a command ran, before its line');
 });
+
+test('mockup 126 state 4: a panel arrives in its own place, out of blur, on the phone and the Mac', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ph = readFileSync(new URL('../../src/novaPhone.css', import.meta.url), 'utf8');
+  const mac = readFileSync(new URL('../../src/novaMac.css', import.meta.url), 'utf8');
+  // the phone: three single-property animations with the mockup's values; no flight, no spark
+  assert.match(ph, /@keyframes nvPhArriveO \{ from \{ opacity: 0; \} \}/);
+  assert.match(ph, /@keyframes nvPhArriveS \{ from \{ transform: scale\(\.94\); \} \}/);
+  assert.match(ph, /@keyframes nvPhArriveB \{ from \{ filter: blur\(12px\); \} \}/);
+  assert.match(ph, /\.nv-ph-heroin \{[^}]*nvPhArriveO \.32s var\(--nv-ease\) both, nvPhArriveS \.56s var\(--nv-spring-smooth\) both, nvPhArriveB \.42s var\(--nv-ease\) both/);
+  assert.doesNotMatch(ph, /nvPhHeroIn|nv-ph-spark|translate3d\(0, -300px/);
+  // the board: in place, 45 ms apart, capped at 315
+  assert.match(ph, /\.nv-ph-c \{[^}]*transform: scale\(\.94\); filter: blur\(12px\)/);
+  assert.match(ph, /\.nv-ph\.all \.nv-ph-c\.in \{[^}]*--at: calc\(min\(var\(--i\), 7\) \* 45ms\);\s*transition: opacity \.32s var\(--nv-ease\) var\(--at\), transform \.56s var\(--nv-spring-smooth\) var\(--at\), filter \.42s var\(--nv-ease\) var\(--at\)/);
+  // the Mac: the same values, and no rise from the core
+  assert.match(mac, /\.nv-mac-sslot \{[^}]*opacity: 0; transform: scale\(\.94\); filter: blur\(12px\)/);
+  assert.match(mac, /\.nv-mac-sslot\.in \{[^}]*transition: opacity \.32s var\(--nv-ease\) var\(--at\), transform \.56s var\(--nv-spring-smooth\) var\(--at\), filter \.42s var\(--nv-ease\) var\(--at\)/);
+  assert.doesNotMatch(mac, /\.nv-mac-sslot \{[^}]*var\(--ex/);
+});

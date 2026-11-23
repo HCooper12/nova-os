@@ -124,14 +124,21 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 
 /* ---- the hero: out of the core, large ---- */
 .nv-ph-hero { position: absolute; left: 16px; right: 16px; top: 322px; bottom: 236px; display: flex; flex-direction: column; justify-content: center; transition: opacity .25s var(--nv-ease); }
-.nv-ph-heroin { cursor: pointer; -webkit-tap-highlight-color: transparent; transform-origin: 50% 50%; animation: nvPhHeroIn .7s var(--nv-spring-bouncy) both; }
+/* THE ARRIVAL (mockup 126 state 4, his choice 23 Nov 2026; it replaces 114's
+   flight from the core): a panel comes in where it will stay, out of blur,
+   slightly small and clear to full size and sharp. Opacity 320 ms on the
+   ease, scale .94 to 1 over 560 ms on the smooth spring, blur 12 px to 0 over
+   420 ms; a board 45 ms apart. No travel, no bounce, no spark. Three
+   animations, one property each, so an engine that drops the blur still
+   fades and grows the panel. */
+@keyframes nvPhArriveO { from { opacity: 0; } }
+@keyframes nvPhArriveS { from { transform: scale(.94); } }
+@keyframes nvPhArriveB { from { filter: blur(12px); } }
+.nv-ph-heroin { cursor: pointer; -webkit-tap-highlight-color: transparent; transform-origin: 50% 50%;
+  animation: nvPhArriveO .32s var(--nv-ease) both, nvPhArriveS .56s var(--nv-spring-smooth) both, nvPhArriveB .42s var(--nv-ease) both; }
 .nv-ph-heroin:focus-visible { outline: 2px solid var(--nv-cy); outline-offset: 2px; border-radius: var(--ph-radius); }
 .nv-ph-hero .nv-ph-pnl::before, .nv-ph-hero .nv-ph-pnl::after { opacity: .9; }
 .nv-ph-fit.cut { overflow: hidden; border-radius: var(--ph-radius); -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), transparent); mask-image: linear-gradient(#000 calc(100% - 34px), transparent); }
-@keyframes nvPhHeroIn { from { opacity: 0; transform: translate3d(0, -300px, 0) scale(.14); filter: blur(10px); } }
-.nv-ph-spark { position: fixed; left: calc(50% - 45px); top: 88px; width: 90px; height: 90px; border-radius: 50%; border: 2px solid var(--h, var(--nv-cy)); opacity: 0; pointer-events: none; z-index: 16; }
-.nv-ph-spark.go { animation: nvPhSpark .7s var(--nv-ease) both; }
-@keyframes nvPhSpark { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(1.9); } }
 
 /* ---- the count row: the one control that opens everything ---- */
 .nv-ph-count { position: absolute; left: 20px; right: 20px; bottom: 192px; height: 44px; z-index: 4; display: flex; align-items: center; justify-content: space-between; padding: 0; border: 0; background: none; cursor: pointer;
@@ -148,8 +155,8 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 .nv-ph-mini.in { visibility: visible; }
 .nv-ph-mini .mi, .nv-ph-c .mi { width: 280px; transform-origin: 0 0; }
 .nv-ph-mini .mi { transform: scale(var(--ph-minik, .5714)); }
-.nv-ph-mini.in .mi { animation: nvPhMiniIn .5s var(--nv-spring-bouncy) both; }
-@keyframes nvPhMiniIn { from { opacity: 0; transform: translate3d(0, -30px, 0) scale(.42); } }
+.nv-ph-mini.in .mi { animation: nvPhArriveO .32s var(--nv-ease) both, nvPhArriveMini .56s var(--nv-spring-smooth) both, nvPhArriveB .42s var(--nv-ease) both; }
+@keyframes nvPhArriveMini { from { transform: scale(calc(var(--ph-minik, .5714) * .94)); } }
 .nv-ph-mini::before, .nv-ph-c::before { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 42%, transparent); }
 .nv-ph-mini::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 1; pointer-events: none; background: linear-gradient(transparent, rgba(12, 15, 26, .96)); }
 .nv-ph-mini .nv-ph-pnl, .nv-ph-c .nv-ph-pnl { -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; background: none; box-shadow: none; }
@@ -165,17 +172,18 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 .nv-ph-gridin { position: relative; }
 .nv-ph-c { position: absolute; width: var(--ph-col, 180px); border-radius: var(--ph-radius); overflow: hidden; cursor: pointer; opacity: 0; -webkit-tap-highlight-color: transparent;
   background: color-mix(in srgb, var(--h) 7%, rgba(18, 22, 36, .92));
-  transform: translate3d(var(--dx), var(--dy), 0) scale(.5); transition: transform .25s var(--nv-ease-exit), opacity .18s var(--nv-ease); }
+  transform: scale(.94); filter: blur(12px); transition: transform .25s var(--nv-ease-exit), opacity .18s var(--nv-ease), filter .18s var(--nv-ease); }
 .nv-ph-c .mi { transform: scale(var(--ph-colk, .6429)); }
 .nv-ph.all .nv-ph-grid { opacity: 1; pointer-events: auto; }
-.nv-ph.all .nv-ph-c.in { opacity: 1; transform: none; transition: transform .62s var(--nv-spring-bouncy) calc(var(--i) * 45ms), opacity .22s var(--nv-ease) calc(var(--i) * 45ms); }
+/* the board arrives in its own places (mockup 126 state 4), 45 ms apart, capped at 315 */
+.nv-ph.all .nv-ph-c.in { opacity: 1; transform: none; filter: none; --at: calc(min(var(--i), 7) * 45ms);
+  transition: opacity .32s var(--nv-ease) var(--at), transform .56s var(--nv-spring-smooth) var(--at), filter .42s var(--nv-ease) var(--at); }
 .nv-ph.all .nv-ph-st { opacity: 0; }
 .nv-ph.all .nv-ph-cap { transform: translate3d(0, -82px, 0) scale(.8); }
 /* held over the grid, the last sentence keeps two lines (the mockup's is one) */
 .nv-ph.all .nv-ph-cap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 0; }
 .nv-ph.all .nv-ph-hero, .nv-ph.all .nv-ph-rail { opacity: 0; pointer-events: none; }
 .nv-ph.all .nv-ph-count { transform: translate3d(0, var(--ph-count-dy, -438px), 0); }
-.nv-ph-top.all .nv-ph-spark { display: none; }
 
 /* ---- ENLARGE IN PLACE (mockup 126 state 2): the panel he named comes to the
    middle of the grid's room at 1.4 times its column, lit; the rest stay put
@@ -213,8 +221,8 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 /* ---- reduced motion: every move becomes a short fade ---- */
 @media (prefers-reduced-motion: reduce) {
   .nv-ph-heroin, .nv-ph-mini.in .mi, .nv-ph-feed, .nv-ph-cap .you { animation: nvPhFade .2s linear both; }
-  .nv-ph-spark { display: none; }
-  .nv-ph-c, .nv-ph.all .nv-ph-c.in { transform: none !important; }
+  .nv-ph-mini.in .mi { transform: scale(var(--ph-minik, .5714)); }
+  .nv-ph-c, .nv-ph.all .nv-ph-c.in { transform: none !important; filter: none !important; }
   .nv-ph *, .nv-ph-top *, .nv-nt-ocore .nv-fx-corehit { transition-duration: .2s !important; transition-delay: 0s !important; transition-timing-function: linear !important; }
   /* an enlarge never travels: it fades out where it was and in where it
      lands (the fade is the component's), so the place changes at the dip */

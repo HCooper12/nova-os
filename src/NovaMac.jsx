@@ -525,9 +525,11 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
     if (Object.keys(add).length) setHeights((h) => ({ ...h, ...add }));
   }, [stageOn, arrivals]); // eslint-disable-line react-hooks/exhaustive-deps
   const [shown, setShown] = useState(() => new Set());
+  const arriveAt = useRef(new Map());
   useEffect(() => {
     if (!stageOn) { setShown((x) => (x.size ? new Set() : x)); return undefined; }
-    const go = () => setShown((x) => { const add = plan.filter((l) => !x.has(l.key)); if (!add.length) return x; const n = new Set(x); add.forEach((l) => n.add(l.key)); return n; });
+    // panels that arrive together come 45 ms apart, in the plan's order (mockup 126)
+    const go = () => setShown((x) => { const add = plan.filter((l) => !x.has(l.key)); if (!add.length) return x; const n = new Set(x); add.forEach((l, i) => { n.add(l.key); arriveAt.current.set(l.key, i); }); return n; });
     // one frame at its spot, then it arrives (a timer stands in when frames are held back)
     const id = requestAnimationFrame(go);
     const t = setTimeout(go, 34);
@@ -1131,7 +1133,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
             const to = isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h }) : null;
             return (
               <div key={d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${back === d.key ? ' back' : ''}`}
-                style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg`,
+                style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg`, '--i': arriveAt.current.get(d.key) || 0,
                   ...(to ? { '--bx': `${to.dx}px`, '--by': `${to.dy}px`, '--bk': to.k } : null) }}
                 aria-hidden={l.folded || undefined}>
                 <MacPanel d={d} wall stage={stageEyebrow(d.card, { today: todayIso() })} openRect={wallOpenRect(view.w, view.h)} arriving={!speaking && !!d.card.lookup && !(T.lookup?.done ?? true)}

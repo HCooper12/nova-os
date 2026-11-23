@@ -570,7 +570,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
         )}
       </div>
 
-      {/* the hero: the newest panel, large, out of the core */}
+      {/* the hero: the newest panel, large, arriving in its own place (mockup 126) */}
       <div className="nv-ph-hero" data-key={heroKey || ''} style={hero ? { '--h': stageHue(hero.card, panelHead(hero.card).hue) } : undefined}>
         {hero && (
           <div key={heroKey} className="nv-ph-heroin" role="button" tabIndex={0} aria-label={`${stageEyebrow(hero.card, { today: todayIso() }).tag}. Tap to open`}
@@ -625,12 +625,12 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
         </div>
       </div>
 
-      {/* over everything (the core and the composer too): the spark where the
-          hero leaves the core, and one panel opened full size over a dimmed
-          stage (~60%: the figure/ground law) */}
+      {/* over everything (the core and the composer too): one panel opened
+          full size over a dimmed stage (~60%: the figure/ground law). The
+          spark where the hero left the core went with 114's flight (mockup
+          126: a panel arrives in its own place) */}
       {typeof document !== 'undefined' && createPortal(
         <div className={`nv-ph-top${all ? ' all' : ''}${openKey ? ' opened' : ''}${closing ? ' closing' : ''}`} style={{ '--ph-openw': `${g.openW}px` }}>
-          {hero && <span key={heroKey} className="nv-ph-spark go" style={{ '--h': stageHue(hero.card, panelHead(hero.card).hue) }} aria-hidden="true" />}
           <div className="nv-ph-scrim" onClick={closeOpen} aria-hidden="true" data-sheet-close="" />
           {openP && (
         <div ref={openRef} className="nv-ph-open" role="dialog" aria-modal="true" data-sheet="root" aria-label={stageEyebrow(openP.card, { today: todayIso() }).tag} style={{ '--h': stageHue(openP.card, panelHead(openP.card).hue) }}>
