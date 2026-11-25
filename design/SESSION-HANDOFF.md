@@ -11,6 +11,13 @@ the session log at the foot is append-only.
 
 ---
 
+## 26 Nov 2026 (mentors session): LONGER VIDEOS CARRY MORE TAKEAWAYS, OLDER ROWS OPEN ON A TAP (PUSHED, SERVED), THE REVIEW CARD SAYS "YOU" (SERVER, LIVE ON THE MAC)
+
+- Pushed with his yes: 5404eec2 (three takeaways under 20 min, four under 45, five beyond; `briefWant`) and 5ec5b763 (a compact News row opens into its full tile). Deploy green; the served NewsPage file holds the row change. Not seen on his phone.
+- His second yes: the review card speaks to him as "you". Commit 11198ecb (server only, so nothing to push for him to see it, but it is local and NOT pushed). The prompts for questions, the weave's "why" and the research answer say "you"; a "use" question with he/his is dropped by code. The one-off POST /api/mentors/jefferson-fisher/reword ran on his real data: 29 of 30 whys reworded (the two left with "his" mean Kwik and Greene, correctly), 58 questions cleared and rewritten, $0.14 in all. R171.1 (answered, my 25 Nov Research test) keeps the question as it was asked.
+- Local main = origin/main + the other session's nine mockup-126 commits (not mine to push) + 11198ecb.
+- Still open: his open "Pull A — makeup" workout session (11+ hours on 25 Nov); untested on device: audio from a tap, edge swipe, sheet drag, dictation.
+
 ## 25 Nov 2026 (Fable 5.2, mentors session): FISHER'S CATALOGUE IS WOVEN (197); MENTORS NEWS IS BUILT, SERVER LIVE ON THE MAC, CLIENT COMMITTED AND NOT PUSHED; HIS DECISIONS OWED
 
 **State.**
