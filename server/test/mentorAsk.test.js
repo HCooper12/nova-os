@@ -180,6 +180,43 @@ test('questions: one call for every new item that lacks them, the weave question
   assert.equal(asks.length, 0);
 });
 
+test('reword: the review items speak to him as "you"; a why that means the speaker stays, a bad reword is dropped, a "he" use question is cleared and written again', async () => {
+  const b = fixtureBook();
+  b.raised[0].why = 'A named study that touches his notes on habit formation.';
+  b.raised[1].why = 'It bears on how he thinks about leadership at work.';
+  b.raised[2].why = 'Sam Host cites his own book here, which is worth checking.';
+  b.raised[0].questions = { true: 'Does the interval change the effect?', deeper: 'Where does the weekly gratitude idea come from in research?', use: 'How could he try a weekly gratitude entry this week?' };
+  await seed({ book: b });
+  install(() => answer({ items: [
+    { rid: 'R1.1', why: 'A named study that touches your notes on habit formation.' },
+    { rid: 'R1.2', why: 'It bears on how you think about leadership at work, and it is also a much longer line now than it was before.' },
+    { rid: 'R1.3', why: 'Sam Host cites his own book here, which is worth checking.' },
+  ] }));
+  const r = await A.rewordForYou('sam', { vaultPath: vault });
+  assert.equal(asks.length, 1);
+  assert.match(asks[0].prompt, /^R1\.3 \| speaker: Sam Host \| Sam Host cites his own book/m);
+  assert.doesNotMatch(asks[0].prompt, /^R1\.4 \|/m, 'a why with no he or his is not sent');
+  assert.deepEqual([r.sent, r.reworded, r.dropped, r.cleared], [3, 1, 1, 1]);
+  assert.equal((await item('R1.1')).why, 'A named study that touches your notes on habit formation.');
+  assert.equal((await item('R1.2')).why, 'It bears on how he thinks about leadership at work.', 'a reword that changes more is dropped, the line stays');
+  assert.equal((await item('R1.3')).why, 'Sam Host cites his own book here, which is worth checking.');
+  assert.deepEqual((await item('R1.1')).questions, { true: 'Does the interval change the effect?', deeper: 'Where does the weekly gratitude idea come from in research?', use: null });
+  assert.match(page(), /touches your notes on habit formation/, 'the page is rendered again');
+  // the questions call writes it again, and a "he" reply is dropped
+  install(() => answer({ items: [{ rid: 'R1.1', use: 'How could you try a weekly gratitude entry this week?' }] }));
+  await A.ensureQuestions('sam');
+  assert.match(asks[0].prompt, /speak to him as "you"/);
+  assert.equal((await item('R1.1')).questions.use, 'How could you try a weekly gratitude entry this week?');
+  assert.ok(A.questionFailures('How could he try a weekly gratitude entry this week?', 'use').some((f) => /"you"/.test(f)));
+  assert.deepEqual(A.questionFailures('What does he mean by looping for understanding?', 'deeper'), [], 'he may name the speaker');
+  assert.ok(A.questionFailures('How would the owner use this idea at work?', 'deeper').length);
+  // nothing left in the third person: no call, nothing written
+  install(() => { throw new Error('no call'); });
+  b.raised.forEach((x) => { x.why = 'Worth a look for the reason given here.'; delete x.questions; });
+  fs.writeFileSync(path.join(dir, 'mentors', 'books', 'sam.json'), JSON.stringify(b));
+  assert.deepEqual(await A.rewordForYou('sam', { vaultPath: vault }), { sent: 0, reworded: 0, dropped: 0, cleared: 0, costUsd: 0, model: null });
+});
+
 test('questions: the checks', () => {
   assert.deepEqual(A.questionFailures('Is the evidence for this claim any good at all?'), []);
   assert.ok(A.questionFailures('Is it true').some((f) => /does not end/.test(f)));

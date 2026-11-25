@@ -215,8 +215,15 @@ export async function listRaisedViews(personId) {
 
 /* -------------------------------- questions -------------------------------- */
 
-/** The checks one question must pass; [] when it is good. */
-export function questionFailures(q) {
+// The reader named in the third person. Any question may say "he" of the
+// speaker, so only "the owner" is refused everywhere; a "use" question is
+// always about the reader, so there "he", "his" and "him" are refused too.
+const OWNER_WORDS = /\bthe (vault )?owner\b/i;
+const THIRD_PERSON = /\b(he|his|him|himself)\b/i;
+
+/** The checks one question must pass; [] when it is good. The review card
+ *  speaks to him as "you" (his call, 26 Nov 2026). */
+export function questionFailures(q, kind = null) {
   if (typeof q !== 'string') return ['it is not a string'];
   const t = one(q);
   const f = [];
@@ -224,6 +231,7 @@ export function questionFailures(q) {
   const n = wordCount(t);
   if (n < 5 || n > 30) f.push(`it has ${n} words; a question has 5 to 30`);
   if (hasDash(t)) f.push('it holds a dash');
+  if (OWNER_WORDS.test(t) || (kind === 'use' && THIRD_PERSON.test(t))) f.push('it speaks of the reader as he or the owner; it says "you"');
   return f;
 }
 
@@ -239,9 +247,10 @@ function questionsPrompt(book, items) {
   return [
     `These ideas were raised for the owner of a personal knowledge vault to review. They come from videos of ${book.name}.`,
     'For each item, write ONLY the questions it is MISSING. Each is one plain question that research can answer: at most 30 words and at least 5, ending with "?", with no dashes.',
+    'The questions are read by the owner: speak to him as "you" and "your", never "he", "his" or "the owner". "He" or "she" may still name the speaker of the video.',
     '- "true": is the claim true; what does the evidence say?',
     '- "deeper": where does the idea come from; what else is known about it?',
-    '- "use": how would he use it in a real conversation this week?',
+    '- "use": how would you use it in a real conversation this week?',
     '',
     'Reply with one JSON object and nothing else, one entry per item, with only its missing keys:',
     '{"items": [{"rid": "R2.1", "deeper": "...", "use": "..."}]}',
@@ -281,7 +290,7 @@ export async function ensureQuestions(personId) {
     const keep = {};
     for (const k of kinds) {
       if (e[k] == null) continue;
-      if (questionFailures(e[k]).length) { dropped += 1; continue; }
+      if (questionFailures(e[k], k).length) { dropped += 1; continue; }
       keep[k] = one(e[k]);
     }
     got.set(e.rid, { ...(got.get(e.rid) || {}), ...keep });
@@ -300,6 +309,82 @@ export async function ensureQuestions(personId) {
   return { asked: need.length, written, dropped, missing, costUsd: round4(r.usd), model: r.answeredBy || model };
 }
 
+/* ------------------------------ speak to "you" ------------------------------ */
+
+/** The checks one reworded "why" must pass against the line it replaces. */
+export function rewordFailures(before, after) {
+  if (typeof after !== 'string') return ['it is not a string'];
+  const t = one(after);
+  const f = [];
+  const n = wordCount(t);
+  if (n < 5) f.push(`it has ${n} words; a "why" has at least 5`);
+  if (Math.abs(n - wordCount(one(before))) > 4) f.push('it changes more than the words that name the reader');
+  if (hasDash(t)) f.push('it holds a dash');
+  if (OWNER_WORDS.test(t)) f.push('it still says "the owner"');
+  return f;
+}
+
+/**
+ * Puts the review items that were written before his 26 Nov call into the
+ * second person, so the card speaks to him as "you":
+ * - every "why" that names him in the third person is reworded in ONE call
+ *   (only the words that mean him change; "his" of the speaker stays), each
+ *   checked by code and dropped (left as it was) when it fails;
+ * - an open item's "use" question that says he/his, or any question that says
+ *   "the owner", is cleared, so the questions call writes it again in the
+ *   new words (an item already asked keeps what he asked).
+ * Writes through the guarded path, so the mentor page is rendered again.
+ * Returns { sent, reworded, dropped, cleared, costUsd, model }.
+ */
+export async function rewordForYou(personId, { vaultPath } = {}) {
+  if (!laneEnabled(BRIEF_LANE)) throw laneOffError(BRIEF_LANE);
+  const book = await getBook(personId);
+  const raised = book?.raised || [];
+  if (!raised.length) return { sent: 0, reworded: 0, dropped: 0, cleared: 0, costUsd: 0, model: null };
+  const send = raised.filter((r) => THIRD_PERSON.test(one(r.why)) || OWNER_WORDS.test(one(r.why)));
+  const got = new Map();
+  let dropped = 0;
+  let usd = 0;
+  let model = null;
+  if (send.length) {
+    const choice = mentorModelChoice(BRIEF_LANE);
+    if (choice.why) console.log(`mentorAsk: ${choice.why}`);
+    const prompt = [
+      `Each line below says why an idea from a video of ${book.name} was raised for the owner of a personal knowledge vault to review. The owner reads them himself, so they must speak to him as "you" and "your".`,
+      'Rewrite each line, changing ONLY the words that mean the owner ("he", "his", "him", "the owner") into "you" and "your", and the verb that goes with them. Keep every other word as it is. A "he" or "his" that means the speaker or someone else in the video stays as it is.',
+      'Reply with one JSON object and nothing else, one entry per line: {"items": [{"rid": "R2.1", "why": "..."}]}',
+      '',
+      'LINES',
+      ...send.map((r) => `${r.rid} | speaker: ${one(r.by) || 'unclear'} | ${one(r.why)}`),
+    ].join('\n');
+    const r = await call(BRIEF_LANE, prompt, { model: choice.model, what: 'the reword call' });
+    usd = r.usd;
+    model = r.answeredBy || choice.model;
+    const reply = parseReply(r.text);
+    if (!reply || !Array.isArray(reply.items)) throw new Error(`the reword call answered without an "items" list (it began "${one(r.text).slice(0, 80)}")`);
+    const before = new Map(send.map((x) => [x.rid, one(x.why)]));
+    for (const e of reply.items) {
+      if (!before.has(e?.rid)) continue;
+      if (rewordFailures(before.get(e.rid), e.why).length) { dropped += 1; continue; }
+      if (one(e.why) !== before.get(e.rid)) got.set(e.rid, one(e.why));
+    }
+  }
+  const stale = (item) => {
+    if ((item.status || 'new') !== 'new' || !item.questions) return [];
+    return QUESTION_KINDS.filter((k) => k !== 'true' && item.questions[k] && questionFailures(item.questions[k], k).length);
+  };
+  const cleared = raised.reduce((n, r) => n + stale(r).length, 0);
+  if (!got.size && !cleared) return { sent: send.length, reworded: 0, dropped, cleared: 0, costUsd: round4(usd), model };
+  let reworded = 0;
+  await changeRaised(personId, raised[0].rid, (_item, b) => {
+    for (const item of b.raised || []) {
+      if (got.has(item.rid)) { item.why = got.get(item.rid); reworded += 1; }
+      for (const k of stale(item)) item.questions[k] = null;
+    }
+  }, { vaultPath });
+  return { sent: send.length, reworded, dropped, cleared, costUsd: round4(usd), model };
+}
+
 /* --------------------------------- research -------------------------------- */
 
 const researchJobs = registerJobMap('mentorResearch', new Map()); // "personId/rid" -> { status, promise }
@@ -311,8 +396,8 @@ export function _resetAskForTests() { researchJobs.clear(); }
 const KIND_ASK = {
   true: 'Is the claim true? Say what the evidence says. Start the answer with one verdict word and a full stop: "Yes.", "No.", "Partly." or "Unproven.".',
   deeper: 'Where does the idea come from, and what else is known about it?',
-  use: 'How would he use it in a real conversation this week? The answer may rest on the transcript alone.',
-  own: 'Answer his own question.',
+  use: 'How would you use it in a real conversation this week? The answer may rest on the transcript alone.',
+  own: 'Answer the question as it is asked.',
 };
 
 const urlSeen = (url, seen) => {
@@ -377,7 +462,7 @@ function researchPrompt({ item, book, title, around, kind, question }) {
     '',
     'Reply with one JSON object and nothing else:',
     '{"answer": "...", "sources": [{"title": "...", "url": "https://..."}]}',
-    `- answer: at most ${ANSWER_WORDS} words, plain sentences, no dashes, no markdown.`,
+    `- answer: at most ${ANSWER_WORDS} words, plain sentences, no dashes, no markdown. It is read by the person who asked: speak to him as "you", never "he" or "the owner".`,
     `- sources: 1 to 3${kind === 'use' || kind === 'own' ? ' (for this question they may be empty when the answer rests on the transcript)' : ''}; each a page your search found or you opened, its URL exactly as you found it; the title as a person would cite it ("Lyubomirsky, Sheldon and Schkade, 2005"), at most ${TITLE_CHARS} characters.`,
   ].join('\n');
 }

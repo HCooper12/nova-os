@@ -11,7 +11,7 @@ import {
   queueStatus, pauseQueue, allowReading, setCeilings, retrySource, retryWeave, briefNow, researchRaised,
 } from '../lib/mentorQueue.js';
 import { getBook, listWeaves, undoWeave, weekSummary, setRaisedStatus, RAISED_STATUSES } from '../lib/mentorWeave.js';
-import { listRaisedViews, raisedView, researching } from '../lib/mentorAsk.js';
+import { listRaisedViews, raisedView, researching, rewordForYou, ensureQuestions } from '../lib/mentorAsk.js';
 import { newsFeed, newsVideo, transcriptAround } from '../lib/mentorNews.js';
 
 // MENTORS: the people Nova studies (lib/mentorPeople.js), the register of
@@ -38,6 +38,7 @@ import { newsFeed, newsVideo, transcriptAround } from '../lib/mentorNews.js';
 //   POST /mentors/weave/undo     {batchId}             one batch taken back out
 //   GET  /mentors/:id/week       what was woven in the last 7 days, counted
 //   GET  /mentors/:id/raised     what was raised for his review, every status, newest first
+//   POST /mentors/:id/reword                 the review items into "you" (one-off, 26 Nov)
 //   POST /mentors/:id/raised/:rid {status}             new, kept or dismissed ("Ask more" is new)
 //   POST /mentors/:id/raised/:rid/research {kind, question}  research starts; the answer lands later
 //   GET  /mentors/news                                 the News feed: videos, learned, raised
@@ -277,6 +278,22 @@ export function mentorsRouter(vaultPath) {
       if (!(await known(req, res))) return;
       res.json({ raised: await listRaisedViews(req.params.id) });
     } catch (err) { fail(res, err); }
+  });
+
+  // the review items written before 26 Nov, put into "you" (rewordForYou),
+  // then the questions it cleared written again in the new words
+  router.post('/mentors/:id/reword', async (req, res) => {
+    try {
+      if (!(await known(req, res))) return;
+      if (!vaultPath) return res.status(500).json({ error: 'the vault path is not set on this server (VAULT_PATH), so there is no mentor page to update' });
+      const reword = await rewordForYou(req.params.id, { vaultPath });
+      const questions = reword.cleared ? await ensureQuestions(req.params.id) : null;
+      res.json({ reword, questions });
+    } catch (err) {
+      if (err?.notFound) return res.status(404).json({ error: err.message });
+      if (err?.refused) return res.status(409).json({ error: err.message });
+      fail(res, err);
+    }
   });
 
   router.post('/mentors/:id/raised/:rid', async (req, res) => {
