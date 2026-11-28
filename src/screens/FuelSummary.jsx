@@ -1008,9 +1008,6 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
             : R.log(railTray.food, amt).then((res) => { toRc(railTray.food, amt, res); setRailTray(null); }))} />
       )}
 
-      {F.now && <NowCard n={F.now} openKitchen={sheets.openKitchen} />}
-      {F.read && <ReadCard r={F.read} />}
-
       {/* THE CARDS, in his order and only the ones he keeps on (the Edit
           sheet at the foot, the same one Home's Pinned uses) */}
       {C.runs.map((run, n) => {
@@ -1032,6 +1029,11 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
         }
         return null;
       })}
+
+      {/* "Right now" and "Today's read" sit at the foot (29 Nov, his call:
+          "doesn't feel like I use it"); kept, below the cards he does use */}
+      {F.now && <NowCard n={F.now} openKitchen={sheets.openKitchen} />}
+      {F.read && <ReadCard r={F.read} />}
 
       <div className="nv-fs-foot nv-sum-rise" style={{ '--i': 5 + C.runs.length }}>
         <Act onClick={C.edit.show} label={`Edit the cards on Fuel${C.hidden ? `, ${C.hidden} hidden` : ''}`}>
