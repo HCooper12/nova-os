@@ -11,7 +11,7 @@ the session log at the foot is append-only.
 
 ---
 
-## 29 Nov 2026 (recipes session): MOCKUP 127 APPROVED AND BUILT; COMMITTED LOCAL, SERVER RELOADED, NOT PUSHED
+## 29 Nov 2026 (recipes session): MOCKUP 127 BUILT AND PUSHED (cf1895b6, deploy 46203707869 green, served bundle checked); NOT YET SEEN ON HIS PHONE
 
 - **GOAL:** his 29 Nov ask: add a recipe by describing it (a label photo is one ingredient), a cleaner list, a Recent view showing which reels landed; move Fuel's Right now + Today's read to the foot.
 - **DONE CRITERIA:** built to mockup 127 (https://claude.ai/artifact/J9Yt5nCXuqxXYDdpa51wav): MET in WebKit on a scratch copy. On his phone: UNMET (not pushed).
@@ -19,7 +19,8 @@ the session log at the foot is append-only.
 - **DECISIONS (his):** planning a meal moves to the recipe page + swipe-left Plan; every new recipe records `**Added:** YYYY-MM-DD` (older ones dated from inbox records, the rest counted as "older").
 - **VERIFIED:** lint 0, vite build green, client tests 15/15, server suite 6029 pass with only the 2 known exerciseAtlas failures (plus one recipePage CSS test I bounded to its own block), guard-cupertino recipes unchanged. WebKit 390x844 Summary/glass/his tab order, real model on the scratch copy: all six states side by side with the mockup; a drawn bacon label → "Bacon · Your label · 13 g".
 - **ASSUMED:** the look on his iPhone; a photo of his real bacon label reads the same.
-- **NEXT ACTION:** his yes to push. Push ONLY these four commits (local main also carries mockup-126 commits and a peer's 128 docs commit): scratch worktree at origin/main, cherry-pick, test, push, check deploy + served bundle for `nv-rn-`, then he reopens Nova > Fuel > Recipes.
+- **PUSHED** with his yes: 445c0a00..cf1895b6 (six commits incl. the fix cf1895b6 for the pending-row subtitle and three source-pinned tests). Served buildId cf1895b61 contains RecipeNewSheet, nv-rb-row, nv-rn-sheet. Local main = origin/main + the other sessions' 10 unpushed commits (tree verified identical before update-ref).
+- **NEXT ACTION:** he fully closes and reopens Nova > Fuel > Recipes; expected: Recent chip first, + New opens "What's in it?".
 - **DO NOT:** say it is on his phone before the served bundle is checked and he has looked.
 
 ## 26 Nov 2026, closed 29 Nov (mentors session): MENTORS NEWS FINISHED FOR THIS ROUND. TAKEAWAYS BY LENGTH AND THE TAPPED ROW ARE PUSHED AND SERVED; THE REVIEW CARD SAYS "YOU" (LIVE ON THE MAC)
