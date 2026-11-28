@@ -4691,7 +4691,7 @@ export default class App extends Component {
     const want = st?.novaView === 'fuelRecipes' ? 'recipes' : null;
     // the Fuel page's Edit sheet is the other history level over Fuel
     // the Money page's sheet and pushed page are its other two levels (10 Oct 2026)
-    return { ...wishlistFromHistory(this), ...this.settingsFromHistory(), ...codeFromHistory(this, screenFromHash()), ...((this.state.fuelView || null) === want ? {} : { fuelView: want }), ...this.trainPageFromHistory(), ...this.briefingReadFromHistory(), ...this.fuelCardsFromHistory(), ...this.recipeNewFromHistory(), ...this.moneyFromHistory(), ...stashFromHistory(this), ...this.shopFromHistory() };
+    return { ...wishlistFromHistory(this), ...this.settingsFromHistory(), ...codeFromHistory(this, screenFromHash()), ...((this.state.fuelView || null) === want ? {} : { fuelView: want }), ...this.trainPageFromHistory(), ...this.briefingReadFromHistory(), ...this.fuelCardsFromHistory(), ...this.moneyFromHistory(), ...stashFromHistory(this), ...this.shopFromHistory(), ...this.recipeNewFromHistory() };
   }
   // SETTINGS' PAGES (direction A, 7 Oct 2026). Each push is a history entry
   // carrying the whole path, so popstate restores exactly the page he was on

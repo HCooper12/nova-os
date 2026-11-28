@@ -390,6 +390,9 @@ export function valsFuelSummary(app, ctx, v) {
       key: r.name, id: r.id || null, name: r.name,
       p: r.macrosPending ? null : round(r.p), kcal: r.macrosPending ? null : round(r.kcal),
       tag: r.tag || '',
+      makes: r.meta || r.time || '',
+      // macros not set yet: said in words, never a 0 g / 0 kcal, with what it makes
+      sub: r.macrosPending ? `Macros not set${r.meta || r.time ? ` · ${r.meta || r.time}` : ''}` : (r.tag || ''),
       rotation: on.length ? `${on[0].title} rotation` : '',
       reel: !!r.reel,
       pending: !!r.macrosPending,

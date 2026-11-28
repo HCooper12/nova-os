@@ -861,7 +861,7 @@ function RecipeRow({ r, onPlan, planOpen, extra, isNew, onUndo }) {
           </span>
         ) : (
           <span className="nv-rb-sv">
-            {r.pending ? <span className="pend">Macros not set</span>
+            {r.pending ? <span className="pend">{r.sub}</span>
               : extra ? <>{extra.reel && <FIcon n="reel" />}{extra.text}</>
               : <>{r.tag}{r.rotation && <> · <span className="r">{r.rotation}</span></>}</>}
           </span>
