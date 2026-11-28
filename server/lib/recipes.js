@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { backupFile } from './backup.js';
 import { servingsOf } from '../../src/recipeScale.js';
+import { localDateISO } from './localDate.js';
 
 export const RECIPES_REL_PATH = 'Wiki/Health/Meal Prep Recipe Collection.md';
 
@@ -39,8 +40,14 @@ export function hasMacros(r) {
 // `servings` (read from "Makes: 6 jars" when there is no Serves line — the
 // same servingsOf the Fuel screen scales with), `prepMin`, `cookMin` and
 // `source` as null. The parser takes them in any order.
-export const META_KEYS = ['Serves', 'Time', 'Source'];
-const HEADER_ORDER = ['Macros', 'Makes', 'Serves', 'Time', 'Source'];
+//
+// THE ADDED DATE (29 Nov 2026): a fourth optional line, `**Added:** 2026-11-29`
+// (his local day), written by addRecipe on every new recipe so "Recent" can
+// order recipes by when they arrived. Parsed to `addedAt` ('YYYY-MM-DD' | null);
+// an edit never touches it.
+export const META_KEYS = ['Serves', 'Time', 'Source', 'Added'];
+const HEADER_ORDER = ['Macros', 'Makes', 'Serves', 'Time', 'Source', 'Added'];
+const ADDED_RE = /^\*\*Added:\*\*\s*(\d{4}-\d{2}-\d{2})\s*$/mi;
 const SERVES_RE = /^\*\*Serves:\*\*\s*(\d+)/mi;
 const TIME_RE = /^\*\*Time:\*\*\s*([^\n]*)$/mi;
 const SOURCE_RE = /^\*\*Source:\*\*\s*([^\n]*)$/mi;
@@ -139,6 +146,7 @@ function metaLinesFor(input) {
   if (time) lines.push(`**Time:** ${time}`);
   const src = sourceLineFor(m.source);
   if (src) lines.push(`**Source:** ${src}`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(input.addedAt || ''))) lines.push(`**Added:** ${input.addedAt}`);
   return lines;
 }
 
@@ -217,6 +225,7 @@ function finalizeRecipe(name, bodyLines, category) {
   const servesMatch = body.match(SERVES_RE);
   const timeMatch = body.match(TIME_RE);
   const sourceMatch = body.match(SOURCE_RE);
+  const addedMatch = body.match(ADDED_RE);
   const time = timeMatch ? parseTimeLine(timeMatch[1]) : { prepMin: null, cookMin: null };
   const makes = makesMatch ? stripMd(makesMatch[1]) : null;
 
@@ -250,7 +259,7 @@ function finalizeRecipe(name, bodyLines, category) {
       body
         .replace(/\*\*Macros[^*]*\*\*:?[^\n]*/i, '')
         .replace(/\*\*Version:\*\*[^\n]*/i, '')
-        .replace(/^\*\*(?:Serves|Time|Source):\*\*[^\n]*/gim, '')
+        .replace(/^\*\*(?:Serves|Time|Source|Added):\*\*[^\n]*/gim, '')
         .split('\n')
         .map((l) => l.trim())
         .filter((l) => l && !l.startsWith('>') && !/^-{3,}$/.test(l))
@@ -268,6 +277,7 @@ function finalizeRecipe(name, bodyLines, category) {
     prepMin: time.prepMin,
     cookMin: time.cookMin,
     source: sourceMatch ? parseSourceLine(sourceMatch[1]) : null,
+    addedAt: addedMatch ? addedMatch[1] : null,
     versionLabel: versionMatch ? stripMd(versionMatch[1]).trim() : null,
     macros: macroMatch
       ? { p: parseFloat(macroMatch[1]), c: parseFloat(macroMatch[2]), f: parseFloat(macroMatch[3]), kcal: parseFloat(macroMatch[4]) }
@@ -526,7 +536,8 @@ export async function addRecipe(vaultPath, input) {
 async function addRecipeUnlocked(vaultPath, input) {
   const full = path.join(vaultPath, RECIPES_REL_PATH);
   const raw = await readFile(full, 'utf8');
-  const newRaw = insertRecipeIntoRaw(raw, input);
+  // every add path stamps his local day; a caller (a test) may pass its own
+  const newRaw = insertRecipeIntoRaw(raw, { ...input, addedAt: input.addedAt || localDateISO() });
 
   // Sanity-check before touching disk: the new file must still parse, and
   // must contain exactly one more recipe than before.

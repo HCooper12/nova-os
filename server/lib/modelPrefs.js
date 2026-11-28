@@ -318,6 +318,12 @@ export const LANES = [
     off: 'Recipe scanning is refused; add the recipe manually.',
   },
   {
+    id: 'recipe-describe', label: 'Recipe from a description', group: 'capture',
+    def: process.env.NOVA_FOOD_SCAN_MEAL_MODEL || 'sonnet', defEffort: 'low',
+    hint: 'one sentence and a few photos into ingredient lines with weights; code does every sum',
+    off: 'Describing a recipe is refused; the form and the label calculator still work.',
+  },
+  {
     id: 'scan-statement', label: 'Bank statement scan', group: 'capture', def: 'sonnet', defEffort: 'high',
     hint: 'photographed statement rows into reviewable transactions',
     off: 'Statement scanning is refused; the CSV import path is unaffected.',

@@ -12,6 +12,8 @@ import { setRotationEatenOn } from '../lib/rotationRetro.js';
 import { startScan, getScanJob, keepScanAsDraft } from '../lib/scanRecipe.js';
 import { startTweak, getTweakJob } from '../lib/tweakRecipe.js';
 import { savePhoto, getPhoto, listPhotoRecipeIds } from '../lib/recipePhotos.js';
+import { startDescribe, getDescribeJob, HINT_KINDS } from '../lib/recipeDescribe.js';
+import { loadRecent } from '../lib/recipeRecent.js';
 import { startLabelMacros, getLabelMacrosJob } from '../lib/labelMacros.js';
 
 const VALID_CATEGORIES = ['CORE DAILY MEALS', 'ROTATION / SWAP MEALS', 'TREATS'];
@@ -158,6 +160,63 @@ export function recipesRouter(vaultPath) {
     if (!job) return res.status(404).json({ error: 'job not found' });
     res.json({ status: job.status, result: job.result, error: job.error });
   });
+  // Recent: recipes by the day they were added + reels that did not land
+  router.get('/recipes/recent', async (req, res, next) => {
+    try {
+      const days = Math.min(365, Math.max(1, Math.round(Number(req.query.days)) || 30));
+      res.json(await loadRecent(vaultPath, { days }));
+    } catch (err) { next(err); }
+  });
+
+  // A recipe from one sentence and up to 8 photos (lib/recipeDescribe.js).
+  // The body limit is the app-wide 40mb: 8 photos at ~1600px JPEG fit.
+  router.post('/recipes/describe', async (req, res, next) => {
+    let workDir = null;
+    try {
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 2000) : '';
+      const images = Array.isArray(req.body?.images) ? req.body.images : [];
+      if (images.length > 8) return res.status(400).json({ error: 'up to 8 photos at a time' });
+      if (!text && !images.length) return res.status(400).json({ error: 'write what is in it or add a photo' });
+      const rawHints = Array.isArray(req.body?.hints) ? req.body.hints : [];
+      if (rawHints.length > images.length) return res.status(400).json({ error: 'hints cannot outnumber the photos' });
+      const hints = images.map((_, i) => (HINT_KINDS.includes(rawHints[i]) ? rawHints[i] : null));
+      const parsed = [];
+      for (let i = 0; i < images.length; i++) {
+        const m = String(images[i]).match(IMAGE_DATA_URL);
+        if (!m) return res.status(400).json({ error: `photo ${i + 1} is not a supported image data URL` });
+        parsed.push(m);
+      }
+      const imagePaths = [];
+      if (parsed.length) {
+        workDir = path.join(os.tmpdir(), 'nova-describe', randomUUID().slice(0, 8));
+        await mkdir(workDir, { recursive: true });
+        for (const [i, [, ext, b64]] of parsed.entries()) {
+          const imgPath = path.join(workDir, `photo-${i + 1}.${ext}`);
+          await writeFile(imgPath, Buffer.from(b64, 'base64'));
+          imagePaths.push(imgPath);
+        }
+      }
+      let jobId;
+      try {
+        jobId = startDescribe({ text, imagePaths, hints, workDir });
+      } catch (e) {
+        if (workDir) rm(workDir, { recursive: true, force: true }).catch(() => {});
+        if (e.laneOff) return res.status(400).json({ error: `${e.message} What you wrote and your photos are still on this screen.` });
+        throw e;
+      }
+      res.json({ jobId });
+    } catch (err) {
+      if (workDir) rm(workDir, { recursive: true, force: true }).catch(() => {});
+      next(err);
+    }
+  });
+
+  router.get('/recipes/describe/:jobId', (req, res) => {
+    const job = getDescribeJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'job not found' });
+    res.json({ status: job.status, stage: job.stage, result: job.result, error: job.error });
+  });
+
   router.post('/recipes/scan', async (req, res, next) => {
     try {
       const images = req.body?.images;
