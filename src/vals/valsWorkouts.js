@@ -12,6 +12,7 @@ import { doneTodayCard, dayDoneMarks } from '../doneToday.js';
 import { liveRecord } from '../sessionSummaryFacts.js';
 import { secondaryFor } from '../muscleCredit.js';
 import { NON_VOLUME } from '../muscleTaxonomy.js';
+import { daysUntil } from '../carryoverDue.js';
 
 // The next N days (today → today+N) as {iso, short} for day pickers.
 function nextDays(n) {
@@ -1107,7 +1108,7 @@ export function valsWorkouts(app, ctx) {
 
     // carry-overs waiting to be done (missed exercises pushed forward)
     carryovers: (st.liveCarryovers || []).map((c) => {
-      const days = Math.round((new Date(`${c.forDate}T12:00:00`) - new Date(new Date().toDateString())) / 86400000);
+      const days = daysUntil(c.forDate);
       return {
         id: c.id,
         title: `${c.sourceRoutineName} — makeup`,
