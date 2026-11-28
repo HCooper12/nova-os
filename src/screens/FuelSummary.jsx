@@ -17,6 +17,7 @@ import { CountUp } from '../CountUp.jsx';
 import { useSearchMotion } from '../motion/useSearchMotion.js';
 import { SearchCount } from '../motion/SearchCount.jsx';
 import { AgainRail, RelogSheet, RelogReceipt, AmountTray } from './RelogSheet.jsx';
+import { actionWord } from '../recipeRecentView.js';
 
 // THE SUMMARY FUEL PAGE — mockup 59, variation A ("Fuel is the plate"), his
 // pick on 27 Sep 2026. Recipes.jsx returns this under the `summary` style;
@@ -832,6 +833,117 @@ function PickSheet({ s }) {
 }
 
 // ------------------------------------------------------------ Recipes page --
+// THE RECIPES PAGE (mockup 127, approved 29 Nov 2026): a photo or letter at
+// the left, protein and kcal stacked at the right where the eye lands, the
+// rotation as a violet corner and a word. Planning a meal is a swipe left
+// (or the recipe page); the dashed "+" on every row is gone. Recent groups
+// what arrived by day, with the reels that did not land in the same feed.
+const MISS_ICON = {
+  open: <svg className="nv-fs-ico" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="5" width="11" height="11" rx="3" /><path d="M13 3.5A2.5 2.5 0 0 0 10.5 1H4a3 3 0 0 0-3 3v6.5A2.5 2.5 0 0 0 3.5 13" /></svg>,
+  add: <svg className="nv-fs-ico" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" /><path d="M5.5 9h7" /></svg>,
+  retry: <FIcon n="again" />,
+};
+
+function RecipeRow({ r, onPlan, planOpen, extra, isNew, onUndo }) {
+  const body = (
+    <Interactive as="div" className={`nv-rb-row${isNew ? ' new land' : ''}`} onClick={r.open} haptic="tick" activeStyle={PRESSED} focusStyle={NO_RING}
+      aria-label={`${r.name}${r.pending ? ', macros not set' : `, ${r.p} grams protein, ${r.kcal} kilocalories`}${r.rotation ? `, ${r.rotation}` : ''}`}>
+      <span className={`nv-rb-th${r.photoUrl ? ' ph' : ''}`}>
+        {r.photoUrl ? <img src={r.photoUrl} alt="" /> : r.letter}
+        {r.slot?.letter && <span className="nv-rb-rot" aria-hidden="true">{r.slot.letter}</span>}
+      </span>
+      <span style={{ minWidth: 0 }}>
+        <span className="nv-rb-nm">{r.name}</span>
+        {isNew ? (
+          <span className="nv-rb-sv">
+            <span className="nv-rb-tick" aria-hidden="true"><svg width="11" height="9" viewBox="0 0 11 9" fill="none" stroke="var(--nv-void)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 4.8 4 7.2 9.5 1.5" /></svg></span>
+            You added it · <span className="nv-rb-undo" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onUndo(); }}>Undo</span>
+          </span>
+        ) : (
+          <span className="nv-rb-sv">
+            {r.pending ? <span className="pend">Macros not set</span>
+              : extra ? <>{extra.reel && <FIcon n="reel" />}{extra.text}</>
+              : <>{r.tag}{r.rotation && <> · <span className="r">{r.rotation}</span></>}</>}
+          </span>
+        )}
+      </span>
+      {r.pending ? <span /> : (
+        <span className="nv-rb-num"><span className="p">{r.p}<small> g</small></span><span className="k">{kc(r.kcal)}<small> kcal</small></span></span>
+      )}
+    </Interactive>
+  );
+  if (!r.slot || !onPlan) return body;
+  return (
+    <SwipeRow radius={0} left={{ label: planOpen ? 'Done' : 'Plan', icon: <FIcon n="plus" />, tone: 'var(--nv-vi)', run: onPlan }}>
+      {body}
+    </SwipeRow>
+  );
+}
+
+function PlanFor({ r }) {
+  return (
+    <div className="nv-fs-planfor">
+      <span>Plan it for a meal. Tap it again to take it out.</span>
+      <div className="nv-fs-pf" style={{ gridTemplateColumns: `repeat(${Math.min(5, r.slot.choices.length)}, minmax(0, 1fr))` }}>
+        {r.slot.choices.map((c) => (
+          <Interactive key={c.key} as="span" onClick={c.toggle} aria-pressed={c.active} haptic="tick" focusStyle={NO_RING} aria-label={`${c.name}${c.active ? ', planned' : ''}`}>
+            {c.letter}<small>{c.name.split(' ')[0]}</small>
+          </Interactive>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RecentFeed({ rc, planFor, setPlanFor }) {
+  if (rc.state === 'loading') {
+    return (
+      <div className="nv-sum-card nv-fs-rlist" aria-label="Loading what was added">
+        {[0, 1, 2].map((i) => <div key={i} className="nv-fs-sk" aria-hidden="true"><span><i /><i /></span><b /></div>)}
+      </div>
+    );
+  }
+  if (rc.state === 'error') {
+    return <p className="nv-fs-note" role="status">Nova could not load what was added: {rc.error || 'the Mac did not answer'}. <Interactive as="span" className="nv-rb-undo" onClick={rc.retryLoad} focusStyle={NO_RING}>Try again</Interactive></p>;
+  }
+  const f = rc.feed;
+  return (
+    <>
+      <div className="nv-sum-card nv-rb-sum nv-sum-rise" style={{ '--i': 2 }} role="group" aria-label={`In the last ${f.days} days`}>
+        <div className="a"><b><CountUp value={f.summary.added} fromZero /></b><span>added in the<br />last {f.days} days</span></div>
+        <div className="x"><b><CountUp value={f.summary.notAdded} fromZero /></b><span>reels not<br />added</span></div>
+        <div className="w"><b><CountUp value={f.summary.waiting} fromZero /></b><span>waiting<br />to retry</span></div>
+      </div>
+      {f.groups.length === 0 && <p className="nv-fs-note">Nothing added in the last {f.days} days.</p>}
+      {f.groups.map((g, gi) => (
+        <section key={g.key} aria-label={g.label}>
+          <div className="nv-rb-day nv-sum-rise" style={{ '--i': 3 + gi }}><span>{g.label}</span>{g.meta && <em>{g.meta}</em>}</div>
+          <div className="nv-sum-card nv-rb-list nv-sum-rise" style={{ '--i': 3 + gi }}>
+            {g.rows.map((x) => (x.kind === 'added' ? (
+              <div key={x.key} data-flip={x.key}>
+                <RecipeRow r={x.row} isNew={x.isNew} onUndo={rc.undo} extra={x.isNew ? null : { text: x.via, reel: x.reel }}
+                  planOpen={planFor === x.row.key} onPlan={() => setPlanFor(planFor === x.row.key ? null : x.row.key)} />
+                {planFor === x.row.key && x.row.slot && <PlanFor r={x.row} />}
+              </div>
+            ) : (
+              <div key={x.key} className="nv-rb-row miss">
+                <span className="nv-rb-th" aria-hidden="true">{MISS_ICON[x.action?.kind] || MISS_ICON.add}</span>
+                <span style={{ minWidth: 0 }}><span className="nv-rb-nm">{x.title}</span><span className="nv-rb-sv">Not added: {x.reason}</span></span>
+                {x.action && (
+                  <Interactive as="button" type="button" className={`nv-rb-act${x.action.kind === 'open' ? ' qt' : ''}`} onClick={() => rc.act(x)} haptic="tick" focusStyle={NO_RING}>
+                    {actionWord(x.action)}
+                  </Interactive>
+                )}
+              </div>
+            )))}
+          </div>
+        </section>
+      ))}
+      {f.olderCount > 0 && <p className="nv-rb-older">{f.olderCount} older recipes have no date. They are under All.</p>}
+    </>
+  );
+}
+
 function RecipesPage({ page }) {
   const [planFor, setPlanFor] = useState(null);
   // a filter chip moves the recipes to their new places (FLIP) instead of
@@ -845,11 +957,12 @@ function RecipesPage({ page }) {
       <Interactive as="span" className="nv-fs-back nv-sum-rise" style={{ '--i': 0 }} onClick={page.back} haptic="tick" focusStyle={NO_RING} aria-label="Back to Fuel">
         <FIcon n="left" />Fuel
       </Interactive>
-      <div className="nv-fs-titlerow nv-sum-rise" style={{ '--i': 0 }}>
+      <div className="nv-rb-titlerow nv-sum-rise" style={{ '--i': 0 }}>
         <h1 className="nv-fs-title">Recipes</h1>
-        {page.addNew && <Act onClick={page.addNew} label="A new recipe"><FIcon n="plus" />&nbsp;New</Act>}
+        {page.addNew && <Interactive as="button" type="button" className="nv-rb-new" onClick={page.addNew} haptic="tick" focusStyle={NO_RING} aria-label="A new recipe"><FIcon n="plus" />New</Interactive>}
       </div>
-      <div className="nv-fs-srch nv-sum-rise" style={{ '--i': 1 }}>
+      {page.count && <div className="nv-rb-count nv-sum-rise" style={{ '--i': 0 }}>{page.count}</div>}
+      <div className="nv-rb-srch nv-sum-rise" style={{ '--i': 1 }}>
         <FIcon n="search" />
         {/* local echo: typing re-renders this field, not the app */}
         <LocalInput value={page.search} onChange={(t) => page.setSearch(t)} submitOnEnter={false} placeholder={page.placeholder} aria-label={page.placeholder} enterKeyHint="search" />
@@ -858,67 +971,44 @@ function RecipesPage({ page }) {
             aria-label={dict.on ? 'Stop dictating' : 'Say it'}><FIcon n="mic" /></Interactive>
         )}
       </div>
-      <SearchCount query={page.search} n={page.rows.length} one="recipe" />
       {page.scope.length > 0 && (
-        <div className="nv-fs-scope nv-sum-rise" style={{ '--i': 1 }} role="group" aria-label="Which recipes">
+        <div className="nv-rb-chips nv-sum-rise" style={{ '--i': 1 }} role="group" aria-label="Which recipes">
           {page.scope.map((f) => (
-            <Interactive key={f.key} as="span" className={f.fits ? 'fits' : undefined} onClick={f.pick} aria-pressed={!!f.active} haptic="tick" focusStyle={NO_RING}>{f.label}</Interactive>
+            <Interactive key={f.key} as="span" className={f.fits ? 'fits' : undefined} onClick={f.pick} aria-pressed={!!f.active} aria-label={f.aria} haptic="tick" focusStyle={NO_RING}>
+              {f.label}{f.n != null && <span className="n">{f.n}</span>}
+            </Interactive>
           ))}
         </div>
       )}
-      {page.bankState === 'loading' && (
-        <div className="nv-sum-card nv-fs-rlist" aria-label="Loading your recipes">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="nv-fs-sk" aria-hidden="true"><span><i /><i /></span><b /></div>)}
-        </div>
-      )}
-      {page.bankNote && <p className="nv-fs-note" role="status">{page.bankNote}</p>}
-      {page.rows.length > 0 && (
-        <div ref={listRef} className="nv-sum-card nv-fs-rlist nv-sum-rise" style={{ '--i': 2 }}>
-          {page.rows.map((r) => {
-            const open = planFor === r.key;
-            return (
-              <div key={r.key} data-flip={r.key}>
-                <div className={`nv-fs-rr${r.photoUrl ? ' ph' : ''}`}>
-                  {r.photoUrl && <span className="nv-fs-thumb"><img src={r.photoUrl} alt="" /></span>}
-                  <Interactive as="span" className="open" onClick={r.open} haptic="tick" focusStyle={NO_RING} aria-label={`Open ${r.name}`}>
-                    <span className="nv-fs-nm">{r.name}{r.reel && <FIcon n="reel" className="nv-rp-inl" />}</span>
-                    {r.pending
-                      ? <span className="nv-fs-sv"><span style={{ color: 'var(--nv-gold)' }}>Macros not set</span>{r.makes ? ` · ${r.makes}` : ''}</span>
-                      : <span className="nv-fs-sv"><span className="nv-fs-p">{r.p} g</span> protein · <span className="nv-fs-k">{kc(r.kcal)}</span> kcal{r.makes ? ` · ${r.makes}` : ''}</span>}
-                  </Interactive>
-                  {r.slot ? (
-                    <Interactive as="span" className={`nv-fs-slot${r.slot.letter ? '' : ' no'}`} onClick={() => setPlanFor(open ? null : r.key)} haptic="tick" focusStyle={NO_RING}
-                      aria-expanded={open} aria-label={r.slot.letter ? `In the ${r.slot.names.join(' and ').toLowerCase()} rotation. Plan it` : 'Not in the rotation. Plan it for…'}>
-                      {r.slot.letter || <FIcon n="plus" />}
-                    </Interactive>
-                  ) : <span />}
+      {page.recent ? <RecentFeed rc={page.recent} planFor={planFor} setPlanFor={setPlanFor} /> : (
+        <>
+          <SearchCount query={page.search} n={page.rows.length} one="recipe" />
+          {page.bankState === 'loading' && (
+            <div className="nv-sum-card nv-fs-rlist" aria-label="Loading your recipes">
+              {[0, 1, 2, 3].map((i) => <div key={i} className="nv-fs-sk" aria-hidden="true"><span><i /><i /></span><b /></div>)}
+            </div>
+          )}
+          {page.bankNote && <p className="nv-fs-note" role="status">{page.bankNote}</p>}
+          {page.rows.length > 0 && (
+            <div ref={listRef} className="nv-sum-card nv-rb-list nv-sum-rise" style={{ '--i': 2 }}>
+              {page.rows.map((r) => (
+                <div key={r.key} data-flip={r.key}>
+                  <RecipeRow r={r} planOpen={planFor === r.key} onPlan={() => setPlanFor(planFor === r.key ? null : r.key)} />
+                  {planFor === r.key && r.slot && <PlanFor r={r} />}
                 </div>
-                {open && r.slot && (
-                  <div className="nv-fs-planfor">
-                    <span>Plan it for a meal. Tap it again to take it out.</span>
-                    <div className="nv-fs-pf" style={{ gridTemplateColumns: `repeat(${Math.min(5, r.slot.choices.length)}, minmax(0, 1fr))` }}>
-                      {r.slot.choices.map((c) => (
-                        <Interactive key={c.key} as="span" onClick={c.toggle} aria-pressed={c.active} haptic="tick" focusStyle={NO_RING} aria-label={`${c.name}${c.active ? ', planned' : ''}`}>
-                          {c.letter}<small>{c.name.split(' ')[0]}</small>
-                        </Interactive>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+          )}
+          {page.rows.length === 0 && page.bankState !== 'loading' && !page.bankNote && (
+            <p className="nv-fs-note">{page.search ? 'No recipe matches that.' : 'Nothing in this list.'}</p>
+          )}
+          {page.demo && <p className="nv-fs-note">Demo recipes. Connect Nova to your Mac and your own bank replaces them.</p>}
+        </>
       )}
-      {page.rows.length === 0 && page.bankState !== 'loading' && !page.bankNote && (
-        <p className="nv-fs-note">{page.search ? 'No recipe matches that.' : 'Nothing in this list.'}</p>
-      )}
-      {page.demo && <p className="nv-fs-note">Demo recipes. Connect Nova to your Mac and your own bank replaces them.</p>}
     </>
   );
 }
 
-// ------------------------------------------------------------------ Fuel ---
 function Doors({ keys, F, i }) {
   return (
     <div className="nv-sum-card nv-fs-doors nv-sum-rise" data-gr="link" style={{ '--i': i }}>

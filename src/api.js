@@ -265,6 +265,12 @@ export const api = {
   addRecipe: (conn, recipe) => post(conn, '/api/recipes', recipe),
   scanRecipe: (conn, images) => post(conn, '/api/recipes/scan', { images }, { timeoutMs: 90_000 }), // photo uploads over cellular need headroom
   scanRecipeJob: (conn, jobId) => call(conn, `/api/recipes/scan/${encodeURIComponent(jobId)}`),
+  // mockup 127: one sentence + any number of photos (labels, the plate, a
+  // card) → lines with amounts, every sum done by code on the Mac
+  describeRecipe: (conn, text, images, hints) => post(conn, '/api/recipes/describe', { text, images, hints }, { timeoutMs: 120_000 }),
+  describeRecipeJob: (conn, jobId) => call(conn, `/api/recipes/describe/${encodeURIComponent(jobId)}`),
+  // the Recent view: recipes by the day they were added, and reels that did not land
+  recipesRecent: (conn, days = 30) => call(conn, `/api/recipes/recent?days=${days}`),
   // the recipe editor's label pass: photos + grams + servings → per-serving macros to review
   labelMacros: (conn, labels, servings) => post(conn, '/api/recipes/label-macros', { labels, servings }, { timeoutMs: 90_000 }),
   labelMacrosJob: (conn, jobId) => call(conn, `/api/recipes/label-macros/${encodeURIComponent(jobId)}`),

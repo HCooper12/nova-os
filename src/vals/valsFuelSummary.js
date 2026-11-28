@@ -1,5 +1,7 @@
 import { isQueuedId, QUEUED_WORDS } from '../outboxOverlay.js';
 import { dtf } from './fmt.js';
+import { recentFeed } from '../recipeRecentView.js';
+import { localDateISO } from '../localDate.js';
 import { plateInstrument, proteinLine, logRows, tonightRotation, rotationStrip, rotationSlotTiles, likelyNow } from '../fuelSummaryFacts.js';
 import { fuelRead } from '../fuelRead.js';
 import { fuelNow, workoutEventFor } from '../fuelNow.js';
@@ -25,6 +27,7 @@ const CATEGORY = { 'CORE DAILY MEALS': 'Core', 'ROTATION / SWAP MEALS': 'Rotatio
 const SLOT_NAMES = { preworkout: 'Pre-workout', breakfast: 'Meal 1', lunch: 'Meal 2', dinner: 'Meal 3' };
 const SLOT_LETTERS = { preworkout: 'P', breakfast: '1', lunch: '2', dinner: '3' };
 const round = (n) => Math.round(Number(n) || 0);
+const RECIPE_CAT = { 'CORE DAILY MEALS': 'Core', 'ROTATION / SWAP MEALS': 'Rotation', TREATS: 'Treats' };
 const kc = (n) => round(n).toLocaleString('en-AU');
 const weekday = (iso, style = 'long') => dtf('en-AU', { weekday: style }).format(new Date(`${iso}T12:00:00`));
 const longDay = (iso) => dtf('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${iso}T12:00:00`)).replace(/,/g, '');
@@ -370,35 +373,64 @@ export function valsFuelSummary(app, ctx, v) {
 
   // ---- Recipes, as its own page -------------------------------------------
   const kcalLeft = ctx.targetKcal != null ? Math.max(0, Math.round(ctx.targetKcal - (ctx.kcalCurrent || 0))) : null;
+  // MOCKUP 127: Recent first (the day each arrived, and the reels that did
+  // not land), then the categories with their counts, then Fits today
+  const all = st.liveRecipes || [];
+  const catCount = (label) => (label === 'All' ? all.length : all.filter((r) => RECIPE_CAT[r.category] === label).length);
+  const recentOn = live && st.recipeFilter === 'Recent';
   const scope = [
-    ...(v.recipeFilters || []).map((f) => ({ key: f.label, label: f.label, active: f.active, pick: f.go })),
-    ...(v.recipeFitsAvailable && kcalLeft != null ? [{ key: 'fits', label: `Fits ${kcalLeft.toLocaleString('en-AU')} kcal left`, active: v.recipeFitsOn, pick: v.toggleRecipeFits, fits: true }] : []),
+    ...(live ? [{ key: 'Recent', label: 'Recent', active: recentOn, pick: () => { app.setState({ recipeFilter: 'Recent' }); app.loadRecipesRecent(); } }] : []),
+    ...(v.recipeFilters || []).map((f) => ({ key: f.label, label: f.label, n: live ? catCount(f.label) : null, active: f.active && !recentOn, pick: f.go })),
+    ...(v.recipeFitsAvailable && kcalLeft != null ? [{ key: 'fits', label: 'Fits today', aria: `Fits the ${kcalLeft.toLocaleString('en-AU')} kcal left today`, active: v.recipeFitsOn, pick: v.toggleRecipeFits, fits: true }] : []),
   ];
+  const rowOf = (r) => {
+    const toggles = r.slotToggles || [];
+    const on = toggles.filter((x) => x.active);
+    return {
+      key: r.name, id: r.id || null, name: r.name,
+      p: r.macrosPending ? null : round(r.p), kcal: r.macrosPending ? null : round(r.kcal),
+      tag: r.tag || '',
+      rotation: on.length ? `${on[0].title} rotation` : '',
+      reel: !!r.reel,
+      pending: !!r.macrosPending,
+      photoUrl: r.photoUrl || null,
+      letter: String(r.name || '?').trim().charAt(0).toUpperCase(),
+      open: r.open,
+      slot: toggles.length ? {
+        letter: on[0]?.label || null,
+        names: on.map((x) => x.title),
+        choices: toggles.map((x) => ({ key: x.key, letter: x.label, name: x.title, active: x.active, toggle: x.onClick })),
+      } : null,
+    };
+  };
+  const bankRows = (v.recipeList || []).map(rowOf);
+  let recent = null;
+  if (recentOn) {
+    const byId = new Map(bankRows.filter((r) => r.id).map((r) => [r.id, r]));
+    const feed = recentFeed(st.recipesRecent, byId, st.recipeJustAdded, localDateISO());
+    recent = {
+      state: st.recipesRecentState === 'error' && !feed ? 'error' : feed ? 'ready' : 'loading',
+      error: st.recipesRecentError || null,
+      retryLoad: () => app.loadRecipesRecent(),
+      feed,
+      undo: () => app.undoRecipeJustAdded(),
+      act: (a) => {
+        if (!a?.action) return;
+        if (a.action.kind === 'open' && a.action.recipeId) app.openRecipe(a.action.recipeId);
+        else if (a.action.kind === 'retry' && a.action.recordId) { app.inboxAction(a.action.recordId, 'retry'); app.toastMsg('Nova is trying that reel again. It shows here when it lands.'); }
+        else app.openAddRecipe();
+      },
+    };
+  }
   const recipesPage = {
     open: st.fuelView === 'recipes' && st.screen === 'recipes',
     back: () => app.closeFuelRecipes(),
     search: v.recipeSearch, setSearch: v.setRecipeSearch,
-    placeholder: live ? `Search ${(st.liveRecipes || []).length} recipes` : 'Search recipes',
+    placeholder: 'Search recipes or ingredients',
+    count: live ? `${all.length} recipes` : null,
     scope,
-    rows: (v.recipeList || []).map((r) => {
-      const toggles = r.slotToggles || [];
-      const on = toggles.filter((s) => s.active);
-      return {
-        key: r.name, name: r.name,
-        // macros not set yet: said in words, never a 0 g / 0 kcal
-        sub: r.macrosPending ? `Macros not set${r.meta || r.time ? ` · ${r.meta || r.time}` : ''}` : `${round(r.p)} g protein · ${kc(r.kcal)} kcal${r.meta || r.time ? ` · ${r.meta || r.time}` : ''}`,
-        p: r.macrosPending ? null : round(r.p), kcal: r.macrosPending ? null : round(r.kcal), makes: r.meta || r.time || '',
-        reel: !!r.reel,
-        pending: !!r.macrosPending,
-        photoUrl: r.photoUrl || null,
-        open: r.open,
-        slot: toggles.length ? {
-          letter: on[0]?.label || null,
-          names: on.map((s) => s.title),
-          choices: toggles.map((s) => ({ key: s.key, letter: s.label, name: s.title, active: s.active, toggle: s.onClick })),
-        } : null,
-      };
-    }),
+    rows: recentOn ? [] : bankRows,
+    recent,
     bankState: bank,
     bankNote: v.recipeBankNote,
     demo: bank === 'demo',

@@ -215,6 +215,7 @@ const OVERLAY_LOADERS = {
   recipeOverlay: () => import('./RecipeOverlay.jsx'),
   recipeSheet: () => import('./RecipeSheet.jsx'),
   addRecipeModal: () => import('./AddRecipeModal.jsx'),
+  recipeNewSheet: () => import('./screens/RecipeNewSheet.jsx'),
   ingestModal: () => import('./IngestModal.jsx'),
   ingestReview: () => import('./IngestReview.jsx'),
   outboxView: () => import('./OutboxView.jsx'),
@@ -227,6 +228,7 @@ const OVERLAY_LOADERS = {
 const RecipeOverlay = lazyScreen(OVERLAY_LOADERS.recipeOverlay, 'RecipeOverlay');
 const RecipeSheet = lazyScreen(OVERLAY_LOADERS.recipeSheet, 'RecipeSheet');
 const AddRecipeModal = lazyScreen(OVERLAY_LOADERS.addRecipeModal, 'AddRecipeModal');
+const RecipeNewSheet = lazyScreen(OVERLAY_LOADERS.recipeNewSheet, 'RecipeNewSheet');
 const IngestModal = lazyScreen(OVERLAY_LOADERS.ingestModal, 'IngestModal');
 const IngestReview = lazyScreen(OVERLAY_LOADERS.ingestReview, 'IngestReview');
 const OutboxView = lazyScreen(OVERLAY_LOADERS.outboxView, 'OutboxView');
@@ -843,6 +845,8 @@ export default class App extends Component {
     liveRotation: null, liveRecipeProfile: null, rotationShowExtra: false,
 
     // add recipe (writes back to the real vault file)
+    // mockup 127: the New recipe sheet, the Recent view's data, the row just added (its Undo)
+    recipeNewOpen: false, recipesRecent: null, recipesRecentState: 'idle', recipeJustAdded: null,
     recipeAddOpen: false, recipeAddName: '', recipeAddCategory: 'CORE DAILY MEALS', recipeAddMakes: '',
     recipeAddP: '', recipeAddC: '', recipeAddF: '', recipeAddKcal: '', recipeAddKj: '',
     recipeAddIngredients: '', recipeAddMethod: '', recipeAddBusy: false, recipeAddError: null,
@@ -4087,7 +4091,82 @@ export default class App extends Component {
       this.toastMsg('Barcode matched — check the fields below before saving');
     }).catch((e) => this.setState({ foodScanBusy: false, foodScanError: e.message }));
   }
+  // NEW RECIPE (mockup 127): "+ New" opens the say-it sheet; the old form
+  // stays one link away inside it ("Fill in by hand", openAddRecipeManual)
   openAddRecipe() {
+    if (!getConnection()) { this.toastMsg('Connect a backend in Settings first'); return; }
+    if (typeof window !== 'undefined') {
+      const st = window.history.state;
+      if (st?.novaOverlay === 'recipeNew') window.history.replaceState({ ...st }, '');
+      else window.history.pushState({ ...(st || {}), novaDepth: depthOf(st) + 1, novaOverlay: 'recipeNew' }, '');
+    }
+    this.setState({ recipeNewOpen: true });
+  }
+  closeRecipeNew() {
+    if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'recipeNew') { window.history.back(); return; }
+    this.setState({ recipeNewOpen: false });
+  }
+  recipeNewFromHistory() {
+    const st = typeof window === 'undefined' ? null : window.history.state;
+    const onEntry = st?.novaOverlay === 'recipeNew';
+    if (!onEntry && this.state.recipeNewOpen) return { recipeNewOpen: false };
+    if (onEntry && !this.state.recipeNewOpen) return { recipeNewOpen: true };
+    return {};
+  }
+  // the sheet hands over to the old form, keeping nothing it can't carry
+  openAddRecipeManual() {
+    this.closeRecipeNew();
+    this.openAddRecipeForm();
+  }
+  // a reel link pasted in the sheet rides the same intake as a share
+  recipeFromLink(url) {
+    const conn = getConnection();
+    if (!conn) return Promise.reject(new Error('Nova is not connected'));
+    return api.inboxCapture(conn, url, 'auto-high', 'text').then(() => this.toastMsg('Nova is reading that reel. It shows in Recent when it lands.'));
+  }
+  // SAVE A DESCRIBED RECIPE: the quick route (ingredients and method are
+  // optional there), then the plate photo, then Recent with the row under Today
+  saveDescribedRecipe(body, plateDataUrl) {
+    const conn = getConnection();
+    if (!conn) return Promise.reject(new Error('Nova is not connected'));
+    return api.addQuickRecipe(conn, body).then(({ recipe }) => {
+      const photo = plateDataUrl ? api.addRecipePhoto(conn, recipe.id, plateDataUrl).catch(() => this.toastFail('The recipe saved, but its photo did not. Add it from the recipe page.')) : Promise.resolve();
+      return photo.then(() => {
+        this.noteLocalWrite('recipes');
+        this.setState({ recipeJustAdded: { id: recipe.id, name: recipe.name, at: Date.now() }, recipeFilter: 'Recent', recipeSearch: '' });
+        this.refreshLiveData();
+        this.loadRecipesRecent();
+      });
+    });
+  }
+  describeRecipe(text, images, hints) {
+    const conn = getConnection();
+    return conn ? api.describeRecipe(conn, text, images, hints) : Promise.reject(new Error('Nova is not connected'));
+  }
+  describeRecipeJob(id) {
+    const conn = getConnection();
+    return conn ? api.describeRecipeJob(conn, id) : Promise.reject(new Error('Nova is not connected'));
+  }
+  undoRecipeJustAdded() {
+    const conn = getConnection();
+    const j = this.state.recipeJustAdded;
+    if (!conn || !j) return;
+    api.deleteRecipe(conn, j.id).then(() => {
+      this.setState({ recipeJustAdded: null });
+      this.toastMsg(`Took ${j.name} back out`);
+      this.refreshLiveData();
+      this.loadRecipesRecent();
+    }).catch((e) => this.toastFail('Could not undo that: ' + e.message));
+  }
+  loadRecipesRecent() {
+    const conn = getConnection();
+    if (!conn) return;
+    this.setState((s) => ({ recipesRecentState: s.recipesRecent ? 'ready' : 'loading' }));
+    api.recipesRecent(conn, 30)
+      .then((data) => this.setState({ recipesRecent: data, recipesRecentState: 'ready' }))
+      .catch((e) => this.setState((s) => ({ recipesRecentState: s.recipesRecent ? 'ready' : 'error', recipesRecentError: e.message })));
+  }
+  openAddRecipeForm() {
     if (!getConnection()) { this.toastMsg('Connect a backend in Settings first'); return; }
     this.setState({
       recipeAddOpen: true, recipeAddName: '', recipeAddCategory: 'CORE DAILY MEALS', recipeAddMakes: '',
@@ -4600,6 +4679,7 @@ export default class App extends Component {
     }
     // the page slides in from the right and starts at its top (playPageMove)
     this.setState({ fuelView: 'recipes' });
+    if (this.state.recipeFilter === 'Recent') this.loadRecipesRecent();
   }
   // On its own entry, closing IS going back; popH does the closing.
   closeFuelRecipes() {
@@ -4611,7 +4691,7 @@ export default class App extends Component {
     const want = st?.novaView === 'fuelRecipes' ? 'recipes' : null;
     // the Fuel page's Edit sheet is the other history level over Fuel
     // the Money page's sheet and pushed page are its other two levels (10 Oct 2026)
-    return { ...wishlistFromHistory(this), ...this.settingsFromHistory(), ...codeFromHistory(this, screenFromHash()), ...((this.state.fuelView || null) === want ? {} : { fuelView: want }), ...this.trainPageFromHistory(), ...this.briefingReadFromHistory(), ...this.fuelCardsFromHistory(), ...this.moneyFromHistory(), ...stashFromHistory(this), ...this.shopFromHistory() };
+    return { ...wishlistFromHistory(this), ...this.settingsFromHistory(), ...codeFromHistory(this, screenFromHash()), ...((this.state.fuelView || null) === want ? {} : { fuelView: want }), ...this.trainPageFromHistory(), ...this.briefingReadFromHistory(), ...this.fuelCardsFromHistory(), ...this.recipeNewFromHistory(), ...this.moneyFromHistory(), ...stashFromHistory(this), ...this.shopFromHistory() };
   }
   // SETTINGS' PAGES (direction A, 7 Oct 2026). Each push is a history entry
   // carrying the whole path, so popstate restores exactly the page he was on
@@ -15502,6 +15582,7 @@ export default class App extends Component {
             stays exactly as it was for cupertino and command */}
         {v.recipeOpen && <Suspense fallback={null}>{v.fuelSummary?.recipeSheet ? <RecipeSheet v={v} /> : <RecipeOverlay v={v} />}</Suspense>}
         {v.recipeAddOpen && <Suspense fallback={null}><AddRecipeModal v={v} /></Suspense>}
+        {v.recipeNew && <Suspense fallback={null}><RecipeNewSheet n={v.recipeNew} /></Suspense>}
         {v.barcodeScannerOpen && (
           <Suspense fallback={null}>
             <BarcodeScanner onDetected={v.onBarcodeDetected} onClose={v.closeBarcodeScanner} />

@@ -274,7 +274,10 @@ test('the page\'s styles sit at the end of index.css, tokens only, with a reduce
   const css = read('src/index.css');
   const start = css.indexOf('THE RECIPE PAGE (29 Sep 2026)');
   assert.ok(start > 0);
-  const block = css.slice(start);
+  // the page's block ends where the next page's begins (mockup 127's list
+  // and New recipe sheet follow it, with their own approved sizes)
+  const end = css.indexOf('RECIPES, MOCKUP 127', start);
+  const block = css.slice(start, end > 0 ? end : undefined);
   assert.doesNotMatch(block, /--nv-blue|--nv-ink70/, 'a token that does not exist fails silently');
   assert.match(block, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.nv-rp-photo \{ animation: fadeIn/);
   // no type below 13px in the page's own rules

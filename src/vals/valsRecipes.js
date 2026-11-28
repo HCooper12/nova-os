@@ -534,7 +534,7 @@ export function valsRecipes(app, ctx) {
   const fitsOnly = !!st.recipeFitsOnly && kcalLeft != null;
   const recipeList = usingLiveRecipes
     ? st.liveRecipes
-        .filter(r => st.recipeFilter === 'All' || RECIPE_CATEGORY_LABEL[r.category] === st.recipeFilter)
+        .filter(r => st.recipeFilter === 'All' || st.recipeFilter === 'Recent' || RECIPE_CATEGORY_LABEL[r.category] === st.recipeFilter)
         .filter(r => !q || r.name.toLowerCase().includes(q)
           || (r.ingredients || []).some(i => String(i.name || i).toLowerCase().includes(q)))
         // a recipe whose macros are not set yet can't be said to fit anything
@@ -548,7 +548,7 @@ export function valsRecipes(app, ctx) {
           const tot = (m.p + m.c + m.f) || 1;
           const hue = RECIPE_HUES[i % RECIPE_HUES.length];
           const bar = (v, col) => ({ flex: String(v / tot), borderRadius: '2px', background: col });
-          return { name: r.name, tag: RECIPE_CATEGORY_LABEL[r.category] || r.category,
+          return { id: r.id, name: r.name, tag: RECIPE_CATEGORY_LABEL[r.category] || r.category,
             p: pending ? null : m.p, c: pending ? null : m.c, f: pending ? null : m.f, kcal: pending ? null : m.kcal, time: r.makes || '',
             // the recipe page's facts on the card: serves and time as one line,
             // the reel glyph when it came from one (no new tap targets)
@@ -1211,6 +1211,16 @@ export function valsRecipes(app, ctx) {
     // add recipe — writes back to the real vault file
     recipeAddVisible: usingLiveRecipes,
     openAddRecipe: () => app.openAddRecipe(),
+    // the New recipe sheet (mockup 127): only while open; every call is the Mac's
+    recipeNew: st.recipeNewOpen ? {
+      close: () => app.closeRecipeNew(),
+      manual: () => app.openAddRecipeManual(),
+      shrink: (file) => app.downscaleImageFile(file),
+      describe: (text, images, hints) => app.describeRecipe(text, images, hints),
+      job: (id) => app.describeRecipeJob(id),
+      save: (body, plate) => app.saveDescribedRecipe(body, plate),
+      link: (url) => app.recipeFromLink(url),
+    } : null,
     closeAddRecipe: () => app.closeAddRecipe(),
     recipeAddOpen: st.recipeAddOpen,
     recipeAddName: st.recipeAddName,
