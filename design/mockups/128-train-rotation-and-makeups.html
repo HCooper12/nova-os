@@ -1,0 +1,555 @@
+<title>Train Rotation and Make-ups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  128 · TRAIN: YOUR ROTATION FIRST, A MAKE-UP BESIDE A WORKOUT
+  His report, 29 Nov 2026, with three iPhone screenshots of Train: "all these
+  workout options are appearing but I don't use these for my current
+  rotation", and "I can't schedule and act upon make up sessions in the
+  weekly schedule or on the day if I have a workout planned as well as a
+  makeup session to do (it only allows me to do one or the other)".
+  His answers the same day:
+    1 "Your pick"  -> a make-up of 1 to 3 lifts joins the day's session at
+                      the end (one Begin; saving it clears the make-up); 4 or
+                      more run as their own session after it.
+    2 "A. Give me more customisability to open, move, hide, etc them as
+       well"      -> the five his week uses come first; the rest fold behind
+                      "Other routines"; an Edit mode opens, moves, hides,
+                      shows and archives. Nothing is deleted.
+    3 "Yes"        -> the day sheet ticks a make-up beside a workout
+                      (reverses the 22 Sep one-answer rule; Nova briefs it as
+                      one line: "Legs A, plus 1 lift from Push B").
+
+  REAL vs DEMO: routine names, lift counts, Legs A's lifts and last sets,
+  the 13,959 kg, the Push B make-up (Dumbbell Lateral Raise, 2 sets, last
+  12.5 kg x 12) and the week's ticks are his, read 29 Nov. DEMO: frame 2's
+  sets done today and its clock, and frame 7's five-lift make-up.
+
+  Motion: Hide lifts the tile and it travels into the fold while the count
+  rolls; a ticked make-up's bar springs into its day; the joined lift's
+  segment grows onto the muscle strip last. Off under prefers-reduced-motion.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b0e22; --bg2:#22254f;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink60:rgba(232,236,246,.62); --ink40:rgba(232,236,246,.38);
+  --sep:rgba(232,236,246,.14);
+  --cy:#59e6ff; --good:#5fe8a8; --gold:#e0b26a; --warn:#e08383;
+  --m-quads:#7ab8ff; --m-ham:#5aa0ff; --m-calves:#8fd3ff; --m-glutes:#c98bff; --m-add:#a2a2ff;
+  --m-chest:#ff8a7a; --m-back:#4fd1c5; --m-tri:#b48cff; --m-bi:#5fe8a8; --m-side:#ffa772; --m-mob:#9ad5c8;
+  --push:#ffa257; --pull:#4fd1c5; --legs:#7ab8ff;
+  --radius:24px;
+  --font:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  --serif:ui-serif,'New York',Georgia,serif;
+  --spring-snappy:linear(0, .0838, .2723, .4848, .6698, .8073, .8988, .9534, .9826, .9963, 1.0012, 1.0018, 1.0007, 1);
+  --spring-bouncy:linear(0, .0628, .2207, .4198, .6181, .7879, .9147, .9965, 1.0393, 1.0528, 1.0474, 1.0329, 1.0164, 1.0028, .9947, .9917, .9925, .9952, 1);
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2),var(--bg));color:var(--ink);font:15px/1.4 var(--font);padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-height:100vh}
+header.page{max-width:1240px;margin:0 auto 26px}
+header.page h1{font:700 26px/1.2 var(--font);letter-spacing:-.02em}
+header.page p{color:var(--ink60);margin-top:8px;max-width:72ch;text-wrap:pretty}
+.row{display:flex;flex-wrap:wrap;gap:34px;justify-content:center;max-width:1240px;margin:0 auto}
+.col{width:375px;max-width:100%}
+.col h2{font:700 12px var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--cy);margin-bottom:4px}
+.col .why{color:var(--ink60);font-size:13px;margin-bottom:12px;min-height:56px;text-wrap:pretty}
+
+/* the phone */
+.phone{position:relative;overflow:hidden;border-radius:44px;border:1px solid rgba(255,255,255,.1);
+  background:radial-gradient(90% 40% at 80% 18%,rgba(130,110,255,.28),transparent 70%),radial-gradient(80% 40% at 0% 0%,rgba(40,140,170,.25),transparent 70%),linear-gradient(180deg,#151a3c,#10132c 60%,#0d1026);
+  height:812px;display:flex;flex-direction:column}
+.sb{height:50px;flex:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px 4px;font:600 16px var(--font)}
+.bar{flex:none;display:flex;align-items:center;gap:8px;padding:10px 16px 8px}
+.bar .t{font:600 17px var(--font);margin-right:auto}
+.bar .live{font:600 12px var(--font);letter-spacing:.12em;color:var(--cy);display:flex;gap:5px;align-items:center}
+.bar .live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--cy)}
+.bar .chip{height:32px;padding:0 12px;border-radius:16px;background:rgba(255,255,255,.08);display:flex;align-items:center;gap:6px;font:600 14px var(--font)}
+.bar .chip i{width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.scroll{flex:1;overflow:hidden;padding:4px 16px 110px;position:relative}
+.scroll.y{overflow-y:auto;scrollbar-width:none}
+.scroll.y::-webkit-scrollbar{display:none}
+.tabbar{position:absolute;left:16px;right:76px;bottom:22px;height:62px;border-radius:31px;background:rgba(30,34,70,.72);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 0 0 .5px rgba(255,255,255,.2) inset;display:flex;align-items:center;justify-content:space-around;font:500 11px var(--font);color:var(--ink60);z-index:5}
+.tabbar span.on{color:var(--cy);background:rgba(89,230,255,.1);border-radius:24px;padding:12px 14px}
+.orb{position:absolute;right:14px;bottom:22px;width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#bfe9ff,#3b7bff 35%,#141a4a 70%);box-shadow:0 0 0 1px rgba(255,255,255,.2),0 0 22px rgba(80,160,255,.45);z-index:5}
+
+/* the house glass card */
+.card{position:relative;border-radius:var(--radius);padding:14px 16px 16px;margin-bottom:12px;
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03) 50%,color-mix(in srgb,var(--tint,var(--cy)) 9%,transparent)),rgba(28,32,72,.55);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 0 0 .5px rgba(255,255,255,.22),0 14px 34px -18px rgba(0,0,0,.6);
+  backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.hd b{font:600 17px var(--font)} .hd .n{margin-left:auto;color:var(--ink60);font-size:15px}
+.hd .n strong{color:var(--ink);font-size:16px;margin-right:4px}
+.gt{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;background:linear-gradient(150deg,var(--a),var(--b,var(--a)));box-shadow:0 2px 10px -3px color-mix(in srgb,var(--a) 70%,transparent)}
+.gt.lg{width:52px;height:52px;border-radius:15px}
+.gt svg{width:58%;height:58%;fill:#fff;opacity:.95}
+.h1{font:700 44px/1 var(--font);letter-spacing:-.03em;margin:6px 4px 14px}
+.name{font:700 22px/1.2 var(--font);letter-spacing:-.01em}
+.sub{color:var(--ink60);font-size:15px;margin-top:4px}
+.sub b{color:var(--ink);font-weight:600}
+
+/* muscle strip */
+.mix{margin-top:14px}
+.mixbar{display:flex;height:8px;gap:2px}
+.mixbar i{display:block;border-radius:4px;background:var(--h)}
+.mixbar i.join{transform-origin:left;animation:grow 700ms var(--spring-snappy) 900ms both}
+.mixbar i.gap{flex:0 0 4px!important;background:none}
+.mixkeys{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font:600 14px var(--font);color:var(--ink60)}
+.mixkeys span{display:inline-flex;align-items:center;gap:5px}
+.mixkeys span::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--h)}
+.mixkeys span.join{color:var(--m-side)}
+@keyframes grow{from{transform:scaleX(0);opacity:.2}}
+
+/* the joined make-up, inside the hero */
+.joins{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start;margin-top:14px;padding:10px 12px;border-radius:16px;
+  background:color-mix(in srgb,var(--push) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--push) 26%,transparent);
+  animation:rise 520ms var(--spring-snappy) 700ms both}
+.dash{width:26px;height:26px;border-radius:8px;border:1.5px dashed var(--h,var(--push));display:grid;place-items:center;color:var(--h,var(--push));font:700 15px var(--font)}
+.joins .t1{font:600 15px/1.25 var(--font)} .joins .t1 em{font-style:normal;color:var(--push)}
+.joins .t2{font-size:13px;color:var(--ink60)}
+.q{background:none;border:0;color:var(--ink60);font:600 14px var(--font);min-height:44px;padding:0 4px;cursor:pointer;white-space:nowrap}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+
+.sep{height:1px;background:var(--sep);margin:16px 0 14px}
+.focus{font:400 26px/1.25 var(--serif);letter-spacing:-.01em;text-wrap:balance}
+.focus em{font-style:normal;color:var(--m-add)}
+.whyb{color:var(--ink60);font:600 15px var(--font);margin:10px 0 0;display:flex;gap:8px;align-items:center}
+.ready{margin-top:16px;color:var(--ink60);font-size:15px} .ready b{color:var(--ink)}
+.qs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.qs span{height:40px;padding:0 14px;border-radius:20px;display:flex;align-items:center;font:600 14px var(--font);color:var(--ink2);box-shadow:inset 0 0 0 1px var(--sep)}
+.acts{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
+.begin{height:48px;padding:0 24px;border-radius:24px;border:0;background:var(--cy);color:#062028;font:600 17px var(--font);display:inline-flex;align-items:center;gap:10px;box-shadow:0 0 26px -8px rgba(89,230,255,.8);cursor:pointer}
+.begin:active{transform:scale(.97)}
+.lnk{color:var(--cy);font:600 17px var(--font);background:none;border:0;cursor:pointer;padding:0;min-height:44px}
+.lnk.quiet{color:var(--ink60)}
+.lnk.sm{font-size:15px}
+
+/* week list */
+.ag{list-style:none;padding:0;margin:4px 0 0}
+.agr{display:grid;grid-template-columns:34px 4px minmax(0,1fr) 18px;gap:10px;align-items:center;min-height:52px;padding:5px 0;border-top:1px solid var(--sep)}
+.agr:first-child{border-top-color:transparent}
+.agr.today{margin:2px -10px;padding:5px 10px;border-radius:14px;background:rgba(232,236,246,.09);border-top-color:transparent}
+.agr.today + .agr{border-top-color:transparent}
+.agd{font:600 14px var(--font);color:var(--ink60);text-align:center}
+.agr.today .agd{color:var(--gold)}
+.bars{display:flex;flex-direction:column;gap:3px;align-self:stretch;padding:5px 0}
+.bars i{flex:1;min-height:12px;border-radius:2px;background:var(--h)}
+.bars i.rest{background:none;border-left:2px dashed var(--h);border-radius:0;opacity:.8}
+.bars i.mk{flex:.55;background:none;border-left:3px dashed var(--h);border-radius:0}
+.bars i.new{transform-origin:top;animation:barIn 560ms var(--spring-bouncy) both}
+@keyframes barIn{from{transform:scaleY(0);opacity:0}}
+.agt{display:grid;gap:4px;min-width:0}
+.agn .nm{font:600 16px/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.agn .mt{font-size:14px;color:var(--ink60)}
+.agn.rest .nm{font-weight:400;color:var(--ink60)}
+.agn.mk .nm{color:var(--push);font-weight:600;font-size:15px}
+.agn.mk .nm::before{content:'+ ';}
+.ck{color:var(--good);font-size:16px;text-align:center}
+.ch{color:var(--ink40);text-align:center;font-size:18px}
+
+/* routines */
+.sech{display:flex;align-items:center;gap:4px;margin:22px 4px 10px}
+.sech h3{font:700 22px var(--font);letter-spacing:-.02em;margin-right:auto}
+.lab{font:600 13px var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--ink60);margin:0 4px 8px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{position:relative;padding:14px 14px 14px;min-height:150px;margin:0;display:flex;flex-direction:column;align-items:flex-start;cursor:pointer;transition:transform 160ms ease-out}
+.tile:active{transform:scale(.97)}
+.tile .name{font-size:18px;margin-top:10px}
+.tile .sv{color:var(--ink60);font-size:15px}
+.tile .mix{margin-top:auto;padding-top:10px;width:100%}
+.tile .mixkeys{font-size:13px}
+.tag{position:absolute;top:14px;right:14px;font:600 12px var(--font);color:var(--ink60);padding:4px 9px;border-radius:10px;background:rgba(232,236,246,.08)}
+.tag.today{color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.fold{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:14px 16px;cursor:pointer}
+.fold b{font:600 16px var(--font);display:block}
+.fold .sv{color:var(--ink60);font-size:14px;display:block;margin-top:2px}
+.cnt{display:inline-flex;overflow:hidden;height:1.2em;vertical-align:-.2em}
+.cnt span{display:block;transition:transform 520ms var(--spring-snappy)}
+.chev{color:var(--ink60);transition:transform 300ms var(--spring-snappy)}
+.fold[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.orows{display:grid;gap:8px;margin-top:8px}
+.orows[hidden]{display:none}
+.orow{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 12px 10px 14px;margin:0;border-radius:18px}
+.orow .gt{width:34px;height:34px}
+.orow b{font:600 15px var(--font);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orow .sv{color:var(--ink60);font-size:13px}
+.pill{min-height:36px;padding:0 14px;border-radius:18px;border:0;cursor:pointer;font:600 14px var(--font);color:var(--ink);background:rgba(232,236,246,.08);box-shadow:inset 0 0 0 1px rgba(232,236,246,.14);display:inline-flex;align-items:center;gap:6px;transition:transform 140ms ease-out}
+.pill:active{transform:scale(.96)}
+.pill.cy{color:var(--cy);background:rgba(89,230,255,.12);box-shadow:inset 0 0 0 1px rgba(89,230,255,.34)}
+.hint{color:var(--ink60);font-size:14px;margin:10px 4px 0;text-wrap:pretty}
+
+/* edit mode */
+.edit .tile{cursor:grab}
+.edit .tile .tag{display:none}
+.handle{position:absolute;top:12px;right:10px;width:30px;height:30px;display:none;place-items:center;color:var(--ink60)}
+.edit .handle{display:grid}
+.tbtns{display:none;gap:8px;margin-top:10px;width:100%}
+.edit .tbtns{display:flex}
+.edit .tile .mix{display:none}
+.tbtns .pill{flex:1;justify-content:center;min-height:36px;padding:0 8px;font-size:13px}
+.tile.leaving{animation:leave 520ms var(--spring-snappy) forwards;pointer-events:none}
+@keyframes leave{to{transform:translateY(140px) scale(.6);opacity:0}}
+.orow.arriving{animation:arrive 520ms var(--spring-bouncy) both}
+@keyframes arrive{from{transform:translateY(-12px) scale(.96);opacity:0}}
+.tile.lifted{transform:scale(1.03);box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 0 0 1px rgba(89,230,255,.5),0 22px 40px -16px rgba(0,0,0,.75);z-index:2}
+
+/* the day sheet */
+.scrim{position:absolute;inset:0;background:rgba(5,6,18,.6);z-index:8}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:9;border-radius:30px 30px 0 0;padding:10px 18px 30px;
+  background:rgba(32,36,74,.94);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:0 0 0 .5px rgba(255,255,255,.22),0 -20px 40px -20px rgba(0,0,0,.6)}
+.grab{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);margin:0 auto 14px}
+.sheet h3{font:700 21px var(--font);letter-spacing:-.01em}
+.sheet .s2{color:var(--ink60);font-size:14px;margin:4px 0 10px;text-wrap:pretty}
+.opt{display:grid;grid-template-columns:10px 1fr auto 26px;gap:12px;align-items:center;min-height:48px;border-top:1px solid var(--sep);cursor:pointer}
+.opt:first-of-type{border-top:0}
+.opt .dot{width:10px;height:10px;border-radius:50%;background:var(--h)}
+.opt .dot.d{background:none;border:1.5px dashed var(--h);border-radius:3px}
+.opt .l{font:600 16px var(--font)} .opt .l small{display:block;font:400 13px var(--font);color:var(--ink60);margin-top:1px}
+.opt .m{color:var(--ink60);font-size:13px}
+.tick{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(232,236,246,.3);display:grid;place-items:center;font:700 12px var(--font);color:transparent;transition:background 200ms ease,color 200ms ease}
+.opt.on .tick{background:var(--cy);box-shadow:none;color:#062028}
+.opt.on .tick.pop{animation:pop 360ms var(--spring-bouncy)}
+@keyframes pop{from{transform:scale(.7)}}
+.grp{font:600 12px var(--font);letter-spacing:.07em;text-transform:uppercase;color:var(--ink60);margin:14px 0 2px}
+.commit{display:block;width:100%;height:52px;border:0;border-radius:26px;background:var(--cy);color:#062028;font:600 17px var(--font);margin-top:16px;cursor:pointer}
+.commit:active{transform:scale(.98)}
+
+/* session frame */
+.lift{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-top:1px solid var(--sep)}
+.lift:first-child{border-top:0}
+.lift b{font:600 16px var(--font)} .lift .sv{color:var(--ink60);font-size:14px}
+.lift .st{grid-column:2;grid-row:1/3;align-self:center;color:var(--ink60);font:600 14px var(--font)}
+.lift.mk b{color:var(--ink)}
+.lift.mk .from{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font);color:var(--push);margin-bottom:4px}
+.lift.mk .from::before{content:'';width:10px;height:10px;border:1.5px dashed var(--push);border-radius:3px}
+.divl{display:flex;align-items:center;gap:10px;color:var(--push);font:600 13px var(--font);margin:6px 0 0}
+.divl::before,.divl::after{content:'';height:1px;flex:1;background:color-mix(in srgb,var(--push) 40%,transparent)}
+.receipt{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(40,46,90,.85);box-shadow:0 0 0 .5px rgba(255,255,255,.22);position:absolute;left:16px;right:16px;bottom:100px;z-index:6;animation:rise 500ms var(--spring-snappy) both}
+.receipt .ok{width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--good) 20%,transparent);color:var(--good);display:grid;place-items:center;font-weight:700}
+.receipt b{font:600 15px var(--font);display:block} .receipt span{font-size:13px;color:var(--ink60)}
+
+.notes{max-width:1240px;margin:40px auto 0;color:var(--ink60);font-size:14px;columns:2 340px;column-gap:40px}
+.notes h3{color:var(--ink);font:600 15px var(--font);margin:0 0 6px;break-after:avoid}
+.notes p,.notes li{margin:0 0 8px;break-inside:avoid}
+.notes ul{padding-left:18px;margin:0 0 14px}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:opacity 150ms ease!important}
+}
+</style>
+<header class="page">
+  <h1>128 · Train: your rotation first, and a make-up beside a workout</h1>
+  <p>Sunday 29 November, as your phone would show it: Legs A is on the card and one Push B lift is waiting. Frames 4 to 6 work: tick in the sheet, press Plan, open the fold, press Edit and hide a routine.</p>
+</header>
+
+<div class="row">
+
+<!-- 1 ─────────────────────────────── TODAY, BOTH -->
+<div class="col">
+  <h2>1 · Today holds both</h2>
+  <p class="why">The make-up is one lift, so it joins Legs A at the end. One Begin runs all nine. "Keep it separate" makes it its own session again.</p>
+  <div class="phone">
+    <div class="sb"><span>9:46</span><span>●●● 85</span></div>
+    <div class="bar"><span class="t" style="font:700 15px var(--font);letter-spacing:.32em">NOVA·<span style="color:var(--cy)">OS</span></span><span class="live">LIVE</span><span class="chip"><i></i>2</span><span class="chip">✦ Ask</span></div>
+    <div class="scroll y">
+      <div class="h1">Train</div>
+      <section class="card" style="--tint:var(--m-quads)">
+        <div class="hd"><span class="gt" style="--a:#8fc4ff;--b:#6a8dff"><svg viewBox="0 0 24 24"><path d="M9 3h4v9l5 3v4H9z"/></svg></span><b>On today's card</b><span class="n">Sunday</span></div>
+        <div class="name">Legs A</div>
+        <div class="sub" data-f1>8 lifts <b>+ 1 from Push B</b> · about 75 min · last time 13,959 kg</div>
+        <div class="mix">
+          <div class="mixbar"><i style="--h:var(--m-calves);flex:2"></i><i style="--h:var(--m-ham);flex:2"></i><i style="--h:var(--m-quads);flex:2"></i><i style="--h:var(--m-add);flex:1"></i><i style="--h:var(--m-glutes);flex:1"></i><i class="gap"></i><i class="join" style="--h:var(--m-side);flex:1"></i></div>
+          <div class="mixkeys"><span style="--h:var(--m-calves)">Calves 2</span><span style="--h:var(--m-ham)">Hamstrings 2</span><span style="--h:var(--m-quads)">Quads 2</span><span style="--h:var(--m-add)">Adductors 1</span><span style="--h:var(--m-glutes)">Glutes 1</span><span class="join" style="--h:var(--m-side)">Side delts 1</span></div>
+        </div>
+        <div class="joins">
+          <span class="dash">+</span>
+          <span><span class="t1"><em>Push B make-up</em> joins at the end</span><br><span class="t2">Dumbbell Lateral Raise · 2 sets · last 12.5 kg × 12</span><br><button class="q" style="min-height:36px;margin-top:2px;padding:0;color:var(--ink2)">Keep it separate</button></span>
+        </div>
+        <div class="sep"></div>
+        <p class="focus"><em>Adductor Machine</em> has earned 2.5 kg.</p>
+        <p class="whyb">› Why, from Coach</p>
+        <p class="ready">Readiness <b>35</b> ⌄</p>
+        <div class="qs"><span>Why am I tired?</span><span>When am I at my best?</span></div>
+        <div class="acts"><button class="begin">▶ Begin</button><button class="lnk">See the 9 lifts</button></div>
+      </section>
+    </div>
+    <div class="tabbar"><span>Home</span><span>Inbox</span><span>Fuel</span><span class="on">Train</span><span>More</span></div><div class="orb"></div>
+  </div>
+</div>
+
+<!-- 2 ─────────────────────────────── IN THE SESSION -->
+<div class="col">
+  <h2>2 · In the session, then saved</h2>
+  <p class="why">The joined lift comes last, marked as Push B's. Saving the session clears the make-up. The receipt says so and keeps Undo. Today's sets here are demo.</p>
+  <div class="phone">
+    <div class="sb"><span>10:58</span><span>●●● 71</span></div>
+    <div class="bar"><span class="t">Legs A</span><span class="live">LIVE</span><span class="chip">58:12</span></div>
+    <div class="scroll">
+      <section class="card" style="--tint:var(--m-quads)">
+        <div class="hd"><b>9 lifts</b><span class="n"><strong>8</strong>done</span></div>
+        <div class="lift"><b>Seated Leg Curl</b><span class="sv">80 kg × 8 · 75 kg × 12</span><span class="st">2 / 2 ✓</span></div>
+        <div class="lift"><b>Adductor Machine</b><span class="sv">77.5 kg × 12 · 77.5 kg × 11</span><span class="st">2 / 2 ✓</span></div>
+        <p class="divl">Push B make-up</p>
+        <div class="lift mk"><span><b>Dumbbell Lateral Raise</b><br><span class="sv">last 12.5 kg × 12 · 12.5 kg × 10</span></span><span class="st">0 / 2</span></div>
+      </section>
+      <div class="acts" style="margin-top:4px"><button class="begin" style="width:100%;justify-content:center">Finish and save</button></div>
+    </div>
+    <div class="receipt"><span class="ok">✓</span><span><b>Legs A saved · Push B made up</b><span>9 lifts · the make-up is cleared</span></span><button class="lnk sm">Undo</button></div>
+    <div class="tabbar"><span>Home</span><span>Inbox</span><span>Fuel</span><span class="on">Train</span><span>More</span></div><div class="orb"></div>
+  </div>
+</div>
+
+<!-- 3 ─────────────────────────────── THE WEEK -->
+<div class="col">
+  <h2>3 · The week shows it on its day</h2>
+  <p class="why">Sunday lists Legs A and the make-up together, each with its own bar. The separate box at the foot goes. Tap the day to change it.</p>
+  <div class="phone">
+    <div class="sb"><span>9:46</span><span>●●● 85</span></div>
+    <div class="bar"><span class="t">Train</span><span class="live">LIVE</span><span class="chip"><i></i>2</span><span class="chip">✦ Ask</span></div>
+    <div class="scroll">
+      <section class="card" style="--tint:var(--good)">
+        <div class="hd"><span class="gt" style="--a:#7ef0b8;--b:#3cc88c"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM5 9h14" stroke="#fff" stroke-width="2" fill="none"/></svg></span><b>This week</b><span class="n"><strong>4</strong>of 5 sessions</span></div>
+        <ul class="ag">
+          <li class="agr"><span class="agd">Mon</span><span class="bars"><i style="--h:var(--push)"></i></span><span class="agt"><span class="agn"><span class="nm">Push A</span><span class="mt">8 lifts · 16 sets</span></span></span><span class="ck">✓</span></li>
+          <li class="agr"><span class="agd">Tue</span><span class="bars"><i style="--h:var(--pull)"></i></span><span class="agt"><span class="agn"><span class="nm">Pull A</span><span class="mt">8 lifts · 16 sets</span></span></span><span class="ck">✓</span></li>
+          <li class="agr"><span class="agd">Wed</span><span class="bars"><i class="rest" style="--h:var(--good)"></i></span><span class="agt"><span class="agn rest"><span class="nm">Active rest · a walk counts</span></span></span><span class="ck">✓</span></li>
+          <li class="agr"><span class="agd">Thu</span><span class="bars"><i class="rest" style="--h:var(--good)"></i></span><span class="agt"><span class="agn rest"><span class="nm">Active rest · a walk counts</span></span></span><span class="ch">›</span></li>
+          <li class="agr"><span class="agd">Fri</span><span class="bars"><i style="--h:var(--push)"></i></span><span class="agt"><span class="agn"><span class="nm">Push B</span><span class="mt">8 lifts · 16 sets</span></span></span><span class="ck">✓</span></li>
+          <li class="agr"><span class="agd">Sat</span><span class="bars"><i style="--h:var(--pull)"></i></span><span class="agt"><span class="agn"><span class="nm">Pull B</span><span class="mt">8 lifts · 16 sets</span></span></span><span class="ck">✓</span></li>
+          <li class="agr today"><span class="agd">Sun</span><span class="bars"><i style="--h:var(--legs)"></i><i class="mk new" style="--h:var(--push)"></i></span><span class="agt"><span class="agn"><span class="nm">Legs A</span><span class="mt">8 lifts · 16 sets</span></span><span class="agn mk"><span class="nm">Push B make-up</span><span class="mt">1 lift · at the end</span></span></span><span class="ch">›</span></li>
+        </ul>
+      </section>
+      <section class="card" style="--tint:var(--gold);display:grid;grid-template-columns:34px 1fr 16px;gap:12px;align-items:center;padding:12px 14px">
+        <span class="gt" style="--a:#e8c27e;--b:#c9944a"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0z"/></svg></span>
+        <span><b style="font:600 16px var(--font)">Coach · <em style="font-style:normal;color:var(--gold)">2 changes waiting</em></b><br><span style="color:var(--ink60);font-size:14px">Goals · Ask Coach</span></span><span class="ch">›</span>
+      </section>
+    </div>
+    <div class="tabbar"><span>Home</span><span>Inbox</span><span>Fuel</span><span class="on">Train</span><span>More</span></div><div class="orb"></div>
+  </div>
+</div>
+
+<!-- 4 ─────────────────────────────── THE DAY SHEET -->
+<div class="col">
+  <h2>4 · Plan the day: tick both</h2>
+  <p class="why">The make-up waiting for this date sits under its own heading, already ticked. It no longer unticks Legs A. Try it: tick and untick, then Plan.</p>
+  <div class="phone" id="p4">
+    <div class="sb"><span>9:47</span><span>●●● 85</span></div>
+    <div class="bar"><span class="t">Train</span><span class="live">LIVE</span></div>
+    <div class="scroll"><section class="card" style="height:520px;opacity:.9"></section></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <h3>Sunday 29 Nov</h3>
+      <p class="s2" id="s4sub">Legs A, then 1 lift from Push B at the end. Your weekly plan stays as it is.</p>
+      <div id="s4opts">
+        <div class="opt on" data-k="legs"><span class="dot" style="--h:var(--legs)"></span><span class="l">Legs A</span><span class="m">8 lifts · 70 min</span><span class="tick">✓</span></div>
+        <div class="opt" data-k="r"><span class="dot" style="--h:var(--push)"></span><span class="l">Push A</span><span class="m">8 lifts · 70 min</span><span class="tick">✓</span></div>
+        <div class="opt" data-k="r"><span class="dot" style="--h:var(--pull)"></span><span class="l">Pull A</span><span class="m">8 lifts · 70 min</span><span class="tick">✓</span></div>
+        <div class="opt" data-k="r"><span class="dot" style="--h:var(--push)"></span><span class="l">Push B</span><span class="m">8 lifts · 70 min</span><span class="tick">✓</span></div>
+        <div class="opt" data-k="r"><span class="dot" style="--h:var(--pull)"></span><span class="l">Pull B</span><span class="m">8 lifts · 70 min</span><span class="tick">✓</span></div>
+        <div class="opt" data-k="a"><span class="dot" style="--h:var(--good)"></span><span class="l">Active rest</span><span class="m">a walk counts</span><span class="tick">✓</span></div>
+        <div class="opt" data-k="a"><span class="dot" style="--h:var(--ink40)"></span><span class="l">Rest</span><span class="m"></span><span class="tick">✓</span></div>
+        <p class="grp">Make-ups waiting</p>
+        <div class="opt on" data-k="mk"><span class="dot d" style="--h:var(--push)"></span><span class="l">Push B make-up<small>Dumbbell Lateral Raise · due today</small></span><span class="m">1 lift</span><span class="tick">✓</span></div>
+      </div>
+      <button class="lnk sm" style="margin-top:2px">Show all · finish an earlier session</button>
+      <button class="commit" id="s4commit">Plan Sunday · 75 min</button>
+    </div>
+  </div>
+</div>
+
+<!-- 5 + 6 ─────────────────────────── ROUTINES, AND EDIT -->
+<div class="col">
+  <h2>5 · Routines: your five first</h2>
+  <p class="why">The five your week uses lead, in week order, each with its day. The other 11 fold away under one row. Nothing is deleted. Press Edit for frame 6.</p>
+  <div class="phone" id="p5">
+    <div class="sb"><span>9:44</span><span>●●● 86</span></div>
+    <div class="bar"><span class="t">Train</span><span class="live">LIVE</span><span class="chip"><i></i>2</span><span class="chip">✦ Ask</span></div>
+    <div class="scroll y" id="r5">
+      <div class="sech"><h3>Routines</h3><button class="lnk quiet sm" style="padding:0 8px">All sessions</button><button class="lnk sm" style="padding:0 8px" id="editBtn">Edit</button><button class="lnk sm" style="padding:0 4px">+ New</button></div>
+      <p class="lab" id="inUseLab">In use · <span id="nUse">5</span></p>
+      <div class="tiles" id="tiles"></div>
+      <section class="card fold" id="fold" aria-expanded="false" style="margin-top:12px;--tint:var(--ink60)">
+        <span><b>Other routines · <span class="cnt"><span id="nOther">11</span></span></b><span class="sv" id="otherNames">Push, Pull, Legs, Upper and 7 more</span></span><span class="chev">⌄</span>
+      </section>
+      <div class="orows" id="orows" hidden></div>
+      <p class="hint" id="hint">Hold a routine for its menu. Edit to move, hide or archive.</p>
+    </div>
+    <div class="tabbar"><span>Home</span><span>Inbox</span><span>Fuel</span><span class="on">Train</span><span>More</span></div><div class="orb"></div>
+  </div>
+</div>
+
+<div class="col">
+  <h2>6 · Edit: move, hide, show, archive</h2>
+  <p class="why">Drag a tile by its handle to move it. Hide sends it into Other routines and the count rolls. In Other, Show brings one up and Archive puts it on the shelf. A tap opens it, as now.</p>
+  <div class="phone" id="p6">
+    <div class="sb"><span>9:45</span><span>●●● 86</span></div>
+    <div class="bar"><span class="t">Train</span><span class="live">LIVE</span></div>
+    <div class="scroll y edit" id="r6">
+      <div class="sech"><h3>Routines</h3><button class="lnk sm" style="padding:0 4px;font-weight:700">Done</button></div>
+      <p class="lab">In use · <span id="nUse6">5</span></p>
+      <div class="tiles" id="tiles6"></div>
+      <p class="lab" style="margin-top:18px">Other routines · <span class="cnt"><span id="nOther6">11</span></span></p>
+      <div class="orows" id="orows6"></div>
+      <p class="hint">Hidden routines still run if your week names one. Archive keeps every session it holds.</p>
+    </div>
+    <div class="tabbar"><span>Home</span><span>Inbox</span><span>Fuel</span><span class="on">Train</span><span>More</span></div><div class="orb"></div>
+  </div>
+</div>
+
+<!-- 7 ─────────────────────────────── A LONGER MAKE-UP -->
+<div class="col">
+  <h2>7 · A longer make-up runs on its own</h2>
+  <p class="why">Four lifts or more is a session of its own, run after the day's workout, the same way a two-workout day works. Demo: this five-lift make-up doesn't exist.</p>
+  <div class="phone">
+    <div class="sb"><span>9:46</span><span>●●● 85</span></div>
+    <div class="bar"><span class="t" style="font:700 15px var(--font);letter-spacing:.32em">NOVA·<span style="color:var(--cy)">OS</span></span><span class="live">LIVE</span><span class="chip"><i></i>2</span></div>
+    <div class="scroll">
+      <div class="h1">Train</div>
+      <section class="card" style="--tint:var(--m-quads)">
+        <div class="hd"><span class="gt" style="--a:#8fc4ff;--b:#6a8dff"><svg viewBox="0 0 24 24"><path d="M9 3h4v9l5 3v4H9z"/></svg></span><b>On today's card</b><span class="n">Sunday</span></div>
+        <div class="name">Legs A</div>
+        <div class="sub">Two today · Legs A, then Push B make-up · about 115 min</div>
+        <div class="mix">
+          <div class="mixbar"><i style="--h:var(--m-calves);flex:2"></i><i style="--h:var(--m-ham);flex:2"></i><i style="--h:var(--m-quads);flex:2"></i><i style="--h:var(--m-add);flex:1"></i><i style="--h:var(--m-glutes);flex:1"></i></div>
+          <div class="mixkeys"><span style="--h:var(--m-calves)">Calves 2</span><span style="--h:var(--m-ham)">Hamstrings 2</span><span style="--h:var(--m-quads)">Quads 2</span><span style="--h:var(--m-add)">Adductors 1</span><span style="--h:var(--m-glutes)">Glutes 1</span></div>
+        </div>
+        <div class="joins" style="grid-template-columns:30px 1fr">
+          <span class="dash">2</span>
+          <span><span class="t1">Next today · <em>Push B make-up</em></span><br><span class="t2">5 lifts · Incline Bench, Cable Lateral Raise and 3 more</span></span>
+        </div>
+        <div class="acts"><button class="begin">▶ Begin Legs A</button><button class="lnk">See the 8 lifts</button></div>
+      </section>
+    </div>
+    <div class="tabbar"><span>Home</span><span>Inbox</span><span>Fuel</span><span class="on">Train</span><span>More</span></div><div class="orb"></div>
+  </div>
+</div>
+
+</div>
+
+<section class="notes">
+  <h3>What changes, and what stays</h3>
+  <ul>
+    <li><b>Which routines lead.</b> The ones your weekly plan names lead, in week order. That is a rule read from your plan, not a guess from dates. Edit can show any other routine up top or hide one from there. Your choice is kept per routine, and the plan rule only decides routines you haven't touched.</li>
+    <li><b>Hide is not archive.</b> A hidden routine stays one tap away under Other routines. Archive moves it to the shelf at the foot of the page, as now. Hiding a routine your week still uses only hides its tile; the week keeps running it.</li>
+    <li><b>One to three lifts join. Four or more run separately.</b> Below four, the make-up's lifts go at the end of the day's session. Saving clears the make-up, with Undo. "Keep it separate" holds it apart, which then works like frame 7.</li>
+    <li><b>A make-up alone is still a make-up day.</b> Tick only a make-up in the sheet and the date becomes a make-up day, as now. "Show all" still offers "finish an earlier session" for a session that has no make-up waiting yet.</li>
+    <li><b>Moving a make-up.</b> Tick it on another day's sheet and it moves there. Untick it on its own day and Plan drops it, with Undo in the receipt. The Move pills and Remove at the foot of the week card go, because the day sheet does both.</li>
+    <li><b>Nova and Coach say it as one line:</b> "Legs A, plus 1 lift from Push B". Today's briefing, Coach and the training check-in all read that same record.</li>
+  </ul>
+  <h3>Motion</h3>
+  <ul>
+    <li>Frame 1: the Side delts segment grows onto the strip last, and the joins row rises after it. This plays once, when the card arrives.</li>
+    <li>Frame 3: the make-up's dashed bar springs into Sunday after Plan.</li>
+    <li>Frame 6: Hide lifts the tile, it travels down into Other routines, and both counts roll. Show runs the same move in reverse.</li>
+    <li>With reduced motion on, all of it becomes a short fade.</li>
+  </ul>
+</section>
+
+<script>
+const R = [
+  // in week order: the five his plan names
+  {n:'Push A', l:8, day:'Mon', a:'#ff9f8a', b:'#b48cff', k:[['Triceps','var(--m-tri)'],['Chest','var(--m-chest)']]},
+  {n:'Pull A', l:8, day:'Tue', a:'#7ef0b8', b:'#4fd1c5', k:[['Biceps','var(--m-bi)'],['Upper back','var(--m-back)']]},
+  {n:'Push B', l:8, day:'Fri', a:'#ffb27a', b:'#b48cff', k:[['Triceps','var(--m-tri)'],['Side delts','var(--m-side)']]},
+  {n:'Pull B', l:8, day:'Sat', a:'#6fe0d0', b:'#5fe8a8', k:[['Lats','var(--m-back)'],['Biceps','var(--m-bi)']]},
+  {n:'Legs A', l:8, day:'Sun', today:1, a:'#8fc4ff', b:'#6a8dff', k:[['Quads','var(--m-quads)'],['Hamstrings','var(--m-ham)']]},
+];
+const O = [
+  ['Push',6,'#c08cff'],['Pull',6,'#7ef0b8'],['Legs',6,'#8fc4ff'],['Upper',6,'#ff9f8a'],['Arms Optional',5,'#7ef0b8'],
+  ['Delts and Back Optional',3,'#6fe0d0'],['Mobility',4,'#9ad5c8'],['Mobility (Huberman)',4,'#9ad5c8'],['Upper C',6,'#ff9f8a'],['Upper A',6,'#ff9f8a'],['Upper B',6,'#ff9f8a'],
+].map(([n,l,a]) => ({n,l,a,b:a}));
+const glyph = '<svg viewBox="0 0 24 24"><path d="M7 4h10l-1 6 2 10H6l2-10z"/></svg>';
+const tileHtml = (r, edit) => `
+  <div class="card tile" style="--tint:${r.a}" data-n="${r.n}">
+    ${r.day ? `<span class="tag${r.today ? ' today' : ''}">${r.today ? 'Sun · Today' : r.day}</span>` : ''}
+    <span class="handle" aria-label="Drag to move">⋮⋮</span>
+    <span class="gt lg" style="--a:${r.a};--b:${r.b}">${glyph}</span>
+    <span class="name">${r.n}</span><span class="sv">${r.l} lifts</span>
+    ${r.k ? `<div class="mix"><div class="mixbar">${r.k.map(([,h]) => `<i style="--h:${h};flex:1"></i>`).join('')}</div><div class="mixkeys">${r.k.map(([m,h]) => `<span style="--h:${h}">${m}</span>`).join('')}</div></div>` : ''}
+    ${edit ? `<div class="tbtns"><button class="pill" data-act="hide">Hide</button><button class="pill">Open</button></div>` : ''}
+  </div>`;
+const orowHtml = (o, edit) => `
+  <div class="card orow" data-n="${o.n}"><span class="gt" style="--a:${o.a};--b:${o.b}">${glyph}</span>
+    <span style="min-width:0"><b>${o.n}</b><span class="sv">${o.l} lifts</span></span>
+    ${edit ? `<span style="display:flex;gap:6px"><button class="pill cy" data-act="show">Show</button><button class="pill" data-act="arch">Archive</button></span>` : `<button class="pill">Open</button>`}
+  </div>`;
+const roll = (el, to) => { // the odometer, one step
+  const from = +el.textContent; if (from === to) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { el.textContent = to; return; }
+  el.style.transform = `translateY(${to > from ? '-' : ''}100%)`; el.style.opacity = '0';
+  setTimeout(() => { el.style.transition = 'none'; el.textContent = to; el.style.transform = `translateY(${to > from ? '' : '-'}100%)`;
+    requestAnimationFrame(() => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }); }, 180);
+};
+
+// frame 5: the page as it rests
+const tiles5 = document.getElementById('tiles'); tiles5.innerHTML = R.map((r) => tileHtml(r, false)).join('');
+const fold = document.getElementById('fold'); const orows5 = document.getElementById('orows');
+orows5.innerHTML = O.map((o) => orowHtml(o, false)).join('');
+fold.onclick = () => { const open = fold.getAttribute('aria-expanded') !== 'true'; fold.setAttribute('aria-expanded', open); orows5.hidden = !open;
+  if (open) [...orows5.children].forEach((c, i) => { c.style.animation = `arrive 420ms var(--spring-snappy) ${i * 30}ms both`; }); };
+// the frames open where the change is: the fold in 5, the Other rows in 6
+requestAnimationFrame(() => { document.getElementById('r5').scrollTop = 250; document.getElementById('r6').scrollTop = 330; });
+document.getElementById('editBtn').onclick = () => document.getElementById('p6').scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+// frame 6: edit
+const use = [...R]; const other = [...O];
+const t6 = document.getElementById('tiles6'); const o6 = document.getElementById('orows6');
+const draw6 = () => { t6.innerHTML = use.map((r) => tileHtml(r, true)).join(''); o6.innerHTML = other.map((o) => orowHtml(o, true)).join('');
+  roll(document.getElementById('nUse6'), use.length); roll(document.getElementById('nOther6'), other.length); };
+draw6();
+document.getElementById('r6').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const card = b.closest('[data-n]'); const n = card.dataset.n;
+  if (b.dataset.act === 'hide') {
+    card.classList.add('lifted');
+    setTimeout(() => { card.classList.remove('lifted'); card.classList.add('leaving'); }, 140);
+    setTimeout(() => { const i = use.findIndex((r) => r.n === n); const [r] = use.splice(i, 1); other.unshift({ ...r, day: null });
+      draw6(); o6.firstElementChild?.classList.add('arriving'); }, 600);
+  } else if (b.dataset.act === 'show') {
+    card.style.animation = 'leave 420ms var(--spring-snappy) reverse both';
+    const i = other.findIndex((o) => o.n === n); const [o] = other.splice(i, 1); use.push(o);
+    setTimeout(() => { draw6(); t6.lastElementChild?.classList.add('orow', 'arriving'); t6.lastElementChild?.classList.remove('orow'); }, 200);
+  } else if (b.dataset.act === 'arch') {
+    card.style.transition = 'opacity 220ms ease, transform 220ms ease'; card.style.opacity = '0'; card.style.transform = 'translateX(24px)';
+    setTimeout(() => { other.splice(other.findIndex((o) => o.n === n), 1); draw6(); }, 230);
+  }
+});
+// drag to move: lift on press, swap with the tile you drop onto
+let drag = null;
+t6.addEventListener('pointerdown', (e) => { const h = e.target.closest('.handle'); if (!h) return; drag = h.closest('.tile'); drag.classList.add('lifted'); drag.setPointerCapture(e.pointerId); drag._y = e.clientY; drag._x = e.clientX; });
+t6.addEventListener('pointermove', (e) => { if (!drag) return; drag.style.transform = `translate(${e.clientX - drag._x}px,${e.clientY - drag._y}px) scale(1.03)`; });
+t6.addEventListener('pointerup', (e) => { if (!drag) return; const el = drag; drag = null; el.style.visibility = 'hidden';
+  const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('#tiles6 .tile'); el.style.visibility = '';
+  if (under && under !== el) { const a = use.findIndex((r) => r.n === el.dataset.n); const b = use.findIndex((r) => r.n === under.dataset.n); [use[a], use[b]] = [use[b], use[a]]; }
+  el.classList.remove('lifted'); el.style.transform = ''; draw6(); });
+
+// frame 4: the sheet's ticks and its commit line
+const opts = document.getElementById('s4opts'); const sub = document.getElementById('s4sub'); const commit = document.getElementById('s4commit');
+const sum = () => {
+  const on = [...opts.querySelectorAll('.opt.on')]; const ws = on.filter((o) => o.dataset.k === 'legs' || o.dataset.k === 'r'); const mk = on.some((o) => o.dataset.k === 'mk');
+  const names = ws.map((o) => o.querySelector('.l').firstChild.textContent.trim());
+  const min = ws.length * 70 + (mk ? 5 : 0);
+  if (ws.length && mk) { sub.textContent = `${names.join(', then ')}, then 1 lift from Push B at the end. Your weekly plan stays as it is.`; commit.textContent = `Plan Sunday · ${min} min`; }
+  else if (ws.length) { sub.textContent = ws.length > 1 ? 'Two or more are for this date only. Your weekly plan stays as it is.' : 'One workout sets every Sunday. Tick a second and the pair is for this date only.'; commit.textContent = `Plan Sunday · ${min} min`; }
+  else if (mk) { sub.textContent = 'Just the make-up: Sunday becomes a make-up day.'; commit.textContent = 'Plan Sunday · make-up'; }
+  else { const a = on[0]?.querySelector('.l').textContent.trim(); sub.textContent = 'Your weekly plan stays as it is.'; commit.textContent = `Plan Sunday · ${a ? a.toLowerCase() : 'rest'}`; }
+};
+opts.addEventListener('click', (e) => {
+  const o = e.target.closest('.opt'); if (!o) return; const k = o.dataset.k; const was = o.classList.contains('on');
+  if (k === 'a') opts.querySelectorAll('.opt').forEach((x) => x.classList.remove('on')); // rest and active rest stand alone
+  else opts.querySelectorAll('.opt[data-k="a"]').forEach((x) => x.classList.remove('on'));
+  o.classList.toggle('on', !was);
+  const t = o.querySelector('.tick'); t.classList.remove('pop'); void t.offsetWidth; if (!was) t.classList.add('pop');
+  sum();
+});
+commit.onclick = () => { // the sheet goes; the make-up's bar springs into Sunday (frame 3)
+  const p = document.getElementById('p4'); p.querySelector('.sheet').style.transition = 'transform 360ms cubic-bezier(.32,.72,0,1)'; p.querySelector('.sheet').style.transform = 'translateY(100%)';
+  p.querySelector('.scrim').style.transition = 'opacity 300ms ease'; p.querySelector('.scrim').style.opacity = '0';
+  setTimeout(() => { const bar = document.querySelector('.agr.today .mk'); bar.classList.remove('new'); void bar.offsetWidth; bar.classList.add('new');
+    document.querySelector('.agr.today').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 380);
+  setTimeout(() => { p.querySelector('.sheet').style.transform = ''; p.querySelector('.scrim').style.opacity = ''; }, 2400);
+};
+</script>
