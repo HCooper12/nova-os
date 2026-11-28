@@ -11,6 +11,17 @@ the session log at the foot is append-only.
 
 ---
 
+## 29 Nov 2026 (recipes session): MOCKUP 127 APPROVED AND BUILT; COMMITTED LOCAL, SERVER RELOADED, NOT PUSHED
+
+- **GOAL:** his 29 Nov ask: add a recipe by describing it (a label photo is one ingredient), a cleaner list, a Recent view showing which reels landed; move Fuel's Right now + Today's read to the foot.
+- **DONE CRITERIA:** built to mockup 127 (https://claude.ai/artifact/J9Yt5nCXuqxXYDdpa51wav): MET in WebKit on a scratch copy. On his phone: UNMET (not pushed).
+- **STATE:** local commits `796ab805` (Fuel foot), `fe7f42e6` (server: Added line, /recipes/recent, /recipes/describe, lane recipe-describe), `3983388e` (guessed amounts), `1533d579` (client). Live server reloaded 29 Nov with them (health 200; GET /api/recipes/recent answers 22 added, 5 not added, 1 waiting).
+- **DECISIONS (his):** planning a meal moves to the recipe page + swipe-left Plan; every new recipe records `**Added:** YYYY-MM-DD` (older ones dated from inbox records, the rest counted as "older").
+- **VERIFIED:** lint 0, vite build green, client tests 15/15, server suite 6029 pass with only the 2 known exerciseAtlas failures (plus one recipePage CSS test I bounded to its own block), guard-cupertino recipes unchanged. WebKit 390x844 Summary/glass/his tab order, real model on the scratch copy: all six states side by side with the mockup; a drawn bacon label → "Bacon · Your label · 13 g".
+- **ASSUMED:** the look on his iPhone; a photo of his real bacon label reads the same.
+- **NEXT ACTION:** his yes to push. Push ONLY these four commits (local main also carries mockup-126 commits and a peer's 128 docs commit): scratch worktree at origin/main, cherry-pick, test, push, check deploy + served bundle for `nv-rn-`, then he reopens Nova > Fuel > Recipes.
+- **DO NOT:** say it is on his phone before the served bundle is checked and he has looked.
+
 ## 26 Nov 2026, closed 29 Nov (mentors session): MENTORS NEWS FINISHED FOR THIS ROUND. TAKEAWAYS BY LENGTH AND THE TAPPED ROW ARE PUSHED AND SERVED; THE REVIEW CARD SAYS "YOU" (LIVE ON THE MAC)
 
 - **GOAL:** act on his seven answers of 25 Nov and his two yeses of 26 Nov (push the tapped row; the review card in the second person).
