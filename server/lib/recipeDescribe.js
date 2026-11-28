@@ -51,7 +51,7 @@ Rules:
 - Read a label's per-100 g (or mL) column exactly as printed: per100 {p, c, f, kcal}; carbohydrate is total, not "of which sugars". If only kJ is shown, kcal = kJ / 4.184. If there is no per-100 column, derive it from the per-serving column and the printed serving size.
 - Attach a label to the line it belongs to: set that line's "photo" to the photo's index, and the photo's "line" to the line's index. If a label matches nothing he wrote, add a line for it named after the product and set its photo.
 - A recipe card or screenshot photo may supply the lines and method when his text is empty.
-- Prefer his amounts. When an amount is missing, choose a normal single serve (Nova will show it as a guess).
+- Prefer his amounts. When he gave no amount for a line, choose a normal single serve and set "guessed": true on that line (Nova shows it as a guess); otherwise "guessed": false.
 - For each line: count (a number), unit (singular: slice, egg, rasher, g, ml, cup, tbsp, piece...), gramsEach (grams of ONE unit; 1 for "g" and for "ml" of water-like liquids), est {p, c, f, kcal} (your own rough figure for the whole line, used only if the database misses).
 - servings: how many servings the whole recipe makes (a whole number, at least 1; a single meal is 1).
 - name: a short natural recipe name. category: one of ${CATEGORIES.map((c) => `"${c}"`).join(', ')} (everyday meal = CORE, occasional = ROTATION, dessert/snack = TREATS).
@@ -59,7 +59,7 @@ Rules:
 - confidence: "high" or "low". question: ONE short question if low, else an empty string.
 
 Output ONLY a JSON object with exactly these keys: name, category, servings, lines, photos, method, confidence, question.
-lines: [{ "text", "food", "count", "unit", "gramsEach", "photo": index or null, "est": {p,c,f,kcal} }]
+lines: [{ "text", "food", "count", "unit", "gramsEach", "guessed": true|false, "photo": index or null, "est": {p,c,f,kcal} }]
 photos: [{ "index", "kind": "label"|"plate"|"recipe"|"other", "product", "per100": {p,c,f,kcal} or null, "line": index or null }]
 No markdown, no code fences, no commentary.`;
 }
@@ -101,7 +101,7 @@ export async function assembleDescribe(parsed, { lookupFn = lookupPer100g, onPro
     if (gramsEach <= 0 && (unit === 'g' || unit === 'ml')) gramsEach = 1;
     const grams = Math.round(count * gramsEach * 10) / 10;
     const est = macro4(l.est);
-    const base = { text: String(l.text || food).trim(), food, count, unit, gramsEach, grams, photo: null };
+    const base = { text: String(l.text || food).trim(), food, count, unit, gramsEach, grams, guessed: l.guessed === true, photo: null };
     const label = labelFor(l, i);
     let per100; let source; let sourceDetail;
 

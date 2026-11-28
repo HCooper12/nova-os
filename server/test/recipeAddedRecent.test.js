@@ -207,3 +207,14 @@ test('describe: no lines is an honest error; progress reports real counts', asyn
   }), { lookupFn: fake({}), onProgress: (s) => stages.push(s) });
   assert.equal(stages[0], 'Reading 1 label, looking up 2 foods');
 });
+
+test('describe: an amount he did not give is marked as Nova\'s guess', async () => {
+  const out = await assembleDescribe(base({
+    lines: [
+      { text: 'sourdough toast', food: 'sourdough', count: 1, unit: 'slice', gramsEach: 50, guessed: true, est: { p: 5, c: 25, f: 1, kcal: 130 } },
+      { text: '2 eggs', food: 'egg', count: 2, unit: 'egg', gramsEach: 50, guessed: false, est: { p: 12, c: 1, f: 10, kcal: 140 } },
+      { text: 'butter', food: 'butter', count: 10, unit: 'g', gramsEach: 1, est: { p: 0, c: 0, f: 8, kcal: 72 } },
+    ],
+  }), { lookupFn: fake({}) });
+  assert.deepEqual(out.lines.map((l) => l.guessed), [true, false, false]);
+});
