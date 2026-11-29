@@ -215,7 +215,12 @@ export function setMuscleGroupIn(exercises, id, muscleGroup, { secondary } = {})
   keep = NO_SECONDARY.has(group) ? [] : keep.filter((m) => m !== group && !NO_SECONDARY.has(m));
   const had = resolved.secondary || [];
   const sameSecondary = keep.length === had.length && keep.every((m) => had.includes(m));
-  if (before === group && sameSecondary) return { exercises, exercise: exercises[idx], before, prior, unchanged: true };
+  // An UNAUDITED lift (no mapping of his, no audited row) filed under the
+  // same group with the same helpers still needs the write: his word is what
+  // makes it count. Before 30 Nov 2026 this said "unchanged" and wrote nothing,
+  // so approving Cable Triceps Kickback as triceps only left it uncounted.
+  const counts = !!canonicalGroup(exercises[idx].primary) || !!auditedRow(id) || NO_SECONDARY.has(before);
+  if (before === group && sameSecondary && counts) return { exercises, exercise: exercises[idx], before, prior, unchanged: true };
   const next = [...exercises];
   next[idx] = { ...prior, muscleGroup: group, primary: group, secondary: keep };
   return { exercises: next, exercise: next[idx], before, prior, unchanged: false };

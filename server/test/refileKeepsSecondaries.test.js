@@ -49,6 +49,19 @@ test('only an explicit secondary list replaces them; a non-volume primary takes 
   assert.equal(setMuscleGroupIn([ROW], ROW.id, 'Upper Back').unchanged, true);
 });
 
+test('an unaudited lift approved under the group it sits in is written, so it counts', () => {
+  // Cable Triceps Kickback, 30 Nov 2026: filed Triceps, no mapping of his, no
+  // audited row. His "triceps only" must write the override, not say unchanged.
+  const KICK = { id: 'cable-triceps-kickback', name: 'Cable Triceps Kickback', muscleGroup: 'Triceps', trackingType: 'weight_reps' };
+  const out = setMuscleGroupIn([KICK], KICK.id, 'Triceps', { secondary: [] });
+  assert.equal(out.unchanged, false);
+  assert.equal(out.exercise.primary, 'Triceps');
+  assert.deepEqual(out.exercise.secondary, []);
+  assert.deepEqual(creditsFor(out.exercise).map((c) => [c.muscle, c.credit]), [['Triceps', 1]]);
+  // once it is his, the same answer again has nothing to write
+  assert.equal(setMuscleGroupIn([out.exercise], KICK.id, 'Triceps', { secondary: [] }).unchanged, true);
+});
+
 test('the re-file writer keeps them, and its Inbox undo puts the entry back exactly', async () => {
   const lift = await addCustomExercise(vault, 'Lying T Bar Row', 'Back', 'weight_reps');
   assert.equal(lift.id, ROW.id, 'the audited id');
