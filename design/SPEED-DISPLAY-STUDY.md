@@ -274,6 +274,6 @@ Not built: the follow-up that changes a panel in place, and side by side (slice 
 | `/api/instruments` | 597 of 4,534 (13.2%), median 481 ms | 36 of 1,216 (3.0%), median 740 ms |
 | `/api/snapshot` | 559 of 8,528 (6.6%), median 72 ms | 61 of 1,567 (3.9%), median 1,070 ms |
 
-The calendar fault is gone. The slow tails of the other two shrank, but their typical wait grew: the snapshot's median went from 72 ms to about a second. Not yet explained; it is the next thing to read on speed.
+The calendar fault is gone. The slow tails of the other two shrank. The snapshot's higher median has nothing to do with the fix: read by day from the request log, the full snapshot (`GET /api/snapshot?place=...`) has taken about one second every day since 16 Nov (15 Nov: 48 ms; 16 to 29 Nov: 915 to 1,234 ms), while the partial ones (`only=...`) stay near 80 ms. Something that landed on 15 or 16 Nov made the full read about 20 times slower. Not yet traced; it is the next thing to read on speed.
 
 Row 6, the turn instrument, has nothing to read yet: his receipts hold no spoken question since 24 Nov.
