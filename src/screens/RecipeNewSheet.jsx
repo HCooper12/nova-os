@@ -69,7 +69,8 @@ function PhotoViewer({ url, info, lines, onLine, onPlate, isPlate, hint, onClose
   const at = info ? lineOfPhoto(lines || [], info.index) : -1;
   const label = info?.kind === 'label' && info.per100;
   return (
-    <div className="nv-rn-view" role="dialog" aria-modal="true" aria-label="Photo" onClick={onClose}>
+    // inside the sheet's own modal, so not a second aria-modal root (sheetDrag.test)
+    <div className="nv-rn-view" role="dialog" aria-label="Photo" onClick={onClose}>
       <div className="nv-rn-vbox" onClick={(e) => e.stopPropagation()}>
         <Interactive as="button" type="button" className="nv-rn-x nv-rn-vx" style={ABS} onClick={onClose} haptic="tick" focusStyle={NO_RING} aria-label="Close the photo"><FIcon n="x" /></Interactive>
         <img className="nv-rn-vimg" src={url} alt={info?.product || 'Your photo'} />
