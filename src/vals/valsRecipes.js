@@ -1220,6 +1220,7 @@ export function valsRecipes(app, ctx) {
       job: (id) => app.describeRecipeJob(id),
       save: (body, plate) => app.saveDescribedRecipe(body, plate),
       link: (url) => app.recipeFromLink(url),
+      kept: () => app.toastMsg('Your recipe is kept. + New opens it where you left off.'),
     } : null,
     closeAddRecipe: () => app.closeAddRecipe(),
     recipeAddOpen: st.recipeAddOpen,

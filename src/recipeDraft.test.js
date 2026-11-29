@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineAt, totalsOf, stepOf, amountText, ingredientText, splitWords, attachLabel, saveBody, unitWord } from './recipeDraft.js';
+import { lineAt, totalsOf, stepOf, amountText, ingredientText, splitWords, attachLabel, saveBody, unitWord, moveLabel, lineOfPhoto } from './recipeDraft.js';
 
 // the bacon from his 29 Nov report: a label is ONE ingredient's numbers
 const bacon = { text: '3 rashers of bacon', food: 'Bacon', count: 3, unit: 'rasher', gramsEach: 20, per100: { p: 17, c: 0.5, f: 12, kcal: 180 }, source: 'label', photo: 0 };
@@ -77,4 +77,24 @@ test('a guessed amount stops being a guess once he changes it', () => {
   const g = { ...toast, guessed: true };
   assert.equal(lineAt(g).guessed, true);
   assert.equal(lineAt(g, 3).guessed, false);
+});
+
+test('a label moves to the right line and the old line gets its own figures back', () => {
+  const fall = { per100: { p: 15, c: 1, f: 14, kcal: 190 }, source: 'usda', sourceDetail: 'USDA' };
+  const lines = [lineAt({ ...bacon, fallback: fall }), lineAt(eggs)];
+  const photo = { index: 0, product: 'Sample Bacon', per100: bacon.per100 };
+  const moved = moveLabel(lines, photo, 1);
+  assert.equal(moved[0].source, 'usda');
+  assert.equal(moved[0].photo, null);
+  assert.equal(moved[0].macros.kcal, 114);
+  assert.equal(moved[1].source, 'label');
+  assert.equal(moved[1].macros.kcal, 180);
+  assert.equal(lineOfPhoto(moved, 0), 1);
+  const back = moveLabel(moved, photo, 0);
+  assert.equal(back[1].source, 'usda');
+  assert.equal(back[1].macros.kcal, eggs.per100.kcal);
+  assert.equal(back[0].source, 'label');
+  const off = moveLabel(back, photo, -1);
+  assert.equal(lineOfPhoto(off, 0), -1);
+  assert.equal(off[0].source, 'usda');
 });

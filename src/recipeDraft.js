@@ -91,12 +91,35 @@ export const sourceTag = (s) => SOURCE_TAG[s] || 'Standard values';
 
 /**
  * Pin a label photo to a line (the "Which line is this for?" fix): the
- * line takes the label's per-100 g figures and says so.
+ * line takes the label's per-100 g figures and says so. What it had before
+ * is kept as its fallback, so the label can come off again.
  */
 export function attachLabel(line, photo) {
   if (!photo?.per100) return line;
-  return lineAt({ ...line, per100: { ...photo.per100 }, source: 'label', photo: photo.index, sourceDetail: photo.product || line.sourceDetail });
+  const fallback = line.source === 'label' ? line.fallback : { per100: line.per100, source: line.source, sourceDetail: line.sourceDetail };
+  return lineAt({ ...line, per100: { ...photo.per100 }, source: 'label', photo: photo.index, sourceDetail: photo.product || line.sourceDetail, ...(fallback ? { fallback } : {}) });
 }
+
+/** Take a label off a line: it goes back to its own standard figures. */
+export function detachLabel(line) {
+  if (line.source !== 'label' || !line.fallback) return line;
+  const { fallback, ...rest } = line;
+  return lineAt({ ...rest, per100: { ...fallback.per100 }, source: fallback.source, sourceDetail: fallback.sourceDetail, photo: null });
+}
+
+/**
+ * Move a label photo to another line (or to none, toIdx = -1). The line it
+ * was on goes back to its own figures; the new line takes the label's.
+ * Returns the new lines and the photo indexes no line uses any more.
+ */
+export function moveLabel(lines, photo, toIdx) {
+  const out = lines.map((l) => (l.photo === photo.index ? detachLabel(l) : l));
+  if (toIdx >= 0 && out[toIdx]) out[toIdx] = attachLabel(out[toIdx].source === 'label' ? detachLabel(out[toIdx]) : out[toIdx], photo);
+  return out;
+}
+
+/** Which line (index) a photo is on, or -1. */
+export const lineOfPhoto = (lines, index) => lines.findIndex((l) => l.photo === index && l.source === 'label');
 
 /** The body for POST /api/recipes/quick, from the checked draft. */
 export function saveBody(draft) {

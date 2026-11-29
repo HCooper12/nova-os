@@ -19,7 +19,15 @@ import { useDictation } from '../useDictation.js';
 import { useSheetDrag } from '../useSheetDrag.js';
 import { FIcon } from '../FuelIcon.jsx';
 import { CountUp } from '../CountUp.jsx';
-import { lineAt, totalsOf, stepOf, amountText, splitWords, sourceTag, attachLabel, saveBody } from '../recipeDraft.js';
+import { lineAt, totalsOf, stepOf, amountText, splitWords, sourceTag, saveBody, moveLabel, lineOfPhoto } from '../recipeDraft.js';
+
+// THE WORK IN PROGRESS SURVIVES THE SHEET (29 Nov, his report: a swipe down
+// mid-recipe lost everything). Whatever he has typed, added or checked is
+// held here when the sheet closes by any route (swipe, ×, back, Escape) and
+// put back when + New opens it again. Save or Start over clears it. Memory
+// only: a full app restart starts fresh.
+let kept = null;
+const hasWork = (k) => !!k && (k.text.trim() || k.photos.length || k.draft || k.stage !== 'compose');
 
 const NO_RING = { outline: 'none' };
 // Interactive makes a haptic target position:relative on iPhone; these sit in corners
@@ -46,21 +54,67 @@ function Stepper({ line, onChange }) {
   );
 }
 
-function SrcChip({ source }) {
-  return source === 'label'
-    ? <span className="nv-rn-src"><LabelGlyph />Your label</span>
-    : <span className="nv-rn-src std">{sourceTag(source)}</span>;
+// "Your label" carries the photo itself; a tap opens it to check
+function SrcChip({ source, url, onView }) {
+  if (source !== 'label') return <span className="nv-rn-src std">{sourceTag(source)}</span>;
+  const thumb = url ? <img className="nv-rn-lt" src={url} alt="" /> : <LabelGlyph />;
+  return onView
+    ? <Interactive as="button" type="button" className="nv-rn-src" onClick={(e) => { e.stopPropagation(); onView(); }} haptic="tick" focusStyle={NO_RING} aria-label="See the label photo">{thumb}Your label</Interactive>
+    : <span className="nv-rn-src">{thumb}Your label</span>;
+}
+
+// A PHOTO, LARGE, TO CHECK (29 Nov, his ask): what Nova read it as, which
+// line it is on, and one tap to move it to the right line or off the recipe.
+function PhotoViewer({ url, info, lines, onLine, onPlate, isPlate, hint, onClose }) {
+  const at = info ? lineOfPhoto(lines || [], info.index) : -1;
+  const label = info?.kind === 'label' && info.per100;
+  return (
+    <div className="nv-rn-view" role="dialog" aria-modal="true" aria-label="Photo" onClick={onClose}>
+      <div className="nv-rn-vbox" onClick={(e) => e.stopPropagation()}>
+        <Interactive as="button" type="button" className="nv-rn-x nv-rn-vx" style={ABS} onClick={onClose} haptic="tick" focusStyle={NO_RING} aria-label="Close the photo"><FIcon n="x" /></Interactive>
+        <img className="nv-rn-vimg" src={url} alt={info?.product || 'Your photo'} />
+        <div className="nv-rn-vinfo">
+          {!info && <p className="nv-rn-vh">Marked as {HINT_WORD[hint] || 'a photo'}. Nova reads it when you build the recipe.</p>}
+          {label && (
+            <>
+              <p className="nv-rn-vh">Nova read this as <b>{info.product || 'a nutrition label'}</b></p>
+              <p className="nv-rn-vper">Per 100 g: <b>{r0(info.per100.p)} g protein</b> · {r0(info.per100.c)} g carbs · {r0(info.per100.f)} g fat · <b>{r0(info.per100.kcal)} kcal</b></p>
+              <p className="nv-rn-vq">{at >= 0 ? 'Used for' : 'Not used yet. Which line is it for?'}</p>
+              <div className="nv-rn-pick">
+                {lines.map((l, j) => (
+                  <Interactive key={j} as="button" type="button" className={j === at ? 'on' : ''} aria-pressed={j === at} onClick={() => onLine(j)} haptic="tick" focusStyle={NO_RING}>{Cap(l.food)}</Interactive>
+                ))}
+                <Interactive as="button" type="button" className={at < 0 ? 'on' : ''} aria-pressed={at < 0} onClick={() => onLine(-1)} haptic="tick" focusStyle={NO_RING}>Not for this recipe</Interactive>
+              </div>
+            </>
+          )}
+          {info && !label && (
+            <>
+              <p className="nv-rn-vh">{info.kind === 'plate' ? 'Nova read this as the plate.' : info.kind === 'recipe' ? 'Nova read this as a recipe card.' : info.kind === 'label' ? 'Nova could not read the numbers on this label.' : 'Nova could not tell what this photo is.'}</p>
+              <div className="nv-rn-pick">
+                <Interactive as="button" type="button" className={isPlate ? 'on' : ''} aria-pressed={isPlate} onClick={onPlate} haptic="tick" focusStyle={NO_RING}>{isPlate ? "The recipe's picture" : "Use as the recipe's picture"}</Interactive>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function RecipeNewSheet({ n }) {
-  const [stage, setStage] = useState('compose');     // compose | reading | review
-  const [text, setText] = useState('');
-  const [photos, setPhotos] = useState([]);          // [{ id, url, hint }]
+  const k0 = kept;
+  const [stage, setStage] = useState(k0?.stage === 'reading' && !k0.jobId ? 'compose' : (k0?.stage || 'compose')); // compose | reading | review
+  const [text, setText] = useState(k0?.text || '');
+  const [photos, setPhotos] = useState(k0?.photos || []); // [{ id, url, hint }]
   const [adding, setAdding] = useState(0);           // photos still being shrunk
   const [error, setError] = useState(null);
-  const [status, setStatus] = useState('');
-  const [rows, setRows] = useState([]);              // reading rows: { key, words, line? }
-  const [draft, setDraft] = useState(null);
+  const [status, setStatus] = useState(k0?.status || '');
+  const [rows, setRows] = useState(k0?.rows || []);   // reading rows: { key, words, line? }
+  const [draft, setDraft] = useState(k0?.draft || null);
+  const [viewing, setViewing] = useState(null);     // index into photos
+  const jobRef = useRef(k0?.jobId ? { id: k0.jobId, t0: k0.t0 } : null);
+  const savedRef = useRef(false);
   const [openLine, setOpenLine] = useState(-1);
   const [naming, setNaming] = useState(false);
   const [methodOpen, setMethodOpen] = useState(false);
@@ -73,6 +127,22 @@ export function RecipeNewSheet({ n }) {
 
   // set on every mount: StrictMode's mount-unmount-mount would otherwise leave it false
   useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(pollRef.current); }; }, []);
+  // hold the work as it changes; a read still running when he closed picks up again
+  useEffect(() => {
+    if (savedRef.current) return;
+    kept = { stage, text, photos, draft, rows, status, jobId: stage === 'reading' ? jobRef.current?.id : null, t0: jobRef.current?.t0 };
+  }, [stage, text, photos, draft, rows, status]);
+  useEffect(() => {
+    if (stage === 'reading' && jobRef.current) poll(jobRef.current.id, jobRef.current.t0 || Date.now());
+    // the note fires after the sheet is gone, never inside React's unmount
+    // (a toast raised mid-commit tore the island's DOM: NotFoundError in WebKit)
+    return () => { if (!savedRef.current && hasWork(kept)) { const say = n.kept; setTimeout(() => say?.(), 400); } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const startOver = () => {
+    kept = null; jobRef.current = null; clearTimeout(pollRef.current);
+    setStage('compose'); setText(''); setPhotos([]); setDraft(null); setRows([]); setStatus(''); setError(null); setOpenLine(-1); setViewing(null);
+  };
   // the sheet owns scroll while it is open
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -113,18 +183,19 @@ export function RecipeNewSheet({ n }) {
     setRows(words.map((w, i) => ({ key: `w${i}`, words: w })));
     setStage('reading');
     n.describe(text.trim(), photos.map((p) => p.url), photos.map((p) => p.hint))
-      .then(({ jobId }) => poll(jobId, Date.now()))
+      .then(({ jobId }) => { jobRef.current = { id: jobId, t0: Date.now() }; if (kept) kept.jobId = jobId; poll(jobId, jobRef.current.t0); })
       .catch((e) => fail(e.message));
   };
   const fail = (msg) => {
-    if (!alive.current) return;
+    jobRef.current = null;
+    if (!alive.current) { if (kept) { kept.stage = 'compose'; kept.jobId = null; } return; }
     setError(msg || 'Nova could not read that.');
     setStage('compose');
   };
   const poll = (jobId, t0) => {
     pollRef.current = setTimeout(() => {
       n.job(jobId).then((job) => {
-        if (!alive.current) return;
+        if (!alive.current) return; // reopening resumes the same job
         // the Mac's first word ('Reading 2 photos') says less than the line
         // already shown; take its stage once it is counting real lookups
         if (job.stage && !/^Reading (\d+ photos?|what you wrote)$/.test(job.stage) && job.stage !== 'Done') setStatus(job.stage);
@@ -136,6 +207,7 @@ export function RecipeNewSheet({ n }) {
   };
   // the numbers fill into the reading rows, hold, then the review takes over
   const arrive = (res) => {
+    jobRef.current = null;
     const lines = (res.lines || []).map((l) => lineAt(l));
     if (!lines.length) { fail(res.question || 'Nova found nothing to make a recipe from. Say what is in it, with amounts.'); return; }
     setRows(lines.map((l, i) => ({ key: `l${i}`, words: l.food, line: l })));
@@ -151,9 +223,12 @@ export function RecipeNewSheet({ n }) {
   // ---- review --------------------------------------------------------------
   const sums = useMemo(() => (draft ? totalsOf(draft.lines, draft.servings) : null), [draft]);
   const setCount = (i, c) => setDraft((d) => ({ ...d, lines: d.lines.map((l, j) => (j === i ? lineAt(l, c) : l)) }));
-  const pin = (photoIdx, lineIdx) => setDraft((d) => {
+  const placeLabel = (photoIdx, lineIdx) => setDraft((d) => {
     const ph = d.photos.find((p) => p.index === photoIdx);
-    return { ...d, lines: d.lines.map((l, j) => (j === lineIdx ? attachLabel(l, ph) : l)), unmatched: d.unmatched.filter((x) => x !== photoIdx) };
+    if (!ph) return d;
+    const lines = moveLabel(d.lines, ph, lineIdx);
+    const unmatched = lineIdx >= 0 ? d.unmatched.filter((x) => x !== photoIdx) : (d.unmatched.includes(photoIdx) ? d.unmatched : [...d.unmatched, photoIdx]);
+    return { ...d, lines, unmatched };
   });
   const save = () => {
     if (saving || !draft) return;
@@ -161,7 +236,7 @@ export function RecipeNewSheet({ n }) {
     if (!body.name) { setNaming(true); return; }
     setSaving(true);
     const plate = draft.platePhoto != null ? photos[draft.platePhoto]?.url : null;
-    n.save(body, plate).then(() => { if (alive.current) n.close(); }).catch((e) => { if (!alive.current) return; setSaving(false); setError(e.message); });
+    n.save(body, plate).then(() => { savedRef.current = true; kept = null; if (alive.current) n.close(); }).catch((e) => { if (!alive.current) return; setSaving(false); setError(e.message); });
   };
 
   const paste = async () => {
@@ -176,11 +251,15 @@ export function RecipeNewSheet({ n }) {
 
   // ---- render --------------------------------------------------------------
   const head = (
-    <div className="nv-rn-hd" {...drag.handleProps}>
+    // a press that starts on × or Start over is a tap, not a drag: the
+    // handle captures the pointer, which would swallow the button's click
+    <div className="nv-rn-hd" {...drag.handleProps} onPointerDown={(e) => { if (e.target.closest?.('button')) return; drag.handleProps.onPointerDown(e); }}>
       <span className="nv-rn-grab" aria-hidden="true" />
       <Interactive as="button" type="button" className="nv-rn-x" onClick={n.close} haptic="tick" focusStyle={NO_RING} aria-label="Close"><FIcon n="x" /></Interactive>
       <span className="nv-rn-lbl">New recipe</span>
-      <span />
+      {stage !== 'reading' && hasWork({ stage, text, photos, draft })
+        ? <Interactive as="button" type="button" className="nv-rn-over" onClick={startOver} haptic="tick" focusStyle={NO_RING}>Start over</Interactive>
+        : <span />}
     </div>
   );
 
@@ -204,7 +283,7 @@ export function RecipeNewSheet({ n }) {
           <div className="nv-rn-tiles">
             {photos.map((p) => (
               <div key={p.id} className="nv-rn-tile">
-                <img src={p.url} alt="" />
+                <Interactive as="button" type="button" className="nv-rn-open" style={ABS} onClick={() => setViewing(photos.indexOf(p))} haptic="tick" focusStyle={NO_RING} aria-label="See this photo large"><img src={p.url} alt="" /></Interactive>
                 <Interactive as="button" type="button" className="nv-rn-rm" style={ABS} onClick={() => dropPhoto(p.id)} haptic="tick" focusStyle={NO_RING} aria-label="Remove this photo">×</Interactive>
                 <Interactive as="button" type="button" className={`nv-rn-tag ${p.hint}`} style={ABS} onClick={() => cycleHint(p.id)} haptic="tick" focusStyle={NO_RING}
                   aria-label={`Marked as ${HINT_WORD[p.hint]}. Tap to change`}>{HINT_WORD[p.hint]}</Interactive>
@@ -242,7 +321,7 @@ export function RecipeNewSheet({ n }) {
                 <div key={r.key} className="nv-rn-irow nv-rn-rise" style={{ '--i': i }}>
                   <div className="nv-rn-ix">
                     <div className="nv-rn-iname">{Cap(r.line ? r.line.food : r.words)}</div>
-                    {r.line && <div className="nv-rn-iamt nv-rn-fill" style={{ '--i': i }}>{r.line.guessed && <span className="nv-rn-guess">Nova's guess</span>}{amountText(r.line)} · {r.line.grams} g <SrcChip source={r.line.source} /></div>}
+                    {r.line && <div className="nv-rn-iamt nv-rn-fill" style={{ '--i': i }}>{r.line.guessed && <span className="nv-rn-guess">Nova's guess</span>}{amountText(r.line)} · {r.line.grams} g <SrcChip source={r.line.source} url={photos[r.line.photo]?.url} /></div>}
                   </div>
                   <div className="nv-rn-inum">
                     {r.line
@@ -302,12 +381,15 @@ export function RecipeNewSheet({ n }) {
                   <Interactive as="div" className="nv-rn-ix" onClick={() => setOpenLine(open ? -1 : i)} haptic="tick" focusStyle={NO_RING} aria-expanded={open}
                     aria-label={`${l.food}, ${amountText(l)}. Tap to change the amount`}>
                     <div className="nv-rn-iname">{Cap(l.food)}</div>
-                    <div className="nv-rn-iamt">{!open && l.guessed && <span className="nv-rn-guess">Nova's guess</span>}{!open && `${amountText(l)} · ${l.grams} g `}<SrcChip source={l.source} /></div>
+                    <div className="nv-rn-iamt">{!open && l.guessed && <span className="nv-rn-guess">Nova's guess</span>}{!open && `${amountText(l)} · ${l.grams} g `}<SrcChip source={l.source} url={photos[l.photo]?.url} onView={l.source === 'label' && photos[l.photo] ? () => setViewing(l.photo) : null} /></div>
                   </Interactive>
                   <div className="nv-rn-inum"><b>{r0(l.macros.p)} g</b><span>{l.macros.kcal} kcal</span></div>
                   {open && (
                     <div className="nv-rn-detail">
                       <Stepper line={l} onChange={(c) => setCount(i, c)} />
+                      {l.source === 'label' && photos[l.photo] && (
+                        <Interactive as="button" type="button" className="nv-rn-dth" onClick={() => setViewing(l.photo)} haptic="tick" focusStyle={NO_RING} aria-label="See the label photo"><img src={photos[l.photo].url} alt="" /></Interactive>
+                      )}
                       <span className="nv-rn-per">{l.grams} g at <b>{r0(l.per100.p)} g protein, {r0(l.per100.kcal)} kcal</b> per 100 g, {l.source === 'label' ? 'from your label' : l.source === 'usda' ? 'standard values' : "Nova's estimate"}</span>
                     </div>
                   )}
@@ -318,15 +400,32 @@ export function RecipeNewSheet({ n }) {
               const ph = draft.photos.find((p) => p.index === idx);
               return (
                 <div key={`u${idx}`} className="nv-rn-irow un">
-                  <div className="nv-rn-ix"><div className="nv-rn-iname">Which line is this label for?</div><div className="nv-rn-iamt">{ph?.product || `Photo ${idx + 1}`}</div></div>
+                  <Interactive as="div" className="nv-rn-ix" onClick={() => photos[idx] && setViewing(idx)} haptic="tick" focusStyle={NO_RING}><div className="nv-rn-iname">Which line is this label for?</div><div className="nv-rn-iamt">{photos[idx] && <img className="nv-rn-lt" src={photos[idx].url} alt="" />}{ph?.product || `Photo ${idx + 1}`}</div></Interactive>
                   <div className="nv-rn-pick">
-                    {draft.lines.map((l, j) => <Interactive key={j} as="button" type="button" onClick={() => pin(idx, j)} haptic="tick" focusStyle={NO_RING}>{l.food}</Interactive>)}
+                    {draft.lines.map((l, j) => <Interactive key={j} as="button" type="button" onClick={() => placeLabel(idx, j)} haptic="tick" focusStyle={NO_RING}>{Cap(l.food)}</Interactive>)}
                   </div>
                 </div>
               );
             })}
           </div>
-          <div className="nv-sum-card nv-rn-more nv-rn-rise" style={{ '--i': 4 }}>
+          {photos.length > 0 && (
+            <div className="nv-sum-card nv-rn-phs nv-rn-rise" style={{ '--i': 4 }}>
+              <div className="nv-rn-phh">Your photos<em>tap one to check it</em></div>
+              <div className="nv-rn-phr">
+                {photos.map((p, i) => {
+                  const at = lineOfPhoto(draft.lines, i);
+                  const cap = at >= 0 ? `${Cap(draft.lines[at].food)} label` : draft.platePhoto === i ? 'Picture' : draft.unmatched.includes(i) ? 'Not matched' : 'Not used';
+                  return (
+                    <Interactive key={p.id} as="button" type="button" className={`nv-rn-ph${at < 0 && draft.unmatched.includes(i) ? ' warn' : ''}`} onClick={() => setViewing(i)} haptic="tick" focusStyle={NO_RING} aria-label={`Photo ${i + 1}: ${cap}. Tap to check`}>
+                      <img src={p.url} alt="" />
+                      <span>{cap}</span>
+                    </Interactive>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="nv-sum-card nv-rn-more nv-rn-rise" style={{ '--i': 5 }}>
             <Interactive as="div" className="nv-rn-mr" onClick={() => setMethodOpen(!methodOpen)} haptic="tick" focusStyle={NO_RING} aria-expanded={methodOpen}>
               <span className="l">Method</span>
               <span className="r">{draft.method.length ? `${draft.method.length} step${draft.method.length > 1 ? 's' : ''}, Nova's suggestion` : 'None yet'}<FIcon n="right" className="nv-fs-cv" /></span>
@@ -355,6 +454,14 @@ export function RecipeNewSheet({ n }) {
       <div ref={drag.sheetRef} className="nv-rn-sheet" data-sheet="" onClick={(e) => e.stopPropagation()}>
         {head}
         <div className="nv-rn-scroll" key={stage}>{body}</div>
+        {viewing != null && photos[viewing] && (
+          <PhotoViewer url={photos[viewing].url} hint={photos[viewing].hint}
+            info={stage === 'review' && draft ? draft.photos.find((x) => x.index === viewing) || null : null}
+            lines={draft?.lines} isPlate={draft?.platePhoto === viewing}
+            onLine={(j) => placeLabel(viewing, j)}
+            onPlate={() => setDraft((d) => ({ ...d, platePhoto: d.platePhoto === viewing ? null : viewing }))}
+            onClose={() => setViewing(null)} />
+        )}
       </div>
     </div>
   );
