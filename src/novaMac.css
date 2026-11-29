@@ -598,6 +598,9 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 .nv-mac-sform .sfig { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 10px; }
 .nv-mac-sform .sfig .num { font: 600 40px/1 var(--nv-font-round, var(--nv-font-ui)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--nv-ink); }
 .nv-mac-sform .sfig .unit { font: 400 13.5px/1.3 var(--nv-font-ui); color: var(--nv-ink60); }
+/* the fig form (a figure, often over its sparkline) wears the same figure;
+   its caption is one quiet line under it, before the line */
+.nv-mac-sform .sfsmall { display: block; margin: -4px 0 10px; font: 400 12.5px/1.3 var(--nv-font-ui); color: var(--nv-ink50); }
 .nv-mac-sform .sfig .leg { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; font: 600 9.5px var(--nv-font-mono); letter-spacing: .08em; color: var(--nv-ink50); white-space: nowrap; }
 .nv-mac-sform .sfig .leg i { width: 14px; border-top: 1px dashed color-mix(in srgb, var(--h) 70%, transparent); }
 .nv-mac-sform .sbars { position: relative; display: flex; align-items: flex-end; gap: 8px; height: 88px; padding-top: 4px; }

@@ -282,6 +282,26 @@ row('8 the honest miss', 'make the ring bigger', 'ringUp', { cmd: 'maximise', ke
 row('8 the honest miss', 'maximise the headset share chart', 'threeUp', MAX(CHART));
 row('8 the honest miss', 'make the chart bigger', 'oneUp', MAX(CHART));
 
+// ---- 9. THE SHAPE HE NAMES (30 Nov 2026): his real board has a steps ring
+// (the week instrument, named by its eyebrow) and a steps sparkline; "the
+// steps ring" is the ring, "the steps chart" and "the steps line" the line
+const STEPS_RING = { key: 'instrument:week:', kind: 'instrument', title: '', label: '', tag: 'Steps', shape: 'ring' };
+const STEPS_LINE = { key: 'metric:STEPS', kind: 'metric', title: 'Steps', label: 'STEPS', tag: 'Steps', shape: 'line' };
+STAGES.stepsBoth = { panels: [STEPS_RING, CHART, STEPS_LINE] };
+STAGES.stepsRingFirst = { panels: [STEPS_LINE, STEPS_RING] };
+STAGES.ringAlone = { panels: [CHART, STEPS_RING] };
+for (const st of ['stepsBoth', 'stepsRingFirst']) {
+  row('9 the shape he names', 'Maximise the steps ring.', st, { cmd: 'maximise', key: STEPS_RING.key, title: '' });
+  row('9 the shape he names', 'make the steps ring bigger', st, { cmd: 'maximise', key: STEPS_RING.key, title: '' });
+  row('9 the shape he names', 'Maximise the steps chart.', st, { cmd: 'maximise', key: STEPS_LINE.key, title: 'Steps' });
+  row('9 the shape he names', 'maximise the steps line', st, { cmd: 'maximise', key: STEPS_LINE.key, title: 'Steps' });
+  row('9 the shape he names', 'put the steps ring away', st, { cmd: 'away', key: STEPS_RING.key, title: '' });
+}
+// the ring alone is found by its eyebrow, where before it had no name at all
+row('9 the shape he names', 'Maximise the steps ring.', 'ringAlone', { cmd: 'maximise', key: STEPS_RING.key, title: '' });
+// a shape never makes a match on its own: no steps panel, the honest miss
+row('9 the shape he names', 'maximise the sleep ring', 'stepsBoth', { cmd: 'miss', what: 'sleep ring', line: "There's no sleep ring up." });
+
 const show = (v) => (v == null ? 'null' : JSON.stringify(v));
 for (const [section, rows] of SECTIONS) {
   test(`glass grammar: ${section}`, () => {

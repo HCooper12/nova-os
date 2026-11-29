@@ -65,7 +65,6 @@ const OBJECT_VERBS = [
 ];
 
 const firstGroup = (m) => m.slice(1).find((g) => g != null);
-
 // THE HONEST MISS (mockup 126 state 8, approved 23 Nov 2026): "maximise the
 // map" with no map on the glass moves nothing, and code says so in a few
 // words ("There's no map up.") instead of starting a slow model turn. Only a
@@ -132,20 +131,26 @@ export function recallCommand(words) {
  *  title or label; null when nothing fits two words in three. Pure. */
 export function matchPanel(words, panels) {
   // "the chart", "that chart" and "this video" name the panel the same way
-  const w = norm(words).replace(/^(?:the|that|this)\s+/, '').replace(/\s+(?:one|card|panel|chart|graph|ring|video|page|quote|figure|note)$/, '').trim();
+  const w0 = norm(words).replace(/^(?:the|that|this)\s+/, '');
+  // the shape he names ("the steps ring", "the steps line") picks between
+  // panels his other words name equally (src/stageFormFacts.js panelShape)
+  const tail = w0.match(/\s+(one|card|panel|chart|graph|ring|video|page|quote|figure|note|line|sparkline|trend|bars)$/)?.[1] || '';
+  const w = (tail ? w0.slice(0, -tail.length) : w0).trim();
   if (!w) return null;
   const want = w.split(' ').filter((x) => x.length > 1);
   if (!want.length) return null;
   const KIND_WORDS = { chart: ['bars', 'metric', 'figure'], video: ['video', 'media'], page: ['page'], quote: ['quote'], figure: ['figure', 'metric'], number: ['figure', 'metric'], ring: ['metric'], price: ['figure'], note: ['note', 'key'], list: ['list', 'steps'], map: ['map'], image: ['image'], picture: ['image'], body: ['body'], program: ['program'], session: ['session'] };
+  const SHAPE_WORDS = { ring: ['ring'], chart: ['line', 'bars'], graph: ['line', 'bars'], line: ['line'], sparkline: ['line'], trend: ['line'], bars: ['bars'], figure: ['figure'] };
   let best = null;
   for (const p of panels || []) {
-    const name = norm(`${p.title || ''} ${p.label || ''} ${p.name || ''} ${p.host || ''} ${p.channel || ''}`);
+    const name = norm(`${p.title || ''} ${p.label || ''} ${p.name || ''} ${p.tag || ''} ${p.host || ''} ${p.channel || ''}`);
     const have = new Set(name.split(' '));
     let hit = want.filter((x) => have.has(x)).length;
     // "the chart", "the video": the kind alone names a panel when it is the only one of its kind
     const kindOnly = want.length === 1 && KIND_WORDS[want[0]];
     if (kindOnly && kindOnly.includes(p.kind)) hit = Math.max(hit, 1);
-    const score = hit / want.length;
+    // the shape named breaks a tie, never makes a match on its own
+    const score = hit / want.length + (hit && tail && SHAPE_WORDS[tail]?.includes(p.shape) ? 0.01 : 0);
     if (score >= 2 / 3 && (!best || score > best.score)) best = { panel: p, score };
   }
   if (!best) return null;
@@ -254,8 +259,7 @@ export function glassReceipt(cmd) {
     case 'maximise': return `${cmd.title || 'That'}, larger.`;
     case 'away': return `${cmd.title || 'That'} is away.`;
     case 'bring': return `${cmd.title || 'That'} is back.`;
-    case 'clear-except': return `Just ${cmd.title || 'that'} now.`;
-    case 'recall': return '';   // the server's line, once it has looked (lib/wallRecall.js)
+    case 'clear-except': return `Just ${cmd.title || 'that'} now.`;    case 'recall': return '';   // the server's line, once it has looked (lib/wallRecall.js)
     case 'miss': return cmd.line || '';
     default: return '';
   }

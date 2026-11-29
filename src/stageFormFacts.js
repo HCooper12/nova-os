@@ -348,6 +348,16 @@ export function stageForm(card, { now = null } = {}) {
   return none;
 }
 
+/** The shape a panel is drawn in, as he would name it ("the steps ring",
+ *  "the steps line"): 'ring', 'line' (a figure over its sparkline), 'bars',
+ *  or the form or kind otherwise. Pure. */
+export function panelShape(card) {
+  const f = stageForm(card);
+  if (f.form === 'ring') return 'ring';
+  if (f.form === 'fig') return f.spark ? 'line' : 'figure';
+  return f.form || String(card?.kind || '');
+}
+
 /** A pending proposal as its own stage panel (mockup 114's PROPOSAL): its
  *  title, the body line its Inbox record states, and who proposed it, read
  *  from the record; nothing when there is no proposal. Pure. */

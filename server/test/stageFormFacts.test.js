@@ -2,7 +2,18 @@
 // data; the scope and the claim title derived by code, never invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageForm, cardDrawable, proposalCard, sparkPath } from '../../src/stageFormFacts.js';
+import { stageForm, cardDrawable, proposalCard, sparkPath, panelShape } from '../../src/stageFormFacts.js';
+
+// "the steps ring" and "the steps line" name the shape he sees (src/glassVoice.js)
+test('a panel names its shape: a ring, a line over its spark, bars, a plain figure', () => {
+  const week = { kind: 'instrument', instrument: 'week', data: { floor: 8000, series: [{ date: '2026-11-24', steps: 9000 }, { date: '2026-11-25', steps: 4000 }] } };
+  assert.equal(panelShape(week), 'ring');
+  assert.equal(panelShape({ kind: 'metric', label: 'STEPS', value: '148', unit: 'steps', series: [{ date: 'a', value: 1 }, { date: 'b', value: 3 }, { date: 'c', value: 2 }] }), 'line');
+  assert.equal(panelShape({ kind: 'metric', label: 'WEIGHT', value: '82.4', unit: 'kg' }), 'figure');
+  assert.equal(panelShape({ kind: 'bars', label: 'SLEEP', bars: [{ name: 'M', value: 7, pct: 80 }, { name: 'T', value: 8, pct: 100 }] }), 'bars');
+  assert.equal(panelShape({ kind: 'page', title: 'x', url: 'https://x.y' }) !== 'ring', true);
+  assert.equal(panelShape(null), '');
+});
 
 test('a card that cannot be drawn is no panel: a note without lines is not an empty frame', () => {
   assert.equal(cardDrawable({ kind: 'note', label: 'NOT IN THE PAGES', text: 'words in the wrong field' }), false);

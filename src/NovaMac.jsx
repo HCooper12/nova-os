@@ -15,7 +15,7 @@ import { clockNow } from './speechClock.js';
 import { TOKEN_RE } from './artifactBlocks.js';
 import { CountUp } from './CountUp.jsx';
 import { StageForm } from './StageForms.jsx';
-import { stageForm, proposalCard } from './stageFormFacts.js';
+import { stageForm, proposalCard, panelShape } from './stageFormFacts.js';
 import { stagePanels, panelLight } from './stagePanels.js';
 import { consultOf, subscribeConsult } from './motion/consultFeed.js';
 import {
@@ -862,7 +862,9 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const saidOn = (!!cmdLine && S.key !== 'listening' && S.key !== 'thinking') || !!missLine;
 
   // ---- THE GLASS OBEYS WORDS (src/glassVoice.js): what is up, and the moves
-  const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: panelHead(w.card).title || w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '' });
+  // the shape and the name it is drawn with: "the steps ring", "the steps line"
+  const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: panelHead(w.card).title || w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '',
+    tag: stageEyebrow(w.card, { today: todayIso() }).tag || '', shape: panelShape(w.card) });
   const glassApi = useRef(null);
   glassApi.current = {
     state: () => {

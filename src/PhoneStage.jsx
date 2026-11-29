@@ -4,7 +4,7 @@ import { StageCard } from './StageCard.jsx';
 import { SafeVisual } from './SafeVisual.jsx';
 import { StageForm } from './StageForms.jsx';
 import { CodeBody } from './NovaMac.jsx';
-import { stageForm, proposalCard } from './stageFormFacts.js';
+import { stageForm, proposalCard, panelShape } from './stageFormFacts.js';
 import { stagePanels } from './stagePanels.js';
 import { stageArrive, stageEyebrow, stageHue } from './wallFacts.js';
 import { codePanels, sentencesOf, coveredByCode, dockOrder, liveDock, panelHead } from './novaMacFacts.js';
@@ -147,7 +147,9 @@ function usePhonePanels(T, S, said, gone) {
     });
   }, [keys]);
   const byKey = new Map(list.map((p) => [p.key, p]));
-  const ordered = arrivals.map((e) => byKey.get(e.key)).filter(Boolean);
+  // each with the shape and the name it is drawn with, so "the steps ring"
+  // and "the steps line" find the panel he sees (src/glassVoice.js matchPanel)
+  const ordered = arrivals.map((e) => byKey.get(e.key)).filter(Boolean).map((p) => ({ ...p, shape: panelShape(p.card), tag: stageEyebrow(p.card, { today: todayIso() }).tag || '' }));
   return { ordered, away, proposal: lastNova?.proposal || null, fresh, turnId };
 }
 
@@ -476,7 +478,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const glassApi = useRef(null);
   glassApi.current = {
     state: () => {
-      const named = (p) => ({ key: p.key, kind: p.card.kind, title: p.card.title || p.card.name || p.card.label || '', label: p.card.label || '', host: p.card.host || '', channel: p.card.channel || '' });
+      const named = (p) => ({ key: p.key, kind: p.card.kind, title: p.card.title || p.card.name || p.card.label || '', label: p.card.label || '', host: p.card.host || '', channel: p.card.channel || '', tag: p.tag || '', shape: p.shape || '' });
       return { panels: ordered.map(named), hero: hero ? named(hero) : null, history: away.map(named) };
     },
     run: (cmd) => {
