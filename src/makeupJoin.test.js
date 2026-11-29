@@ -28,3 +28,21 @@ test('the day says it as one line', () => {
   assert.equal(dayLine('Legs A', []), 'Legs A');
   assert.equal(dayLine(null, [co(1)]), null);
 });
+
+import { makeupsToday } from './makeupJoin.js';
+
+test("only today's one workout takes a joiner", () => {
+  const now = new Date('2026-11-29T09:46:00'); // a Sunday
+  const schedule = { sunday: 'legs' };
+  const small = { ...co(1), forDate: '2026-11-29' };
+  const big = { ...co(5), forDate: '2026-11-29', sourceRoutineName: 'Pull A' };
+  const tomorrow = { ...co(1), forDate: '2026-11-30' };
+  let t = makeupsToday({ routineId: 'legs', schedule, carryovers: [small, big, tomorrow], now });
+  assert.deepEqual(t.join, [small]);
+  assert.deepEqual(t.after, [big]);
+  t = makeupsToday({ routineId: 'push', schedule, carryovers: [small], now });
+  assert.deepEqual(t.join, [], 'not the routine the day runs');
+  t = makeupsToday({ routineId: 'legs', schedule, dayPlans: [{ date: '2026-11-29', routineIds: ['legs', 'push'] }], carryovers: [small], now });
+  assert.deepEqual(t.join, [], 'a two-workout day runs it on its own');
+  assert.deepEqual(t.after, [small]);
+});

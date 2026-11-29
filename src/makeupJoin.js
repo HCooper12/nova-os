@@ -36,3 +36,20 @@ export function dayLine(workout, carryovers = []) {
   if (after.length) s += `, then ${after.map((c) => `the ${c.sourceRoutineName} make-up`).join(' and ')}`;
   return s;
 }
+
+const WEEKDAY = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+export const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// WHAT TODAY HOLDS, for one routine: the make-ups that join it, and the ones
+// that run on their own after it. Only today's one workout takes a joiner: a
+// two-workout date, any other routine, or another day has nothing to join.
+export function makeupsToday({ routineId, schedule = {}, dayPlans = [], carryovers = [], now = new Date() }) {
+  const today = isoOf(now);
+  const due = carryovers.filter((c) => c && c.forDate === today && c.plannedAs !== 'day' && (c.exercises || []).length);
+  const double = dayPlans.some((p) => p.date === today && (p.routineIds || []).length >= 2);
+  const single = !double && !!routineId && schedule[WEEKDAY[now.getDay()]] === routineId;
+  return {
+    join: single ? due.filter(joinsSession) : [],
+    after: single ? due.filter((c) => !joinsSession(c)) : due,
+  };
+}

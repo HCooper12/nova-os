@@ -13,6 +13,7 @@ import { liveRecord } from '../sessionSummaryFacts.js';
 import { secondaryFor } from '../muscleCredit.js';
 import { NON_VOLUME } from '../muscleTaxonomy.js';
 import { daysUntil } from '../carryoverDue.js';
+import { joinsSession } from '../makeupJoin.js';
 
 // The next N days (today → today+N) as {iso, short} for day pickers.
 function nextDays(n) {
@@ -209,7 +210,11 @@ export function valsWorkouts(app, ctx) {
     // date's two-a-day record, else the make-up, else the weekday's value
     const dayPlan = (st.liveDayPlans || []).find((p) => p.date === dayDate && (p.routineIds || []).length >= 2) || null;
     const planIds = dayPlan ? dayPlan.routineIds.filter((id) => liveRoutines.some((r) => r.id === id)) : [];
-    const picked = planIds.length >= 2 ? planIds : plannedMakeup ? [`makeup:${makeupRoutineId}`] : [routineId];
+    // (mockup 128) every make-up waiting for this date is ticked beside the
+    // day's workout; a make-up DAY is the date's whole plan, so it stands alone
+    const carryPicks = dayCarryovers.map((c) => `carry:${c.id}`);
+    const base = planIds.length >= 2 ? planIds : plannedMakeup ? [] : [routineId];
+    const picked = [...(carryPicks.length && base.length === 1 && base[0] === '' ? [] : base), ...carryPicks];
     const planNames = planIds.length >= 2 ? planIds.map((id) => liveRoutines.find((r) => r.id === id)?.name).filter(Boolean) : null;
     return {
       day, dayLabel: WEEKDAY_SHORT[day], isToday, carryoverNote,
@@ -267,46 +272,82 @@ export function valsWorkouts(app, ctx) {
     const picked = sh.picked || [];
     const dateLabel = dtf('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(`${sh.date}T12:00:00`));
     const dayName = dtf('en-GB', { weekday: 'long' }).format(new Date(`${sh.date}T12:00:00`));
-    const opt = (value, label, meta, hue) => {
+    const opt = (value, label, meta, hue, extra = {}) => {
       const k = picked.indexOf(value);
-      return { value, label, meta, hue, on: k >= 0, order: k >= 0 && picked.filter((x) => liveRoutines.some((r) => r.id === x)).length > 1 ? picked.indexOf(value) + 1 : null, toggle: () => app.toggleDayPlanPick(value) };
+      return { value, label, meta, hue, on: k >= 0, order: k >= 0 && picked.filter((x) => liveRoutines.some((r) => r.id === x)).length > 1 ? picked.filter((x) => liveRoutines.some((r) => r.id === x)).indexOf(value) + 1 || null : null, toggle: () => app.toggleDayPlanPick(value), ...extra };
     };
     const routineOpt = (r) => opt(r.id, r.name, `${r.exercises.length} lift${r.exercises.length === 1 ? '' : 's'}${r.exercises.length ? ` · ${estMin(r.exercises.length)} min` : ''}`, routineHue(r));
     const pickedRoutines = picked.map((id) => liveRoutines.find((r) => r.id === id)).filter(Boolean);
-    // EVERY WORKOUT IN HIS PROGRAM IS ALWAYS SHOWN (27 Oct 2026, his report:
-    // Pull, Legs, Delts and Mobility were behind Show all, and the sheet then
-    // could not scroll to its button). His saved routines ARE his program:
-    // the ones the weekly schedule names first, in week order, then the rest
-    // by how often he does them. Show all holds only the make-ups (and any
-    // routine he archived). A guess at "current" from dates failed on his
-    // own data: routines rebuilt on 16 Oct carry new ids.
+    // HIS ROTATION LEADS (mockup 128, frame 4): the routines his week uses,
+    // in week order, by the same rule as Train's tiles (his own show/hide
+    // first, then the plan); the rest wait behind Show all with the
+    // "finish an earlier session" make-up days. (27 Oct: the sheet's button
+    // is pinned below the list, so Show all can never push it off screen.)
     const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
     const live = liveRoutines.filter((r) => !r.archived);
-    const scheduled = [...new Set(WEEK.map((d) => liveSchedule[d]).filter(Boolean))].map((id) => live.find((r) => r.id === id)).filter(Boolean);
-    const unscheduled = live.filter((r) => !scheduled.includes(r)).sort((a, b) => (b.completedCount || 0) - (a.completedCount || 0));
-    const lead = [...pickedRoutines, ...[...scheduled, ...unscheduled].filter((r) => !picked.includes(r.id))];
+    const daysOf = (id) => WEEK.filter((d) => liveSchedule[d] === id);
+    const inUse = (r) => r.rotation === 'in' || (r.rotation !== 'out' && daysOf(r.id).length > 0);
+    const rank = (r) => (Number.isFinite(r.rotationRank) ? r.rotationRank : Infinity);
+    const first = (r) => { const d = daysOf(r.id)[0]; return d ? WEEK.indexOf(d) : 99; };
+    const rotation = live.filter(inUse).sort((a, b) => rank(a) - rank(b) || first(a) - first(b));
+    const leadPool = rotation.length ? rotation : live;
+    const lead = [...pickedRoutines, ...leadPool.filter((r) => !picked.includes(r.id))];
     const rest = liveRoutines.filter((r) => !lead.includes(r));
+    // MAKE-UPS WAITING: every carry-over, ticked when it is this date's. A
+    // tick moves one here; an untick on its own date drops it (with Undo).
+    const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+    const dueWord = (iso) => {
+      if (iso === today) return 'due today';
+      const when = dtf('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`));
+      return iso < today ? `was due ${when}` : `due ${when}`;
+    };
+    const carries = [...(st.liveCarryovers || [])].sort((a, b) => (a.forDate < b.forDate ? -1 : a.forDate > b.forDate ? 1 : 0));
+    const carryOpts = carries.map((c) => {
+      const names = (c.exercises || []).map((e) => e.name);
+      const shown = names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ');
+      const src = liveRoutines.find((r) => r.id === c.sourceRoutineId) || liveRoutines.find((r) => r.name === c.sourceRoutineName);
+      return opt(`carry:${c.id}`, `${c.sourceRoutineName} make-up`, `${names.length} lift${names.length === 1 ? '' : 's'}`, routineHue(src), { small: `${shown} · ${dueWord(c.forDate)}`, makeup: true });
+    });
     const makeups = liveRoutines.map((r) => opt(`makeup:${r.id}`, `Finish ${r.name}`, 'make-up', routineHue(r)));
     const anyMakeupOn = makeups.some((m) => m.on);
     const more = [...rest.map(routineOpt), ...makeups];
-    const minutes = pickedRoutines.reduce((n, r) => n + estMin(r.exercises.length), 0);
+    const pickedCarries = picked.filter((x) => String(x).startsWith('carry:')).map((x) => carries.find((c) => `carry:${c.id}` === x)).filter(Boolean);
     const several = pickedRoutines.length >= 2;
+    const template = liveSchedule[sh.day] || null;
+    // the day in his words, and its minutes: a joined make-up adds its lifts
+    // to the one workout; anything else runs on its own
+    const single = pickedRoutines.length === 1 ? pickedRoutines[0] : null;
+    const joining = single ? pickedCarries.filter(joinsSession) : [];
+    const apart = pickedCarries.filter((c) => !joining.includes(c));
+    const joinedN = joining.reduce((n, c) => n + c.exercises.length, 0);
+    const minutes = (single ? estMin(single.exercises.length + joinedN) : pickedRoutines.reduce((n, r) => n + estMin(r.exercises.length), 0))
+      + apart.reduce((n, c) => n + estMin(c.exercises.length), 0);
+    const carryWords = [
+      ...(joining.length ? [`${joining.map((c, i) => `${i ? c.exercises.length : `${c.exercises.length} lift${c.exercises.length === 1 ? '' : 's'}`} from ${c.sourceRoutineName}`).join(' and ')} at the end`] : []),
+      ...apart.map((c) => `the ${c.sourceRoutineName} make-up`),
+    ].join(', then ');
+    const planWord = several ? 'Two or more are for this date only. Your weekly plan stays as it is.'
+      : single && single.id !== template ? `${single.name} sets every ${dayName}.` : 'Your weekly plan stays as it is.';
+    const sub = pickedRoutines.length && pickedCarries.length ? `${pickedRoutines.map((r) => r.name).join(', then ')}, then ${carryWords}. ${planWord}`
+      : pickedRoutines.length ? (several ? planWord : `One workout sets every ${dayName}. Tick a second and the pair is for this date only.`)
+        : pickedCarries.length ? `Just the make-up: ${dayName} becomes a make-up day.`
+          : `One workout sets every ${dayName}. Tick a second and the pair is for this date only.`;
     return {
       title: dateLabel,
-      sub: several ? 'Two or more are for this date only. Your weekly plan stays as it is.'
-        : `One workout sets every ${dayName}. Tick a second and the pair is for this date only.`,
+      sub,
       options: [
         ...lead.map(routineOpt),
         opt('active-rest', 'Active rest', 'a walk counts', 'var(--nv-good)'),
         opt('', 'Rest', '', 'var(--nv-ink40)'),
         ...(st.dayPlanSheet.showAll || anyMakeupOn ? more : []),
       ],
+      makeups: carryOpts,
       showAll: more.length && !(st.dayPlanSheet.showAll || anyMakeupOn) ? {
-        label: rest.length ? `Show all · ${[...rest.map((r) => r.name), 'make-ups'].join(', ')}` : 'Show make-ups',
+        label: 'Show all · finish an earlier session',
         go: () => app.showAllDayPlan(),
       } : null,
       commitLabel: pickedRoutines.length ? `Plan ${dayName} · ${minutes} min`
-        : anyMakeupOn ? `Plan ${dayName} · make-up` : picked.includes('active-rest') ? `Plan ${dayName} · active rest` : `Plan ${dayName} · rest`,
+        : anyMakeupOn || pickedCarries.length ? `Plan ${dayName} · make-up` : picked.includes('active-rest') ? `Plan ${dayName} · active rest` : `Plan ${dayName} · rest`,
       commit: () => app.commitDayPlan(),
       close: () => app.closeDayPlan(),
     };

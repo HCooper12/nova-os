@@ -7,6 +7,7 @@ import { weekSetsView, uncountedView } from '../weekSets.js';
 import { weekDots, trainedDays, coachWaiting, hardSetsRing, declineReason, verdictRest, routineGlyph } from '../trainSummaryFacts.js';
 import { dayDoneText } from '../doneToday.js';
 import { staleLine } from '../coachSuggestions.js';
+import { makeupsToday, joinsSession, isoOf } from '../makeupJoin.js';
 
 // THE SUMMARY TRAIN PAGE'S VIEW MODEL — redesign round 1, variation A, his
 // pick (27 Sep 2026, design/mockups/58-redesign-train.html; the audit it
@@ -104,6 +105,64 @@ export function valsTrainSummary(app, ctx, v) {
     peak: acts.askPeak || null,
   } : null;
 
+  // A MAKE-UP BESIDE TODAY'S WORKOUT (mockup 128, src/makeupJoin.js): one to
+  // three lifts join it at the end; four or more, or one he kept separate, run
+  // on their own after it. The same rule the session start and Nova read.
+  const mkToday = makeupsToday({ routineId: todayRoutine?.id, schedule: st.liveWorkoutSchedule || {}, dayPlans: st.liveDayPlans || [], carryovers: st.liveCarryovers || [], now });
+  const lastOf = (exId) => {
+    for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.lastSets?.length) return e.lastSets[0]; }
+    return null;
+  };
+  const fmtKg = (w) => (Number.isInteger(Number(w)) ? String(Number(w)) : String(Math.round(Number(w) * 10) / 10));
+  const libMuscle = new Map(library.map((e) => [e.id, e.muscleGroup]));
+  // a make-up wears its source routine's colour, the one its day wears
+  const hueOfSource = (name) => {
+    const r = (v.routinesList || []).find((x) => String(x.name).toLowerCase() === String(name || '').toLowerCase());
+    const lead = r?.targetChips?.[0]?.muscle;
+    return lead ? muscleVar(lead) : 'var(--nv-cy)';
+  };
+  const joinBoxes = mkToday.join.map((c) => {
+    const ex = c.exercises;
+    const sets = ex.reduce((n, e) => n + (Number(e.targetSets) || 0), 0);
+    const last = ex.length === 1 ? lastOf(ex[0].exerciseId) : null;
+    return {
+      id: c.id,
+      hue: hueOfSource(c.sourceRoutineName),
+      name: `${c.sourceRoutineName} make-up`,
+      line: ex.length === 1
+        ? `${ex[0].name} · ${plural(sets, 'set')}${last ? ` · last\u00a0${fmtKg(last.weight)}\u00a0kg\u00a0×\u00a0${last.reps}` : ''}`
+        : `${ex.map((e) => e.name).join(', ')} · ${plural(sets, 'set')}`,
+      keep: () => app.keepMakeupSeparate(c.id),
+    };
+  });
+  const afterBoxes = mkToday.after.map((c) => {
+    const ex = c.exercises;
+    return {
+      id: c.id,
+      hue: hueOfSource(c.sourceRoutineName),
+      name: `${c.sourceRoutineName} make-up`,
+      line: ex.length === 1 ? `1 lift · ${ex[0].name}` : `${plural(ex.length, 'lift')} · ${ex.length > 2 ? `${ex.slice(0, 2).map((e) => e.name).join(', ')} and ${ex.length - 2} more` : ex.map((e) => e.name).join(', ')}`,
+      start: enter(() => app.startCarryoverSession(c)),
+      lifts: ex.length,
+    };
+  });
+  const joinedLifts = mkToday.join.reduce((n, c) => n + c.exercises.length, 0);
+  // once the day's workout is done (or on a day without one), a make-up still
+  // due today is the next thing: no box at the foot of the week holds it now
+  const dueNow = (() => {
+    const c = [...mkToday.join, ...mkToday.after][0];
+    return c ? { text: `${c.sourceRoutineName} make-up · ${plural(c.exercises.length, 'lift')}`, run: enter(() => app.startCarryoverSession(c)) } : null;
+  })();
+  // the joined lifts' muscles, as their own segment at the end of the strip
+  const joinChips = (() => {
+    const by = new Map();
+    for (const c of mkToday.join) for (const e of c.exercises) {
+      const m = e.muscleGroup || libMuscle.get(e.exerciseId);
+      if (m) by.set(m, (by.get(m) || 0) + 1);
+    }
+    return [...by].map(([m, n]) => ({ muscle: cap(m), hue: muscleVar(m), count: n, join: true }));
+  })();
+
   const hero = (() => {
     const when = dtf('en-GB', { weekday: 'long' }).format(now);
     if (resume) {
@@ -137,22 +196,33 @@ export function valsTrainSummary(app, ctx, v) {
         // a two-a-day's next one is the day's plan, not an "anyway" (mockup 104)
         also: !g.rest && g.begin && (o?.todayPlan || []).some((p) => !p.done)
           ? { text: `Next today · ${(o.todayPlan.find((p) => !p.done) || {}).name}`, label: 'Begin it', run: enter(g.begin) }
-          : !g.rest && !done.scheduledDone && g.begin ? { text: `Also scheduled today · ${g.name}`, label: 'Begin it anyway', run: enter(g.begin) } : null,
+          : dueNow ? { text: `Next today · ${dueNow.text}`, label: 'Begin it', run: dueNow.run }
+            : !g.rest && !done.scheduledDone && g.begin ? { text: `Also scheduled today · ${g.name}`, label: 'Begin it anyway', run: enter(g.begin) } : null,
         readiness,
       };
     }
     if (todayRoutine) {
       const begin = v.gymHero?.begin || (() => app.startWorkoutSession(todayRoutine));
+      const after = !v.gymHero?.planLine && afterBoxes.length ? afterBoxes : [];
+      const tail = lastVolume ? ` · last time ${Number(lastVolume).toLocaleString('en-AU')} kg` : '';
+      const joinedFrom = [...new Set(mkToday.join.map((c) => c.sourceRoutineName))].join(' and ');
       return {
         kind: 'scheduled', eyebrow: "On today's card", when, title: tc.title,
         sub: v.gymHero?.planLine ? `Two today · ${v.gymHero.planLine}`
-          : `${plural(liftCount, 'lift')} · about ${estMinutes(liftCount)} min${lastVolume ? ` · last time ${Number(lastVolume).toLocaleString('en-AU')} kg` : ''}`,
-        chips: chipsOf(v.gymHero?.targets),
+          : after.length ? `Two today · ${todayRoutine.name}, then ${after.map((b) => b.name.replace('make-up', 'make\u2011up')).join(' and ')} · about ${estMinutes(liftCount) + after.reduce((n, b) => n + estMinutes(b.lifts), 0)} min`
+            : joinedLifts ? null
+              : `${plural(liftCount, 'lift')} · about ${estMinutes(liftCount)} min${tail}`,
+        // "8 lifts + 1 from Push B · about 75 min · last time 13,959 kg"
+        subJoin: !v.gymHero?.planLine && !after.length && joinedLifts
+          ? { lead: plural(liftCount, 'lift'), bold: `+ ${joinedLifts} from ${joinedFrom}`, rest: ` · about ${estMinutes(liftCount + joinedLifts)} min${tail}` } : null,
+        chips: [...chipsOf(v.gymHero?.targets), ...(v.gymHero?.planLine || after.length ? [] : joinChips)],
         glyph: routineGlyph(todayRoutine.name, v.gymHero?.targets),
+        joins: v.gymHero?.planLine ? [] : joinBoxes,
+        next: after.map((b, i) => ({ ...b, n: i + 2 })),
         focus,
         readiness,
-        primary: { label: 'Begin', run: enter(begin) },
-        secondary: todayRoutine.exercises.length ? { label: `See the ${plural(todayRoutine.exercises.length, 'lift')}`, run: () => app.openRoutine(todayRoutine.id) } : null,
+        primary: { label: after.length ? `Begin ${todayRoutine.name}` : 'Begin', run: enter(begin) },
+        secondary: todayRoutine.exercises.length ? { label: `See the ${plural(todayRoutine.exercises.length + (after.length || v.gymHero?.planLine ? 0 : joinedLifts), 'lift')}`, run: () => app.openRoutine(todayRoutine.id) } : null,
       };
     }
     // rest, active rest, nothing scheduled or nothing built yet — the card's own words
@@ -161,6 +231,7 @@ export function valsTrainSummary(app, ctx, v) {
       sub: routines.length ? null : 'No routines yet. Start one below.',
       focus: o?.restDay && v.gymHero?.focusText ? { text: v.gymHero.focusText } : focus,
       readiness,
+      also: dueNow ? { text: `Due today · ${dueNow.text}`, label: 'Begin it', run: dueNow.run } : null,
     };
   })();
 
@@ -177,7 +248,6 @@ export function valsTrainSummary(app, ctx, v) {
       // half of it (3 Oct, "not only partial data")
       if (d.doneMarks?.length) notes.push(`${cap(dayName)} · ${dayDoneText(d.doneMarks)}`);
       else if (d.makeup) notes.push(d.makeup.done ? `${cap(dayName)} · made up ${d.makeup.sourceRoutineName}${d.makeup.leftOff ? `, ${d.makeup.leftOff}` : ''}` : `${cap(dayName)} · make-up, ${d.makeup.count} left of ${d.makeup.sourceRoutineName}`);
-      else if (d.carryoverNote) notes.push(`${cap(dayName)} · ${d.carryoverNote.replace(/^\+\s*/, '')}`);
     }
     const trained = trainedDays(o?.week, o?.doneToday, now);
     const { dots, line } = weekDots(schedule, trained, now);
@@ -212,6 +282,20 @@ export function valsTrainSummary(app, ctx, v) {
       return `${plural(r.exercises.length, 'lift')}${sets ? ` · ${sets} sets` : ''}`;
     };
     const OPTIONAL = / optional$/i;
+    const todayIso = isoOf(now);
+    const makeupRowsFor = (date, isToday, slots) => {
+      if (!date) return [];
+      const workouts = slots.filter((x) => x.kind !== 'active-rest' && !x.makeup).length;
+      return (st.liveCarryovers || [])
+        .filter((c) => c.plannedAs !== 'day' && (c.forDate === date || (isToday && c.forDate < todayIso)))
+        .map((c) => {
+          const n = (c.exercises || []).length;
+          const overdue = c.forDate < todayIso;
+          const how = overdue ? `overdue since ${dtf('en-GB', { weekday: 'short' }).format(new Date(`${c.forDate}T12:00:00`))}`
+            : workouts === 1 && joinsSession(c) ? 'at the end' : workouts ? 'its own session' : null;
+          return { key: `mk:${c.id}`, mk: true, overdue, name: `${c.sourceRoutineName} make-up`, meta: [plural(n, 'lift'), how].filter(Boolean).join(' · '), hue: hueOfDay(c.sourceRoutineName) };
+        });
+    };
     const hueOfSlot = (x) => (x.kind === 'active-rest' ? 'var(--nv-good)' : hueOfDay(x.makeup ? x.sourceName : x.name));
     const walkDay = (wc?.days || []).find((d) => d.isToday && d.walk?.counted);
     if (walkDay) notes.unshift(`${cap(walkDay.day)}'s active rest is done: you ${walkDay.walk.type && /run|jog/i.test(walkDay.walk.type) ? 'ran' : /walk|hik/i.test(walkDay.walk.type || '') ? 'walked' : 'moved'}.`);
@@ -241,7 +325,7 @@ export function valsTrainSummary(app, ctx, v) {
           // the day sheet (mockup 104) in place of the platform select
           openPlan: s?.openPlan || null,
           // THE ROW (mockup 105): what the day holds, in words
-          rows: (k?.slots?.length ? k.slots : d.routine ? [{ kind: 'routine', name: d.routine }] : []).map((x) => ({
+          rows: [...(k?.slots?.length ? k.slots : d.routine ? [{ kind: 'routine', name: d.routine }] : []).map((x) => ({
             key: x.routineId || x.name,
             name: x.kind === 'active-rest' ? (x.byWalk ? 'Active rest · walked' : 'Active rest · a walk counts') : String(x.name).replace(OPTIONAL, ''),
             optional: OPTIONAL.test(x.name || ''),
@@ -250,6 +334,9 @@ export function valsTrainSummary(app, ctx, v) {
             meta: x.kind === 'active-rest' ? null : metaOf(x.makeup ? x.sourceName : x.name),
             hue: hueOfSlot(x),
           })),
+          // A MAKE-UP ON ITS DAY (mockup 128 frame 3): beside the day's workout,
+          // with its own dashed bar; today's row also holds any overdue one
+          ...makeupRowsFor(s?.date, d.isToday, k?.slots?.length ? k.slots : d.routine ? [{ kind: 'routine', name: d.routine }] : [])],
         };
       }),
     };
@@ -267,19 +354,45 @@ export function valsTrainSummary(app, ctx, v) {
   };
 
   // ------------------------------------------------------------ routines --
+  // YOUR ROTATION FIRST (mockup 128, his report 29 Nov 2026: "all these
+  // workout options are appearing but I don't use these for my current
+  // rotation"). The routines his week names lead, in week order, each with
+  // its day; the rest fold under "Other routines". His own call in Edit
+  // (show, hide, his order) is kept per routine and beats the plan's; the
+  // plan only decides a routine he never touched. Nothing here is a guess
+  // from dates (that failed on his data, 27 Oct).
   const all = v.routinesList || [];
-  const routineTiles = all.map((r, i) => {
+  const sched = st.liveWorkoutSchedule || {};
+  const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const SHORT = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun' };
+  const daysOf = (id) => WEEK.filter((d) => sched[d] === id);
+  const inUse = (r) => { const f = byId.get(r.id); return f?.rotation === 'in' || (f?.rotation !== 'out' && daysOf(r.id).length > 0); };
+  const rankOf = (r) => { const k = byId.get(r.id)?.rotationRank; return Number.isFinite(k) ? k : Infinity; };
+  const firstDay = (r) => { const d = daysOf(r.id)[0]; return d ? WEEK.indexOf(d) : 99; };
+  const storedAt = new Map(all.map((r, i) => [r.id, i]));
+  const useList = all.filter(inUse).sort((a, b) => rankOf(a) - rankOf(b) || firstDay(a) - firstDay(b) || storedAt.get(a.id) - storedAt.get(b.id));
+  // one he hid sits at the top of Other, where it went (mockup 128 frame 6)
+  const otherList = [...all.filter((r) => !inUse(r) && byId.get(r.id)?.rotation === 'out'), ...all.filter((r) => !inUse(r) && byId.get(r.id)?.rotation !== 'out')];
+  const tileOf = (r, i, list) => {
     const full = byId.get(r.id);
     const lifts = full?.exercises?.length || 0;
+    const days = daysOf(r.id);
+    const isToday = days.includes(todayKey);
     return {
       id: r.id,
       name: r.name,
       lifts,
       count: r.completedCount || 0,
       today: !!todayRoutine && todayRoutine.id === r.id,
+      // the day the week runs it, today said in gold ("Sun · Today")
+      tag: isToday ? `${SHORT[todayKey]} · Today` : days.length ? days.slice(0, 2).map((d) => SHORT[d]).join(' · ') : null,
+      tagToday: isToday,
       chips: chipsOf((r.targetChips || []).slice(0, 2)),
       glyph: routineGlyph(r.name, r.targetChips),
       open: r.onOpen,
+      hide: () => app.hideRoutineTile(r.id),
+      show: () => app.showRoutineTile(r.id, useList.map((x) => x.id)),
+      archive: () => app.archiveRoutine(r.id),
       // the classic tile's hold menu, with its start and its Coach turned
       // into the page's own doors (the session under Gym, the Coach sheet)
       hold: ({ x, y }) => app.openContextMenu({
@@ -288,15 +401,28 @@ export function valsTrainSummary(app, ctx, v) {
           ...(full && lifts ? [{ label: 'Start session', hint: plural(lifts, 'exercise'), onSelect: enter(() => app.startWorkoutSession(full)) }] : []),
           { label: 'Open & edit', onSelect: () => app.openRoutine(r.id) },
           { label: 'Rename', onSelect: () => app.startRenameRoutine(r.id) },
-          ...(i > 0 ? [{ label: 'Move earlier', onSelect: () => app.moveRoutine(r.id, -1) }] : []),
-          ...(i < all.length - 1 ? [{ label: 'Move later', onSelect: () => app.moveRoutine(r.id, 1) }] : []),
+          ...(list === useList && i > 0 ? [{ label: 'Move earlier', onSelect: () => app.orderRoutineTiles(swap(useList.map((x) => x.id), i, i - 1)) }] : []),
+          ...(list === useList && i < list.length - 1 ? [{ label: 'Move later', onSelect: () => app.orderRoutineTiles(swap(useList.map((x) => x.id), i, i + 1)) }] : []),
+          list === useList ? { label: 'Hide', hint: 'under Other routines', onSelect: () => app.hideRoutineTile(r.id) } : { label: 'Show with your routines', onSelect: () => app.showRoutineTile(r.id, useList.map((x) => x.id)) },
           { label: 'History', hint: `${r.completedCount || 0}×`, onSelect: () => app.openWorkoutHistory(r.id) },
           { label: 'Ask Coach about it', onSelect: () => askCoach(`Review my ${r.name} routine — structure, order, anything to change?`) },
           { label: 'Archive', hint: 'keeps it, hides it', onSelect: () => app.archiveRoutine(r.id) },
         ],
       }),
     };
-  });
+  };
+  const swap = (ids, a, b) => { const n = [...ids]; [n[a], n[b]] = [n[b], n[a]]; return n; };
+  const inUseTiles = useList.map((r, i) => tileOf(r, i, useList));
+  const otherTiles = otherList.map((r, i) => tileOf(r, i, otherList));
+  const routineTiles = {
+    inUse: inUseTiles,
+    other: otherTiles,
+    // the fold's own line: the first few names, then how many more
+    otherLine: otherTiles.length > 4 ? `${otherTiles.slice(0, 4).map((t) => t.name).join(', ')} and ${otherTiles.length - 4} more` : otherTiles.map((t) => t.name).join(', '),
+    count: all.length,
+    // a drag in Edit lands the leading tiles in his order
+    order: (ids) => app.orderRoutineTiles(ids),
+  };
   const rename = {
     id: st.routineRenameId || null,
     name: st.routineRenameName || '',

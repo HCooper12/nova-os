@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
 import { TextAction, Rail } from '../Controls.jsx';
 import { CardHead } from './MissionSummary.jsx';
@@ -14,6 +14,7 @@ import { GlyphTile } from '../BodyGlyph.jsx';
 import { DayPlanSheet } from '../DayPlanSheet.jsx';
 import { RoutineEditor, RoutineTitleEdit } from '../RoutineEditor.jsx';
 import { WalkCard } from '../WalkCard.jsx';
+import { NumberRoll } from '../NumberRoll.jsx';
 
 // THE SUMMARY TRAIN PAGE — redesign round 1, variation A, his pick (27 Sep
 // 2026): "Train: let's go option A" on design/mockups/58-redesign-train.html.
@@ -102,10 +103,15 @@ function MuscleStrip({ chips, counts }) {
   return (
     <div className="nv-ts-mix">
       <div className="nv-ts-mixbar" aria-hidden="true">
-        {chips.map((c, i) => <i key={c.muscle} style={{ '--h': c.hue, flex: c.count || 1, '--k': i }} />)}
+        {chips.map((c, i) => (
+          <Fragment key={`${c.muscle}${c.join ? ':join' : ''}`}>
+            {c.join && !chips[i - 1]?.join && <i className="gap" />}
+            <i className={c.join ? 'join' : undefined} style={{ '--h': c.hue, flex: c.count || 1, '--k': i }} />
+          </Fragment>
+        ))}
       </div>
       <div className="nv-ts-mixkeys">
-        {chips.map((c) => <span key={c.muscle} style={{ '--h': c.hue }}>{c.muscle}{counts && c.count ? ` ${c.count}` : ''}</span>)}
+        {chips.map((c) => <span key={`${c.muscle}${c.join ? ':join' : ''}`} className={c.join ? 'join' : undefined} style={{ '--h': c.hue }}>{c.muscle}{counts && c.count ? ` ${c.count}` : ''}</span>)}
       </div>
     </div>
   );
@@ -138,7 +144,7 @@ function GymPage({ T }) {
       <div className="nv-ts-stack">
         <Hero h={T.hero} />
         <Recovery r={T.recovery} />
-        <WeekCard w={T.week} carry={T.recovery.carryovers} />
+        <WeekCard w={T.week} />
         {T.walk && <WalkCard w={T.walk} style={{ '--i': 2 }} />}
         <CoachRow c={T.coach} />
       </div>
@@ -163,7 +169,8 @@ function Hero({ h }) {
         {h.kind === 'done' && <span className="nv-ts-donering" aria-hidden="true"><Ico p={P.check} size={20} /></span>}
         <div style={{ minWidth: 0 }}>
           <div className="nv-ts-hname">{h.title}</div>
-          {h.sub && <div className="nv-ts-sub">{h.sub}</div>}
+          {h.subJoin ? <div className="nv-ts-sub">{h.subJoin.lead} <b>{h.subJoin.bold}</b>{h.subJoin.rest}</div>
+            : h.sub && <div className="nv-ts-sub">{h.sub}</div>}
         </div>
       </div>
       {/* THE WHOLE DAY (3 Oct): a line per session, in the order done; a
@@ -180,6 +187,27 @@ function Hero({ h }) {
         </ul>
       )}
       {h.chips?.length > 0 && <MuscleStrip chips={h.chips} counts />}
+      {/* MOCKUP 128: the make-up that joins at the end, and the one that runs
+          after, each in the house's dashed make-up square */}
+      {h.joins?.map((j) => (
+        <div key={j.id} className="nv-ts-joins" style={{ '--mk': j.hue }}>
+          <span className="nv-ts-jdash" aria-hidden="true">+</span>
+          <span style={{ minWidth: 0 }}>
+            <span className="nv-ts-jt1"><em>{j.name}</em> joins at the end</span>
+            <span className="nv-ts-jt2">{j.line}</span>
+            <button type="button" className="nv-ts-jkeep" onClick={j.keep}>Keep it separate</button>
+          </span>
+        </div>
+      ))}
+      {h.next?.map((j) => (
+        <div key={j.id} className="nv-ts-joins" style={{ '--mk': j.hue }}>
+          <span className="nv-ts-jdash" aria-hidden="true">{j.n}</span>
+          <span style={{ minWidth: 0 }}>
+            <span className="nv-ts-jt1">Next today · <em>{j.name}</em></span>
+            <span className="nv-ts-jt2">{j.line}</span>
+          </span>
+        </div>
+      ))}
       {h.focus && <FocusLine f={h.focus} />}
       {h.readiness && <Readiness r={h.readiness} />}
       {h.also && (
@@ -337,22 +365,7 @@ const WalkMark = () => (
     <circle cx="13" cy="4.5" r="1.8" /><path d="M10 21l2.2-6.2L15 17v4M12.2 14.8l.8-5.8-3 1.6-1.5 3M13 9l2.2 3 2.8.8" />
   </svg>
 );
-const WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const dayOfIso = (iso) => WEEKDAY[new Date(`${iso}T12:00:00`).getDay()];
-function WeekCard({ w, carry }) {
-  const capsRef = useRef(null);
-  const [ghost, setGhost] = useState(null);
-  const move = (c, o) => {
-    const caps = capsRef.current;
-    const from = caps?.querySelector(`[data-day="${dayOfIso(c.forDate)}"] .nv-ts-pod`);
-    const to = caps?.querySelector(`[data-day="${dayOfIso(o.value)}"] .nv-ts-pod`);
-    const go = () => c.reschedule({ target: { value: o.value } });
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!from || !to || reduce) { go(); return; }
-    const box = caps.getBoundingClientRect(); const a = from.getBoundingClientRect(); const b = to.getBoundingClientRect();
-    setGhost({ x: a.left - box.left, y: a.top - box.top, w: a.width, h: a.height, dx: b.left - a.left, hue: c.hue || 'var(--nv-cy)' });
-    setTimeout(() => { setGhost(null); go(); }, 620);
-  };
+function WeekCard({ w }) {
   return (
     <section className="nv-sum-card nv-sum-rise nv-ts-week" style={{ '--i': 2, '--nv-sum-tint': 'var(--nv-good)', '--nv-g2': w.dots.find((d) => d.hue)?.hue || 'var(--nv-good)', '--nv-g3': [...w.dots].reverse().find((d) => d.hue)?.hue || 'var(--nv-good)' }} aria-label="This week">
       <Head tile={<ITile p={P.week} a="var(--nv-good)" />} label="This week"
@@ -360,19 +373,19 @@ function WeekCard({ w, carry }) {
       {/* THE WEEK AS A LIST (mockup 105, his pick 26 Oct 2026): every day
           says what it holds, today lifted out with its Begin, rest and
           optional days quieter. A row opens the day sheet (mockup 104). */}
-      <ul ref={capsRef} className="nv-ts-ag">
+      <ul className="nv-ts-ag">
         {w.dots.map((d, i) => (
           <li key={d.day} className="nv-ts-agr" data-day={d.day} data-state={d.state} data-today={d.isToday ? 'true' : undefined} style={{ '--k': i }}>
             <button type="button" className="nv-ts-agb" onClick={d.openPlan || undefined} disabled={!d.openPlan} aria-label={d.aria}>
               <span className="nv-ts-agd">{d.label.slice(0, 3)}</span>
               <span className="nv-ts-agbars" aria-hidden="true">
                 {(d.rows.length ? d.rows : [{ key: 'rest', rest: true, hue: 'var(--nv-ink60)' }]).map((r, j) => (
-                  <i key={r.key} data-rest={r.rest ? 'true' : undefined} data-done={r.done ? 'true' : undefined} style={{ '--h': r.hue, '--j': j }} />
+                  <i key={r.key} data-rest={r.rest ? 'true' : undefined} data-mk={r.mk ? 'true' : undefined} data-done={r.done ? 'true' : undefined} style={{ '--h': r.hue, '--j': j }} />
                 ))}
               </span>
               <span className="nv-ts-agt">
                 {d.rows.length ? d.rows.map((r) => (
-                  <span key={r.key} className="nv-ts-agn" data-rest={r.rest ? 'true' : undefined}>
+                  <span key={r.key} className="nv-ts-agn" data-rest={r.rest ? 'true' : undefined} data-mk={r.mk ? 'true' : undefined} data-overdue={r.overdue ? 'true' : undefined} style={r.mk ? { '--h': r.hue } : undefined}>
                     <span className="nm">{r.name}</span>
                     {(r.meta || r.optional) && <span className="mt">{[r.meta, r.optional && 'optional'].filter(Boolean).join(' · ')}</span>}
                   </span>
@@ -383,34 +396,10 @@ function WeekCard({ w, carry }) {
             </button>
           </li>
         ))}
-        {ghost && <span className="nv-ts-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h, '--h': ghost.hue, '--dx': `${ghost.dx}px` }} aria-hidden="true" />}
       </ul>
       <div className="nv-ts-wfoot">
-        {carry.map((c) => (
-          <div key={c.id} className="nv-ts-open" style={{ '--h': c.hue || 'var(--nv-cy)' }}>
-            <div className="nv-ts-openh">
-              <span className="nv-ts-dash" aria-hidden="true" />
-              <span style={{ minWidth: 0 }}>
-                <span className="nv-ts-nm">{c.title.replace(/ — makeup$/, ' make-up')}</span>
-                <span className="nv-ts-sv wrap"><span style={{ color: c.overdue ? 'var(--nv-warn)' : undefined }}>{c.when.charAt(0).toUpperCase() + c.when.slice(1)}</span> · {c.count} lift{c.count === 1 ? '' : 's'}: {c.names}</span>
-              </span>
-            </div>
-            <div className="nv-ts-racts">
-              {c.rescheduling ? (
-                <>
-                  {c.dayOptions.map((o) => <button key={o.value} type="button" className="nv-ts-pill" onClick={() => move(c, o)}>{o.label}</button>)}
-                  <TextAction tone="quiet" onClick={c.cancelReschedule}>Cancel</TextAction>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="nv-ts-tint" onClick={c.start}>Do it now</button>
-                  <button type="button" className="nv-ts-pill" onClick={c.startReschedule}>Move</button>
-                  <TextAction tone="quiet" onClick={c.remove}>Remove</TextAction>
-                </>
-              )}
-            </div>
-          </div>
-        ))}
+        {/* mockup 128: a make-up lives on its day's row now; the day sheet
+            moves it (tick it on another day) and drops it (untick it) */}
         {/* the next-days line is the list itself now (mockup 105) */}
         {w.notes.map((n) => <p key={n} className="nv-ts-wnote">{n}</p>)}
       </div>
@@ -440,13 +429,41 @@ function CoachRow({ c }) {
 function Routines({ T }) {
   const cr = T.create;
   const rn = T.rename;
+  const R = T.routines;
   const [shelfOpen, setShelfOpen] = useState(false);
+  // MOCKUP 128 (29 Nov 2026): his rotation first, the rest folded away, and
+  // Edit to move, hide, show and archive. The fold and Edit are view state
+  // only; every write is an app method with its own Undo.
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  // a hidden tile travels down into Other before the list changes
+  const [leaving, setLeaving] = useState(null);
+  const [arrived, setArrived] = useState(null);
+  const reduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hide = (t) => {
+    if (reduce()) { t.hide(); return; }
+    setLeaving({ id: t.id, stage: 'lift' });
+    setTimeout(() => setLeaving({ id: t.id, stage: 'go' }), 140);
+    setTimeout(() => { setLeaving(null); setArrived(t.id); t.hide(); }, 600);
+  };
+  const show = (t) => { setArrived(t.id); t.show(); };
+  // with nothing in use (no week planned, nothing shown) every routine is a
+  // tile, as before: the fold exists to set the rest aside, not to hide all
+  const flat = !R.inUse.length;
+  const tiles = flat ? R.other : R.inUse;
   return (
     <>
       <div className="nv-sum-rise nv-ts-head" style={{ '--i': 4 }}>
         <h2>Routines</h2>
-        <button type="button" className="nv-ts-lnk quiet" onClick={T.allSessions}>All sessions</button>
-        {!cr.open && <button type="button" className="nv-ts-lnk" onClick={cr.start}><Ico p={P.plus} size={14} cls="thick" />New</button>}
+        {editing ? (
+          <button type="button" className="nv-ts-lnk nv-ts-done" onClick={() => setEditing(false)}>Done</button>
+        ) : (
+          <>
+            <button type="button" className="nv-ts-lnk quiet" onClick={T.allSessions}>All sessions</button>
+            {R.count > 0 && <button type="button" className="nv-ts-lnk" onClick={() => setEditing(true)}>Edit</button>}
+            {!cr.open && <button type="button" className="nv-ts-lnk" onClick={cr.start}><Ico p={P.plus} size={14} cls="thick" />New</button>}
+          </>
+        )}
       </div>
       {cr.open && (
         <div className="nv-sum-card nv-ts-create">
@@ -469,27 +486,37 @@ function Routines({ T }) {
           </div>
         </div>
       )}
-      {T.routines.length ? (
-        <div className="nv-ts-tiles">
-          {T.routines.map((r, i) => (
-            <Interactive key={r.id} as="div" data-grow={`routine:${r.id}`} className={`nv-sum-card nv-sum-rise nv-ts-tile${r.today ? ' today' : ''}`}
-              style={{ '--i': 4 + Math.min(i, 4), '--nv-sum-tint': hueA(r.chips, 0, 'var(--nv-cy)'), '--nv-g2': hueA(r.chips, 1, hueA(r.chips, 0, 'var(--nv-cy)')) }}
-              onClick={r.open} onLongPress={r.hold} haptic="tick" base={{ cursor: 'pointer' }}
-              aria-label={`${r.name}: ${r.lifts} lifts${r.today ? ', today' : ''}. Open; hold for more`}>
-              {/* mockup 101: his word, "I don't need the info ... for how many times
-                  I've completed each workout session" — the count lives in History */}
-              {r.today && <span className="nv-ts-tg">Today</span>}
-              <GlyphTile g={r.glyph} a={hueA(r.chips, 0, 'var(--nv-cy)')} b={hueA(r.chips, 1, undefined)} size="lg" />
-              <span className="nv-ts-nm">{r.name}</span>
-              <span className="nv-ts-sv">{r.lifts} lift{r.lifts === 1 ? '' : 's'}</span>
-              <span className="nv-ts-tilestrip"><MuscleStrip chips={r.chips} /></span>
-            </Interactive>
+      {R.count ? (
+        <div className={editing ? 'nv-ts-redit' : undefined}>
+          {!flat && <p className="nv-sum-rise nv-ts-lab" style={{ '--i': 4 }}>In use · <NumberRoll value={R.inUse.length} format={String} /></p>}
+          <TileGrid tiles={tiles} editing={editing} leaving={leaving} arrived={arrived} onHide={hide} order={flat ? null : R.order} />
+          {!flat && R.other.length > 0 && (editing ? (
+            <>
+              <p className="nv-ts-lab" style={{ marginTop: '18px' }}>Other routines · <NumberRoll value={R.other.length} format={String} /></p>
+              <OtherRows rows={R.other} editing arrived={arrived} onShow={show} />
+            </>
+          ) : (
+            <>
+              <button type="button" className="nv-sum-card nv-sum-rise nv-ts-fold" style={{ '--i': 5, '--nv-sum-tint': 'var(--nv-ink60)' }}
+                aria-expanded={otherOpen} onClick={() => setOtherOpen((o) => !o)}>
+                <span style={{ minWidth: 0 }}>
+                  <b>Other routines · <NumberRoll value={R.other.length} format={String} /></b>
+                  <span className="nv-ts-sv">{R.otherLine}</span>
+                </span>
+                <span className="nv-ts-foldcv" aria-hidden="true"><Ico p={P.down} size={16} /></span>
+              </button>
+              {otherOpen && <OtherRows rows={R.other} arrived={arrived} />}
+            </>
           ))}
         </div>
       ) : !cr.open && (
         <p className="nv-ts-cap">No routines yet. New starts one, and the week above schedules it.</p>
       )}
-      {T.routines.length > 0 && <p className="nv-sum-rise nv-ts-cap" style={{ '--i': 5 }}>Hold a routine to start it, rename it, move it, archive it, see its history or ask Coach about it.</p>}
+      {R.count > 0 && (
+        <p className="nv-sum-rise nv-ts-cap" style={{ '--i': 5 }}>
+          {editing ? 'Hidden routines still run if your week names one. Archive keeps every session it holds.' : 'Hold a routine for its menu. Edit to move, hide or archive.'}
+        </p>
+      )}
       {T.shelf.length > 0 && (
         <div className="nv-ts-shelf nv-sum-rise" style={{ '--i': 6 }}>
           <button type="button" className="nv-ts-lnk quiet nv-ts-shelfhd" aria-expanded={shelfOpen} onClick={() => setShelfOpen((o) => !o)}>
@@ -508,6 +535,98 @@ function Routines({ T }) {
         </div>
       )}
     </>
+  );
+}
+
+// THE LEADING TILES. In Edit each wears a handle (drag it onto another tile
+// to swap the two), Hide and Open; out of Edit a tap opens and a hold gives
+// the menu, as before.
+function TileGrid({ tiles, editing, leaving, arrived, onHide, order }) {
+  const gridRef = useRef(null);
+  const drag = useRef(null);
+  const [lifted, setLifted] = useState(null);
+  const down = (e, t) => {
+    if (!order) return;
+    e.preventDefault();
+    const el = e.currentTarget.closest('.nv-ts-tile');
+    drag.current = { id: t.id, el, x: e.clientX, y: e.clientY };
+    el.setPointerCapture?.(e.pointerId);
+    setLifted(t.id);
+  };
+  const move = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    d.el.style.transform = `translate(${e.clientX - d.x}px, ${e.clientY - d.y}px) scale(1.03)`;
+  };
+  const up = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    d.el.style.visibility = 'hidden';
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.nv-ts-tile');
+    d.el.style.visibility = '';
+    d.el.style.transform = '';
+    setLifted(null);
+    const to = under && gridRef.current?.contains(under) ? under.dataset.id : null;
+    if (to && to !== d.id) {
+      const ids = tiles.map((x) => x.id);
+      const a = ids.indexOf(d.id); const b = ids.indexOf(to);
+      [ids[a], ids[b]] = [ids[b], ids[a]];
+      order(ids);
+    }
+  };
+  return (
+    <div ref={gridRef} className="nv-ts-tiles" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      {tiles.map((r, i) => {
+        const go = leaving?.id === r.id ? leaving.stage : null;
+        return (
+          <Interactive key={r.id} as="div" data-grow={`routine:${r.id}`} data-id={r.id}
+            className={`nv-sum-card nv-sum-rise nv-ts-tile${go === 'lift' || lifted === r.id ? ' lifted' : ''}${go === 'go' ? ' leaving' : ''}${arrived === r.id ? ' arriving' : ''}`}
+            style={{ '--i': 4 + Math.min(i, 4), '--nv-sum-tint': hueA(r.chips, 0, 'var(--nv-cy)'), '--nv-g2': hueA(r.chips, 1, hueA(r.chips, 0, 'var(--nv-cy)')) }}
+            onClick={editing ? undefined : r.open} onLongPress={editing ? undefined : r.hold} haptic="tick" base={{ cursor: editing ? 'default' : 'pointer' }}
+            aria-label={`${r.name}: ${r.lifts} lifts${r.tag ? `, ${r.tag}` : ''}.${editing ? '' : ' Open; hold for more'}`}>
+            {!editing && r.tag && <span className="nv-ts-tg" data-today={r.tagToday ? 'true' : undefined}>{r.tag}</span>}
+            {editing && order && (
+              <span className="nv-ts-drag" role="button" tabIndex={-1} aria-label={`Drag ${r.name} to move it`} onPointerDown={(e) => down(e, r)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
+              </span>
+            )}
+            <GlyphTile g={r.glyph} a={hueA(r.chips, 0, 'var(--nv-cy)')} b={hueA(r.chips, 1, undefined)} size="lg" />
+            <span className="nv-ts-nm">{r.name}</span>
+            <span className="nv-ts-sv">{r.lifts} lift{r.lifts === 1 ? '' : 's'}</span>
+            {editing ? (
+              <span className="nv-ts-tbtns">
+                {order && <button type="button" className="nv-ts-pill" onClick={() => onHide(r)}>Hide</button>}
+                <button type="button" className="nv-ts-pill" onClick={r.open}>Open</button>
+              </span>
+            ) : <span className="nv-ts-tilestrip"><MuscleStrip chips={r.chips} /></span>}
+          </Interactive>
+        );
+      })}
+    </div>
+  );
+}
+
+// OTHER ROUTINES: a row each, a tap from open; in Edit, Show brings one up
+// and Archive puts it on the shelf (with the shelf's own Undo)
+function OtherRows({ rows, editing, arrived, onShow }) {
+  return (
+    <div className="nv-ts-orows">
+      {rows.map((o, i) => (
+        <div key={o.id} className={`nv-sum-card nv-ts-orow${arrived === o.id ? ' arriving' : ''}`} style={{ '--i': i, '--nv-sum-tint': hueA(o.chips, 0, 'var(--nv-cy)') }}
+          onClick={editing ? undefined : o.open} role={editing ? undefined : 'button'} tabIndex={editing ? undefined : 0}
+          onKeyDown={editing ? undefined : (e) => { if (e.key === 'Enter') o.open(); }}>
+          <GlyphTile g={o.glyph} a={hueA(o.chips, 0, 'var(--nv-cy)')} b={hueA(o.chips, 1, undefined)} />
+          <span style={{ minWidth: 0 }}><span className="nv-ts-nm">{o.name}</span><span className="nv-ts-sv">{o.lifts} lift{o.lifts === 1 ? '' : 's'}</span></span>
+          {editing ? (
+            <span className="nv-ts-obtns">
+              <button type="button" className="nv-ts-pill cy" onClick={() => onShow(o)}>Show</button>
+              <button type="button" className="nv-ts-pill" onClick={o.archive}>Archive</button>
+            </span>
+          ) : <button type="button" className="nv-ts-pill" onClick={(e) => { e.stopPropagation(); o.open(); }}>Open</button>}
+        </div>
+      ))}
+    </div>
   );
 }
 

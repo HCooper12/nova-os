@@ -92,6 +92,7 @@ import { FloatingCore } from './FloatingCore.jsx';
 import { DynamicIsland } from './DynamicIsland.jsx';
 import { notify, dismissIsland } from './island.js';
 import { tickReceipt } from './receipt.js';
+import { makeupsToday, dayLine } from './makeupJoin.js';
 import { PROFILE_SECTIONS, normaliseSections, knowsOf, sectionTitle, isProfileTalkVoice, isProfileResumeVoice, isProfileStopVoice, profilePauseLine } from './profileSections.js';
 import { profileCoverage } from '../server/lib/profileCoverage.js';
 import { fitSets, applyDrops } from './fitSets.js';
@@ -1626,7 +1627,7 @@ export default class App extends Component {
       journal: (conn, p) => api.addJournalEntry(conn, p.text, null, { tag: p.tag, prompt: p.prompt, promptFrom: p.promptFrom }),
       healthDay: (conn, p) => api.saveHealthDay(conn, p.date, p.metrics),
       session: (conn, p) => api.completeWorkoutSession(conn, p.payload)
-        .then((r) => { if (p.carryoverId) api.removeCarryover(conn, p.carryoverId).catch(() => {}); return r; }),
+        .then((r) => { if (p.carryoverId) api.removeCarryover(conn, p.carryoverId).catch(() => {}); if (p.joinedClear?.length) this.clearJoinedMakeups(conn, p.joinedClear); return r; }),
       carryover: (conn, p) => api.addCarryover(conn, { forDate: p.forDate, sourceRoutineName: p.sourceRoutineName, exercises: p.exercises }),
       stash: (conn, p) => api.stashAdd(conn, p),
       rotationConsumed: (conn, p) => api.setRotationConsumed(conn, p.slot, p.consumed),
@@ -3438,7 +3439,9 @@ export default class App extends Component {
       const alone = (v) => v === '' || v === 'active-rest' || String(v).startsWith('makeup:');
       let picked = sh.picked.includes(value) ? sh.picked.filter((x) => x !== value)
         : alone(value) ? [value] : [...sh.picked.filter((x) => !alone(x)), value];
-      if (picked.length > 4) picked = picked.slice(-4);
+      // four workouts at most; the make-ups beside them are not counted
+      const isW = (x) => x && x !== 'active-rest' && !String(x).startsWith('carry:');
+      while (picked.filter(isW).length > 4) picked.splice(picked.findIndex(isW), 1);
       return { dayPlanSheet: { ...sh, picked } };
     });
     haptic('tick');
@@ -3453,7 +3456,6 @@ export default class App extends Component {
     const { date, day, picked } = sh;
     const prevTemplate = (this.state.liveWorkoutSchedule || {})[day] || null;
     const prevPlan = (this.state.liveDayPlans || []).find((p) => p.date === date) || null;
-    const hadMakeup = (this.state.liveCarryovers || []).some((c) => c.forDate === date && c.plannedAs === 'day');
     this.setState({ dayPlanSheet: null });
     const refresh = () => { this.loadCarryovers(); api.trainOverview(conn).then((r) => this.setState({ liveTrainOverview: r })).catch(() => {}); };
     const dayName = day.charAt(0).toUpperCase() + day.slice(1);
@@ -3462,34 +3464,73 @@ export default class App extends Component {
       (prevPlan ? api.setDayPlan(conn, date, []) : Promise.resolve()).then(() => { this.markMakeupDay(date, mk.slice(7)); refresh(); });
       return;
     }
-    const ids = picked.filter((x) => x && x !== 'active-rest');
-    const clearMk = hadMakeup ? api.clearMakeupDay(conn, date).catch(() => {}) : Promise.resolve();
+    // THE MAKE-UPS (mockup 128): ticked ones are this date's (moved here if
+    // they were another's); an unticked one on this date is dropped. Beside a
+    // workout a make-up DAY becomes plain debt that joins it; alone, the date
+    // is a make-up day. Each step has its reverse for the one Undo.
+    const all = this.state.liveCarryovers || [];
+    const kept = picked.filter((x) => String(x).startsWith('carry:')).map((x) => all.find((c) => `carry:${c.id}` === x)).filter(Boolean);
+    const ids = picked.filter((x) => x && x !== 'active-rest' && !String(x).startsWith('carry:'));
+    const moved = kept.filter((c) => c.forDate !== date);
+    const dropped = all.filter((c) => c.forDate === date && !kept.includes(c));
+    const withWorkout = ids.length > 0 || picked.includes('active-rest');
+    const demote = withWorkout ? kept.filter((c) => c.plannedAs === 'day') : [];
+    const promote = !withWorkout && !picked.includes('') && kept.length && !kept.some((c) => c.plannedAs === 'day') ? kept[0] : null;
+    const carryOnly = !withWorkout && kept.length > 0;
+    const re = (c) => ({ forDate: c.forDate, sourceRoutineName: c.sourceRoutineName, exercises: c.exercises, ...(c.sourceRoutineId ? { sourceRoutineId: c.sourceRoutineId } : {}), ...(c.plannedAs ? { plannedAs: c.plannedAs, sourceDate: c.sourceDate || null } : {}) });
+    const carryWrite = () => Promise.all([
+      ...moved.map((c) => api.rescheduleCarryover(conn, c.id, date)),
+      ...dropped.map((c) => api.removeCarryover(conn, c.id)),
+      ...demote.map((c) => api.setCarryoverFlags(conn, c.id, { plannedAs: null })),
+    ]).then(() => (promote ? api.addCarryover(conn, { ...re(promote), forDate: date, plannedAs: 'day', sourceDate: promote.sourceDate || null }) : null));
+    const carryUndo = () => Promise.all([
+      ...moved.map((c) => api.rescheduleCarryover(conn, c.id, c.forDate)),
+      ...dropped.map((c) => api.addCarryover(conn, re(c))),
+      ...demote.map((c) => api.addCarryover(conn, re(c))),
+      ...(promote ? [api.setCarryoverFlags(conn, promote.id, { plannedAs: null })] : []),
+    ]);
+    const carryChanged = moved.length || dropped.length || demote.length || promote;
     const undo = () => {
-      api.setDayPlan(conn, date, prevPlan?.routineIds || [])
+      carryUndo()
+        .then(() => api.setDayPlan(conn, date, prevPlan?.routineIds || []))
         .then(() => (((this.state.liveWorkoutSchedule || {})[day] || null) !== prevTemplate ? api.setWorkoutScheduleDay(conn, day, prevTemplate) : null))
         .then((r) => { if (r?.schedule) this.setState({ liveWorkoutSchedule: r.schedule }); refresh(); })
         .catch((e) => this.toastMsg('Could not put the day back: ' + e.message));
     };
+    const routineName = (id) => (this.state.liveWorkoutRoutines || []).find((r) => r.id === id)?.name || 'Workout';
+    // the receipt says the day as one line ("Sunday: Legs A, plus 1 lift from Push B")
+    const said = (workouts) => {
+      const line = workouts.length === 1 ? dayLine(workouts[0], kept) : workouts.length ? [workouts.join(', then '), ...kept.map((c) => `the ${c.sourceRoutineName} make-up`)].join(', then ') : null;
+      return line || (kept.length ? kept.map((c) => `${c.sourceRoutineName} make-up`).join(', then ') : null);
+    };
     if (ids.length >= 2) {
-      const names = ids.map((id) => (this.state.liveWorkoutRoutines || []).find((r) => r.id === id)?.name || 'Workout');
-      clearMk.then(() => api.setDayPlan(conn, date, ids)).then(() => {
+      const names = ids.map(routineName);
+      carryWrite().then(() => api.setDayPlan(conn, date, ids)).then(() => {
         refresh();
         haptic('commit');
-        tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title: `${dayName}: ${names.join(', then ')}`, undo });
-      }).catch((e) => this.toastMsg('Could not plan the day: ' + e.message));
+        tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title: `${dayName}: ${said(names)}`, undo });
+      }).catch((e) => { refresh(); this.toastMsg('Could not plan the day: ' + e.message); });
       return;
     }
-    const next = ids[0] || (picked.includes('active-rest') ? 'active-rest' : null);
-    clearMk.then(() => (prevPlan ? api.setDayPlan(conn, date, []) : null))
+    // a make-up alone leaves the weekday as it is: only this date changes
+    const next = carryOnly ? prevTemplate : ids[0] || (picked.includes('active-rest') ? 'active-rest' : null);
+    carryWrite()
+      .then(() => (prevPlan ? api.setDayPlan(conn, date, []) : null))
       .then(() => (next !== prevTemplate ? api.setWorkoutScheduleDay(conn, day, next) : null))
       .then((r) => {
         if (r?.schedule) this.setState({ liveWorkoutSchedule: r.schedule });
         refresh();
-        if (!prevPlan && next === prevTemplate) return;
-        const label = next === 'active-rest' ? 'Active rest' : next ? (this.state.liveWorkoutRoutines || []).find((x) => x.id === next)?.name || 'Workout' : 'Rest';
-        tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title: `${dayName}s: ${label}`, undo });
+        if (!prevPlan && next === prevTemplate && !carryChanged) return;
+        haptic('commit');
+        const label = next === 'active-rest' ? 'Active rest' : next ? routineName(next) : 'Rest';
+        const title = carryOnly ? `${dayName}: ${said([])}`
+          : kept.length && next && next !== 'active-rest' ? `${dayName}: ${said([label])}`
+            : next !== prevTemplate ? `${dayName}s: ${label}`
+              : dropped.length && !moved.length ? `${dropped.map((c) => `${c.sourceRoutineName} make-up`).join(' and ')} dropped`
+                : `${dayName}: ${[label, ...kept.map((c) => `${c.sourceRoutineName} make-up`)].join(', then ')}`;
+        tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title, undo });
       })
-      .catch((e) => this.toastMsg('Could not update schedule: ' + e.message));
+      .catch((e) => { refresh(); this.toastMsg('Could not update schedule: ' + e.message); });
   }
   // BEGIN ON A TWO-WORKOUT DAY ASKS WHICH FIRST (mockup 104). Each runs as
   // its own session, so each keeps its own history.
@@ -5466,6 +5507,44 @@ export default class App extends Component {
     this.setState({ liveWorkoutRoutines: next });
     api.reorderWorkoutRoutines(conn, next.map((x) => x.id)).catch((e) => { this.toastMsg('Could not reorder: ' + e.message); this.refreshWorkoutRoutines(); });
   }
+  // YOUR ROTATION FIRST (mockup 128, 29 Nov 2026). Show, hide and his own
+  // order for Train's routine tiles: the list changes at once, the server
+  // follows, and a failure puts the list back as the server has it. Hide
+  // leaves Undo; Show is its own undo, in reach under Other routines.
+  setRoutineRotation(changes, { receipt = null } = {}) {
+    const conn = getConnection();
+    if (!conn || !changes?.length) return;
+    const patch = new Map(changes.map((c) => [c.id, c]));
+    this.setState((s) => ({ liveWorkoutRoutines: (s.liveWorkoutRoutines || []).map((r) => {
+      const c = patch.get(r.id);
+      if (!c) return r;
+      const next = { ...r };
+      if (c.rotation !== undefined) { if (c.rotation) next.rotation = c.rotation; else delete next.rotation; }
+      if (c.rank !== undefined) { if (c.rank == null) delete next.rotationRank; else next.rotationRank = c.rank; }
+      return next;
+    }) }));
+    api.setRoutineRotation(conn, changes)
+      .then(() => { if (receipt) tickReceipt(receipt); })
+      .catch((e) => { this.toastMsg('Could not change the routines: ' + e.message); this.refreshWorkoutRoutines(); });
+  }
+  hideRoutineTile(id) {
+    const r = (this.state.liveWorkoutRoutines || []).find((x) => x.id === id);
+    if (!r) return;
+    const was = { id, rotation: r.rotation || null, rank: Number.isFinite(r.rotationRank) ? r.rotationRank : null };
+    this.setRoutineRotation([{ id, rotation: 'out', rank: null }], {
+      receipt: { key: `routine-hide:${id}`, label: r.name, done: true, title: `${r.name} is under Other routines`, undo: () => this.setRoutineRotation([was]) },
+    });
+  }
+  // shown at the end of the leading tiles, as they stand: the ones there take
+  // their places in that order, so the new one cannot jump ahead of them
+  showRoutineTile(id, leading = []) {
+    const ids = leading.filter((x) => x !== id);
+    this.setRoutineRotation([...ids.map((x, i) => ({ id: x, rank: i })), { id, rotation: 'in', rank: ids.length }]);
+  }
+  // a drag in Edit: the leading tiles in the order he left them
+  orderRoutineTiles(ids) {
+    this.setRoutineRotation(ids.map((id, i) => ({ id, rank: i })));
+  }
   // TRAIN'S PAGES (13 Oct 2026, mockup 101's motion list): a routine and its
   // history are pages pushed over Train, each its own history entry as
   // Fuel's Recipes is, so the edge swipe and Back return to Train rather than
@@ -5920,7 +5999,34 @@ export default class App extends Component {
     }
     return true;
   }
-  startWorkoutSession(routine) {
+  // A MAKE-UP JOINS TODAY'S SESSION (mockup 128, his pick 29 Nov 2026): one
+  // to three lifts due today go at the end of today's one workout, each
+  // marked with the make-up it came from. `{ join: false }` is "Keep it
+  // separate" in a hurry; src/makeupJoin.js is the rule.
+  makeupJoinsFor(routine) {
+    return makeupsToday({ routineId: routine?.id, schedule: this.state.liveWorkoutSchedule || {}, dayPlans: this.state.liveDayPlans || [], carryovers: this.state.liveCarryovers || [] }).join;
+  }
+  carryoverExercises(carryover) {
+    const routines = this.state.liveWorkoutRoutines || [];
+    const lastSetsFor = (exId) => {
+      for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.lastSets?.length) return e.lastSets; }
+      for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.startSets?.length) return e.startSets; }
+      return null;
+    };
+    const lib = this.state.liveWorkoutExercises || [];
+    return carryover.exercises.map((e) => {
+      const last = lastSetsFor(e.exerciseId);
+      const sets = last && last.length
+        ? last.map((s) => ({ weight: s.weight, reps: s.reps, done: false }))
+        : Array.from({ length: e.targetSets }, () => ({ weight: 0, reps: e.targetRepsLow || 0, done: false }));
+      // a carry-over row keeps no muscle of its own; the library's is the truth
+      const muscleGroup = e.muscleGroup || lib.find((x) => x.id === e.exerciseId)?.muscleGroup || '';
+      return { exerciseId: e.exerciseId, name: e.name, muscleGroup, trackingType: e.trackingType, targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh, coach: null,
+        last: last && last.length ? { date: null, sets: last.map((s) => ({ weight: s.weight, reps: s.reps })) } : null,
+        sets };
+    });
+  }
+  startWorkoutSession(routine, { join = true } = {}) {
     if (this.guardSessionStart({ routineId: routine.id })) return;
     const progressions = this.state.liveWorkoutProgressions || {};
     const exercises = routine.exercises.map((e) => {
@@ -5959,7 +6065,9 @@ export default class App extends Component {
     // TODAY ONLY: the Coach card he said yes to changes this one session
     // (src/trainToday.js); the routine is as written for the next one
     const today = todayPlanFor(this.state.liveTrainToday, routine.id);
-    const planned = applyTrainToday(exercises, today);
+    const joins = join ? this.makeupJoinsFor(routine) : [];
+    const planned = [...applyTrainToday(exercises, today),
+      ...joins.flatMap((c) => this.carryoverExercises(c).map((x) => ({ ...x, joinedFrom: { carryoverId: c.id, routineName: c.sourceRoutineName } })))];
     // ONE COMMIT IN (fluidity round 4): the page's own state is adopted for
     // this session here (the keys SessionSummary's adopt() would set a commit
     // later, src/vals/valsSessionSummary.js), and the saved-at stamp starts
@@ -5967,7 +6075,9 @@ export default class App extends Component {
     const startedAt = Date.now();
     this.setState({
       workoutsView: 'session',
-      workoutSession: { routineId: routine.id, routineName: routine.name, exercises: planned, startedAt, ...(today ? { todayPlan: true } : {}) },
+      workoutSession: { routineId: routine.id, routineName: routine.name, exercises: planned, startedAt, ...(today ? { todayPlan: true } : {}),
+        // the make-ups riding at the end: saving clears each one he did
+        ...(joins.length ? { joined: joins.map((c) => ({ carryoverId: c.id, sourceRoutineName: c.sourceRoutineName, sourceRoutineId: c.sourceRoutineId || null, forDate: c.forDate, plannedAs: c.plannedAs || null, exercises: c.exercises })) } : {}) },
       sessionCancelConfirm: false,
       workoutSessionSavedAt: startedAt,
       sessionSumKey: String(startedAt), sessionSumLift: null, sessionSumSel: null, sessionSumPad: null,
@@ -6176,10 +6286,19 @@ export default class App extends Component {
       return;
     }
     // exercises with nothing ticked are "missed" — offer to push them to a day
+    // (a joined make-up's untouched lifts are already owed on their own row)
     const missed = session.exercises
-      .filter((e) => !e.sets.some((s) => s.done))
+      .filter((e) => !e.joinedFrom && !e.sets.some((s) => s.done))
       .map((e) => ({ exerciseId: e.exerciseId, name: e.name, muscleGroup: e.muscleGroup, trackingType: e.trackingType, targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh }));
     const carryoverId = session.carryoverId || null;
+    // THE MAKE-UPS THAT RODE AT THE END (mockup 128): each one he did any of
+    // is cleared, and what he left of it stays owed on the same day
+    const joinedClear = (session.joined || []).map((j) => {
+      const mine = session.exercises.filter((e) => e.joinedFrom?.carryoverId === j.carryoverId);
+      const did = new Set(mine.filter((e) => e.sets.some((x) => x.done)).map((e) => e.exerciseId));
+      if (!did.size) return null;
+      return { ...j, left: (j.exercises || []).filter((e) => !did.has(e.exerciseId)) };
+    }).filter(Boolean);
     const payload = { routineId: session.routineId, routineName: session.routineName, exercises,
       // Stamped ONCE per finish, before either send path can run: the direct
       // POST and the offline-outbox replay below share this object, so the
@@ -6216,6 +6335,7 @@ export default class App extends Component {
       else releaseSfx();
       // finishing a makeup session consumes its carry-over
       if (carryoverId) api.removeCarryover(conn, carryoverId).then(() => this.loadCarryovers()).catch(() => {});
+      const madeUp = joinedClear.length ? this.clearJoinedMakeups(conn, joinedClear) : null;
       const t = new Date(); t.setDate(t.getDate() + 1);
       const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
       this.sessionEndReason = 'finished'; // saved — the draft is a tombstone, not a discard
@@ -6226,6 +6346,14 @@ export default class App extends Component {
         finishMissedRoutine: session.sourceRoutineName || session.routineName,
       });
       this.refreshWorkoutRoutines();
+      if (madeUp) {
+        // "Legs A saved · Push B made up", with Undo putting the make-up back
+        tickReceipt({ key: `made-up:${session.startedAt}`, label: session.routineName, done: true,
+          title: `${session.routineName} saved · ${madeUp.names} made up`, undo: madeUp.undo });
+        // (lifts left undone are offered in their own card below; a toast
+        // here would take the island from the receipt)
+        return;
+      }
       this.toastMsg(missed.length ? `Saved ✓ — ${missed.length} exercise${missed.length === 1 ? '' : 's'} not done; push ${missed.length === 1 ? 'it' : 'them'} to a day below` : 'Workout saved ✓');
     }).catch((e) => {
       releaseSfx(); // nothing will play on the context Finish armed
@@ -6243,7 +6371,7 @@ export default class App extends Component {
           finishMissedDate: tomorrow,
           finishMissedRoutine: session.sourceRoutineName || session.routineName,
         });
-        this.enqueueOutbox('session', `${session.routineName} session`, { payload, carryoverId }, idemSafe(payload.clientKey));
+        this.enqueueOutbox('session', `${session.routineName} session`, { payload, carryoverId, joinedClear }, idemSafe(payload.clientKey));
         this.noteOfflineSets(payload);
         this.toastMsg(missed.length
           ? `Saved on this phone; it files when your Mac is back. ${missed.length} exercise${missed.length === 1 ? '' : 's'} not done; push ${missed.length === 1 ? 'it' : 'them'} to a day below`
@@ -6326,30 +6454,47 @@ export default class App extends Component {
         this.toastMsg('Could not push: ' + e.message);
       });
   }
+  // A filed session's joined make-ups: each row goes, and a lift he left is
+  // written back for the same day (one row per date and routine still holds,
+  // workoutCarryover.js). Undo puts each row back as it was.
+  clearJoinedMakeups(conn, cleared) {
+    const back = (j, exercises) => api.addCarryover(conn, { forDate: j.forDate, sourceRoutineName: j.sourceRoutineName, exercises, ...(j.sourceRoutineId ? { sourceRoutineId: j.sourceRoutineId } : {}) });
+    Promise.all(cleared.map((j) => api.removeCarryover(conn, j.carryoverId).then(() => (j.left?.length ? back(j, j.left) : null))))
+      .then(() => this.loadCarryovers()).catch(() => this.loadCarryovers());
+    return {
+      names: [...new Set(cleared.map((j) => j.sourceRoutineName))].join(' and '),
+      undo: () => {
+        // the leftover rows first, so a restated row merges rather than doubles
+        const live = this.state.liveCarryovers || [];
+        Promise.all(cleared.map((j) => {
+          const left = live.find((c) => c.forDate === j.forDate && c.sourceRoutineName === j.sourceRoutineName);
+          return (left ? api.removeCarryover(conn, left.id) : Promise.resolve()).then(() => back(j, j.exercises));
+        })).then(() => this.loadCarryovers()).catch((e) => this.toastMsg('Could not put the make-up back: ' + e.message));
+      },
+    };
+  }
   dismissFinishMissed() { this.setState({ finishMissed: null }); }
   setFinishMissedDate(date) { this.setState({ finishMissedDate: date }); }
   startCarryoverSession(carryover) {
     if (this.guardSessionStart({ carryoverId: carryover.id })) return;
-    const routines = this.state.liveWorkoutRoutines || [];
-    const lastSetsFor = (exId) => {
-      for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.lastSets?.length) return e.lastSets; }
-      for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.startSets?.length) return e.startSets; }
-      return null;
-    };
-    const exercises = carryover.exercises.map((e) => {
-      const last = lastSetsFor(e.exerciseId);
-      const sets = last && last.length
-        ? last.map((s) => ({ weight: s.weight, reps: s.reps, done: false }))
-        : Array.from({ length: e.targetSets }, () => ({ weight: 0, reps: e.targetRepsLow || 0, done: false }));
-      return { exerciseId: e.exerciseId, name: e.name, muscleGroup: e.muscleGroup, trackingType: e.trackingType, targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh, coach: null,
-        last: last && last.length ? { date: null, sets: last.map((s) => ({ weight: s.weight, reps: s.reps })) } : null,
-        sets };
-    });
+    const exercises = this.carryoverExercises(carryover);
     this.setState({ workoutsView: 'session', editingSessionId: null, workoutSession: { routineId: 'carryover', startedAt: Date.now(), routineName: `${carryover.sourceRoutineName} — makeup`,
       // the UNDERLYING routine, so a second push-forward names the routine and
       // not the display title — "Push — makeup — makeup" was breaking the
       // one-row-per-date-and-routine match in workoutCarryover.js
       sourceRoutineName: carryover.sourceRoutineName, sourceRoutineId: carryover.sourceRoutineId || null, carryoverId: carryover.id, exercises }, sessionCancelConfirm: false });
+  }
+  // "KEEP IT SEPARATE" (mockup 128): the make-up runs on its own after the
+  // day's workout. The card changes at once; Undo joins it again.
+  keepMakeupSeparate(id, separate = true) {
+    const conn = getConnection();
+    const c = (this.state.liveCarryovers || []).find((x) => x.id === id);
+    if (!conn || !c) return;
+    this.setState((s) => ({ liveCarryovers: (s.liveCarryovers || []).map((x) => (x.id !== id ? x : separate ? { ...x, separate: true } : (({ separate: _s, ...rest }) => rest)(x))) }));
+    api.setCarryoverFlags(conn, id, { separate }).then(() => {
+      this.loadCarryovers();
+      if (separate) tickReceipt({ key: `makeup-separate:${id}`, label: c.sourceRoutineName, done: true, title: `${c.sourceRoutineName} make-up runs on its own`, undo: () => this.keepMakeupSeparate(id, false) });
+    }).catch((e) => { this.toastMsg('Could not change the make-up: ' + e.message); this.loadCarryovers(); });
   }
   rescheduleCarryoverTo(id, forDate) {
     const conn = getConnection();

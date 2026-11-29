@@ -55,6 +55,25 @@ export function DayPlanSheet({ s }) {
               </li>
             ))}
           </ul>
+          {/* MOCKUP 128: the make-ups waiting, under their own heading. One
+              ticks beside a workout; ticked on another day it moves there */}
+          {s.makeups?.length > 0 && (
+            <>
+              <p className="nv-dp-grp">Make-ups waiting</p>
+              <ul className="nv-dp-list" role="group" aria-label="Make-ups waiting">
+                {s.makeups.map((o) => (
+                  <li key={o.value}>
+                    <button type="button" className="nv-dp-opt" data-on={o.on ? 'true' : undefined} data-mk="true" style={{ '--h': o.hue }} onClick={o.toggle} aria-pressed={o.on}>
+                      <span className="nv-dp-dot" aria-hidden="true" />
+                      <span className="nv-dp-lab">{o.label}{o.small && <small>{o.small}</small>}</span>
+                      <span className="nv-dp-meta">{o.meta || ''}</span>
+                      <span className="nv-dp-tick" aria-hidden="true">{o.on ? '✓' : ''}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {s.showAll && <button type="button" className="nv-dp-more" onClick={s.showAll.go}>{s.showAll.label}</button>}
         </div>
         {/* pinned under the list, never scrolled away (27 Oct 2026: after Show

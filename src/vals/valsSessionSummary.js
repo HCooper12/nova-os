@@ -153,8 +153,17 @@ export function valsSessionSummary(app, ctx, v) {
   const volume = live.reduce((n, x) => n + (x.sets || []).filter((s) => s.done).reduce((a, s) => a + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0), 0);
 
   // --------------------------------------------------------- the rail --
+  // A JOINED MAKE-UP (mockup 128) wears its source routine's colour, the one
+  // its day wears on the week
+  const hueOfRoutine = (name) => {
+    const r = (v.routinesList || []).find((x) => String(x.name).toLowerCase() === String(name || '').toLowerCase());
+    const lead = r?.targetChips?.[0]?.muscle;
+    return lead ? muscleVar(lead) : 'var(--nv-cy)';
+  };
+  const fromOf = (x) => (x?.joinedFrom ? { label: `${x.joinedFrom.routineName} make-up`, hue: hueOfRoutine(x.joinedFrom.routineName) } : null);
   const dots = exs.map((x, i) => ({
     key: `${x.exerciseId}-${i}`,
+    join: !!x.joinedFrom && !exs[i - 1]?.joinedFrom,
     name: x.name,
     state: x.skipped ? 'skipped' : i === exIdx ? 'now' : (x.sets || []).length && x.sets.every((s) => s.done) ? 'done' : 'todo',
   }));
@@ -199,6 +208,7 @@ export function valsSessionSummary(app, ctx, v) {
     openHistory: best?.recent?.length ? () => openSheet('history') : null,
     key: `${e.exerciseId}-${exIdx}`,
     name: e.name, hue, muscle: row.muscleGroup,
+    from: fromOf(e),
     mobility: row.muscleGroup === 'Mobility',
     target: `${e.targetSets} × ${e.targetRepsLow === e.targetRepsHigh ? e.targetRepsLow : `${e.targetRepsLow}–${e.targetRepsHigh}`}${time ? ' s' : ''}`,
     last: lastWords(tt, e.last?.sets),
@@ -580,6 +590,8 @@ export function valsSessionSummary(app, ctx, v) {
       const done = (x.sets || []).length && x.sets.every((z) => z.done);
       return {
         key: `${x.exerciseId}#${n}`, name: x.name, now: i === exIdx, skipped: !!x.skipped,
+        // the divider over the first lift of a joined make-up
+        divider: x.joinedFrom && exs[i - 1]?.joinedFrom?.carryoverId !== x.joinedFrom.carryoverId ? fromOf(x) : null,
         sub: x.skipped ? 'Skipped' : done ? 'Done' : `${(x.sets || []).filter((z) => z.done).length} of ${(x.sets || []).length} ${(x.sets || []).length === 1 ? 'set' : 'sets'}`,
         up: i > 0 ? () => app.moveSessionExercise(i, -1, exIdx) : null,
         down: i < exs.length - 1 ? () => app.moveSessionExercise(i, 1, exIdx) : null,

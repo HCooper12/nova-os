@@ -496,6 +496,8 @@ export const api = {
   archiveWorkoutRoutine: (conn, id) => post(conn, `/api/workouts/routines/${encodeURIComponent(id)}/archive`, {}),
   restoreWorkoutRoutine: (conn, id) => post(conn, `/api/workouts/routines/${encodeURIComponent(id)}/restore`, {}),
   reorderWorkoutRoutines: (conn, ids) => post(conn, '/api/workouts/routines/order', { ids }),
+  // mockup 128: his show/hide/order call for Train's routine tiles
+  setRoutineRotation: (conn, changes) => post(conn, '/api/workouts/routines/rotation', { changes }),
   setExerciseRest: (conn, id, restSeconds) => patch(conn, `/api/workouts/exercises/${encodeURIComponent(id)}`, { restSeconds }),
   deleteWorkoutRoutine: (conn, id) => del(conn, `/api/workouts/routines/${encodeURIComponent(id)}`),
   setWorkoutScheduleDay: (conn, day, routineId) => post(conn, '/api/workouts/schedule', { day, routineId }),
@@ -545,6 +547,8 @@ export const api = {
   addCarryover: (conn, body) => post(conn, '/api/workouts/carryovers', body),
   rescheduleCarryover: (conn, id, forDate) => post(conn, `/api/workouts/carryovers/${encodeURIComponent(id)}/reschedule`, { forDate }),
   removeCarryover: (conn, id) => del(conn, `/api/workouts/carryovers/${encodeURIComponent(id)}`),
+  // mockup 128: "Keep it separate", and a make-up day demoted to plain debt
+  setCarryoverFlags: (conn, id, flags) => post(conn, `/api/workouts/carryovers/${encodeURIComponent(id)}/flags`, flags),
   journalEntries: (conn, limit) => call(conn, `/api/journal/entries${limit ? '?limit=' + limit : ''}`),
   addJournalEntry: (conn, text, linkedTitle, opts = {}) => post(conn, '/api/journal/entries', { text, linkedTitle, ...opts }),
   startJournalPrompt: (conn, seedTitle, seedExcerpt) => post(conn, '/api/journal/prompt', { seedTitle, seedExcerpt }),

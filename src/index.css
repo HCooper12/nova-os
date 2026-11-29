@@ -2341,7 +2341,7 @@ button.nv-ts-cd[disabled] { cursor: default; }
 .nv-dp-opt { width: 100%; min-height: 48px; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 24px; gap: 12px; align-items: center;
   padding: 8px 4px; border: 0; background: none; cursor: pointer; text-align: left; color: var(--nv-ink); font: 400 15px var(--nv-font-ui); -webkit-tap-highlight-color: transparent; }
 .nv-dp-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--h); }
-.nv-dp-lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-dp-lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px var(--nv-font-ui); }
 .nv-dp-meta { font: 400 13px var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; }
 .nv-dp-tick { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box;
   border: 1.5px solid color-mix(in srgb, var(--nv-ink) 22%, transparent); font: 700 12px var(--nv-font-round); font-variant-numeric: tabular-nums;
@@ -2422,7 +2422,9 @@ button.nv-ts-cd[disabled] { cursor: default; }
 .nv-ts-tile { position: relative; min-height: 150px; gap: 2px; }
 .nv-ts-tile > .nv-tile { margin-bottom: 8px; }
 .nv-ts-tile.today { box-shadow: var(--nv-sum-glow, none), inset 0 0 0 1.5px color-mix(in srgb, var(--nv-cy) 55%, transparent); }
-.nv-ts-tg { position: absolute; top: 12px; right: 12px; padding: 2px 8px; border-radius: 999px; font: 700 12px var(--nv-font-ui); color: var(--nv-on-acc); background: var(--nv-cy); }
+/* MOCKUP 128 (29 Nov 2026): the tile's day, quiet; today's in gold */
+.nv-ts-tg { position: absolute; top: 12px; right: 12px; padding: 4px 9px; border-radius: 10px; font: 600 12px var(--nv-font-ui); color: var(--nv-ink60); background: color-mix(in srgb, var(--nv-ink) 8%, transparent); }
+.nv-ts-tg[data-today="true"] { color: var(--nv-gold); background: color-mix(in srgb, var(--nv-gold) 14%, transparent); }
 .nv-ts-tilestrip { display: block; width: 100%; margin-top: auto; }
 .nv-ts-tilestrip .nv-ts-mix { margin-top: 10px; }
 .nv-ts-tilestrip .nv-ts-mixbar { height: 5px; }
@@ -7113,3 +7115,74 @@ button.nv-rn-src::after { content: ''; position: absolute; inset: -10px -4px; }
 .nv-rn-pick button { position: relative; }
 .nv-rn-pick button.on { background: var(--nv-ink); color: var(--nv-void); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .nv-rn-view, .nv-rn-vbox { animation: fadeIn .2s ease-out both !important; } }
+
+/* MOCKUP 128 (29 Nov 2026): YOUR ROTATION FIRST. "In use" leads, the rest
+   fold under one row, and Edit moves, hides, shows and archives. */
+.nv-ts-lab { margin: 0 4px 8px; font: 600 13px var(--nv-font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--nv-ink60); }
+.nv-ts-lab .nv-roll, .nv-ts-fold b .nv-roll { font: inherit; letter-spacing: inherit; vertical-align: top; }
+.nv-ts-done { font-weight: 700; }
+.nv-ts-tile { transition: transform 160ms var(--nv-ease); }
+.nv-ts-tile.lifted { transform: scale(1.03); z-index: 2; box-shadow: var(--nv-sum-glow, none), inset 0 0 0 1px color-mix(in srgb, var(--nv-cy) 50%, transparent), 0 22px 40px -16px rgba(0,0,0,.75); }
+.nv-ts-tile.leaving { animation: nvTsLeave 520ms var(--nv-spring-snappy, var(--nv-ease)) forwards; pointer-events: none; }
+@keyframes nvTsLeave { to { transform: translateY(140px) scale(.6); opacity: 0; } }
+.nv-ts-tile.arriving, .nv-ts-orow.arriving { animation: nvTsArrive 520ms var(--nv-spring-bouncy, var(--nv-ease)) both; }
+@keyframes nvTsArrive { from { transform: translateY(-12px) scale(.96); opacity: 0; } }
+.nv-ts-drag { position: absolute; top: 10px; right: 8px; width: 32px; height: 32px; display: grid; place-items: center; color: var(--nv-ink60); cursor: grab; touch-action: none; }
+.nv-ts-drag svg { width: 18px; height: 18px; fill: currentColor; }
+.nv-ts-tbtns { display: flex; gap: 8px; width: 100%; margin-top: auto; padding-top: 10px; }
+.nv-ts-tbtns .nv-ts-pill { flex: 1; justify-content: center; padding: 0 8px; font-size: 13px; }
+.nv-ts-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nv-ts-pill.cy { color: var(--nv-cy); background: color-mix(in srgb, var(--nv-cy) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nv-cy) 34%, transparent); }
+.nv-ts-fold { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 14px 16px; border: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.nv-ts-fold b { display: block; font: 600 16px var(--nv-font-ui); color: var(--nv-ink); }
+.nv-ts-fold .nv-ts-sv { display: block; margin-top: 2px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-ts-foldcv { color: var(--nv-ink60); display: grid; transition: transform 300ms var(--nv-spring-snappy, var(--nv-ease)); }
+.nv-ts-fold[aria-expanded="true"] .nv-ts-foldcv { transform: rotate(180deg); }
+.nv-ts-orows { display: grid; gap: 8px; margin-top: 8px; }
+.nv-ts-orow { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px 10px 14px; border-radius: 18px; cursor: pointer;
+  animation: nvTsArrive 420ms var(--nv-spring-snappy, var(--nv-ease)) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.nv-ts-redit .nv-ts-orow { cursor: default; animation: none; }
+.nv-ts-orow > .nv-tile { width: 34px; height: 34px; }
+.nv-ts-orow .nv-ts-nm { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-ts-orow .nv-ts-sv { font-size: 13px; }
+.nv-ts-obtns { display: flex; gap: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .nv-ts-tile.leaving, .nv-ts-tile.arriving, .nv-ts-orow, .nv-ts-orow.arriving { animation: none; }
+  .nv-ts-foldcv { transition: none; }
+}
+/* the joined make-up inside the session (mockup 128 frame 2): its lift says
+   whose it is, a dashed square in the source routine's colour */
+.nv-ss-from { display: flex; width: fit-content; align-items: center; gap: 6px; margin-bottom: 4px; font: 600 12px var(--nv-font-ui); color: var(--h); }
+.nv-ss-from::before { content: ''; width: 10px; height: 10px; border: 1.5px dashed var(--h); border-radius: 3px; box-sizing: border-box; }
+.nv-ss-divl { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font: 600 13px var(--nv-font-ui); color: var(--h); }
+.nv-ss-divl::before, .nv-ss-divl::after { content: ''; height: 1px; flex: 1; background: color-mix(in srgb, var(--h) 40%, transparent); }
+.nv-ss-xdots > i.join { margin-left: 6px; border-style: dashed; }
+/* the hero's joined make-up (mockup 128 frames 1 and 7): the make-up wears
+   its source routine's colour (--mk), a dashed square says "a make-up", and the joined
+   muscle grows onto the strip last */
+.nv-ts-joins { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 14px; padding: 10px 12px; border-radius: 16px;
+  background: color-mix(in srgb, var(--mk) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mk) 26%, transparent);
+  animation: nvTsJoinIn 520ms var(--nv-spring-snappy, var(--nv-ease)) 700ms both; }
+@keyframes nvTsJoinIn { from { opacity: 0; transform: translateY(6px); } }
+.nv-ts-jdash { width: 26px; height: 26px; border-radius: 8px; border: 1.5px dashed var(--mk); box-sizing: border-box; display: grid; place-items: center; color: var(--mk); font: 700 15px var(--nv-font-ui); }
+.nv-ts-jt1 { display: block; font: 600 15px/1.25 var(--nv-font-ui); color: var(--nv-ink); }
+.nv-ts-jt1 em { font-style: normal; color: var(--mk); }
+.nv-ts-jt2 { display: block; font: 400 13px/1.4 var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-ts-jkeep { min-height: 36px; margin-top: 2px; padding: 0; border: 0; background: none; cursor: pointer; font: 600 14px var(--nv-font-ui); color: var(--nv-ink2, var(--nv-ink60)); }
+.nv-ts-sub b { color: var(--nv-ink); font-weight: 600; }
+.nv-ts-mixbar > i.gap { flex: 0 0 4px !important; background: none; }
+.nv-ts-mixbar > i.join { animation-delay: 900ms; }
+.nv-ts-mixkeys > span.join { color: var(--h); }
+@media (prefers-reduced-motion: reduce) { .nv-ts-joins { animation: none; } }
+/* a make-up on its day in the week list (mockup 128 frame 3): a shorter,
+   dashed bar, and the name in the make-up's colour behind a "+" */
+.nv-ts-agbars > i[data-mk="true"] { flex: .55; background: none; border-left: 3px dashed var(--h); border-radius: 0; opacity: 1; }
+.nv-ts-agn[data-mk="true"] .nm { font-size: 14px; color: var(--h); }
+.nv-ts-agn[data-mk="true"] .nm::before { content: '+ '; }
+.nv-ts-agn[data-overdue="true"] .mt { color: var(--nv-warn); }
+/* the day sheet's make-ups (mockup 128 frame 4): their own heading, a dashed
+   square for a dot, and what they hold under the name */
+.nv-dp-grp { margin: 14px 4px 2px; font: 600 12px var(--nv-font-ui); letter-spacing: .07em; text-transform: uppercase; color: var(--nv-ink60); }
+.nv-dp-opt[data-mk="true"] .nv-dp-dot { background: none; border: 1.5px dashed var(--h); border-radius: 3px; box-sizing: border-box; }
+.nv-dp-lab small { display: block; margin-top: 1px; font: 400 13px var(--nv-font-ui); color: var(--nv-ink60); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-dp-opt[data-mk="true"] { min-height: 56px; padding-block: 6px; }

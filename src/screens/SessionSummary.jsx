@@ -1,5 +1,5 @@
 import SessionClockEdit from '../SessionClockEdit.jsx';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterLayout } from '../afterLayout.js';
 import { Interactive } from '../Interactive.jsx';
@@ -359,7 +359,7 @@ function RailCard({ S }) {
           <div className="nv-ss-xtop">
             <button type="button" className="nv-ss-nav" onClick={() => go(R.prev, -1)} disabled={!R.prev} aria-label={R.prev ? `Previous lift: ${R.prev.name}` : 'This is the first lift'}><Ico p={P.left} cls="thick" /></button>
             <span className="nv-ss-xdots" aria-hidden="true">
-              {R.count <= 8 && R.dots.map((d) => <i key={d.key} className={d.state} />)}
+              {R.count <= 8 && R.dots.map((d) => <i key={d.key} className={`${d.state}${d.join ? ' join' : ''}`} />)}
             </span>
             <span className="nv-ss-xof">{R.index + 1} of {R.count}</span>
             <button type="button" className="nv-ss-nav" onClick={() => go(R.next, 1)} disabled={!R.next} aria-label={R.next ? `Next lift: ${R.next.name}` : 'This is the last lift'}><Ico p={P.right} cls="thick" /></button>
@@ -370,6 +370,7 @@ function RailCard({ S }) {
           <div className="nv-ss-xhead">
             <button type="button" className="nv-ss-f3d" style={{ '--h': L.hue }} onClick={L.open3D} aria-label={`${L.name} in 3D: the form figure, the muscles, cues, history`}><Ico p={P.fig} size={28} /></button>
             <div className="nv-ss-xn">
+              {L.from && <span className="nv-ss-from" style={{ '--h': L.from.hue }}>{L.from.label}</span>}
               <Interactive as="span" className={`nv-ss-xname${L.skipped ? ' struck' : ''}`} onLongPress={L.hold}>{L.name}</Interactive>
               <div className="nv-ss-xmeta">
                 <span className="nv-ss-mchip" style={{ '--h': L.hue }}><i aria-hidden="true" />{L.muscle}{L.mobility ? ' · not volume' : ''}</span>
@@ -841,7 +842,9 @@ function OrderSheet({ s }) {
         <>
           <div className="nv-ss-mrows nv-ss-ord" ref={listRef}>
             {s.rows.map((r) => (
-              <div key={r.key} data-flip={r.key} className={`nv-ss-mrow ord${r.now ? ' now' : ''}${r.skipped ? ' skipped' : ''}`}>
+              <Fragment key={r.key}>
+              {r.divider && <p className="nv-ss-divl" style={{ '--h': r.divider.hue }}>{r.divider.label}</p>}
+              <div data-flip={r.key} className={`nv-ss-mrow ord${r.now ? ' now' : ''}${r.skipped ? ' skipped' : ''}`}>
                 <span className="nv-ss-mt" aria-hidden="true">{r.now ? <Ico p={P.right} size={15} /> : null}</span>
                 <button type="button" className="nv-ss-lx nv-ss-ordgo" onClick={r.go}><span className="nm">{r.name}</span><span className="sv">{r.sub}</span></button>
                 <span className="nv-ss-rstep ord">
@@ -849,6 +852,7 @@ function OrderSheet({ s }) {
                   <button type="button" onClick={() => { haptic('tick'); r.down(); }} disabled={!r.down} aria-label={`Move ${r.name} later`}><Ico p={P.down} size={16} /></button>
                 </span>
               </div>
+              </Fragment>
             ))}
           </div>
           {s.keep && <button type="button" className="nv-ss-primary wide nv-ss-keep" onClick={s.keep.run}>{s.keep.label}</button>}
