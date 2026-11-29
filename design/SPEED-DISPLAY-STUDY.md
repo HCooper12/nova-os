@@ -263,3 +263,17 @@ Checked on a clean copy of main on 23 Nov: lint and build pass, the Home guard u
 His three answers of 30 Nov: chart panels lead with the mockup's big figure, with the app's sentence kept as a smaller line under the bars; the Mac keeps mockup 114's panel placement; prove on his real settings first, then push.
 
 Not built: the follow-up that changes a panel in place, and side by side (slice 2). Not confirmed: anything on his own iPhone or Mac.
+
+### 4.5 The counts a week on (30 Nov)
+
+`node scripts/slow-reads.mjs`, split at the calendar fix (22 Nov 06:57 UTC). Slow means 3 seconds or more.
+
+| Route | Before | After |
+|---|---|---|
+| `/api/calendar/today` | 553 of 7,549 slow (7.3%), p95 5,056 ms | 2 of 1,235 slow (0.2%), p95 2 ms |
+| `/api/instruments` | 597 of 4,534 (13.2%), median 481 ms | 36 of 1,216 (3.0%), median 740 ms |
+| `/api/snapshot` | 559 of 8,528 (6.6%), median 72 ms | 61 of 1,567 (3.9%), median 1,070 ms |
+
+The calendar fault is gone. The slow tails of the other two shrank, but their typical wait grew: the snapshot's median went from 72 ms to about a second. Not yet explained; it is the next thing to read on speed.
+
+Row 6, the turn instrument, has nothing to read yet: his receipts hold no spoken question since 24 Nov.
