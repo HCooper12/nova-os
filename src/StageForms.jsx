@@ -39,7 +39,7 @@ function formBody(f, decide, onDiscuss, records, onRecordAct, still) {
       return (
         <>
           <div className="fig"><b><Num value={f.value} still={still} />{f.unit && <span className="u">{f.unit}</span>}</b>{f.small && <small>{f.small}</small>}</div>
-          {f.spark && <svg className="trend" viewBox="0 0 280 84" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d={f.spark.d} /><circle cx={f.spark.end[0]} cy={f.spark.end[1]} r="4" /></svg>}
+          {f.spark && <svg className="trend" viewBox="0 0 280 84" preserveAspectRatio="none" aria-hidden="true"><path className="area" d={f.spark.area} /><path className="ln" pathLength="1" d={f.spark.d} /><circle cx={f.spark.end[0]} cy={f.spark.end[1]} r="4" /></svg>}
         </>
       );
     case 'bars':

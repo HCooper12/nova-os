@@ -87,7 +87,10 @@ export function sparkPath(values, { w = 280, h = 84, pad = 6 } = {}) {
   const span = Math.max(Math.max(...v) - Math.min(...v), Math.abs(mid) * 0.04) || 1;
   const lo = mid - span / 2;
   const pts = v.map((x, i) => [pad + (i / (v.length - 1)) * (w - pad * 2), pad + (1 - (x - lo) / span) * (h - pad * 2)]);
-  return { d: pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' '), end: pts[pts.length - 1] };
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  // the fill under the line (mockup 126 .spark .area), closed on the box's foot
+  const area = `${d} L${pts[pts.length - 1][0].toFixed(1)} ${h} L${pts[0][0].toFixed(1)} ${h} Z`;
+  return { d, area, end: pts[pts.length - 1] };
 }
 
 /** A row cut by its builder at a fixed length (listCard: 46) breaks at a

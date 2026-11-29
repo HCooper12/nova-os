@@ -164,6 +164,11 @@ test('series bars lead with their mean, at the resolution of their own values; c
   assert.equal(cat.legend, 'dashed line is the daily target');
 });
 
+test('a sparkline closes its area on the box foot', () => {
+  const p = sparkPath([1, 3, 2, 4]);
+  assert.ok(p.area.startsWith(p.d));
+  assert.match(p.area, / L274\.0 84 L6\.0 84 Z$/);
+});
 
 // the instruments as server/lib/instruments.js builds them (round four)
 const W = (steps) => ({ kind: 'instrument', instrument: 'week', data: { ok: true, floor: 8000, total: steps.reduce((a, b) => a + (b || 0), 0), series: steps.map((s, i) => ({ date: `2026-11-0${i + 4}`, label: 'MTWTFSS'[i], steps: s, today: i === 6 })) } });
