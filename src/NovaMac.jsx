@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { scatterLayout, cornerFrame, CORNER, wallOpenRect, eyebrowOf, stagePlan, stageFrame, stageChip, stageArrive, stageWidth, stageEyebrow, stageHue, stageEnlarge, STAGE_BIG } from './wallFacts.js';
+import { scatterLayout, cornerFrame, CORNER, wallOpenRect, eyebrowOf, stagePlan, stageFrame, stageChip, stageArrive, stageWidth, stageEyebrow, stageHue, stageEnlarge, stageSideBySide, STAGE_BIG } from './wallFacts.js';
 import { createPeer } from './cameraPeer.js';
 import { CoreFace } from './NovaThreadParts.jsx';
 import { StageCard } from './StageCard.jsx';
@@ -281,6 +281,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   // THE ENLARGE (mockup 126): the stage panel he asked for, at 1.4 times its
   // slot in the free middle; the one on its way home; a move has run
   const [big, setBig] = useState(null);
+  const [side, setSide] = useState(false);   // the big one beside its twin (mockup 126)
   const [back, setBack] = useState(null);
   const [moved, setMoved] = useState(false);
   const [hoverKey, setHoverKey] = useState(null);
@@ -422,7 +423,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   // clears the stage as before.
   const [hold, setHold] = useState(null);   // { base: [{ key, card, twin? }], matched }
   const boardNow = useRef([]);
-  const clearTurn = () => { setOpenKey((o) => (o && pinned.has(o) ? o : null)); setBig(null); setBack(null); setMoved(false); setReplay(null); setPlaying(null); setTidy(false); };
+  const clearTurn = () => { setOpenKey((o) => (o && pinned.has(o) ? o : null)); setBig(null); setSide(false); setBack(null); setMoved(false); setReplay(null); setPlaying(null); setTidy(false); };
   useEffect(() => {
     const k = S.key;
     if (k === 'thinking' && wasTurn.current !== 'thinking') {
@@ -861,11 +862,34 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
     el.animate([{ filter: 'blur(0px)', easing: ease }, { filter: `blur(${STAGE_BIG.liftBlur}px)`, offset: STAGE_BIG.liftUpMs / (STAGE_BIG.liftUpMs + STAGE_BIG.liftDownMs), easing: ease }, { filter: 'blur(0px)' }], { duration: STAGE_BIG.liftUpMs + STAGE_BIG.liftDownMs });
   };
   const enlarge = (key) => {
-    if (bigKey === key) return;
-    if (bigKey) { setBack(bigKey); lift(bigKey); }
-    setOpenKey(null); setMoved(true); setBig(key); lift(key);
+    if (bigKey === key && !side) return;
+    if (bigKey && bigKey !== key) { setBack(bigKey); lift(bigKey); }
+    setOpenKey(null); setMoved(true); setBig(key); setSide(false);
+    if (bigKey !== key || reducedMotion()) lift(key);
   };
-  const putBack = () => { if (!bigKey) return; setBack(bigKey); lift(bigKey); setBig(null); };
+  const putBack = () => { if (!bigKey) return; setBack(bigKey); lift(bigKey); setBig(null); setSide(false); };
+  // SIDE BY SIDE (mockup 126, "Put them side by side."): the panel a
+  // follow-up changed, at 1.4 times its slot left of the focus line, and its
+  // twin (what it showed before) leaving from behind it to the right and
+  // fading in; the rest stay at a tenth. From the enlarged place it is one
+  // travel; from its slot it lifts as an enlarge does.
+  const sideBy = (key) => {
+    const d = wallAll.find((w) => w.key === key);
+    if (!stageOn || !d?.twin) return false;
+    if (bigKey && bigKey !== key) { setBack(bigKey); lift(bigKey); }
+    setOpenKey(null); setMoved(true); setBig(key); setSide(true);
+    if (bigKey !== key || reducedMotion()) lift(key);
+    return true;
+  };
+  const sideOn = !!(bigKey && side && wallAll.find((w) => w.key === bigKey)?.twin);
+  const twinRefs = useRef(new Map());
+  const [twinH, setTwinH] = useState({});
+  const twinSig = wallAll.filter((w) => w.twin).map((w) => `${w.key}:${JSON.stringify(w.twin).length}`).join('|');
+  useLayoutEffect(() => {
+    const next = {};
+    for (const [k, el] of twinRefs.current) next[k] = el.offsetHeight;
+    setTwinH((x) => (JSON.stringify(x) === JSON.stringify(next) ? x : next));
+  }, [twinSig, stageOn]);
 
   // ---- HIS COMMAND, SHOWN (mockup 126 state 7): the words a command was
   // taken from stand as one line under the state word, 200 ms in, held
@@ -896,7 +920,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   // ---- THE GLASS OBEYS WORDS (src/glassVoice.js): what is up, and the moves
   // the shape and the name it is drawn with: "the steps ring", "the steps line"
   const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: panelHead(w.card).title || w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '',
-    tag: stageEyebrow(w.card, { today: todayIso() }).tag || '', shape: panelShape(w.card) });
+    tag: stageEyebrow(w.card, { today: todayIso() }).tag || '', shape: panelShape(w.card), ...(w.twin ? { twin: true } : {}), ...(w.key === bigKey ? { big: true } : {}) });
   const glassApi = useRef(null);
   glassApi.current = {
     state: () => {
@@ -950,6 +974,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
         // on the stage it comes forward in place (mockup 126); the squared
         // wall and the column keep their full-size open
         case 'maximise': if (stageOn) enlarge(cmd.key); else setOpenKey(cmd.key); return true;
+        // the panel and its twin, side by side on the stage
+        case 'side': return sideBy(cmd.key);
         case 'away': putAway([cmd.key]); return true;
         case 'bring': {
           // one still up has nothing to come back from; only what he put away returns
@@ -1210,9 +1236,22 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
             const isIn = !l.wait && !l.folded && shown.has(d.key);
             const isBig = bigKey === d.key;
             // below the state word and his one line (34 + 26 under the words' top), with a breath
-            const to = isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h, minTop: frame.cy + frame.off * frame.s + 34 + 26 + 24 }) : null;
-            return (
-              <div key={rin ? `${d.key}#${rin}` : d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${back === d.key ? ' back' : ''}`}
+            const minTop = frame.cy + frame.off * frame.s + 34 + 26 + 24;
+            const pair = isBig && sideOn ? stageSideBySide(l, heights[d.key], twinH[d.key] || 0, { width: view.w, height: view.h, minTop }) : null;
+            const to = pair ? pair.a : isBig ? stageEnlarge(l, heights[d.key], { width: view.w, height: view.h, minTop }) : null;
+            // its twin, drawn beneath it in its own slot: unseen where the
+            // panel stands, beside it when side by side (mockup 126)
+            const tto = pair ? pair.b : to;
+            const twin = d0.twin && isIn && !rin ? (
+              <div key={`twin:${d.key}`} className={`nv-mac-sslot in lit twin${pair ? ' on' : ''}`} aria-hidden="true"
+                style={{ left: l.x, top: l.y, width: l.w, '--i': 0, ...(tto ? { '--bx': `${tto.dx}px`, '--by': `${tto.dy}px`, '--bk': tto.k } : null) }}>
+                <MacPanel d={{ ...d0, key: `twin:${d.key}`, card: twinScale(d0.card, d0.twin)[1] }} wall stage={stageEyebrow(d0.twin, { today: todayIso() })} refFn={(el) => { if (el) twinRefs.current.set(d.key, el); else twinRefs.current.delete(d.key); }}
+                  lit held={false} open={false} dim={false} hover={false} pinned={false} out={false} view={view}
+                  onHover={() => {}} onOpen={() => {}} onClose={() => {}} onPin={() => {}} onAway={() => {}} onMove={() => {}} decide={null} proposal={null} onRecord={null} onUndo={null} />
+              </div>
+            ) : null;
+            return [twin, (
+              <div key={rin ? `${d.key}#${rin}` : d.key} className={`nv-mac-sslot${isIn ? ' in' : ''}${l.folded ? ' fold' : ''}${lit || isBig ? ' lit' : ''}${isOpen ? ' open' : ''}${isBig ? ' big' : ''}${isBig && pair ? ' side' : ''}${back === d.key ? ' back' : ''}`}
                 style={{ left: l.x, top: l.y, width: l.w, '--ex': `${l.ex}px`, '--ey': `${l.ey}px`, '--fx': `${l.fx}px`, '--fy': `${l.fy}px`, '--ry': `${l.ry}deg`, '--i': arriveAt.current.get(d.key) || 0,
                   ...(to ? { '--bx': `${to.dx}px`, '--by': `${to.dy}px`, '--bk': to.k } : null) }}
                 aria-hidden={l.folded || undefined}>
@@ -1228,7 +1267,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
                   proposal={d.card.macKind === 'calendar' ? ((replay ? replay.proposal : fresh?.proposal) || null) : null}
                   onRecord={T.openRecord} onUndo={T.undoProposal} />
               </div>
-            );
+            )];
           })}
         </div>
       )}

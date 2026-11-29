@@ -12,7 +12,7 @@ import { clockNow } from './speechClock.js';
 import { islandShown, subscribeIslandShown, dismissIsland } from './island.js';
 import { AlertCard } from './AlertCard.jsx';
 import { holdLazy } from './lazyHold.js';
-import { PH, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords, enlargeTo } from './phoneStageFacts.js';
+import { PH, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords, enlargeTo, sideBySide } from './phoneStageFacts.js';
 import './novaPhone.css';
 
 // THE LIVING STAGE ON THE PHONE (10 Nov 2026) — mockup 114's phone (`.ph`,
@@ -436,7 +436,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   // grid's room at 1.4 times its column, lit, while the others stay where
   // they are at a tenth; no scrim, nothing said. "Put it back" returns it
   // along the same path. The hero face keeps today's full-size open.
-  const [big, setBig] = useState(null);       // { key, st } st: the grid's scroll when it came forward
+  const [big, setBig] = useState(null);       // { key, st, side } st: the grid's scroll when it came forward; side: with its twin
   const [back, setBack] = useState(null);     // the key on its way home
   const [moved, setMoved] = useState(false);  // a move has run on this board: the move's own timings hold
   const bigKey = all && big && ordered.some((p) => p.key === big.key) ? big.key : null;
@@ -458,11 +458,25 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
     el.animate([{ filter: 'blur(0px)', easing: ease }, { filter: `blur(${PH.liftBlur}px)`, offset: PH.liftUpMs / (PH.liftUpMs + PH.liftDownMs), easing: ease }, { filter: 'blur(0px)' }], { duration: PH.liftUpMs + PH.liftDownMs });
   };
   const enlarge = (key) => {
-    if (bigKey === key) return;
-    if (bigKey) { setBack(bigKey); lift(bigKey); }
+    if (bigKey === key && !big.side) return;
+    if (bigKey && bigKey !== key) { setBack(bigKey); lift(bigKey); }
     setMoved(true);
-    setBig({ key, st: gridRef.current?.scrollTop || 0 });
-    lift(key);
+    setBig({ key, st: bigKey === key ? big.st : gridRef.current?.scrollTop || 0, side: false });
+    if (bigKey !== key || reducedMotion()) lift(key);
+  };
+  // SIDE BY SIDE (mockup 126, "Put them side by side."): the panel a
+  // follow-up changed and its twin come to the middle together, the panel on
+  // the left, the twin leaving from behind it to the right and fading in; the
+  // rest stay at a tenth, as for the enlarge. From the enlarged place the
+  // move is one travel (no lift); from the board it lifts as an enlarge does.
+  const sideBy = (key) => {
+    const p = ordered.find((x) => x.key === key);
+    if (!p?.twin) return false;
+    if (bigKey && bigKey !== key) { setBack(bigKey); lift(bigKey); }
+    setMoved(true);
+    setBig({ key, st: bigKey === key ? big.st : gridRef.current?.scrollTop || 0, side: true });
+    if (bigKey !== key || reducedMotion()) lift(key);
+    return true;
   };
   const putBack = () => {
     if (!bigKey) return;
@@ -472,6 +486,19 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   };
   const bigCell = bigKey ? cellAt.get(bigKey) : null;
   const bigTo = bigCell ? enlargeTo(bigCell, { colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room, scroll: big.st }) : null;
+  // each twin measured as its panel is (a column wide)
+  const twinRefs = useRef(new Map());
+  const [twinH, setTwinH] = useState({});
+  const twinSig = ordered.filter((p) => p.twin).map((p) => `${p.key}:${JSON.stringify(p.twin).length}`).join('|');
+  useLayoutEffect(() => {
+    const next = {};
+    for (const [k, el] of twinRefs.current) next[k] = el.offsetHeight * g.colScale;
+    setTwinH((x) => (JSON.stringify(x) === JSON.stringify(next) ? x : next));
+  }, [twinSig, g.colScale]);
+  const sideOn = !!(bigKey && big?.side && ordered.find((p) => p.key === bigKey)?.twin);
+  const sideTo = sideOn && bigCell ? sideBySide(bigCell, twinH[bigKey] || 0, { width: view.w, colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room, scroll: big.st }) : null;
+  // where the panel he named goes: beside its twin, or forward alone
+  const aTo = sideTo ? sideTo.a : bigTo;
 
   // ---- RECALL AS A BOARD (mockup 126 state 5): a past lookup brought back
   // by name replaces what is up. The board that was there folds away where it
@@ -515,7 +542,8 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const glassApi = useRef(null);
   glassApi.current = {
     state: () => {
-      const named = (p) => ({ key: p.key, kind: p.card.kind, title: p.card.title || p.card.name || p.card.label || '', label: p.card.label || '', host: p.card.host || '', channel: p.card.channel || '', tag: p.tag || '', shape: p.shape || '' });
+      const named = (p) => ({ key: p.key, kind: p.card.kind, title: p.card.title || p.card.name || p.card.label || '', label: p.card.label || '', host: p.card.host || '', channel: p.card.channel || '', tag: p.tag || '', shape: p.shape || '',
+        ...(p.twin ? { twin: true } : {}), ...(p.key === bigKey ? { big: true } : {}) });
       return { panels: ordered.map(named), hero: hero ? named(hero) : null, history: away.map(named) };
     },
     run: (cmd) => {
@@ -530,6 +558,8 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
         // on the dealt board it comes forward in place (mockup 126); on the
         // hero face it opens full size, as before
         case 'maximise': { const p = find(cmd.key); if (!p) return false; if (all) enlarge(p.key); else openIt(p.key, null); return true; }
+        // the panel and its twin, side by side, on the dealt board
+        case 'side': { if (!find(cmd.key)?.twin) return false; if (!all) setForced('all'); return sideBy(cmd.key); }
         case 'away': putAway([cmd.key]); return true;
         case 'clear': putAway(ordered.map((p) => p.key)); return true;
         case 'clear-except': putAway(ordered.filter((p) => p.key !== cmd.key).map((p) => p.key)); return true;
@@ -654,16 +684,30 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
           {ordered.map((p) => {
             const c = cellAt.get(p.key);
             const measured = !!heights[p.key];
-            return (
-              <div key={rin ? `${p.key}#${rin}` : p.key} data-key={p.key} className={`nv-ph-c${measured ? ' in' : ''}${rin ? ' rin' : ''}${bigKey === p.key ? ' big' : ''}${back === p.key ? ' back' : ''}`} role="button" tabIndex={all ? 0 : -1}
+            // its twin, drawn beneath it in its own cell: hidden where the
+            // panel stands (enlarged or at home), beside it when side by side
+            const tw = p.twin && measured && !rin ? (() => {
+              const isA = bigKey === p.key;
+              const to = isA && sideTo ? sideTo.b : isA ? bigTo : null;
+              const on = isA && !!sideTo;
+              return (
+                <div key={`twin:${p.key}`} data-key={`twin:${p.key}`} className={`nv-ph-c in twin${on ? ' on' : ''}`} aria-hidden="true"
+                  style={{ '--h': stageHue(p.card, panelHead(p.card).hue), left: c.col ? g.col + PH.gap : 0, top: c.top, height: twinH[p.key] || c.h, '--i': c.i,
+                    ...(to ? { '--bx': `${to.dx}px`, '--by': `${to.dy}px`, '--bk': to.k } : null) }}>
+                  <div className="mi"><PhonePanel card={twinScale(p.card, p.twin)[1]} still T={T} refFn={(el) => { if (el) twinRefs.current.set(p.key, el); else twinRefs.current.delete(p.key); }} /></div>
+                </div>
+              );
+            })() : null;
+            return [tw, (
+              <div key={rin ? `${p.key}#${rin}` : p.key} data-key={p.key} className={`nv-ph-c${measured ? ' in' : ''}${rin ? ' rin' : ''}${bigKey === p.key ? ' big' : ''}${bigKey === p.key && sideTo ? ' side' : ''}${back === p.key ? ' back' : ''}`} role="button" tabIndex={all ? 0 : -1}
                 aria-label={`Open ${stageEyebrow(p.card, { today: todayIso() }).tag}`}
                 style={{ '--h': stageHue(p.card, panelHead(p.card).hue), left: c.col ? g.col + PH.gap : 0, top: c.top, height: c.h, '--dx': `${c.dx}px`, '--dy': `${c.dy}px`, '--i': c.i,
-                  ...(bigKey === p.key && bigTo ? { '--bx': `${bigTo.dx}px`, '--by': `${bigTo.dy}px`, '--bk': bigTo.k } : null) }}
+                  ...(bigKey === p.key && aTo ? { '--bx': `${aTo.dx}px`, '--by': `${aTo.dy}px`, '--bk': aTo.k } : null) }}
                 onClick={(e) => openIt(p.key, e.currentTarget)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(p.key, e.currentTarget); } }}>
                 <div className="mi"><PhonePanel card={shownCard(p)} still T={T} refFn={(el) => { if (el) measureRefs.current.set(p.key, el); else measureRefs.current.delete(p.key); }} /></div>
               </div>
-            );
+            )];
           })}
         </div>
       </div>

@@ -1,7 +1,7 @@
 // THE WALL AND THE WORDS THAT MOVE IT (7 Nov 2026, design/ROSE-STUDY.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WALL, WALL_CORE, WALL_MAX, wallCore, wallColumns, wallColWidth, wallLayout, wallWanted, wallOpenRect, eyebrowOf, railCardWidth, stageFocus, stageEnlarge, STAGE_BIG, STAGE_TITLE } from '../../src/wallFacts.js';
+import { WALL, WALL_CORE, WALL_MAX, wallCore, wallColumns, wallColWidth, wallLayout, wallWanted, wallOpenRect, eyebrowOf, railCardWidth, stageFocus, stageEnlarge, stageSideBySide, STAGE_BIG, STAGE_TITLE } from '../../src/wallFacts.js';
 import { glassCommand, matchPanel, glassReceipt } from '../../src/glassVoice.js';
 import { MAX_DOCKED } from '../../src/novaMacFacts.js';
 
@@ -343,4 +343,26 @@ test('mockup 126 on the Mac stage: the enlarge goes to the free middle at 1.4 ti
   assert.ok(150 + tall.dy + 210 <= h - 84);
   assert.equal(stageEnlarge(null, 100), null);
   assert.equal(stageEnlarge({ x: 0, y: 0, w: 10 }, 0), null);
+});
+
+// SIDE BY SIDE (mockup 126, slice 2): the coffee chart's slot (960, 136, 330
+// wide) and its twin each at 1.4, 12 px either side of the focus line (the
+// mockup's 246 and 732 at 462 wide), centred on the focus height
+test('mockup 126 side by side on the Mac: 1.4 times the slot each, 24 px apart about the focus', () => {
+  const h = 900 - STAGE_TITLE;
+  const f = stageFocus(1440, h);
+  const slot = { x: 960, y: 136, w: 330 };
+  const p = stageSideBySide(slot, 190, 200, { width: 1440, height: h });
+  assert.equal(p.a.k, 1.4); assert.equal(p.b.k, 1.4);
+  const cx = 960 + 165;
+  assert.equal(cx + p.a.dx - 231, 246, 'the panel left, as the mockup draws it');
+  assert.equal(cx + p.b.dx - 231, 732, 'the twin right');
+  assert.equal(136 + 95 + p.a.dy, f.cy); assert.equal(136 + 100 + p.b.dy, f.cy, 'each centred on the focus height');
+  // a narrow window shrinks both so they fit with a margin
+  const n = stageSideBySide(slot, 190, 190, { width: 900, height: h });
+  assert.ok(n.a.k < 1.4 && 2 * 330 * n.a.k + 24 <= 900 - 96);
+  assert.equal(stageSideBySide(null, 1, 1), null);
+  // no twin height measured yet: the panel's own stands in
+  const same = stageSideBySide(slot, 190, 0, { width: 1440, height: h });
+  assert.equal(same.b.dy, same.a.dy);
 });

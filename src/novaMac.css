@@ -507,10 +507,19 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
 .nv-mac-sslot.in.big { z-index: 3; transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)); }
 .nv-mac-sslot.in.back { z-index: 3; }
 .nv-mac-stage[data-moved] .nv-mac-sslot .nv-mac-pnl { transition: opacity .24s var(--nv-ease), transform var(--nv-dur-slow) var(--nv-ease), box-shadow .26s var(--nv-ease); }
-.nv-mac-stage[data-big] .nv-mac-sslot.in:not(.big) .nv-mac-pnl { opacity: .1; pointer-events: none; transition-delay: .12s, 0s, 0s; }
+.nv-mac-stage[data-big] .nv-mac-sslot.in:not(.big):not(.twin) .nv-mac-pnl { opacity: .1; pointer-events: none; transition-delay: .12s, 0s, 0s; }
 .nv-mac-stage .nv-mac-sslot.back .nv-mac-pnl { transition-delay: 0s, 0s, .2s; }
 .nv-mac-sslot.big .nv-mac-pnl { opacity: 1; transform: none; background: var(--nv-glass2); }
 .nv-mac-stage[data-big] .nv-mac-steth { opacity: 0; }
+/* SIDE BY SIDE (mockup 126, "Put them side by side."): the twin (what the
+   panel showed before a follow-up changed it) waits unseen beneath the
+   panel, where it stands; side by side it travels right on the same 560 ms
+   spring and fades in 60 ms after, over 200, lit as the panel is. Put back,
+   it goes home under the panel and fades out. */
+.nv-mac-stage .nv-mac-sslot.in.twin { z-index: 2; opacity: 0; pointer-events: none; transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1));
+  transition: transform .56s var(--nv-spring-smooth), opacity .2s var(--nv-ease); }
+.nv-mac-stage .nv-mac-sslot.in.twin.on { opacity: 1; transition: transform .56s var(--nv-spring-smooth), opacity .2s var(--nv-ease) .06s; }
+.nv-mac-sslot.twin .nv-mac-pnl { opacity: 1; transform: none; background: var(--nv-glass2); }
 .nv-mac-steth { transition: opacity .24s var(--nv-ease); }
 
 /* the eyebrow (mockup .peye): a square tag, the subject in the hue, the source on the right */
@@ -553,6 +562,9 @@ html[data-nova-wall] [data-island-root] { opacity: 0; pointer-events: none; tran
   /* the enlarge never travels: it fades out where it was and in where it
      lands (the fade is the component's), so the place changes at the dip */
   .nv-mac-sslot.in.big { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)) !important; }
+  /* the twin is set where it lands and fades in 100 ms after the words, over 100 */
+  .nv-mac-stage[data-moved] .nv-mac-sslot.in.twin, .nv-mac-stage .nv-mac-sslot.in.twin { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1)) !important; transition: opacity .1s linear !important; }
+  .nv-mac-stage[data-moved] .nv-mac-sslot.in.twin.on, .nv-mac-stage .nv-mac-sslot.in.twin.on { transition: opacity .1s linear .1s !important; }
   .nv-mac-sslot.in.out { animation: nvMacFoldO .2s linear both !important; }
   .nv-mac-stage[data-recall] .nv-mac-sslot.in { transition: opacity .2s linear .27s !important; }
   .nv-mac-stage[data-moved] .nv-mac-sslot.in { transition: transform 0s linear .1s, opacity .2s linear !important; }

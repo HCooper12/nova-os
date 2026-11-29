@@ -16,10 +16,10 @@ assert.ok(a0 > 0 && a1 > a0, 'found the Mac glass api block');
 const apiText = src.slice(a0, a1);
 const NAMES = ['wallOn', 'wallAll', 'docked', 'bigKey', 'litShown', 'openKey', 'wallHistory', 'asNamed', 'setTidy', 'putAway', 'setOpenKey', 'setBig', 'putBack', 'enlarge',
   'stageOn', 'setHist', 'setCamera', 'T', 'setBoxes', 'setCamSource', 'camera', 'camSource', 'peerStream', 'peerVideo', 'snapshotOf', 'snapshot', 'phoneFrame', 'phoneFrameDataUrl',
-  'setGone', 'gone', 'lookupCards', 'allModel', 'setBrought', 'arrivals'];
+  'setGone', 'gone', 'lookupCards', 'allModel', 'setBrought', 'arrivals', 'sideBy'];
 const makeApi = new Function(...NAMES, `const glassApi = { current: null }; ${apiText} return glassApi.current;`);
 
-const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '' });
+const asNamed = (w) => ({ key: w.key, kind: w.card.kind, title: w.card.title || '', label: w.card.label || '', host: w.card.host || '', channel: w.card.channel || '', ...(w.twin ? { twin: true } : {}) });
 const CHART = { key: 'v1', card: { kind: 'bars', title: 'Headset share', label: 'HEADSET SHARE' } };
 const VIDEO = { key: 'lk:v1', card: { kind: 'video', title: 'Busy Bar review', channel: 'Reviewer' } };
 const PAGE = { key: 'lk:p1', card: { kind: 'page', title: 'Busy Bar page', host: 'theverge.com' } };
@@ -38,7 +38,8 @@ function mac({ panels = [CHART, VIDEO, PAGE], stageOn = true, openKey = null } =
       () => { s.putBack += 1; s.big = null; },
       (k) => { s.enlarged.push(k); s.big = k; s.openKey = null; },
       stageOn, set('hist'), () => {}, { recallGlass: undefined }, () => {}, () => {}, false, 'mac', null, { current: null }, null, null, null, null,
-      (f) => { s.gone = f(s.gone); }, s.gone, [], [], (f) => { s.brought = f(s.brought); }, s.arrivals || []);
+      (f) => { s.gone = f(s.gone); }, s.gone, [], [], (f) => { s.brought = f(s.brought); }, s.arrivals || [],
+      (k) => { const w = wallAll.find((x) => x.key === k); if (!stageOn || !w?.twin) return false; s.big = k; s.side = k; return true; });
   };
   const say = (words) => {
     const api = view();
@@ -97,15 +98,16 @@ test('Mac: a bring for a key that was never up or put away is false', () => {
 const phoneSrc = readFileSync(new URL('../../src/PhoneStage.jsx', import.meta.url), 'utf8');
 const p0 = phoneSrc.indexOf('glassApi.current = {');
 const p1 = phoneSrc.indexOf('\n  };\n', p0) + 5;
-const makePhone = new Function('ordered', 'away', 'hero', 'openKey', 'closing', 'closeOpen', 'setGone', 'setOpenKey', 'openIt', 'setForced', 'T', 'all', 'bigKey', 'enlarge', 'putBack',
+const makePhone = new Function('ordered', 'away', 'hero', 'openKey', 'closing', 'closeOpen', 'setGone', 'setOpenKey', 'openIt', 'setForced', 'T', 'all', 'bigKey', 'enlarge', 'putBack', 'sideBy',
   `const glassApi = { current: null }; ${phoneSrc.slice(p0, p1)} return glassApi.current;`);
-function phone() {
+function phone({ panels = [CHART, VIDEO, PAGE] } = {}) {
   const s = { gone: new Set(), big: null, openKey: null, putBack: 0 };
   const view = () => {
-    const ordered = [CHART, VIDEO, PAGE].filter((p) => !s.gone.has(p.key));
+    const ordered = panels.filter((p) => !s.gone.has(p.key));
     const away = [...s.gone].reverse().map((k) => [CHART, VIDEO, PAGE].find((p) => p.key === k)).filter(Boolean);
     return makePhone(ordered, away, ordered[ordered.length - 1], s.openKey, false, () => { s.openKey = null; }, (f) => { s.gone = f(s.gone); }, (k) => { s.openKey = k; }, (k) => { s.openKey = k; }, () => {}, {},
-      true, s.big && ordered.some((p) => p.key === s.big) ? s.big : null, (k) => { s.big = k; }, () => { s.putBack += 1; s.big = null; });
+      true, s.big && ordered.some((p) => p.key === s.big) ? s.big : null, (k) => { s.big = k; }, () => { s.putBack += 1; s.big = null; },
+      (k) => { if (!ordered.find((x) => x.key === k)?.twin) return false; s.big = k; return true; });
   };
   return { s, say: (w) => { const api = view(); const cmd = glassCommand(w, api.state()); return cmd ? api.run(cmd) : null; } };
 }
@@ -114,6 +116,29 @@ test('the Mac and the phone answer the same words the same way', () => {
   for (const w of ['put it back', 'maximise the headset share chart', 'put it back', 'put it back', 'bring up the chart', 'put the video away', 'bring back the review video', 'make that bigger', 'make it smaller', 'restore']) {
     assert.equal(m.say(w).ran, p.say(w), w);
   }
+});
+
+// SIDE BY SIDE (mockup 126, slice 2): a panel a follow-up changed keeps
+// what it showed as its twin; "put them side by side" brings both forward,
+// "put them back" takes both home; with no twin up it is the honest miss
+const TWINNED = { ...CHART, card: { ...CHART.card, bars: [{ name: 'a', value: 2, pct: 100 }] }, twin: { ...CHART.card, bars: [{ name: 'a', value: 1, pct: 100 }] } };
+test('Mac: side by side brings the panel and its twin forward, silent; put them back takes both home', () => {
+  const t = mac({ panels: [TWINNED, VIDEO, PAGE] });
+  const r = t.say('Put them side by side.');
+  assert.deepEqual(r.cmd, { cmd: 'side', key: 'v1', title: 'Headset share' });
+  assert.equal(r.ran, true); assert.equal(t.s.big, 'v1'); assert.equal(t.s.side, 'v1'); assert.equal(r.heard, '');
+  const b = t.say('put them back');
+  assert.equal(b.cmd.cmd, 'restore'); assert.equal(b.ran, true); assert.equal(t.s.big, null); assert.equal(t.s.putBack, 1);
+});
+test('Mac: side by side with no twin up moves nothing and says so in a few words', () => {
+  const t = mac();
+  assert.deepEqual(t.say('compare them').cmd, { cmd: 'miss', what: '', line: "There's no earlier one to compare." });
+  assert.equal(t.s.big, null);
+  assert.deepEqual(mac({ panels: [CHART] }).say('side by side').cmd, { cmd: 'miss', what: '', line: "There's only one up." });
+});
+test('Mac and phone: side by side, then back, the same way', () => {
+  const m = mac({ panels: [TWINNED, VIDEO, PAGE] }); const p = phone({ panels: [TWINNED, VIDEO, PAGE] });
+  for (const w of ['put them side by side', 'put them back', 'put them back', 'side by side', 'make it smaller']) assert.equal(m.say(w).ran, p.say(w), w);
 });
 
 // RECALL AS A BOARD (mockup 126 state 5): the board is the answer, so Nova

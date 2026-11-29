@@ -2,7 +2,7 @@
 // facts the phone stage is laid out and ordered by, at the mockup's numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PH, PHONE_CORE_SCALE, CAP_MAX, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords, enlargeTo } from '../../src/phoneStageFacts.js';
+import { PH, PHONE_CORE_SCALE, CAP_MAX, phoneGeometry, phoneOrder, railX, phoneColumns, openTop, capSentence, phoneFace, countWords, enlargeTo, sideBySide } from '../../src/phoneStageFacts.js';
 
 test('on the mockup\'s own 402 x 874, the derived numbers are the mockup\'s', () => {
   const g = phoneGeometry(402, 874);
@@ -145,4 +145,29 @@ test('mockup 126 state 5: a recall folds the old board away, then the recalled b
   assert.match(read('PhoneStage.jsx'), /const answer = was\.items\.filter\(\(x\) => !String\(x\.key\)\.startsWith\('lk:'\)\)[\s\S]{0,120}setGone\(\(s\) => new Set\(\[\.\.\.s, \.\.\.answer\]\)\)/);
   assert.match(read('NovaMac.jsx'), /const answer = was\.filter\(\(x\) => !String\(x\.key\)\.startsWith\('lk:'\)\)[\s\S]{0,80}putAwayRef\.current\?\.\(answer\)/);
   assert.equal(PH.recallOutMs, 220); assert.equal(PH.recallInMs, 270);
+});
+
+// SIDE BY SIDE (mockup 126, slice 2): on the mockup's 402 each is 0.66 of the
+// 280 panel (184.8 wide), the panel's left edge at 11.2 and the twin's at
+// 206, both centred 20 px below the enlarge's focus (511 + 20)
+test('side by side on the phone: the mockup\'s 0.66, 10 px apart, 20 px below the focus; it fits at 375', () => {
+  const g = phoneGeometry(402, 874);
+  const cell = { col: 1, top: 105, h: 139 };
+  const p = sideBySide(cell, 150, { width: 402, colW: g.col, focusX: g.focusX, focusY: g.focusY, room: g.room });
+  const cx = PH.side + g.col + PH.gap + g.col / 2;
+  const w = g.col * p.a.k;
+  assert.ok(Math.abs(w - 184.8) < 0.1, `width ${w}`);
+  assert.ok(Math.abs(cx + p.a.dx - w / 2 - 11.2) <= 1, 'the panel, left');
+  assert.ok(Math.abs(cx + p.b.dx - w / 2 - 206) <= 1, 'the twin, right');
+  assert.ok(Math.abs(PH.gridTop + cell.top + cell.h / 2 + p.a.dy - 531) <= 0.5);
+  assert.ok(Math.abs(PH.gridTop + cell.top + 75 + p.b.dy - 531) <= 0.5);
+  // 375: both inside the screen with the same 10 px between them
+  const s = phoneGeometry(375, 812);
+  const q = sideBySide({ col: 0, top: 0, h: 120 }, 120, { width: 375, colW: s.col, focusX: s.focusX, focusY: s.focusY, room: s.room });
+  const ws = s.col * q.a.k;
+  const left = PH.side + s.col / 2 + q.a.dx - ws / 2;
+  const right = PH.side + s.col / 2 + q.b.dx + ws / 2;
+  assert.ok(left >= 8 && right <= 367, `${left} to ${right}`);
+  assert.ok(Math.abs((PH.side + s.col / 2 + q.b.dx - ws / 2) - (left + ws) - 10) <= 1.5);
+  assert.equal(sideBySide(null, 1), null);
 });

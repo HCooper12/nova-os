@@ -166,10 +166,13 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 .nv-ph-mini:active, .nv-ph-c:active { filter: brightness(1.15); }
 
 /* ---- See all: two columns, dealt out of the core ---- */
-.nv-ph-grid { position: absolute; left: 16px; right: 16px; top: 244px; bottom: 96px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; opacity: 0; pointer-events: none; padding-bottom: 28px;
+/* the grid's box runs to the screen's edges (its cells keep the 16 px gutter
+   through .nv-ph-gridin), so a panel that comes forward, or two side by
+   side (mockup 126 puts them 11 px from the edge), is never cut by it */
+.nv-ph-grid { position: absolute; left: 0; right: 0; top: 244px; bottom: 96px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; opacity: 0; pointer-events: none; padding-bottom: 28px;
   -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
 .nv-ph-grid::-webkit-scrollbar { display: none; }
-.nv-ph-gridin { position: relative; }
+.nv-ph-gridin { position: relative; margin: 0 16px; }
 .nv-ph-c { position: absolute; width: var(--ph-col, 180px); border-radius: var(--ph-radius); overflow: hidden; cursor: pointer; opacity: 0; -webkit-tap-highlight-color: transparent;
   background: color-mix(in srgb, var(--h) 7%, rgba(18, 22, 36, .92));
   transform: scale(.94); filter: blur(12px); transition: transform .25s var(--nv-ease-exit), opacity .18s var(--nv-ease), filter .18s var(--nv-ease); }
@@ -201,7 +204,7 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
    stagger): 560 ms on the smooth spring for the travel, 240 ms for the dim,
    which waits 120 ms on the way down and none on the way back. ---- */
 .nv-ph.all .nv-ph-grid[data-moved] .nv-ph-c.in { transition: transform .56s var(--nv-spring-smooth), opacity .24s var(--nv-ease), box-shadow .26s var(--nv-ease), background-color .24s var(--nv-ease); }
-.nv-ph.all .nv-ph-grid[data-big] .nv-ph-c.in:not(.big) { opacity: .1; pointer-events: none; transition-delay: 0s, .12s, 0s, 0s; }
+.nv-ph.all .nv-ph-grid[data-big] .nv-ph-c.in:not(.big):not(.twin) { opacity: .1; pointer-events: none; transition-delay: 0s, .12s, 0s, 0s; }
 .nv-ph.all .nv-ph-c.in.big { z-index: 3; transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4));
   background: color-mix(in srgb, var(--h) 7%, var(--ph-glass2));
   box-shadow: 0 0 70px -24px var(--h), 0 40px 80px -30px var(--nv-void); }
@@ -211,6 +214,19 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
    lets them out past its clip (its copy is exactly the cell's size) */
 .nv-ph-c.big { overflow: visible; }
 .nv-ph-c.big .nv-ph-pnl::before, .nv-ph-c.big .nv-ph-pnl::after { opacity: .9; z-index: 3; }
+/* SIDE BY SIDE (mockup 126, "Put them side by side."): the twin (what the
+   panel showed before a follow-up changed it) waits unseen beneath the panel,
+   where the panel stands; side by side it travels to the right on the same
+   560 ms spring and fades in 60 ms after, over 200; both are lit. Put back,
+   it goes home under the panel and fades out. */
+.nv-ph.all .nv-ph-grid .nv-ph-c.in.twin { z-index: 2; opacity: 0; pointer-events: none; overflow: visible;
+  transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1));
+  background: color-mix(in srgb, var(--h) 7%, var(--ph-glass2));
+  box-shadow: 0 0 70px -24px var(--h), 0 40px 80px -30px var(--nv-void);
+  transition: transform .56s var(--nv-spring-smooth), opacity .2s var(--nv-ease); }
+.nv-ph.all .nv-ph-grid .nv-ph-c.in.twin.on { opacity: 1; transition: transform .56s var(--nv-spring-smooth), opacity .2s var(--nv-ease) .06s; }
+.nv-ph-c.twin::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 60%, transparent), inset 0 1px 0 color-mix(in srgb, var(--nv-ink) 30%, transparent); }
+.nv-ph-c.twin .nv-ph-pnl::before, .nv-ph-c.twin .nv-ph-pnl::after { opacity: .9; z-index: 3; }
 
 /* ---- a panel opened full size over a dimmed stage ---- */
 .nv-ph-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(4, 5, 10, .62); opacity: 0; pointer-events: none; transition: opacity .25s var(--nv-ease); }
@@ -246,5 +262,8 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
      lands (the fade is the component's), so the place changes at the dip */
   .nv-ph.all .nv-ph-grid[data-moved] .nv-ph-c.in { transition: transform 0s linear .1s, opacity .2s linear, box-shadow .2s linear, background-color .2s linear !important; }
   .nv-ph.all .nv-ph-c.in.big { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1.4)) !important; }
+  /* the twin is set where it lands and fades in 100 ms after the words, over 100 */
+  .nv-ph.all .nv-ph-grid .nv-ph-c.in.twin { transform: translate3d(var(--bx, 0), var(--by, 0), 0) scale(var(--bk, 1)) !important; transition: transform 0s linear, opacity .1s linear !important; }
+  .nv-ph.all .nv-ph-grid .nv-ph-c.in.twin.on { transition: transform 0s linear, opacity .1s linear .1s !important; }
 }
 @keyframes nvPhFade { from { opacity: 0; } }

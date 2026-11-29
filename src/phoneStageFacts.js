@@ -33,6 +33,9 @@ export const PH = {
   heardInMs: 200, heardHoldMs: 1600, heardOutMs: 300,
   // a recall: the old board out in 220 ms, the recalled one in 270 ms after
   recallOutMs: 220, recallInMs: 270,
+  // side by side (mockup 126 "ask"): each 0.66 of the panel, 10 px apart,
+  // 20 px below the focus; the twin fades in 60 ms after the move, over 200
+  sideScale: 0.66, sideGap: 10, sideDy: 20, twinInDelayMs: 60, twinInMs: 200,
 };
 
 // the real core (CoreFace at size 300) drawn the size of the mockup's 150 px
@@ -83,6 +86,33 @@ export function enlargeTo(cell, { colW = 180, gap = PH.gap, focusX = 201, focusY
   const bh = cell.h * scale;
   const ty = bh > room - 16 ? scroll + 8 + bh / 2 : focusY - PH.gridTop + scroll;
   return { dx: Math.round(tx - cx), dy: Math.round(ty - cy), k: scale };
+}
+
+/**
+ * SIDE BY SIDE (mockup 126, "Put them side by side."): the dealt panel and
+ * its twin (what it showed before) together in the middle of the grid's
+ * room, each 0.66 of the panel's drawn width on the mockup's 402 (185 wide,
+ * scaled with the screen so both fit at 375), 10 px apart (5 either side of
+ * the centre line), 20 px below the enlarge's focus. The panel goes left,
+ * the twin right; the twin is drawn in the panel's own cell, so both start
+ * there. `cell` is the panel's phoneColumns cell; `th` the twin's height
+ * shown a column wide. Returns { a: { dx, dy, k }, b: { dx, dy, k } }, k
+ * relative to the column. Pure.
+ */
+export function sideBySide(cell, th, { width = 402, colW = 180, gap = PH.gap, focusX = 201, focusY = 511, room = 534, scroll = 0 } = {}) {
+  if (!cell) return null;
+  const t = th > 0 ? th : cell.h;
+  const s = PH.sideScale * (width / 402);            // of the panel's own 280
+  const k = (s * PH.panelW) / colW;                  // of the column it is shown at
+  const half = (s * PH.panelW) / 2 + PH.sideGap / 2;
+  const cx = (cell.col ? colW + gap : 0) + colW / 2;
+  const bh = Math.max(cell.h, t) * k;
+  const cy = bh > room - 16 ? scroll + 8 + bh / 2 : focusY + PH.sideDy - PH.gridTop + scroll;
+  const kk = Math.round(k * 10000) / 10000;
+  return {
+    a: { dx: Math.round(focusX - half - PH.side - cx), dy: Math.round(cy - (cell.top + cell.h / 2)), k: kk },
+    b: { dx: Math.round(focusX + half - PH.side - cx), dy: Math.round(cy - (cell.top + t / 2)), k: kk },
+  };
 }
 
 /**

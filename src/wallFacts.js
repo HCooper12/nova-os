@@ -331,6 +331,31 @@ export function stageEnlarge(slot, h, { width = 1440, height = 900 - STAGE_TITLE
   return { dx: Math.round(f.cx - (slot.x + slot.w / 2)), dy: Math.round(cy - (slot.y + h / 2)), k: scale };
 }
 
+/** SIDE BY SIDE ON THE STAGE (mockup 126, "Put them side by side."): the
+ *  panel and its twin (the values it showed before) in the free middle, each
+ *  at 1.4 times its slot, 12 px either side of the focus line, the panel on
+ *  the left and the twin on the right, both centred on the focus height as
+ *  the enlarge is (kept under `minTop` and clear of the composer). A narrow
+ *  window shrinks the scale so both fit with 48 px margins. The twin is drawn
+ *  in the panel's own slot, so both moves start from there. `h` and `th` are
+ *  the two heights. Returns { a: { dx, dy, k }, b: { dx, dy, k } }. Pure. */
+export function stageSideBySide(slot, h, th, { width = 1440, height = 900 - STAGE_TITLE, scale = STAGE_BIG.scale, minTop = STAGE.top } = {}) {
+  if (!slot || !(h > 0)) return null;
+  const t = th > 0 ? th : h;
+  const k = Math.min(scale, (width - 2 * 48 - 24) / (2 * slot.w));
+  const f = stageFocus(width, height);
+  const bh = Math.max(h, t) * k;
+  const foot = height - STAGE.bottomGap + 24;
+  const cy = Math.max(STAGE.top + bh / 2, Math.min(Math.max(f.cy, minTop + bh / 2), foot - bh / 2));
+  const half = (slot.w * k) / 2 + 12;
+  const cx = slot.x + slot.w / 2;
+  const kk = Math.round(k * 10000) / 10000;
+  return {
+    a: { dx: Math.round(f.cx - half - cx), dy: Math.round(cy - (slot.y + h / 2)), k: kk },
+    b: { dx: Math.round(f.cx + half - cx), dy: Math.round(cy - (slot.y + t / 2)), k: kk },
+  };
+}
+
 /** The Earlier chip beside the composer (mockup .earlier: 16 px right of
  *  it, 34 px off the foot) and the point a folding panel flies to. Pure. */
 export function stageChip(width = 1440, height = 900 - STAGE_TITLE) {

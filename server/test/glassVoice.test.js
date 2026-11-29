@@ -302,6 +302,36 @@ row('9 the shape he names', 'Maximise the steps ring.', 'ringAlone', { cmd: 'max
 // a shape never makes a match on its own: no steps panel, the honest miss
 row('9 the shape he names', 'maximise the sleep ring', 'stepsBoth', { cmd: 'miss', what: 'sleep ring', line: "There's no sleep ring up." });
 
+// ---- 10. SIDE BY SIDE (mockup 126, slice 2): the panel a follow-up changed
+// and its twin. The enlarged one with a twin first, then the lit one, then the
+// newest with a twin; none up, the honest miss; nothing up, Nova.
+const PROT = { key: 'bars:p', kind: 'bars', title: 'Protein vs your 166g floor', label: 'PROTEIN VS YOUR 166G FLOOR', twin: true };
+const PROT_BIG = { ...PROT, big: true };
+const WEIGHT = { key: 'm:w', kind: 'metric', title: 'Weight', label: 'WEIGHT', twin: true };
+STAGES.twinUp = { panels: [CHART, PROT, VIDEO] };
+STAGES.twinBig = { panels: [WEIGHT, PROT_BIG, VIDEO] };
+STAGES.twinLit = { panels: [WEIGHT, PROT, VIDEO], hero: PROT };
+STAGES.twinNewest = { panels: [PROT, WEIGHT, VIDEO] };
+const SIDE = (p) => ({ cmd: 'side', key: p.key, title: p.title });
+for (const say of ['Put them side by side.', 'put them side by side', 'side by side', 'Side by side, please.', 'compare them', 'Can you, uh, put them side by side?', 'show them side by side', 'put both side by side', 'line them up side by side', 'compare the two', 'Nova, compare them side by side.']) {
+  row('10 side by side', say, 'twinUp', SIDE(PROT));
+  row('10 side by side', say, 'twinBig', SIDE(PROT));
+  row('10 side by side', say, 'twinLit', SIDE(PROT));
+  row('10 side by side', say, 'twinNewest', SIDE(WEIGHT));
+  row('10 side by side', say, 'oneUp', { cmd: 'miss', what: '', line: "There's only one up." });
+  row('10 side by side', say, 'threeUp', { cmd: 'miss', what: '', line: "There's no earlier one to compare." });
+  row('10 side by side', say, 'empty', null);
+}
+// "put them back" is the restore it already was: both go home
+row('10 side by side', 'put them back', 'twinBig', RESTORE);
+row('10 side by side', 'Put them back.', 'twinUp', RESTORE);
+// ...and what must still go to Nova
+for (const say of [
+  'compare my bench to last month', 'compare them to last year', 'how do they compare', 'compare this week and last week for me and tell me which was better',
+  'put the two programs side by side and tell me which is harder', 'side by side comparison of my lifts', 'can we compare notes later',
+  'what does side by side mean', 'compare', 'side', 'put them side by side in a document', 'should I compare them',
+]) for (const st of ['twinUp', 'threeUp', 'empty']) row('10 side by side', say, st, null);
+
 const show = (v) => (v == null ? 'null' : JSON.stringify(v));
 for (const [section, rows] of SECTIONS) {
   test(`glass grammar: ${section}`, () => {

@@ -65,6 +65,12 @@ const OBJECT_VERBS = [
 ];
 
 const firstGroup = (m) => m.slice(1).find((g) => g != null);
+
+// "put them side by side", "side by side", "compare them": the whole
+// sentence, nothing more ("compare my bench to last month" is a question)
+const PAIR = '(?:them|both|the two|these|those|them both|both of them|the two of them)';
+const SIDE = new RegExp(`^(?:(?:put|show|lay|line|set|bring|have) ${PAIR}(?: up)? side by side|(?:show me|let me see) ${PAIR} side by side|side by side|compare ${PAIR}(?: side by side)?)$`);
+
 // THE HONEST MISS (mockup 126 state 8, approved 23 Nov 2026): "maximise the
 // map" with no map on the glass moves nothing, and code says so in a few
 // words ("There's no map up.") instead of starting a slow model turn. Only a
@@ -184,6 +190,17 @@ export function glassCommand(words, { panels = [], hero = null, history = [] } =
   if (!q || q.length > 80) return null;
   panels = panels || [];
   history = history || [];
+  // SIDE BY SIDE (mockup 126, "Put them side by side."): the panel a
+  // follow-up changed and its twin, the values it showed before, together in
+  // the middle. The enlarged one first, then the lit one, then the newest
+  // that has a twin. With none, the honest miss in a few words, by code;
+  // with nothing up, his words go to Nova.
+  if (SIDE.test(q)) {
+    if (!panels.length) return null;
+    const pair = panels.find((p) => p.big && p.twin) || (hero?.twin ? hero : null) || [...panels].reverse().find((p) => p.twin) || null;
+    if (pair) return { cmd: 'side', key: pair.key, title: pair.title || pair.label };
+    return { cmd: 'miss', what: '', line: panels.length === 1 ? "There's only one up." : "There's no earlier one to compare." };
+  }
   for (const v of VERBS) if (v.re.test(q)) return { cmd: v.cmd };
   // "that" with no panel named: the lit one, else the newest (see above)
   const newest = hero || panels[panels.length - 1] || null;
@@ -231,7 +248,7 @@ export function glassCommand(words, { panels = [], hero = null, history = [] } =
 // no island notice, and the stage does not turn to speaking. The camera's own
 // lines (what it boxed, what he is holding) are answers, not moves, and still
 // speak; so does a miss, which moves nothing.
-const DISPLAY_MOVES = new Set(['tidy', 'clear', 'restore', 'history', 'words', 'nowords', 'maximise', 'away', 'bring', 'clear-except']);
+const DISPLAY_MOVES = new Set(['tidy', 'clear', 'restore', 'history', 'words', 'nowords', 'maximise', 'away', 'bring', 'clear-except', 'side']);
 /** True when the command only moves what is on the glass. Pure. */
 export function displayMove(cmd) { return !!cmd && DISPLAY_MOVES.has(cmd.cmd); }
 /** What he hears once a command has run: nothing for a display move, the
@@ -259,7 +276,9 @@ export function glassReceipt(cmd) {
     case 'maximise': return `${cmd.title || 'That'}, larger.`;
     case 'away': return `${cmd.title || 'That'} is away.`;
     case 'bring': return `${cmd.title || 'That'} is back.`;
-    case 'clear-except': return `Just ${cmd.title || 'that'} now.`;    case 'recall': return '';   // the server's line, once it has looked (lib/wallRecall.js)
+    case 'clear-except': return `Just ${cmd.title || 'that'} now.`;
+    case 'side': return 'Side by side.';
+    case 'recall': return '';   // the server's line, once it has looked (lib/wallRecall.js)
     case 'miss': return cmd.line || '';
     default: return '';
   }

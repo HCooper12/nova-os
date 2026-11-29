@@ -14,7 +14,7 @@ const a0 = src.indexOf('glassApi.current = {');
 const a1 = src.indexOf('\n  };\n', a0) + 5;
 assert.ok(a0 > 0 && a1 > a0, 'found the glass api block');
 const apiText = src.slice(a0, a1);
-const makeApi = new Function('ordered', 'away', 'hero', 'openKey', 'closing', 'closeOpen', 'setGone', 'setOpenKey', 'openIt', 'setForced', 'T', 'all', 'bigKey', 'enlarge', 'putBack',
+const makeApi = new Function('ordered', 'away', 'hero', 'openKey', 'closing', 'closeOpen', 'setGone', 'setOpenKey', 'openIt', 'setForced', 'T', 'all', 'bigKey', 'enlarge', 'putBack', 'sideBy',
   `const glassApi = { current: null }; ${apiText} return glassApi.current;`);
 
 // ---- the `away` derivation inside usePhonePanels
@@ -31,10 +31,11 @@ const PAGE = { key: 'lk:p1', card: card('page', { title: 'Busy Bar page', host: 
 
 // a stage with its own state, so commands can be chained the way a person would say them
 function stage({ panels = [CHART, VIDEO, PAGE], gone = new Set(), openKey = null, closing = false, recall = undefined, all = false, big = null } = {}) {
-  const s = { panels, gone: new Set(gone), openKey, closing, closed: 0, opened: [], forced: null, all, big, enlarged: [], putBack: 0 };
+  const s = { panels, gone: new Set(gone), openKey, closing, closed: 0, opened: [], forced: null, all, big, enlarged: [], putBack: 0, side: null };
   const stageIn = { lookup: [], model: panels.map((p) => ({ key: p.key, card: p.card })), proposal: null };
   const view = () => {
-    const ordered = stagePanels({ ...stageIn, gone: s.gone });
+    // a panel a follow-up changed carries its twin (src/stagePanels.js followUp)
+    const ordered = stagePanels({ ...stageIn, gone: s.gone }).map((p) => { const w = panels.find((x) => x.key === p.key); return w?.twin ? { ...p, twin: w.twin } : p; });
     const away = makeAway(s.gone, stagePanels, stageIn);
     const hero = ordered.length ? ordered[ordered.length - 1] : null;
     return makeApi(ordered, away, hero, s.openKey, s.closing,
@@ -46,7 +47,8 @@ function stage({ panels = [CHART, VIDEO, PAGE], gone = new Set(), openKey = null
       { recallGlass: recall },
       s.all, s.big && ordered.some((p) => p.key === s.big) ? s.big : null,
       (k) => { s.enlarged.push(k); s.big = k; },
-      () => { s.putBack += 1; s.big = null; });
+      () => { s.putBack += 1; s.big = null; s.side = null; },
+      (k) => { const p = ordered.find((x) => x.key === k); if (!p?.twin) return false; s.big = k; s.side = k; return true; });
   };
   // say it: the grammar picks the command from the state, the api acts, the receipt is what he hears
   const say = (words) => {
@@ -193,6 +195,26 @@ ok('"make it smaller" after an enlarge is the same way home', () => {
   const t = stage({ all: true });
   t.say('make that bigger');
   assert.equal(t.say('make it smaller').ran, true); assert.equal(t.s.putBack, 1);
+});
+// SIDE BY SIDE (mockup 126, slice 2): a panel a follow-up changed carries its twin
+const TWINNED = { ...CHART, card: { ...CHART.card, bars: [{ label: 'a', value: 2 }] }, twin: CHART.card };
+ok('side by side brings the panel and its twin forward, silently; put them back takes both home', () => {
+  const t = stage({ all: true, panels: [TWINNED, VIDEO, PAGE] });
+  const r = t.say('put them side by side');
+  assert.deepEqual(r.cmd, { cmd: 'side', key: 'v1', title: 'Headset share' });
+  assert.equal(r.ran, true); assert.equal(t.s.side, 'v1'); assert.equal(t.s.big, 'v1'); assert.equal(r.heard, '');
+  const b = t.say('put them back');
+  assert.equal(b.ran, true); assert.equal(t.s.big, null); assert.equal(t.s.putBack, 1);
+});
+ok('side by side on the hero face deals the board first', () => {
+  const t = stage({ all: false, panels: [TWINNED, VIDEO, PAGE] });
+  assert.equal(t.say('side by side').ran, true); assert.equal(t.s.forced, 'all');
+});
+ok('side by side with no twin up moves nothing: the honest miss', () => {
+  const t = stage({ all: true });
+  const r = t.say('compare them');
+  assert.deepEqual(r.cmd, { cmd: 'miss', what: '', line: "There's no earlier one to compare." });
+  assert.equal(t.s.big, null); assert.equal(t.s.side, null);
 });
 ok('the hero face keeps the full-size open', () => {
   const t = stage({ all: false });
