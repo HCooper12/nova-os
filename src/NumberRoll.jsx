@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isFigure } from './countFigure.js';
 
 // THE ODOMETER (13 Oct 2026, keynote-motion §1). A hero number that CHANGES
@@ -29,8 +29,18 @@ export function rollCells(text) {
   });
 }
 
-export function NumberRoll({ value, format = defaultFormat, className = '', style }) {
-  const text = isFigure(value) ? format(value) : '—';
+// `from` (30 Nov 2026, mockup 126's follow-up): a roll that starts from a
+// figure shown before this one mounted (a panel's figure that was counted up
+// on arrival and now changes in place): it paints `from` once, then rolls
+export function NumberRoll({ value, format = defaultFormat, className = '', style, from = null }) {
+  const [starting, setStarting] = useState(() => isFigure(from) && from !== value);
+  useEffect(() => {
+    if (!starting) return undefined;
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setStarting(false)); });
+    return () => cancelAnimationFrame(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const v = starting ? from : value;
+  const text = isFigure(v) ? format(v) : '—';
   const ref = useRef(null);
   const last = useRef(text);
   // the blur rides only while digits are moving: a class set on change and

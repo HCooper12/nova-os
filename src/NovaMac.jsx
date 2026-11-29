@@ -14,9 +14,9 @@ import { gistOf } from './novaThreadFacts.js';
 import { clockNow } from './speechClock.js';
 import { TOKEN_RE } from './artifactBlocks.js';
 import { CountUp } from './CountUp.jsx';
-import { StageForm } from './StageForms.jsx';
+import { StageForm, Swap } from './StageForms.jsx';
 import { stageForm, proposalCard, panelShape } from './stageFormFacts.js';
-import { stagePanels, panelLight } from './stagePanels.js';
+import { stagePanels, panelLight, followUp, newPanels, twinScale } from './stagePanels.js';
 import { consultOf, subscribeConsult } from './motion/consultFeed.js';
 import {
   frameFor, macCoreScale, macState, satellitesOf, thinkingLine, SAT_SLOTS, SAT_SLOTS_DOCKED,
@@ -414,6 +414,15 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   // speaks is listening, not a new turn, and clearing there threw the held
   // panels away the moment he stopped (found on his real data, 10 Nov)
   const wasTurn = useRef(S.key);
+  // A FOLLOW-UP CHANGES THE SAME PANEL IN PLACE (mockup 126, slice 2): the
+  // stage that was up is HELD while he is answered; when the answer's first
+  // panel is the same panel as one up (src/stagePanels.js followUp), it
+  // changes where it stands and keeps what it showed as its twin. Anything
+  // else (another panel, nothing to show once spoken to, the turn over)
+  // clears the stage as before.
+  const [hold, setHold] = useState(null);   // { base: [{ key, card, twin? }], matched }
+  const boardNow = useRef([]);
+  const clearTurn = () => { setOpenKey((o) => (o && pinned.has(o) ? o : null)); setBig(null); setBack(null); setMoved(false); setReplay(null); setPlaying(null); setTidy(false); };
   useEffect(() => {
     const k = S.key;
     if (k === 'thinking' && wasTurn.current !== 'thinking') {
@@ -421,7 +430,10 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
       // not reset here or when speaking starts; the receipt of "clear them,
       // all but the Wired page" is itself spoken, and that reset brought
       // every card straight back. A new lookup clears its own keys below.
-      setAnswer({ panels: [], from: null }); setOpenKey((o) => (o && pinned.has(o) ? o : null)); setBig(null); setBack(null); setMoved(false); setCut(false); setReplay(null); setFreshAt(null); mountedAt.current = lastNova?.at ?? null; setPlaying(null); setTidy(false);
+      setAnswer({ panels: [], from: null }); setCut(false); setFreshAt(null); mountedAt.current = lastNova?.at ?? null;
+      const up = replay ? [] : boardNow.current;
+      if (up.length) setHold({ base: up, matched: false });
+      else { setHold(null); clearTurn(); }
     }
     if (k === 'speaking' && wasTurn.current !== 'speaking') setCut(false);
     wasTurn.current = k;
@@ -457,11 +469,31 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   // proposal as its own panel (mockup 114), once its sentence is said, its
   // body line and proposer read from its Inbox record; a calendar proposal
   // keeps its own day panel instead
-  const wallAll = stagePanels({
+  const wallNew = stagePanels({
     pinned, brought, lookup: lookupCards, gone,
     model: replay ? replay.panels : [...codeNow.map((c) => ({ key: c.key, card: c })), ...allModel],
     proposal: !replay && stageProposal && !code.some((c) => c.macKind === 'calendar') ? proposalCard(stageProposal, (T.inbox || []).find((r) => r.id === stageProposal.recordId) || null) : null,
   });
+  // the held stage, with the follow-up's panel changed in place
+  const came = hold ? newPanels(hold.base, wallNew.filter((w) => !w.pinned)) : [];
+  const wallAll = hold
+    ? [...wallNew.filter((w) => w.pinned), ...(followUp(hold.base, came) || hold.base).filter((p) => !gone.has(p.key) && !pinned.has(p.key))]
+    : wallNew;
+  boardNow.current = wallAll.filter((w) => !w.pinned).map((w) => ({ key: w.key, card: w.card, ...(w.twin ? { twin: w.twin } : {}) }));
+  const cameSig = came.map((p) => p.key).join('|');
+  useEffect(() => {
+    if (!hold) return undefined;
+    const clear = () => { setHold(null); clearTurn(); };
+    if (came.length) {
+      if (followUp(hold.base, came)) { if (!hold.matched) setHold((h) => (h ? { ...h, matched: true } : h)); }
+      else if (!hold.matched) clear();
+      return undefined;
+    }
+    if (hold.matched) return undefined;
+    if (speaking) { const id = setTimeout(clear, 700); return () => clearTimeout(id); }
+    if (S.key !== 'thinking') clear();
+    return undefined;
+  }, [hold, cameSig, speaking, S.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // THE STAGE (phase 2, mockup 114): any panel of the answer, the briefing
   // or the lookup puts the stage up, the core at its centre; a pinned panel
   // alone keeps the column. T squares the panels for reading (the masonry,
@@ -1168,8 +1200,10 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
             </div>
           ))}
           {arrivals.map((e) => {
-            const d = wallAll.find((w) => w.key === e.key);
-            if (!d) return null;
+            const d0 = wallAll.find((w) => w.key === e.key);
+            if (!d0) return null;
+            // a panel with a twin is drawn to the twin's scale (src/stagePanels.js twinScale)
+            const d = d0.twin ? { ...d0, card: twinScale(d0.card, d0.twin)[0] } : d0;
             const l = planAt.get(e.key) || { x: frame.cx - e.w / 2, y: frame.cy, w: e.w, ex: 0, ey: 0, fx: 0, fy: 0, ry: 0, folded: false, wait: true };
             const isOpen = openKey === d.key;
             const lit = stageLit(d.key);
@@ -1339,14 +1373,14 @@ function MacPanel({ d, refFn, lit, held, open, dim, hover, pinned, out, onHover,
       }}>
       <div className="ptag">
         <i />{stage
-          ? <><span className="peye"><em>{stage.tag}</em>{pinned ? <span className="kept"> · kept</span> : null}</span>{stage.meta ? <span className="pmeta">{stage.meta}</span> : null}</>
+          ? <><span className="peye"><em>{stage.tag}</em>{pinned ? <span className="kept"> · kept</span> : null}</span>{stage.meta ? <span className="pmeta"><Swap text={stage.meta} /></span> : null}</>
           : <span>{eyebrow ? <span className="peye"><em>{eyebrow.kind}</em><i>//</i>{eyebrow.source}</span> : <em>{h.words}</em>}{pinned ? <span className="kept"> · kept</span> : null}{h.sub && !eyebrow ? ` · ${h.sub}` : null}</span>}
         <span className="pact">
           <button type="button" className="pin" aria-pressed={pinned} aria-label={pinned ? 'Stop keeping this panel' : 'Keep this panel through the next question'} onClick={onPin}><Gl n="pin" /></button>
           <button type="button" className="px" aria-label="Put this panel away" onClick={onAway}><Gl n="x" /></button>
         </span>
       </div>
-      {title && <h3 className="ptitle">{title}</h3>}
+      {title && <h3 className="ptitle">{stage ? <Swap text={title} /> : title}</h3>}
       <div className="pbody">
         <SafeVisual what="nova-mac-panel" resetKey={`${d.key}:${open ? 1 : 0}`}>
           {d.card.macKind ? <CodeBody c={d.card} open={open} proposal={proposal} onRecord={onRecord} onUndo={onUndo} />

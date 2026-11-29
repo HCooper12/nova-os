@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { StageCard } from './StageCard.jsx';
 import { SafeVisual } from './SafeVisual.jsx';
-import { StageForm } from './StageForms.jsx';
+import { StageForm, Swap } from './StageForms.jsx';
 import { CodeBody } from './NovaMac.jsx';
 import { stageForm, proposalCard, panelShape } from './stageFormFacts.js';
-import { stagePanels } from './stagePanels.js';
+import { stagePanels, followUp, newPanels, twinScale } from './stagePanels.js';
 import { stageArrive, stageEyebrow, stageHue } from './wallFacts.js';
 import { codePanels, sentencesOf, coveredByCode, dockOrder, liveDock, panelHead } from './novaMacFacts.js';
 import { clockNow } from './speechClock.js';
@@ -33,6 +33,8 @@ import './novaPhone.css';
 // the mockup's (src/phoneStageFacts.js). Transform and opacity only; reduced
 // motion swaps every move for a short fade (novaPhone.css).
 
+// a panel with a twin is drawn to the twin's scale (src/stagePanels.js twinScale)
+const shownCard = (p) => (p?.twin ? twinScale(p.card, p.twin)[0] : p?.card);
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cssv = (n) => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(n).trim());
 const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
@@ -45,7 +47,7 @@ const X_D = 'M6 6l12 12M18 6 6 18';
 // glass accumulate while one mode speaks; once it is over the line's settled
 // panels stand; code's panels (his week, a brief, the day) rise with the
 // sentence that names them; a new question clears it all.
-function usePhonePanels(T, S, said, gone) {
+function usePhonePanels(T, S, said, gone, faceRef) {
   const speaking = S.key === 'speaking';
   const lastNova = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'nova' && !m.streaming && !m.glassLine) || null, [T.lines]);
   const askedText = useMemo(() => [...T.lines].reverse().find((m) => m.who === 'you')?.text || '', [T.lines]);
@@ -105,14 +107,25 @@ function usePhonePanels(T, S, said, gone) {
     wasSpeaking.current = speaking;
   }, [speaking, lastNova]);
   // a new question clears the stage (the reply window's listening does not)
+  // A FOLLOW-UP CHANGES THE SAME PANEL IN PLACE (mockup 126, slice 2): while
+  // he is answered, the board that was up is HELD as it stood (its face, the
+  // panel he enlarged). When the answer's first panel is the same panel as
+  // one up (src/stagePanels.js followUp: same kind, same name), that panel
+  // changes where it is and keeps what it showed as its twin; anything else
+  // (another panel, no panel once he is spoken to, the turn ending) clears
+  // the stage as before.
   const wasTurn = useRef(S.key);
   const [turnId, setTurnId] = useState(0);
+  const [hold, setHold] = useState(null);   // { base: [{ key, card, twin? }], face, matched }
+  const boardNow = useRef([]);
   useEffect(() => {
     if (S.key === 'thinking' && wasTurn.current !== 'thinking') {
       setAnswer({ panels: [], from: null, mode: null });
       setFreshAt(null);
       mountedAt.current = lastNova?.at ?? null;
-      setTurnId((n) => n + 1);
+      const up = boardNow.current;
+      if (up.length) setHold({ base: up, face: faceRef?.current || null, matched: false });
+      else { setHold(null); setTurnId((n) => n + 1); }
     }
     wasTurn.current = S.key;
   }, [S.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -124,7 +137,26 @@ function usePhonePanels(T, S, said, gone) {
     model: [...codeNow.map((c) => ({ key: c.key, card: c })), ...allModel],
     proposal: stageProposal && !code.some((c) => c.macKind === 'calendar') ? proposalCard(stageProposal, (T.inbox || []).find((r) => r.id === stageProposal.recordId) || null) : null,
   };
-  const list = stagePanels({ ...stageIn, gone });
+  const fresh_ = stagePanels({ ...stageIn, gone });
+  // the held board, with the follow-up's panel changed in place
+  const came = hold ? newPanels(hold.base, fresh_) : [];
+  const merged = hold ? (followUp(hold.base, came) || hold.base) : null;
+  const list = hold ? merged.filter((p) => !gone.has(p.key)) : fresh_;
+  const cameSig = came.map((p) => p.key).join('|');
+  const clearNow = () => { setHold(null); setTurnId((n) => n + 1); };
+  useEffect(() => {
+    if (!hold) return undefined;
+    if (came.length) {
+      if (followUp(hold.base, came)) { if (!hold.matched) setHold((h) => (h ? { ...h, matched: true } : h)); }
+      else if (!hold.matched) clearNow();
+      return undefined;
+    }
+    if (hold.matched) return undefined;
+    // spoken to with nothing to show, or the turn over without a panel: as before
+    if (speaking) { const id = setTimeout(clearNow, 700); return () => clearTimeout(id); }
+    if (S.key !== 'thinking' && S.key !== 'hearing') clearNow();
+    return undefined;
+  }, [hold, cameSig, speaking, S.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // WHAT HE PUT AWAY, the one put away last first, for "bring back the chart":
   // the panels the stage would draw but for the put-away filter, so one whose
   // data has since gone is never offered back
@@ -147,10 +179,11 @@ function usePhonePanels(T, S, said, gone) {
     });
   }, [keys]);
   const byKey = new Map(list.map((p) => [p.key, p]));
+  boardNow.current = list.map((p) => ({ key: p.key, card: p.card, ...(p.twin ? { twin: p.twin } : {}) }));
   // each with the shape and the name it is drawn with, so "the steps ring"
   // and "the steps line" find the panel he sees (src/glassVoice.js matchPanel)
   const ordered = arrivals.map((e) => byKey.get(e.key)).filter(Boolean).map((p) => ({ ...p, shape: panelShape(p.card), tag: stageEyebrow(p.card, { today: todayIso() }).tag || '' }));
-  return { ordered, away, proposal: lastNova?.proposal || null, fresh, turnId };
+  return { ordered, away, proposal: lastNova?.proposal || null, fresh, turnId, holdFace: hold ? hold.face : null };
 }
 
 // ONE PANEL, in mockup 114's grammar (.pnl): the square tag and the subject
@@ -161,8 +194,8 @@ function PhonePanel({ card, still = false, open = false, decide = null, T = null
   const form = card.macKind ? null : stageForm(card, { now: minutesNow() });
   return (
     <div ref={refFn} className="nv-ph-pnl" style={{ '--h': hue }}>
-      <div className="peye"><i className="ptag" /><em>{e.tag}</em>{e.meta ? <i className="pmeta">{e.meta}</i> : null}</div>
-      {e.title && <div className="ptitle">{e.title}</div>}
+      <div className="peye"><i className="ptag" /><em>{e.tag}</em>{e.meta ? <i className="pmeta"><Swap text={e.meta} /></i> : null}</div>
+      {e.title && <div className="ptitle"><Swap text={e.title} /></div>}
       <SafeVisual what="nova-phone-panel" resetKey={`${card.key || e.tag}:${open ? 1 : 0}`}>
         {card.macKind ? <CodeBody c={card} open={open} proposal={null} onRecord={T?.openRecord} onUndo={null} />
           : form?.form ? <StageForm f={form} still={still} decide={decide} onDiscuss={onDiscuss} records={T?.inbox || null} onRecordAct={open ? T?.inboxAct : null} />
@@ -234,7 +267,8 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   const speaking = S.key === 'speaking';
   const turning = S.key === 'listening' || S.key === 'hearing' || S.key === 'thinking' || speaking;
   const [gone, setGone] = useState(() => new Set());
-  const { ordered, away, proposal, turnId } = usePhonePanels(T, S, said, gone);
+  const faceRef = useRef(null);
+  const { ordered, away, proposal, turnId, holdFace } = usePhonePanels(T, S, said, gone, faceRef);
   const [view, setView] = useState(() => ({ w: typeof window === 'undefined' ? 402 : window.innerWidth, h: typeof window === 'undefined' ? 874 : window.innerHeight }));
   useEffect(() => {
     const on = () => setView({ w: window.innerWidth, h: window.innerHeight });
@@ -263,7 +297,10 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
   useEffect(() => { if (S.key === 'thinking') setGone(new Set()); }, [S.key]);
 
   const shown = ordered.length;
-  const face = phoneFace({ turning, speaking, panels: shown, forced, held });
+  // a held board keeps the face it had while he is answered (a follow-up
+  // changes it in place, mockup 126); his own tap on the count row still wins
+  const face = phoneFace({ turning, speaking, panels: shown, forced: forced || holdFace, held });
+  faceRef.current = face;
   const all = face === 'all';
   const { hero: heroKey, rail } = phoneOrder(ordered.map((p) => p.key));
   const hero = heroKey ? ordered[ordered.length - 1] : null;
@@ -599,7 +636,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
           <div key={heroKey} className="nv-ph-heroin" role="button" tabIndex={0} aria-label={`${stageEyebrow(hero.card, { today: todayIso() }).tag}. Tap to open`}
             onClick={(e) => { if (e.target.closest('button, a, input, label')) return; openIt(hero.key, e.currentTarget); }}
             onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openIt(hero.key, e.currentTarget); } }}>
-            <HeroFit><PhonePanel card={hero.card} decide={decideOf(hero.card)} T={T} /></HeroFit>
+            <HeroFit><PhonePanel card={shownCard(hero)} decide={decideOf(hero.card)} T={T} /></HeroFit>
           </div>
         )}
       </div>
@@ -624,7 +661,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
                   ...(bigKey === p.key && bigTo ? { '--bx': `${bigTo.dx}px`, '--by': `${bigTo.dy}px`, '--bk': bigTo.k } : null) }}
                 onClick={(e) => openIt(p.key, e.currentTarget)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(p.key, e.currentTarget); } }}>
-                <div className="mi"><PhonePanel card={p.card} still T={T} refFn={(el) => { if (el) measureRefs.current.set(p.key, el); else measureRefs.current.delete(p.key); }} /></div>
+                <div className="mi"><PhonePanel card={shownCard(p)} still T={T} refFn={(el) => { if (el) measureRefs.current.set(p.key, el); else measureRefs.current.delete(p.key); }} /></div>
               </div>
             );
           })}
@@ -648,7 +685,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
                 style={{ '--h': stageHue(p.card, panelHead(p.card).hue), transform: `translate3d(${railX(Math.max(0, at))}px, 0, 0)` }}
                 onClick={(e) => openIt(p.key, e.currentTarget)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(p.key, e.currentTarget); } }}>
-                {inr && <div className="mi"><PhonePanel card={p.card} still T={T} /></div>}
+                {inr && <div className="mi"><PhonePanel card={shownCard(p)} still T={T} /></div>}
               </div>
             );
           })}
@@ -664,7 +701,7 @@ export function PhoneStage({ T, S: S0, st, said, close = null, core = null, glas
           <div className="nv-ph-scrim" onClick={closeOpen} aria-hidden="true" data-sheet-close="" />
           {openP && (
         <div ref={openRef} className="nv-ph-open" role="dialog" aria-modal="true" data-sheet="root" aria-label={stageEyebrow(openP.card, { today: todayIso() }).tag} style={{ '--h': stageHue(openP.card, panelHead(openP.card).hue) }}>
-          <PhonePanel card={openP.card} open decide={decideOf(openP.card)} T={T} onDiscuss={() => { closeOpen(); }} />
+          <PhonePanel card={shownCard(openP)} open decide={decideOf(openP.card)} T={T} onDiscuss={() => { closeOpen(); }} />
           <button type="button" className="nv-ph-x" aria-label="Close" onClick={closeOpen} data-sheet-close=""><Gl d={X_D} /></button>
         </div>
           )}

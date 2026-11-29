@@ -1,4 +1,6 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CountUp } from './CountUp.jsx';
+import { NumberRoll } from './NumberRoll.jsx';
 import { MediaImg } from './MediaImg.jsx';
 
 // THE STAGE'S PANEL FORMS (mockup 114, round two). Drawn only on the Mac
@@ -11,19 +13,71 @@ import { MediaImg } from './MediaImg.jsx';
 const decimals = (s) => (String(s).split('.')[1] || '').length;
 // `still`: the figure as it stands, no arrival count (the phone's small
 // copies and its See-all grid show the panel finished, as mockup 114 does)
+// A FIGURE THAT CHANGES IN PLACE ROLLS (mockup 126's follow-up: "figure
+// rolls 640 ms --nv-spring-snappy"): once the panel's value changes, the
+// odometer takes over from the figure that was on screen
+const numOf = (v) => Number(String(v).replace(/,/g, ''));
 const Num = ({ value, still = false }) => {
-  const n = Number(String(value).replace(/,/g, ''));
+  const n = numOf(value);
+  const prev = useRef(n);
+  const [from, setFrom] = useState(null);
+  useLayoutEffect(() => {
+    if (from == null && Number.isFinite(prev.current) && Number.isFinite(n) && prev.current !== n) setFrom(prev.current);
+    prev.current = n;
+  }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!Number.isFinite(n)) return <>{value}</>;
   const d = decimals(value);
   const fmt = (x) => x.toLocaleString('en-AU', { minimumFractionDigits: d, maximumFractionDigits: d });
+  if (from != null) return <NumberRoll value={n} from={from} format={fmt} />;
   if (still) return <>{fmt(n)}</>;
   return <CountUp value={n} fromZero format={fmt} />;
 };
+
+// WORDS THAT CHANGE IN PLACE blur out and back (mockup 126's follow-up:
+// 150 ms out to 2 px of blur, the new words in over 220 ms on --nv-ease;
+// reduced motion dips to .2 and back in 100 ms each, no blur). The first
+// paint shows the words still; only a change moves.
+const EASE = 'cubic-bezier(.32, .72, 0, 1)';
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export function Swap({ text, className = '' }) {
+  const [shown, setShown] = useState(text);
+  const ref = useRef(null);
+  const out = useRef(null);
+  const entering = useRef(false);
+  useEffect(() => {
+    if (text === shown && !out.current) return;
+    const el = ref.current;
+    if (!el || typeof el.animate !== 'function') { setShown(text); return; }
+    const rm = reduced();
+    out.current?.cancel();
+    const a = el.animate(rm ? [{ opacity: 1 }, { opacity: 0.2 }] : [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(2px)' }],
+      { duration: rm ? 100 : 150, easing: rm ? 'linear' : EASE, fill: 'forwards' });
+    out.current = a;
+    a.onfinish = () => { entering.current = true; setShown(text); };
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!entering.current) return;
+    entering.current = false;
+    const el = ref.current;
+    const rm = reduced();
+    el?.animate?.(rm ? [{ opacity: 0.2 }, { opacity: 1 }] : [{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0px)' }],
+      { duration: rm ? 100 : 220, easing: rm ? 'linear' : EASE });
+    out.current?.cancel();
+    out.current = null;
+  }, [shown]);
+  return <span ref={ref} className={`nv-swap${className ? ` ${className}` : ''}`}>{shown}</span>;
+}
 const Ic = ({ d }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 
 export function StageForm({ f, decide = null, onDiscuss = null, records = null, onRecordAct = null, still = false }) {
+  // once its values have changed in place (a follow-up, mockup 126), the
+  // bars reshape on the move's own timing, not the arrival's
+  const sig = f.rows ? f.rows.map((r) => r.pct).join(',') : '';
+  const was = useRef(sig);
+  const [re, setRe] = useState(false);
+  useLayoutEffect(() => { if (!re && sig !== was.current) setRe(true); was.current = sig; }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const body = formBody(f, decide, onDiscuss, records, onRecordAct, still);
-  return body ? <div className="nv-mac-sform" data-form={f.form}>{body}</div> : null;
+  return body ? <div className="nv-mac-sform" data-form={f.form} data-re={re ? '' : undefined}>{body}</div> : null;
 }
 
 function formBody(f, decide, onDiscuss, records, onRecordAct, still) {
@@ -40,8 +94,8 @@ function formBody(f, decide, onDiscuss, records, onRecordAct, still) {
       // one rule for both (novaMac.css .sfig)
       return (
         <>
-          <div className="sfig"><span className="num"><Num value={f.value} still={still} /></span>{f.unit && <span className="unit">{f.unit}</span>}</div>
-          {f.small && <small className="sfsmall">{f.small}</small>}
+          <div className="sfig"><span className="num"><Num value={f.value} still={still} /></span>{f.unit && <span className="unit"><Swap text={f.unit} /></span>}</div>
+          {f.small && <small className="sfsmall"><Swap text={f.small} /></small>}
           {f.spark && <svg className="trend" viewBox="0 0 280 84" preserveAspectRatio="none" aria-hidden="true"><path className="area" d={f.spark.area} /><path className="ln" pathLength="1" d={f.spark.d} /><circle cx={f.spark.end[0]} cy={f.spark.end[1]} r="4" /></svg>}
         </>
       );
@@ -53,14 +107,14 @@ function formBody(f, decide, onDiscuss, records, onRecordAct, still) {
           <>
             <div className="sfig">
               <span className="num"><Num value={f.fig} still={still} /></span>
-              {f.unit && <span className="unit">{f.unit}</span>}
-              {f.goal && <span className="leg"><i />{f.goal}</span>}
+              {f.unit && <span className="unit"><Swap text={f.unit} /></span>}
+              {f.goal && <span className="leg"><i /><Swap text={f.goal} /></span>}
             </div>
             <div className="sbars" style={f.target != null ? { '--t': f.target } : undefined}>
-              {f.rows.map((r, i) => <i key={i} style={{ '--i': i, ...(r.hue ? { '--c': r.hue } : {}) }}><b style={{ '--s': r.pct / 100 }} /><u>{r.name}</u></i>)}
+              {f.rows.map((r, i) => <i key={i} style={{ '--i': i, ...(r.hue ? { '--c': r.hue } : {}) }}><b style={{ '--s': r.pct / 100 }} /><u><Swap text={r.name} /></u></i>)}
               {f.target != null && <span className="tgt" aria-hidden="true" />}
             </div>
-            {f.line && <p className="sline">{f.line}</p>}
+            {f.line && <p className="sline"><Swap text={f.line} /></p>}
           </>
         );
       }
