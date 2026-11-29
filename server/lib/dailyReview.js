@@ -193,7 +193,7 @@ function reviewSections(vaultPath, now) {
   add('carryovers', async () => {
     const { makeupContext } = await import('./makeupDay.js');
     const { carryoverContext } = await import('./workoutCarryover.js');
-    const [mk, co] = await Promise.all([makeupContext().catch(() => null), carryoverContext()]);
+    const [mk, co] = await Promise.all([makeupContext().catch(() => null), carryoverContext({ vaultPath })]);
     return [mk, co].filter(Boolean).join(' ') || null; // the day's real plan + recorded debt
   });
   add('weight', async () => {

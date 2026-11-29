@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { joinsSession, dayLine } from '../../src/makeupJoin.js';
 
 // Carry-overs — exercises Hayden didn't get to in a session, pushed forward
 // to another day so the week's work still lands. Deliberately operational
@@ -54,16 +55,51 @@ export async function listCarryovers() {
 // One formatted line of recorded training debt for agent contexts — the sweep
 // found every reasoning surface blind to carry-overs while the store sat here.
 // Null when there's none (callers skip the section honestly).
-export async function carryoverContext() {
+//
+// TODAY AS ONE LINE (mockup 128, 29 Nov 2026). A make-up of one to three
+// lifts joins the day's one workout at the end (src/makeupJoin.js), so Nova,
+// Coach and the check-in brief it as he will do it: "Legs A, plus 1 lift from
+// Push B", never two facts for one day's training (his 22 Sep report). Given
+// the vault, the weekday's workout is read from his plan; without it the debt
+// line stands alone, as before.
+export async function carryoverContext({ vaultPath = null, now = new Date() } = {}) {
   const list = await listCarryovers();
   if (!list.length) return null;
-  const d = new Date();
+  const d = now;
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const bits = list.map((c) => {
     const status = c.forDate < today ? 'OVERDUE since ' + c.forDate : c.forDate === today ? 'due TODAY' : 'due ' + c.forDate;
-    return `${c.exercises.map((e) => e.name).join(', ')} (from ${c.sourceRoutineName}, ${status})`;
+    const how = c.forDate === today && c.plannedAs !== 'day' ? (joinsSession(c) ? ', joins the end of today\'s session' : ', its own session today') : '';
+    return `${c.exercises.map((e) => e.name).join(', ')} (from ${c.sourceRoutineName}, ${status}${how})`;
   });
-  return `Carried-over exercises (missed work pushed forward — real training debt): ${bits.join('; ')}.`;
+  let line = null;
+  if (vaultPath) {
+    try {
+      const { loadRoutineData, WEEKDAYS: DAYS } = await import('./workouts.js');
+      const data = await loadRoutineData(vaultPath);
+      const day = DAYS[(d.getDay() + 6) % 7];
+      const id = data.schedule?.[day];
+      const r = id && id !== 'active-rest' ? (data.routines || []).find((x) => x.id === id && !x.archived) : null;
+      const said = r ? dayLine(r.name, list.filter((c) => c.forDate === today)) : null;
+      if (said && said !== r.name) line = `TODAY, as one line: ${said}. Say it that way.`;
+    } catch { /* the debt line still stands */ }
+  }
+  return [line, `Carried-over exercises (missed work pushed forward — real training debt): ${bits.join('; ')}.`].filter(Boolean).join(' ');
+}
+
+// "KEEP IT SEPARATE" (mockup 128): a small make-up held apart from the day's
+// session, so it runs on its own after it. And a make-up DAY demoted to plain
+// debt once he ticks a workout beside it in the day sheet (plannedAs null);
+// promoting goes through addCarryover, which merges onto this row.
+export async function setCarryoverFlags(id, { separate, plannedAs } = {}) {
+  const carryovers = await load();
+  const c = carryovers.find((x) => x.id === id);
+  if (!c) throw new Error('carry-over not found');
+  if (separate !== undefined) { if (separate) c.separate = true; else delete c.separate; }
+  if (plannedAs === null) delete c.plannedAs;
+  c.updatedAt = new Date().toISOString();
+  await save(carryovers);
+  return c;
 }
 
 // ONE DATE + ONE SOURCE ROUTINE = ONE ROW.

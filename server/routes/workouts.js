@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { loadExerciseLibrary, addCustomExercise, MUSCLE_GROUPS, TRACKING_TYPES } from '../lib/exercises.js';
 import { canonicalGroup, legacyGroup } from '../lib/muscleSecondary.js';
-import { loadRoutines, loadArchivedRoutines, createRoutine, updateRoutine, deleteRoutine, archiveRoutine, restoreRoutine, reorderRoutines, setScheduleDay, WEEKDAYS } from '../lib/workouts.js';
+import { loadRoutines, loadArchivedRoutines, createRoutine, updateRoutine, deleteRoutine, archiveRoutine, restoreRoutine, reorderRoutines, setRoutineRotation, setScheduleDay, WEEKDAYS } from '../lib/workouts.js';
 import { loadExerciseState } from '../lib/exerciseState.js';
 import { variantFor } from '../lib/sessionPrefill.js';
 import { exerciseRecency } from '../lib/exerciseRecency.js';
@@ -11,7 +11,7 @@ import { startQuickSession } from '../lib/claudeCode.js';
 import { getFitnessGoals, setFitnessGoals, goalsContext } from '../lib/fitnessGoals.js';
 import { profileContext } from '../lib/profile.js';
 import { loadRecentDays } from '../lib/healthData.js';
-import { listCarryovers, addCarryover, rescheduleCarryover, removeCarryover, carryoverContext } from '../lib/workoutCarryover.js';
+import { listCarryovers, addCarryover, rescheduleCarryover, removeCarryover, carryoverContext, setCarryoverFlags } from '../lib/workoutCarryover.js';
 
 // With no history of its own, a lift starts from its most recent grip or
 // width variant (lib/sessionPrefill.js variantFor), carried as startSets +
@@ -323,6 +323,16 @@ export function workoutsRouter(vaultPath) {
     }
   });
 
+  // Edit on Train (mockup 128): show, hide and his own order for the tiles
+  router.post('/workouts/routines/rotation', async (req, res) => {
+    try {
+      const { exercises } = await loadExerciseLibrary(vaultPath);
+      res.json({ routines: await setRoutineRotation(vaultPath, exercises, req.body?.changes) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/workouts/routines/:id/archive', async (req, res) => {
     try {
       const { exercises } = await loadExerciseLibrary(vaultPath);
@@ -545,6 +555,16 @@ export function workoutsRouter(vaultPath) {
     }
   });
 
+  // "Keep it separate", and a make-up day demoted to plain debt (mockup 128)
+  router.post('/workouts/carryovers/:id/flags', async (req, res) => {
+    try {
+      const b = req.body || {};
+      res.json({ carryover: await setCarryoverFlags(req.params.id, { separate: b.separate === undefined ? undefined : !!b.separate, plannedAs: b.plannedAs === null ? null : undefined }) });
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.delete('/workouts/carryovers/:id', async (req, res) => {
     try {
       res.json(await removeCarryover(req.params.id));
@@ -670,7 +690,7 @@ export function workoutsRouter(vaultPath) {
         { label: 'carry-overs', load: async () => {
           // the gap the program leaves is RECORDED — a quick session should
           // reach for the carried-over work first, not guess at it
-          const co = await carryoverContext();
+          const co = await carryoverContext({ vaultPath });
           return co ? co + ' Consider building the session around clearing what is due or overdue.' : null;
         } },
         { label: 'recent sessions', load: async () => {

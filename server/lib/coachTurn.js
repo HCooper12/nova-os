@@ -419,7 +419,7 @@ async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liv
         const { makeupContext } = await import('./makeupDay.js');
         const mk = await makeupContext();
         if (mk) parts.push(mk);
-        const co = await carryoverContext();
+        const co = await carryoverContext({ vaultPath });
         if (co) parts.push(co);
       } catch { failures.push('carryovers'); }
       try {

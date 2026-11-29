@@ -144,6 +144,10 @@ export async function loadRoutines(vaultPath, exercises) {
       id: r.id,
       name: r.name,
       createdAt: r.createdAt,
+      // his own call on whether Train leads with it (mockup 128): absent until
+      // he makes one, when the weekly plan decides
+      ...(r.rotation === 'in' || r.rotation === 'out' ? { rotation: r.rotation } : {}),
+      ...(Number.isFinite(r.rotationRank) ? { rotationRank: r.rotationRank } : {}),
       exercises: r.exercises.map((entry) => resolveExercise(entry, exercisesById)),
     })),
     schedule,
@@ -286,6 +290,39 @@ export async function reorderRoutines(vaultPath, exercises, ids) {
     }
     const routines = [...ids.map((id) => live.find((r) => r.id === id)), ...data.routines.filter((r) => r.archived)];
     await persist(vaultPath, { routines, schedule: data.schedule }, exercisesById);
+  });
+}
+
+// YOUR ROTATION FIRST (mockup 128, his answer 29 Nov 2026: "Give me more
+// customisability to open, move, hide, etc them"). Train leads with the
+// routines his week names; Edit can show any other one up there (`in`), hide
+// one into "Other routines" (`out`) or put the leading tiles in his own order
+// (`rank`). A routine he never touched carries no field, so the weekly plan
+// still decides it. Hiding is not archiving: the week, Coach and every reader
+// see a hidden routine exactly as before.
+// `changes`: [{ id, rotation?: 'in' | 'out' | null, rank?: number | null }]
+export async function setRoutineRotation(vaultPath, exercises, changes) {
+  const exercisesById = new Map(exercises.map((e) => [e.id, e]));
+  if (!Array.isArray(changes) || !changes.length) throw new Error('changes must be a non-empty array');
+  return withWriteLock(async () => {
+    const data = await getData(vaultPath);
+    const routines = data.routines.map((r) => ({ ...r }));
+    for (const c of changes) {
+      const r = routines.find((x) => x.id === c?.id && !x.archived);
+      if (!r) throw new Error(`unknown routine id ${c?.id}`);
+      if (c.rotation !== undefined) {
+        if (c.rotation === 'in' || c.rotation === 'out') r.rotation = c.rotation;
+        else if (c.rotation === null) delete r.rotation;
+        else throw new Error('rotation must be in, out or null');
+      }
+      if (c.rank !== undefined) {
+        if (c.rank === null) delete r.rotationRank;
+        else if (Number.isInteger(c.rank) && c.rank >= 0 && c.rank < 1000) r.rotationRank = c.rank;
+        else throw new Error('rank must be a whole number');
+      }
+    }
+    await persist(vaultPath, { routines, schedule: data.schedule }, exercisesById);
+    return routines.filter((r) => !r.archived).map((r) => ({ id: r.id, rotation: r.rotation || null, rank: Number.isFinite(r.rotationRank) ? r.rotationRank : null }));
   });
 }
 
