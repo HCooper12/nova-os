@@ -11,6 +11,17 @@ the session log at the foot is append-only.
 
 ---
 
+## 30 Nov 2026 (speed and display session): MOCKUP 126 SLICE 1 AND THE CHART PANELS PUSHED (0eb1f087, deploy 46319451925 green, served bundle checked); NOT YET SEEN ON HIS PHONE
+
+- **GOAL:** his 22 Nov ask (the Jarvis and Rose reels): displays he drives by voice. Record: `design/SPEED-DISPLAY-STUDY.md` section 4.4.
+- **DONE:** slice 1 of mockup 126 (silent enlarge 1.4x and put back, heard line, honest miss "There's no map up.", arrival out of blur, recall as a board "It's up.", reduced motion); bars panels that are a series over time lead with their mean and a goal legend, the claim one line under the bars; sparkline area fill.
+- **HIS CALLS 30 Nov:** figure first with the sentence kept under the bars; the Mac keeps mockup 114's panel placement; "It's up." on the Mac may clear when hands-free reopens the mic (the mockup holds it; he chose to leave it).
+- **VERIFIED:** clean copy of main: lint 0 errors, build green, guard unchanged, server 6039 pass / 0 fail / 4 skipped. WebKit 402, 375 and Mac 1440 on a scratch copy of his data (Summary, Command, glass from memory; tab order and accessibility defaults): 37 pairs in the session scratchpad `proof-C/pairs`. Served `assets/index-CcQJq3i_.js` contains `sfig`, `sbars`, the miss line and "It's up.".
+- **ASSUMED:** the look and timing on his iPhone and Mac.
+- **OPEN (slice 2, his yes 30 Nov):** side by side; the follow-up that changes a panel in place; the steps sparkline figure still the old 44 px style (mockup 40 px rounded); "the steps ring" matches the sparkline because the ring panel has no name. Only the protein week gets the big figure (no bars card carries a `unit`; the rest are categorical).
+- **ALSO OPEN:** read the row 6 turn instrument's network and stall fields from his real turns now that it is served; re-run `node scripts/slow-reads.mjs`. Delete `~/Projects/.nova-os-stray-2026-11-23*` (his yes) if Nova has run clean since 23 Nov.
+- **NEXT ACTION:** he fully closes and reopens Nova, asks for something with a chart, then says "make that bigger" and "put it back".
+
 ## 30 Nov 2026, close (claude.ai session 01XSEt9h, Train and muscle map): ROTATION, MAKE-UP BESIDE A WORKOUT, THE LIFT GLANCE AND 20 BODY DIAGRAMS ARE PUSHED AND SERVED; NOT SEEN ON HIS PHONE
 
 - **GOAL:** his 29 Nov Train report (routines he uses lead; a make-up sits beside a planned workout), then every lift visible at a glance in a session, then map the exercises missing from the muscle map, accurately and on evidence.
