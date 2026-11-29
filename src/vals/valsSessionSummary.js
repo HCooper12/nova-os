@@ -52,6 +52,8 @@ function setWords(tt, s) {
   const w = tt === 'weighted_bodyweight_reps' ? `+${fmtKg(s.weight)}` : fmtKg(s.weight);
   return `${w} × ${Number(s.reps) || 0}${isTimeLift(tt) ? ' s' : ''}`;
 }
+// a logged set with its unit, as the glance panel lists it: "60 kg × 8"
+const setKg = (tt, s) => (isBodyweightLift(tt) ? setWords(tt, s) : setWords(tt, s).replace(' × ', ' kg × '));
 function pillWords(tt, s, many) {
   if (!many) return setWords(tt, s);
   return isBodyweightLift(tt) || isTimeLift(tt) ? String(Number(s.reps) || 0) : `${fmtKg(s.weight)}×${Number(s.reps) || 0}`;
@@ -161,14 +163,41 @@ export function valsSessionSummary(app, ctx, v) {
     return lead ? muscleVar(lead) : 'var(--nv-cy)';
   };
   const fromOf = (x) => (x?.joinedFrom ? { label: `${x.joinedFrom.routineName} make-up`, hue: hueOfRoutine(x.joinedFrom.routineName) } : null);
-  const dots = exs.map((x, i) => ({
-    key: `${x.exerciseId}-${i}`,
-    join: !!x.joinedFrom && !exs[i - 1]?.joinedFrom,
-    name: x.name,
-    state: x.skipped ? 'skipped' : i === exIdx ? 'now' : (x.sets || []).length && x.sets.every((s) => s.done) ? 'done' : 'todo',
-  }));
+  // EVERY LIFT AT A GLANCE (mockup 130 X, his pick 29 Nov 2026): the "3 of
+  // 9" counter opens a panel of every lift today, what he lifted (or last
+  // time), its sets, the make-up under its divider; a row goes to that lift.
+  // It replaces the row of dots, which only showed for 8 lifts or fewer.
+  const glanceOpen = !!ui('sessionSumGlance');
+  const closeGlance = () => app.setState({ sessionSumGlance: null });
+  const glance = {
+    open: glanceOpen,
+    toggle: () => app.setState({ sessionSumGlance: glanceOpen ? null : true, sessionSumPad: null }),
+    close: closeGlance,
+    sets: `${ticked} of ${total} sets`,
+    reorder: () => app.setState({ sessionSumGlance: null, sessionSumSheet: 'order', sessionSumPad: null }),
+    rows: exs.map((x, i) => {
+      const xt = x.trackingType || 'weight_reps';
+      const xs = x.sets || [];
+      const did = xs.filter((z) => z.done);
+      const now = i === exIdx;
+      // the mockup's words: "70 kg × 12, 10" at one weight, else each set
+      const ls = x.last?.sets || [];
+      const last = !ls.length ? null : isBodyweightLift(xt) || new Set(ls.map((z) => shownKg(z.weight))).size === 1 ? lastWords(xt, ls) : ls.map((z) => setKg(xt, z)).join(' · ');
+      return {
+        key: `${x.exerciseId}-${i}`, name: x.name, now, skipped: !!x.skipped,
+        done: !now && !x.skipped && xs.length > 0 && did.length === xs.length,
+        hue: muscleVar(rows[i]?.muscleGroup),
+        makeup: fromOf(x),
+        // the divider over the first lift of a joined make-up
+        divider: x.joinedFrom && exs[i - 1]?.joinedFrom?.carryoverId !== x.joinedFrom.carryoverId ? fromOf(x) : null,
+        line: x.skipped ? 'Skipped today' : did.length ? did.map((z) => setKg(xt, z)).join(' · ') : last ? `last ${last}` : 'First time',
+        count: now ? 'Now' : x.skipped ? '' : `${did.length} / ${xs.length}`,
+        go: () => app.setState({ sessionSumLift: i, sessionSumSel: null, sessionSumPad: null, sessionSumGlance: null }),
+      };
+    }),
+  };
   const rail = {
-    index: exIdx, count: exs.length, dots,
+    index: exIdx, count: exs.length, glance,
     prev: exIdx > 0 ? { name: exs[exIdx - 1].name, go: () => go(exIdx - 1) } : null,
     next: exIdx < exs.length - 1 ? { name: exs[exIdx + 1].name, go: () => go(exIdx + 1) } : null,
   };
@@ -683,7 +712,7 @@ export function valsSessionSummary(app, ctx, v) {
       fresh,
       adopt: () => app.setState({
         sessionSumKey: sessionKey, sessionSumLift: null, sessionSumSel: null, sessionSumPad: null,
-        sessionRest: null, sessionSumVoice: null, sessionSumReceipt: null, sessionSumSheet: null,
+        sessionRest: null, sessionSumVoice: null, sessionSumReceipt: null, sessionSumSheet: null, sessionSumGlance: null,
       }),
       title: session.routineName,
       editing,

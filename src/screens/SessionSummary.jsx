@@ -191,6 +191,8 @@ export function SessionSummary({ v, parts }) {
 
   const minutes = S.minutes;
   const sh = S.sheet;
+  // the counter the glance panel grows out of (mockup 130 X)
+  const ofbRef = useRef(null);
   return (
     <div style={v.wrapWorkouts} data-screen-label="Workouts" className={`nv-ss${padOpen ? ' padup' : ''}`}>
       <div ref={pageRef} className="nv-ss-page" style={top != null ? { '--ss-top': `${top}px` } : undefined}>
@@ -211,13 +213,14 @@ export function SessionSummary({ v, parts }) {
             <Interactive as="button" type="button" className="nv-ss-fin" onClick={S.openFinish}>{S.finishLabel}</Interactive>
           </div>
         </header>
-        <RailCard S={S} />
+        <RailCard S={S} ofbRef={ofbRef} />
         {S.set ? <SetCard S={S} rs={rs} /> : S.skipped ? <SkippedCard S={S} /> : S.allDone ? <DoneCard S={S} rs={rs} /> : null}
         {S.voice && <VoiceLine vo={S.voice} />}
         {S.week && <WeekTray model={S.week} />}
       </div>
       {S.receipt && <Receipt r={S.receipt} />}
       {S.pad && <Pad p={S.pad} />}
+      <Glance g={S.rail.glance} anchorRef={ofbRef} />
       {sh.more && <MoreSheet s={sh.more} />}
       {sh.order && <OrderSheet s={sh.order} />}
       {sh.pain && <PainSheet s={sh.pain} />}
@@ -277,15 +280,20 @@ function WeekTray({ model }) {
 }
 
 // ============================================================ the rail ==
-// One lift, its neighbours a swipe away (and a tap: ‹ ›). The dots say
-// where by SHAPE: filled for done, the bar for now, hollow to come, struck
+// One lift, its neighbours a swipe away (and a tap: ‹ ›). The counter
+// between the arrows opens every lift (Glance, below), which says where by
+// SHAPE: a tick for done, a ring for now, a dashed box for a make-up, struck
 // for skipped, so colour never has to.
-function RailCard({ S }) {
+function RailCard({ S, ofbRef }) {
   const L = S.lift;
   const R = S.rail;
   const cardRef = useRef(null);
   const drag = useRef(null);
   const [dir, setDir] = useState(0);
+  // a lift reached any other way (a row in the glance panel, the tick moving
+  // on) slides in from its side, as a swipe's does (mockup 130)
+  const [seen, setSeen] = useState(R.index);
+  if (seen !== R.index) { setSeen(R.index); setDir(R.index > seen ? 1 : -1); }
   const go = (to, d) => { if (!to) return; setDir(d); to.go(); };
   // the card goes home on a spring that leaves at the finger's speed
   // (settleSpring.js), then rests as the old transition left it
@@ -358,10 +366,13 @@ function RailCard({ S }) {
         <div key={L.key} className={`nv-ss-xin${dir > 0 ? ' fromr' : dir < 0 ? ' froml' : ''}`}>
           <div className="nv-ss-xtop">
             <button type="button" className="nv-ss-nav" onClick={() => go(R.prev, -1)} disabled={!R.prev} aria-label={R.prev ? `Previous lift: ${R.prev.name}` : 'This is the first lift'}><Ico p={P.left} cls="thick" /></button>
-            <span className="nv-ss-xdots" aria-hidden="true">
-              {R.count <= 8 && R.dots.map((d) => <i key={d.key} className={`${d.state}${d.join ? ' join' : ''}`} />)}
-            </span>
-            <span className="nv-ss-xof">{R.index + 1} of {R.count}</span>
+            {/* MOCKUP 130 X: the counter opens every lift today */}
+            <button ref={ofbRef} type="button" className="nv-ss-ofb" onClick={() => { haptic('tick'); R.glance.toggle(); }}
+              aria-haspopup="dialog" aria-expanded={R.glance.open} aria-label={`Every lift today: ${R.index + 1} of ${R.count}`}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8" /><circle cx="2.4" cy="4" r=".6" /><circle cx="2.4" cy="8" r=".6" /><circle cx="2.4" cy="12" r=".6" /></svg>
+              {R.index + 1} of {R.count}
+              <svg className="cv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+            </button>
             <button type="button" className="nv-ss-nav" onClick={() => go(R.next, 1)} disabled={!R.next} aria-label={R.next ? `Next lift: ${R.next.name}` : 'This is the last lift'}><Ico p={P.right} cls="thick" /></button>
             {!L.skipped && !L.adhoc && (
               <button type="button" className="nv-ss-skipl" onClick={L.skip}><Ico p={P.skip} size={14} /><span>Skip this lift</span></button>
@@ -399,6 +410,78 @@ function RailCard({ S }) {
           </div>
         </div>
       </article>
+    </div>
+  );
+}
+
+// ================================================ every lift at a glance ==
+// MOCKUP 130 X (his pick, 29 Nov 2026). The counter grows a glass panel down
+// over the card: every lift today, what he lifted or last time, its sets,
+// the make-up under its divider. A row folds it back onto that lift; Reorder
+// opens Order of lifts. The panel stays mounted while it folds away, so the
+// close is acted out too. The root is the full-screen layer the back swipe
+// moves and clicks (edgeBack.js), so it closes like every sheet.
+function Glance({ g, anchorRef }) {
+  const [shown, setShown] = useState(g.open);
+  const [on, setOn] = useState(false);
+  const [pos, setPos] = useState(null);
+  const panelRef = useRef(null);
+  const closeRef = useRef(g.close);
+  useLayoutEffect(() => { closeRef.current = g.close; });
+  useLayoutEffect(() => {
+    if (g.open) {
+      // anchored under the counter's row, as wide as the card it grew from
+      const b = anchorRef.current;
+      const row = b?.closest('.nv-ss-xtop');
+      const card = b?.closest('.nv-ss-xcard');
+      if (row && card) {
+        const r = row.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        setPos({ top: Math.round(r.bottom), left: Math.round(c.left), width: Math.round(c.width) });
+      }
+      setShown(true);
+      // one frame folded, then open, so the clip has somewhere to grow from
+      let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setOn(true)); });
+      return () => cancelAnimationFrame(id);
+    }
+    setOn(false);
+    const t = setTimeout(() => setShown(false), 300);
+    return () => clearTimeout(t);
+  }, [g.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!g.open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
+    document.addEventListener('keydown', onKey);
+    const panel = panelRef.current;
+    panel?.focus({ preventScroll: true });
+    const back = anchorRef.current;
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (panel?.contains(document.activeElement)) back?.focus({ preventScroll: true });
+    };
+  }, [g.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!shown && !g.open) return null;
+  const style = pos ? { top: pos.top, left: pos.left, width: pos.width, maxHeight: `min(610px, calc(100dvh - ${pos.top}px - 82px))` } : undefined;
+  return (
+    <div role="dialog" aria-modal={g.open ? 'true' : undefined} aria-label="Every lift today" className="nv-ss-glayer" data-on={on ? '' : undefined}
+      style={{ zIndex: 111 }} onClick={g.close}>
+      <span className="nv-ss-gscrim" aria-hidden="true" />
+      <div ref={panelRef} data-sheet="" className="nv-liquid nv-liquid-thick nv-sum-sheet nv-ss-glance" tabIndex={-1} style={style} onClick={(e) => e.stopPropagation()}>
+        <div className="nv-ss-gh"><b>Today's lifts</b><span>{g.sets}</span><button type="button" onClick={g.reorder}>Reorder</button></div>
+        {g.rows.map((r, i) => (
+          <Fragment key={r.key}>
+            {r.divider && <p className="nv-ss-divl nv-ss-gdiv" style={{ '--h': r.divider.hue }}>{r.divider.label}</p>}
+            <button type="button" onClick={r.go} aria-current={r.now ? 'step' : undefined}
+              className={`nv-ss-gr${r.done ? ' done' : ''}${r.now ? ' now' : ''}${r.makeup ? ' mku' : ''}${r.skipped ? ' skipped' : ''}`}
+              style={{ '--h': r.hue, '--mk': r.makeup?.hue, '--i': i }}>
+              <span className="mk" aria-hidden="true">{r.done ? '✓' : ''}</span>
+              <span className="nm">{r.name}</span>
+              <span className="ct">{r.count}</span>
+              <span className="sv">{r.line}</span>
+            </button>
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }

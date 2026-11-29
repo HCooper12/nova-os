@@ -6081,7 +6081,7 @@ export default class App extends Component {
       sessionCancelConfirm: false,
       workoutSessionSavedAt: startedAt,
       sessionSumKey: String(startedAt), sessionSumLift: null, sessionSumSel: null, sessionSumPad: null,
-      sessionRest: null, sessionSumVoice: null, sessionSumReceipt: null, sessionSumSheet: null,
+      sessionRest: null, sessionSumVoice: null, sessionSumReceipt: null, sessionSumSheet: null, sessionSumGlance: null,
     });
   }
   // cockpit: exercise-level fields (note / anomaly / pain) — same immutable
