@@ -43,6 +43,24 @@ function formBody(f, decide, onDiscuss, records, onRecordAct, still) {
         </>
       );
     case 'bars':
+      // a series over time leads with its mean (mockup 126 .fig, .bars, .tgt,
+      // .leg); the claim is one smaller line under the bars
+      if (f.fig != null) {
+        return (
+          <>
+            <div className="sfig">
+              <span className="num"><Num value={f.fig} still={still} /></span>
+              {f.unit && <span className="unit">{f.unit}</span>}
+              {f.goal && <span className="leg"><i />{f.goal}</span>}
+            </div>
+            <div className="sbars" style={f.target != null ? { '--t': f.target } : undefined}>
+              {f.rows.map((r, i) => <i key={i} style={{ '--i': i, ...(r.hue ? { '--c': r.hue } : {}) }}><b style={{ '--s': r.pct / 100 }} /><u>{r.name}</u></i>)}
+              {f.target != null && <span className="tgt" aria-hidden="true" />}
+            </div>
+            {f.line && <p className="sline">{f.line}</p>}
+          </>
+        );
+      }
       return (
         <>
           <div className={`bars${f.target != null ? ' tgt' : ''}`} style={f.target != null ? { '--t': `${f.target}%` } : undefined}>

@@ -34,13 +34,20 @@ test('protein bars: gold, a dashed target only where the card states one, and th
   assert.equal(b.form, 'bars');
   assert.equal(b.hue, 'var(--nv-gold)');
   assert.ok(Math.abs(b.target - (140 / 166) * 100) < 1);
-  assert.equal(b.title, 'Under the line twice');
+  // a week of days leads with its mean (mockup 126); the claim is the line under the bars
+  assert.equal(b.title, '');
+  assert.equal(b.line, 'Under the line twice');
+  assert.equal(b.fig, '140', 'the mean of 150, 98, 160, 166, 104, 146, 158 at whole grams');
+  assert.equal(b.unit, 'g', 'the unit the label states');
+  assert.equal(b.goal, '140 g goal');
   assert.equal(b.meta, 'this week');
-  assert.equal(b.legend, 'dashed line is the daily target');
+  assert.equal(b.legend, '', 'the legend says what the dashed line is');
   const plain = stageForm({ kind: 'bars', label: 'Protein this week', bars, foot: '5 of 7 days cleared it' });
   assert.equal(plain.target, null, 'no target stated: no line drawn');
-  assert.equal(plain.title, '', 'and no claim');
-  assert.equal(plain.foot, '5 of 7 days cleared it');
+  assert.equal(plain.goal, '', 'and no legend');
+  assert.equal(plain.unit, '', 'no unit stated: none shown');
+  assert.equal(plain.fig, '140');
+  assert.equal(plain.line, '5 of 7 days cleared it', 'no claim: the card\'s own foot');
   assert.equal(stageForm({ kind: 'bars', bars: [{ name: 'W1', value: 7, pct: 88 }, { name: 'Now', value: 6, pct: 75 }] }).meta, '2 weeks');
 });
 
@@ -123,8 +130,40 @@ test('a talk with a proven moment takes the video form with its chip; the bars u
   assert.equal(stageForm({ kind: 'media', title: 'No moment' }).form, null);
   const b = stageForm({ kind: 'bars', label: 'Protein this week', target: 140, targetPct: 84.3, bars: [{ name: 'M', value: 150, pct: 90 }, { name: 'T', value: 98, pct: 59 }] });
   assert.equal(b.target, 84.3);
-  assert.equal(b.title, 'Under the line once');
+  assert.equal(b.line, 'Under the line once');
+  assert.equal(b.goal, '140 goal', 'a target with no stated unit: the number and goal only');
 });
+
+test('series bars lead with their mean, at the resolution of their own values; categorical bars do not', () => {
+  const sleep = stageForm({ kind: 'bars', label: 'Sleep this week', unit: 'h', target: 7.5,
+    bars: [7.1, 6.4, 7.8, 6.9, 7.3, 8.2, 7.6].map((value, i) => ({ name: 'MTWTFSS'[i], value, pct: Math.round((value / 9) * 100) })) });
+  assert.deepEqual([sleep.fig, sleep.unit, sleep.goal, sleep.line], ['7.3', 'h', '7.5 h goal', 'Under the line four times']);
+  // at most one decimal, however finely the values are written
+  const fine = stageForm({ kind: 'bars', bars: [{ name: '11-24', value: 1.234, pct: 50 }, { name: '11-25', value: 2.3456, pct: 100 }] });
+  assert.equal(fine.fig, '1.8');
+  // whole values give a whole mean (rounded, never truncated)
+  const whole = stageForm({ kind: 'bars', bars: [{ name: 'W1', value: 7, pct: 88 }, { name: 'W2', value: 8, pct: 100 }] });
+  assert.equal(whole.fig, '8', 'the mean 7.5 shown at whole numbers rounds to 8');
+  // a protein week as server/lib/findingCards.js builds it: dated names
+  const dated = stageForm({ kind: 'bars', label: 'Protein vs your 150g floor', target: 150, targetPct: 90,
+    bars: [{ name: '11-24', value: 151, pct: 91, tone: 'good' }, { name: '11-25', value: 120, pct: 72, tone: 'warn' }, { name: '11-26', value: 166, pct: 100, tone: 'good' }] });
+  assert.deepEqual([dated.fig, dated.unit, dated.goal, dated.meta, dated.line], ['146', 'g', '150 g goal', '3 days', 'Under the line once']);
+  assert.ok(dated.rows.every((r) => !r.low), 'no bar is dimmed: the line says which are under');
+  // a bar with no value: no mean is honest, so the old form stays
+  const gap = stageForm({ kind: 'bars', bars: [{ name: 'M', value: 7, pct: 80 }, { name: 'T', value: null, pct: 2 }, { name: 'W', value: 8, pct: 100 }] });
+  assert.equal(gap.form, 'bars');
+  assert.equal(gap.fig, undefined);
+  // the program audit's toned categories: no mean, today's form unchanged
+  const audit = stageForm({ kind: 'bars', label: 'PROGRAM AUDIT · WEEK OF 2026-11-09', bars: [{ name: 'Decide', value: 1, tone: 'warn', pct: 20 }, { name: 'Clean', value: 5, tone: 'good', pct: 100 }] });
+  assert.equal(audit.fig, undefined);
+  assert.equal(audit.meta, '');
+  // and two categories with a target keep their claim as the title
+  const cat = stageForm({ kind: 'bars', label: 'Calories on training days', target: 2800, bars: [{ name: 'You eat', value: 2400, pct: 86 }, { name: 'Target', value: 2800, pct: 100 }] });
+  assert.equal(cat.fig, undefined);
+  assert.equal(cat.title, 'Under the line once');
+  assert.equal(cat.legend, 'dashed line is the daily target');
+});
+
 
 // the instruments as server/lib/instruments.js builds them (round four)
 const W = (steps) => ({ kind: 'instrument', instrument: 'week', data: { ok: true, floor: 8000, total: steps.reduce((a, b) => a + (b || 0), 0), series: steps.map((s, i) => ({ date: `2026-11-0${i + 4}`, label: 'MTWTFSS'[i], steps: s, today: i === 6 })) } });

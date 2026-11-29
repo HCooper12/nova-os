@@ -227,6 +227,7 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
    hero as it lands, the small copies and the grid finished, the open one whole ---- */
 .nv-ph-hero .nv-mac-sform .ring .fg, .nv-ph-mini.in .nv-mac-sform .ring .fg, .nv-ph-c.in .nv-mac-sform .ring .fg, .nv-ph-open .nv-mac-sform .ring .fg { stroke-dashoffset: calc(100 - var(--v)); }
 .nv-ph-hero .nv-mac-sform .bars > i, .nv-ph-mini.in .nv-mac-sform .bars > i, .nv-ph-c.in .nv-mac-sform .bars > i, .nv-ph-open .nv-mac-sform .bars > i { transform: none; }
+.nv-ph-hero .nv-mac-sform .sbars > i b, .nv-ph-mini.in .nv-mac-sform .sbars > i b, .nv-ph-c.in .nv-mac-sform .sbars > i b, .nv-ph-open .nv-mac-sform .sbars > i b { transform: scaleY(var(--s)); }
 .nv-ph-hero .nv-mac-sform .trend path, .nv-ph-mini.in .nv-mac-sform .trend path, .nv-ph-c.in .nv-mac-sform .trend path, .nv-ph-open .nv-mac-sform .trend path { stroke-dashoffset: 0; }
 .nv-ph-hero .nv-mac-sform .trend circle, .nv-ph-mini.in .nv-mac-sform .trend circle, .nv-ph-c.in .nv-mac-sform .trend circle, .nv-ph-open .nv-mac-sform .trend circle { opacity: 1; }
 .nv-ph-mini .nv-mac-sform .sacts, .nv-ph-c .nv-mac-sform .sacts { flex-wrap: wrap; }

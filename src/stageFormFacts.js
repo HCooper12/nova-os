@@ -57,6 +57,13 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 const lower = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+// the places after the point a value is written with ("7.25" is 2, 150 is 0)
+const decimalsOf = (v) => { const m = String(v ?? '').trim().match(/\.(\d+)$/); return m ? m[1].length : 0; };
+const fmtAt = (n, dp) => n.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+// a bars card's unit, only as the card states it: its own field, or the unit
+// its label puts on a number ("Protein vs your 150g floor"); never guessed
+const LABEL_UNIT = /\d+(?:\.\d+)?\s*(g|kg|kcal|cal|h|hrs?|min|km|ms|bpm|%)(?=\s|$|\W)/i;
+const barsUnit = (card) => String(card?.unit || '').trim() || (String(card?.label || '').match(LABEL_UNIT)?.[1] || '').toLowerCase();
 // a row's time as the briefing writes it: "17:30", "5:30 pm", "5:30 pm · passed"
 const clock = (s) => {
   const m = String(s || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(am|pm))?(?:\s*·\s*passed)?$/i);
@@ -251,11 +258,32 @@ export function stageForm(card, { now = null } = {}) {
     const weekdays = names.length === 7 && names.every((x) => /^[MTWFS]$/.test(x));
     const weeks = names.every((x) => /^(W\d+|Now)$/i.test(x));
     const dated = names.every((x) => /\d/.test(x));
+    const meta = weekdays ? 'this week' : weeks ? `${names.length} weeks` : dated ? `${names.length} days` : '';
+    const claim = under == null ? '' : under === 0 ? 'Over the line every day' : `Under the line ${NUMW[under] || `${under} times`}`;
+    // MOCKUP 126's BARS LEAD WITH A FIGURE (his call, 30 Nov 2026): a series
+    // over time, every bar a real number, shows their mean big, at the
+    // resolution its own values use (one decimal at most), the unit only as
+    // the card states it, and the goal in a legend beside it. The claim moves
+    // to one smaller line under the bars. Categorical bars (the program
+    // audit) have no meaningful mean and keep the claim as their title.
+    const values = bars.map((b) => (b.value == null || b.value === '' ? null : Number(b.value)));
+    const days = names.every((x) => /^[MTWFS]$/.test(x) || dayOf(x) >= 0);
+    if ((meta || days) && values.every((v) => v != null && Number.isFinite(v))) {
+      const dp = Math.min(1, Math.max(0, ...bars.map((b) => decimalsOf(b.value))));
+      const mean = values.reduce((a, v) => a + v, 0) / values.length;
+      const unit = barsUnit(card);
+      const goal = target != null ? `${fmtAt(target, Math.min(1, decimalsOf(target)))}${unit ? ` ${unit}` : ''} goal` : '';
+      return {
+        ...none, form: 'bars', rows: rows.map((r) => ({ ...r, low: false })), target: tPct, hue: fuel ? 'var(--nv-gold)' : null,
+        fig: fmtAt(mean, dp), unit, goal: tPct != null ? goal : '',
+        title: '', line: claim || card.foot || '', legend: '', foot: '', meta,
+      };
+    }
     return {
       ...none, form: 'bars', rows, target: tPct, hue: fuel ? 'var(--nv-gold)' : null,
-      title: under == null ? '' : under === 0 ? 'Over the line every day' : `Under the line ${NUMW[under] || `${under} times`}`,
+      title: claim,
       legend: tPct != null ? 'dashed line is the daily target' : '', foot: tPct != null ? '' : card.foot || '',
-      meta: weekdays ? 'this week' : weeks ? `${names.length} weeks` : dated ? `${names.length} days` : '',
+      meta,
     };
   }
 
