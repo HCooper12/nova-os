@@ -54,7 +54,7 @@ Rules:
 - Prefer his amounts. When he gave no amount for a line, choose a normal single serve and set "guessed": true on that line (Nova shows it as a guess); otherwise "guessed": false.
 - For each line: count (a number), unit (singular: slice, egg, rasher, g, ml, cup, tbsp, piece...), gramsEach (grams of ONE unit; 1 for "g" and for "ml" of water-like liquids), est {p, c, f, kcal} (your own rough figure for the whole line, used only if the database misses).
 - servings: how many servings the whole recipe makes (a whole number, at least 1; a single meal is 1).
-- name: a short natural recipe name. category: one of ${CATEGORIES.map((c) => `"${c}"`).join(', ')} (everyday meal = CORE, occasional = ROTATION, dessert/snack = TREATS).
+- name: a short natural name for the WHOLE meal, naming its main parts ("Bacon & Eggs on Sourdough"), never just one ingredient. category: one of ${CATEGORIES.map((c) => `"${c}"`).join(', ')} (everyday meal = CORE, occasional = ROTATION, dessert/snack = TREATS).
 - method: short steps, or an empty array.
 - confidence: "high" or "low". question: ONE short question if low, else an empty string.
 
@@ -86,7 +86,8 @@ export async function assembleDescribe(parsed, { lookupFn = lookupPer100g, onPro
     return byLine || photos.find((ph) => ph.kind === 'label' && ph.per100 && ph.line === i) || null;
   };
   const labelCount = photos.filter((ph) => ph.kind === 'label').length;
-  const lookupCount = rawLines.filter((l, i) => !labelFor(l, i)).length;
+  // every line is looked up, a labelled one too (its fallback if he takes the label off)
+  const lookupCount = rawLines.length;
   const say = (s) => { try { onProgress?.(s); } catch { /* progress is cosmetic */ } };
   say(`Reading ${plural(labelCount, 'label')}, looking up ${plural(lookupCount, 'food')}`);
 
@@ -105,35 +106,38 @@ export async function assembleDescribe(parsed, { lookupFn = lookupPer100g, onPro
     const label = labelFor(l, i);
     let per100; let source; let sourceDetail;
 
-    if (label && grams > 0) {
-      per100 = label.per100; source = 'label'; used.add(label.index); base.photo = label.index;
-      sourceDetail = label.product ? `read from the ${label.product} label` : 'read from the label';
-    } else {
-      let fact = null;
+    // the line's own standard figures: a database match, else the model's estimate
+    const standard = async () => {
+      let fact = null; let detail;
       if (grams > 0 && food) {
         looked++;
-        say(`Reading ${plural(labelCount, 'label')}, looking up ${plural(lookupCount, 'food')} (${looked} of ${lookupCount})`);
+        say(`Reading ${plural(labelCount, 'label')}, looking up ${plural(lookupCount, 'food')} (${Math.min(looked, lookupCount)} of ${lookupCount})`);
         fact = await Promise.resolve(lookupFn(food)).catch(() => null);
       }
       const u = fact?.per100g;
       if (u) {
-        const scaled = scaleTo(u, grams);
-        const uk = kcalFrom(scaled);
+        const uk = kcalFrom(scaleTo(u, grams));
         const disagrees = hasAny(est) && est.kcal >= 50 && (uk > est.kcal * MATCH_SPREAD || uk < est.kcal / MATCH_SPREAD);
-        if (!disagrees) {
-          per100 = { p: num(u.p), c: num(u.c), f: num(u.f), kcal: kcalFrom(u) };
-          source = 'usda';
-          sourceDetail = `USDA FoodData Central: ${fact.matched || food}`;
-        } else {
-          sourceDetail = `estimated; USDA "${fact.matched || food}" was too far from the estimate to trust`;
-        }
+        if (!disagrees) return { per100: { p: num(u.p), c: num(u.c), f: num(u.f), kcal: kcalFrom(u) }, source: 'usda', sourceDetail: `USDA FoodData Central: ${fact.matched || food}` };
+        detail = `estimated; USDA "${fact.matched || food}" was too far from the estimate to trust`;
       }
-      if (!source) {
-        source = 'estimate';
-        sourceDetail = sourceDetail || (grams > 0 ? 'estimated; not matched to a database' : 'estimated; no weight to look up');
-        const k = grams > 0 ? 100 / grams : 0;
-        per100 = grams > 0 ? { p: est.p * k, c: est.c * k, f: est.f * k, kcal: est.kcal * k } : { p: 0, c: 0, f: 0, kcal: 0 };
-      }
+      const k = grams > 0 ? 100 / grams : 0;
+      return {
+        per100: grams > 0 ? { p: est.p * k, c: est.c * k, f: est.f * k, kcal: est.kcal * k } : { p: 0, c: 0, f: 0, kcal: 0 },
+        source: 'estimate',
+        sourceDetail: detail || (grams > 0 ? 'estimated; not matched to a database' : 'estimated; no weight to look up'),
+      };
+    };
+    let fallback = null;
+    if (label && grams > 0) {
+      per100 = label.per100; source = 'label'; used.add(label.index); base.photo = label.index;
+      sourceDetail = label.product ? `read from the ${label.product} label` : 'read from the label';
+      // FALLBACK (29 Nov, his ask to check each label): if he takes this label
+      // off the line on his phone, the line goes back to these figures
+      const f = await standard();
+      fallback = { per100: { p: r1(f.per100.p), c: r1(f.per100.c), f: r1(f.per100.f), kcal: Math.round(f.per100.kcal) }, source: f.source, sourceDetail: f.sourceDetail };
+    } else {
+      ({ per100, source, sourceDetail } = await standard());
     }
     const k = grams / 100;
     const macros = grams > 0
@@ -143,6 +147,7 @@ export async function assembleDescribe(parsed, { lookupFn = lookupPer100g, onPro
       ...base,
       per100: { p: r1(per100.p), c: r1(per100.c), f: r1(per100.f), kcal: Math.round(per100.kcal) },
       macros, source, sourceDetail,
+      ...(fallback ? { fallback } : {}),
     });
   }
 
@@ -160,6 +165,8 @@ export async function assembleDescribe(parsed, { lookupFn = lookupPer100g, onPro
     method: (Array.isArray(p.method) ? p.method : []).map((s) => String(s).trim()).filter(Boolean),
     platePhoto: plate ? plate.index : null,
     unmatchedLabels: photos.filter((ph) => ph.kind === 'label' && !used.has(ph.index)).map((ph) => ph.index),
+    // what each photo was read as, so his phone can show it beside the photo
+    photos: photos.map(({ index, kind, product, per100 }) => ({ index, kind, product, per100 })),
     confidence: p.confidence === 'low' ? 'low' : 'high',
     question: p.confidence === 'low' ? String(p.question || '').trim() : '',
   };

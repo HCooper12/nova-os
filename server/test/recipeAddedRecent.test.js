@@ -154,6 +154,7 @@ test('describe: the bacon label is the line, never "pork"', async () => {
   assert.equal(l.source, 'label');
   assert.deepEqual(l.per100, { p: 17, c: 0.5, f: 12, kcal: 180 });
   assert.deepEqual(out.unmatchedLabels, []);
+  assert.deepEqual(out.photos, [{ index: 0, kind: 'label', product: 'Bacon rashers', per100: { p: 17, c: 0.5, f: 12, kcal: 180 } }]);
   assert.ok(!JSON.stringify(out).toLowerCase().includes('pork'));
 });
 
@@ -217,4 +218,15 @@ test('describe: an amount he did not give is marked as Nova\'s guess', async () 
     ],
   }), { lookupFn: fake({}) });
   assert.deepEqual(out.lines.map((l) => l.guessed), [true, false, false]);
+});
+
+test('describe: a labelled line carries its standard figures, so the label can be taken off', async () => {
+  const out = await assembleDescribe(base({
+    lines: [{ text: '3 rashers of bacon', food: 'bacon', count: 3, unit: 'rasher', gramsEach: 20, photo: 0, est: { p: 9, c: 0, f: 9, kcal: 120 } }],
+    photos: [{ index: 0, kind: 'label', product: 'Sample Bacon', per100: { p: 17, c: 0.5, f: 12, kcal: 180 }, line: 0 }],
+  }), { lookupFn: fake({ bacon: { per100g: { p: 15, c: 1, f: 14 }, matched: 'Bacon, cooked' } }) });
+  const l = out.lines[0];
+  assert.equal(l.source, 'label');
+  assert.equal(l.fallback.source, 'usda');
+  assert.deepEqual(l.fallback.per100, { p: 15, c: 1, f: 14, kcal: 190 });
 });
