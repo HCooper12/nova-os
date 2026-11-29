@@ -100,7 +100,7 @@ is pushed and checked there.
 | 4 | Phone: retry the snapshot once before the 38-request fallback; no fallback beside a newer sync | on main (`bc61b74a`), not pushed, not run in a browser; see 4.3 |
 | 5 | Phone: no bulk sync while a spoken turn is live | on main (`f890c8c7`), not pushed, not run in a browser; see 4.3 |
 | 6 | Phone instrument: network time against main-thread stall, stamped into the turn receipt | on main (`857c03c9`); the server half is running on the Mac; the phone half is not pushed; see 4.3 |
-| 7 | The visible display changes (mockup 126, his approval first) | mockup drawn (`design/mockups/126-voice-driven-display.html`), sent to him 23 Nov; no build until he approves |
+| 7 | The visible display changes (mockup 126, his approval first) | approved 23 Nov; slice 1 built and on main (`e8279e29` to `c5b77ea9`), NOT pushed; see 4.4 |
 
 Left alone on purpose: reusing a just-finished clip read when he ends a turn
 with a tap. It could save up to a second but risks clipping his last word, and
@@ -251,3 +251,15 @@ now costs two timeouts before the fallback.
 Gates on main plus the three commits, in a clean worktree: lint clean, build
 green, the Home guard unchanged, server suite 5959 pass, 0 fail, 4 skipped.
 The server was reloaded on 23 Nov at 00:42.
+
+### 4.4 Row 7, the display he drives by voice: slice 1
+
+He approved mockup 126 on 23 Nov and chose its arrival (out of blur, in place) over mockup 114's on the phone.
+
+Built, on the phone stage and the Mac wall: a silent enlarge to 1.4 times in the centre with the others dimmed in place to a tenth, and the put-back along the same path; his words as one line when a command is taken; the honest miss by code ("There's no map up."); the arrival out of blur; recall as a board that folds the old one away ("It's up."); reduced motion throughout. The build found that recall had never reached the screen, because `lookupView` dropped the `recalled` field.
+
+Checked on a clean copy of main on 23 Nov: lint and build pass, the Home guard unchanged, 5,983 server tests pass and none fail. Seen only in WebKit with demo data.
+
+His three answers of 30 Nov: chart panels lead with the mockup's big figure, with the app's sentence kept as a smaller line under the bars; the Mac keeps mockup 114's panel placement; prove on his real settings first, then push.
+
+Not built: the follow-up that changes a panel in place, and side by side (slice 2). Not confirmed: anything on his own iPhone or Mac.
