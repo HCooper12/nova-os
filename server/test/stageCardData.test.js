@@ -50,3 +50,15 @@ test('the weight reflex card carries his real weigh-ins, one per day on the scal
   const r = await tryReflex("what's my weight", { recentDays: async () => days });
   assert.deepEqual(r.card.series, [{ date: '2026-11-01', value: 82.1 }, { date: '2026-11-03', value: 82.6 }, { date: '2026-11-05', value: 82.4 }]);
 });
+
+test('the protein week marks today open: drawn, but not a short day in its foot', () => {
+  const now = new Date(2026, 10, 30, 8, 0);
+  const c = proteinWeekCard({ floor: 140, days: [{ date: '2026-11-28', p: 150, floorG: 140 }, { date: '2026-11-29', p: 98, floorG: 140 }, { date: '2026-11-30', p: 0, floorG: 140 }] }, { now });
+  assert.equal(c.bars.length, 3);
+  assert.equal(c.bars[2].open, true);
+  assert.equal('open' in c.bars[0], false);
+  assert.equal(c.foot, '1 of 2 days cleared it');
+  // today already over the line counts as cleared
+  const met = proteinWeekCard({ floor: 140, days: [{ date: '2026-11-29', p: 98, floorG: 140 }, { date: '2026-11-30', p: 150, floorG: 140 }] }, { now });
+  assert.equal(met.foot, '1 of 2 days cleared it');
+});

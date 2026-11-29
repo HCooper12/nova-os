@@ -255,7 +255,7 @@ export function stageForm(card, { now = null } = {}) {
     // each bar wears its own tone when the card gives one (the program audit:
     // decide warn, clean good, not yet cy), never a grey block
     const BAR_TONE = { cy: 'var(--nv-cy)', gold: 'var(--nv-gold)', warn: 'var(--nv-warn)', good: 'var(--nv-good)', vi: 'var(--nv-vi)' };
-    const rows = bars.map((b) => ({ name: b.name, pct: Math.max(2, Math.min(100, Number(b.pct) || 0)), low: tPct != null ? Number(b.value) < target : false, hue: !fuel && BAR_TONE[b.tone] ? BAR_TONE[b.tone] : null }));
+    const rows = bars.map((b) => ({ name: b.name, pct: Math.max(2, Math.min(100, Number(b.pct) || 0)), low: tPct != null && !b.open ? Number(b.value) < target : false, hue: !fuel && BAR_TONE[b.tone] ? BAR_TONE[b.tone] : null }));
     const under = tPct != null ? rows.filter((r) => r.low).length : null;
     const names = bars.map((b) => String(b.name || '').trim());
     const weekdays = names.length === 7 && names.every((x) => /^[MTWFS]$/.test(x));
@@ -273,7 +273,10 @@ export function stageForm(card, { now = null } = {}) {
     const days = names.every((x) => /^[MTWFS]$/.test(x) || dayOf(x) >= 0);
     if ((meta || days) && values.every((v) => v != null && Number.isFinite(v))) {
       const dp = Math.min(1, Math.max(0, ...bars.map((b) => decimalsOf(b.value))));
-      const mean = values.reduce((a, v) => a + v, 0) / values.length;
+      // a day still open (today, before it is over) is drawn but never
+      // averaged: a morning's empty plate is not a short day
+      const closed = values.filter((v, i) => !bars[i].open);
+      const mean = (closed.length ? closed : values).reduce((a, v) => a + v, 0) / (closed.length || values.length);
       const unit = barsUnit(card);
       const goal = target != null ? `${fmtAt(target, Math.min(1, decimalsOf(target)))}${unit ? ` ${unit}` : ''} goal` : '';
       return {

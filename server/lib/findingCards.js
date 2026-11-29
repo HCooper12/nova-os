@@ -1,4 +1,5 @@
 import { metricCard, barsCard, listCard } from './spokenCards.js';
+import { localDateISO } from './localDate.js';
 
 // FINDINGS AS PICTURES.
 //
@@ -206,7 +207,7 @@ export function auditCard(audit) {
 // FUEL: the week's protein against his floor, day by day. "The 150g floor
 // was missed on 10 of the last 13 days" is a sentence he cannot act on and
 // a chart he can read in a second.
-export function proteinWeekCard(week) {
+export function proteinWeekCard(week, { now = new Date() } = {}) {
   const days = (week?.days || []).filter((d) => d && d.p != null);
   if (days.length < 2) return null;
   // each day against ITS own floor (week.days[].floorG, 18 Oct 2026): a new
@@ -219,12 +220,15 @@ export function proteinWeekCard(week) {
     name: String(d.label || d.date || '').slice(-5),
     value: Math.round(d.p),
     tone: own(d) && d.p >= own(d) ? 'good' : 'warn',
+    // today is still open: drawn, but never counted as a short day
+    ...(d.date === localDateISO(now) ? { open: true } : {}),
   }));
-  const hit = bars.filter((b) => b.tone === 'good').length;
+  const done = bars.filter((b) => !b.open || b.tone === 'good');
+  const hit = done.filter((b) => b.tone === 'good').length;
   return barsCard({
     label: floor ? `Protein vs your ${Math.round(floor)}g floor` : floors.length ? "Protein vs each day's floor" : 'Protein this week',
     bars,
-    foot: floors.length ? `${hit} of ${bars.length} days cleared it` : `${bars.length} days logged`,
+    foot: floors.length ? `${hit} of ${done.length} days cleared it` : `${bars.length} days logged`,
     // the line, only when every day shown was judged against the same floor
     // (each day keeps its own: a changed goal never re-judges an old day)
     target: floor || null,

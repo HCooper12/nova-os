@@ -45,7 +45,7 @@ export function metricCard({ label, value, unit, caption, foot, tone, series }) 
 export function barsCard({ label, bars, caption, foot, target }) {
   const rows = (bars || [])
     .filter((b) => b && b.value != null && Number.isFinite(Number(b.value)))
-    .map((b) => ({ name: clean(b.name).slice(0, 18), value: Number(b.value), tone: b.tone || null }));
+    .map((b) => ({ name: clean(b.name).slice(0, 18), value: Number(b.value), tone: b.tone || null, ...(b.open ? { open: true } : {}) }));
   if (rows.length < 2) return null; // one bar is a number, not a chart
   const t = Number.isFinite(Number(target)) && Number(target) > 0 ? Number(target) : null;
   const max = Math.max(...rows.map((r) => r.value), t || 0, 0) || 1;

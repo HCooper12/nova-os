@@ -240,3 +240,13 @@ test('the body instrument lists the session lifts as his program states them, no
   const lifts = liftsOf({ exercises: [{ name: 'Lat Pulldown', targetSets: 4, targetRepsLow: 8, targetRepsHigh: 10, muscleGroup: 'Lats' }, { name: '(deleted exercise)', targetSets: 3 }, { name: 'Curl', targetSets: 0, muscleGroup: 'Biceps' }] });
   assert.deepEqual(lifts, [{ name: 'Lat Pulldown', sets: 4, repsLow: 8, repsHigh: 10, muscle: 'Lats' }, { name: 'Curl', sets: null, repsLow: null, repsHigh: null, muscle: 'Biceps' }]);
 });
+
+test('a day still open is drawn but left out of the mean and the count under the line', () => {
+  const card = { kind: 'bars', label: 'PROTEIN VS YOUR 140G FLOOR', target: 140, bars: [
+    { name: '11-28', value: 150, pct: 100 }, { name: '11-29', value: 120, pct: 80 }, { name: '11-30', value: 0, pct: 2, open: true },
+  ] };
+  const f = stageForm(card);
+  assert.equal(f.rows.length, 3);
+  assert.equal(f.fig, '135');
+  assert.equal(f.line, 'Under the line once');
+});
