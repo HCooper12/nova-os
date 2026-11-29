@@ -1,0 +1,288 @@
+<title>Session as a List</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  129 · THE SESSION AS A LIST (the alternative to mockup 128's frame 2)
+  128's frame 2 drew the session as a list of lifts with a "Push B make-up"
+  divider. The real session shows one lift at a time, so the build marks the
+  joined lift ("Push B make-up" over its name) and puts the divider in the
+  Order of lifts sheet. His answer, 29 Nov 2026: "Show me the redesign
+  alternative to decide on". This is that alternative, beside the build.
+
+  A  = the build as it is, a WebKit capture from a scratch copy of his data.
+  B  = the redesign: the whole session as a list at the top, the lift he is
+       on opened in place, the set card unchanged at the foot under his thumb.
+
+  REAL: Legs A's eight lifts in his order, 2 x 6-12 each, his last sets
+  (11 Nov) and bests from his log, the Push B make-up (Dumbbell Lateral
+  Raise, last 12.5 kg x 12, 10). DEMO: today's sets, the clock.
+
+  Works: tap any row to open that lift; tick a set and the row counts it, a
+  finished lift folds to one line and the next opens. Hold a row to move it.
+  Motion off under prefers-reduced-motion.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b0e22; --bg2:#22254f;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink60:rgba(232,236,246,.62); --ink40:rgba(232,236,246,.38);
+  --sep:rgba(232,236,246,.12);
+  --cy:#59e6ff; --good:#5fe8a8; --warn:#e08383; --push:#ffa257;
+  --m-quads:#7ab8ff; --m-ham:#5aa0ff; --m-calves:#8fd3ff; --m-glutes:#c98bff; --m-add:#a2a2ff; --m-side:#ffa772;
+  --font:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  --spring-snappy:linear(0, .0838, .2723, .4848, .6698, .8073, .8988, .9534, .9826, .9963, 1.0012, 1.0018, 1.0007, 1);
+  --spring-bouncy:linear(0, .0628, .2207, .4198, .6181, .7879, .9147, .9965, 1.0393, 1.0528, 1.0474, 1.0329, 1.0164, 1.0028, .9947, .9917, .9925, .9952, 1);
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2),var(--bg));color:var(--ink);font:15px/1.4 var(--font);padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-height:100vh}
+header.page{max-width:1240px;margin:0 auto 26px}
+header.page h1{font:700 26px/1.2 var(--font);letter-spacing:-.02em;text-wrap:balance}
+header.page p{color:var(--ink60);margin-top:8px;max-width:72ch;text-wrap:pretty}
+.row{display:flex;flex-wrap:wrap;gap:34px;justify-content:center;max-width:1240px;margin:0 auto}
+.col{width:375px;max-width:100%}
+.col h2{font:700 12px var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--cy);margin-bottom:4px}
+.col .why{color:var(--ink60);font-size:13px;margin-bottom:12px;min-height:74px;text-wrap:pretty}
+.shot{display:block;width:375px;max-width:100%;height:812px;object-fit:cover;object-position:top;border-radius:44px;border:1px solid rgba(255,255,255,.1)}
+
+/* the phone */
+.phone{position:relative;overflow:hidden;border-radius:44px;border:1px solid rgba(255,255,255,.1);
+  background:radial-gradient(90% 40% at 80% 18%,rgba(130,110,255,.28),transparent 70%),radial-gradient(80% 40% at 0% 0%,rgba(40,140,170,.25),transparent 70%),linear-gradient(180deg,#151a3c,#10132c 60%,#0d1026);
+  height:812px;display:flex;flex-direction:column;padding:0 16px 92px}
+.sb{height:50px;flex:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px 4px;font:600 16px var(--font)}
+.tabbar{position:absolute;left:16px;right:76px;bottom:22px;height:62px;border-radius:31px;background:rgba(30,34,70,.72);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 0 0 .5px rgba(255,255,255,.2) inset;display:flex;align-items:center;justify-content:space-around;font:500 11px var(--font);color:var(--ink60);z-index:5}
+.tabbar span.on{color:var(--cy);background:rgba(89,230,255,.1);border-radius:24px;padding:12px 14px}
+.orb{position:absolute;right:14px;bottom:22px;width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#bfe9ff,#3b7bff 35%,#141a4a 70%);box-shadow:0 0 0 1px rgba(255,255,255,.2),0 0 22px rgba(80,160,255,.45);z-index:5}
+
+.card{position:relative;border-radius:24px;
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03) 50%,color-mix(in srgb,var(--tint,var(--cy)) 8%,transparent)),rgba(28,32,72,.55);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 0 0 .5px rgba(255,255,255,.22),0 14px 34px -18px rgba(0,0,0,.6);
+  backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+
+/* session header, as built */
+.top{flex:none;display:flex;align-items:center;gap:10px;padding:6px 2px 10px}
+.top .st{margin-right:auto;min-width:0}
+.top b{display:block;font:700 20px/1.2 var(--font);letter-spacing:-.01em}
+.top .st span{color:var(--ink60);font:500 14px var(--font);font-variant-numeric:tabular-nums}
+.pz{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(232,236,246,.08);box-shadow:inset 0 0 0 1px var(--sep)}
+.pz i{display:block;width:4px;height:13px;border-radius:2px;background:var(--ink);box-shadow:7px 0 0 var(--ink);margin-left:-7px}
+.fin{height:40px;padding:0 16px;border-radius:20px;border:0;background:rgba(89,230,255,.14);color:var(--cy);font:600 15px var(--font);box-shadow:inset 0 0 0 1px rgba(89,230,255,.34)}
+
+/* THE LIST (B) */
+.list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:6px;margin-bottom:10px;scroll-behavior:smooth}
+.list::-webkit-scrollbar{display:none}
+.r{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px 10px;align-items:center;min-height:46px;padding:6px 10px;border-radius:16px;cursor:pointer;position:relative;
+  transition:background 220ms ease,transform 160ms ease-out}
+.r + .r::before{content:'';position:absolute;left:46px;right:10px;top:0;height:1px;background:var(--sep)}
+.r.cur::before,.r.cur + .r::before,.divl + .r::before{display:none}
+.r:active{transform:scale(.985)}
+.mk{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink40);display:grid;place-items:center;font:700 12px var(--font);color:transparent}
+.r.done .mk{background:color-mix(in srgb,var(--good) 22%,transparent);box-shadow:none;color:var(--good)}
+.r.done .mk.pop{animation:pop 420ms var(--spring-bouncy)}
+.r.cur .mk{box-shadow:inset 0 0 0 2px var(--h)}
+.r.mku .mk{border-radius:6px;box-shadow:none;border:1.5px dashed var(--push)}
+.r.mku.done .mk{border:0}
+@keyframes pop{from{transform:scale(.5)}}
+.nm{font:600 15px/1.25 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r.done .nm{color:var(--ink2)}
+.sv{grid-column:2;color:var(--ink60);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ct{grid-column:3;grid-row:1/3;color:var(--ink60);font:600 14px var(--font);font-variant-numeric:tabular-nums}
+.r.done .ct{color:var(--good)}
+/* the lift he is on, opened in place: the rail card's contents */
+.r.cur{background:color-mix(in srgb,var(--h) 10%,rgba(255,255,255,.05));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 34%,transparent);padding:10px 12px 12px;margin:4px 0}
+.r.cur .nm{font:700 19px/1.2 var(--font);letter-spacing:-.01em;white-space:normal}
+.more{grid-column:1/-1;display:none;gap:10px;margin-top:6px}
+.r.cur .more{display:grid;animation:open 360ms var(--spring-snappy) both}
+@keyframes open{from{opacity:0;transform:translateY(-4px)}}
+.r.cur .sv{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;font:600 13px var(--font);background:color-mix(in srgb,var(--h) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 45%,transparent)}
+.chip::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--h)}
+.ln{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:var(--ink60);font-size:14px}
+.ln b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:8px}
+.acts span{flex:1;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;font:600 13px var(--font);color:var(--ink2);box-shadow:inset 0 0 0 1px var(--sep);background:rgba(232,236,246,.04)}
+.acts span.dots{flex:.5}
+.from{grid-column:2;display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font);color:var(--push)}
+.divl{display:flex;align-items:center;gap:10px;color:var(--push);font:600 13px var(--font);margin:10px 4px 4px}
+.divl::before,.divl::after{content:'';height:1px;flex:1;background:color-mix(in srgb,var(--push) 40%,transparent)}
+.r.held{transform:scale(1.03);background:rgba(40,46,96,.95);box-shadow:0 0 0 1px rgba(89,230,255,.5),0 20px 36px -14px rgba(0,0,0,.7);z-index:3}
+
+/* THE SET CARD, unchanged from the build */
+.setc{flex:none;padding:12px 14px 12px}
+.stabs{display:flex;gap:8px}
+.stabs span{flex:1;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:7px;font:600 15px var(--font);color:var(--ink60);box-shadow:inset 0 0 0 1px var(--sep)}
+.stabs span.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(232,236,246,.7)}
+.stabs span.on::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.stabs span.ok{color:var(--good)}
+.kind{display:flex;align-items:center;gap:8px;margin-top:10px}
+.kind b{font:600 15px var(--font);white-space:nowrap}
+.seg{flex:1;display:flex;border-radius:18px;background:rgba(232,236,246,.06);padding:3px;font:500 13px var(--font);color:var(--ink60)}
+.seg span{flex:1;text-align:center;padding:6px 0;border-radius:15px}
+.seg span.on{background:rgba(232,236,246,.18);color:var(--ink);font-weight:600}
+.nums{display:grid;grid-template-columns:1fr 1fr 64px;gap:10px;align-items:center;margin-top:10px}
+.num{height:72px;border-radius:18px;background:rgba(5,8,24,.42);box-shadow:inset 0 0 0 1px var(--sep);display:grid;place-items:center;align-content:center}
+.num b{font:700 38px/1 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.num span{font-size:12px;color:var(--ink60);margin-top:2px}
+.tick{width:64px;height:64px;border-radius:50%;border:0;background:var(--cy);color:#062028;font:700 26px var(--font);box-shadow:0 0 26px -6px rgba(89,230,255,.8);cursor:pointer;transition:transform 140ms ease-out}
+.tick:active{transform:scale(.94)}
+.steps{display:flex;gap:8px;margin-top:10px}
+.steps span{width:56px;height:38px;border-radius:19px;display:grid;place-items:center;font:600 14px var(--font);background:rgba(232,236,246,.07);box-shadow:inset 0 0 0 1px var(--sep)}
+.rr{display:flex;align-items:center;gap:6px;margin-top:10px;font:600 13px var(--font);color:var(--ink60)}
+.rr i{font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(232,236,246,.07);color:var(--ink);font-size:16px}
+.rr em{font-style:normal;width:22px;text-align:center;color:var(--ink)}
+.rr .g{width:10px}
+.voice{flex:none;text-align:center;color:var(--ink60);font-size:14px;margin-top:-2px}
+
+.notes{max-width:1240px;margin:40px auto 0;color:var(--ink60);font-size:14px;columns:2 340px;column-gap:40px}
+.notes h3{color:var(--ink);font:600 15px var(--font);margin:0 0 6px;break-after:avoid}
+.notes p,.notes li{margin:0 0 8px;break-inside:avoid;text-wrap:pretty}
+.notes ul{padding-left:18px;margin:0 0 14px}
+.notes b{color:var(--ink);font-weight:600}
+button:focus-visible,.r:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:opacity 150ms ease!important;scroll-behavior:auto!important}
+}
+</style>
+
+<header class="page">
+  <h1>129 · The session as a list, beside the build</h1>
+  <p>Mockup 128's frame 2 drew the session as a list. The build kept the real one-lift-at-a-time session. A is the build. B is the redesign it would take to match 128 exactly. Sunday 29 November, Legs A with one Push B lift at the end. In B, tap a row to open that lift, press the tick to log a set, and hold a row to move it.</p>
+</header>
+
+<div class="row">
+
+<div class="col">
+  <h2>A · The build, one lift at a time</h2>
+  <p class="why">The joined lift comes last, marked "Push B make-up" above its name. The whole list, with the divider, is one tap away in Order of lifts. Every control sits low, under your thumb. Captured in WebKit on a copy of your data.</p>
+  <img class="shot" src="a-current.png" alt="The build: Dumbbell Lateral Raise, 9 of 9, marked Push B make-up, with the set card below">
+</div>
+
+<div class="col">
+  <h2>B1 · Redesign: the list leads</h2>
+  <p class="why">All nine lifts sit at the top. Done lifts fold to one line with what you lifted. The lift you're on opens in place, with its muscle, last time, best and the Note, Pain and Coach buttons. The set card stays as it is.</p>
+  <div class="phone" id="b1"></div>
+</div>
+
+<div class="col">
+  <h2>B2 · Redesign: at the make-up</h2>
+  <p class="why">The divider sits in the session itself, so Push B's lift reads as an add-on at the end. Finish stays at the top right. Saving it gives the same island receipt, "Legs A saved · Push B made up".</p>
+  <div class="phone" id="b2"></div>
+</div>
+
+</div>
+
+<section class="notes">
+  <h3>What B changes</h3>
+  <ul>
+    <li><b>The lift card becomes the open row of a list.</b> The "‹ 9 of 9 ›" arrows and the lift dots go. Tapping a row moves you there.</li>
+    <li><b>Order of lifts moves into the list.</b> Hold a row and drag it. The sheet goes.</li>
+    <li><b>Skip and the Form cue move behind "···"</b> to fit the open row.</li>
+    <li><b>The set card, the pad, the rest ring, Log it by talking and the week tray stay exactly as they are.</b></li>
+  </ul>
+  <h3>What it costs</h3>
+  <ul>
+    <li><b>Room.</b> The set card keeps the bottom half, so the list gets about 220 points: the open lift plus two or three rows. The rest scroll.</li>
+    <li><b>The page you log every set on changes.</b> It's a redesign of the session screen, built and proven in WebKit like 128, before it reaches your phone.</li>
+  </ul>
+  <h3>Real and demo</h3>
+  <p>Real: Legs A's eight lifts in your order, 2 × 6–12 each, your last sets (11 Nov) and bests from your log, and the Push B make-up (Dumbbell Lateral Raise, last 12.5 kg × 12, 10). Demo: today's sets and the clock.</p>
+</section>
+
+<script>
+// Legs A in his order, his last sets (11 Nov) and bests; today's sets are demo
+const LIFTS = [
+  { n:'Hack Squat', m:'Quads', h:'--m-quads', last:[[136.4,10],[136.4,10]], best:[197.6,8] },
+  { n:'Seated Calf Raise', m:'Calves', h:'--m-calves', last:[[70.8,12],[80.8,10]], best:[80.8,10] },
+  { n:'Leg Extension', m:'Quads', h:'--m-quads', last:[[65,12],[70,10]], best:[70,10] },
+  { n:'Hamstring Lying Leg Curls', m:'Hamstrings', h:'--m-ham', last:[[62.5,12],[65,9]], best:[65,9] },
+  { n:'Machine Hip Thrust', m:'Glutes', h:'--m-glutes', last:[[88.1,12],[98.1,10]], best:[98.1,10] },
+  { n:'Standing Calf Raise', m:'Calves', h:'--m-calves', last:[[80,10],[80,8]], best:[80,10] },
+  { n:'Seated Leg Curl', m:'Hamstrings', h:'--m-ham', last:[[75,12],[80,8]], best:[80,8] },
+  { n:'Adductor Machine', m:'Adductors', h:'--m-add', last:[[70,12],[75,12]], best:[75,12] },
+  { n:'Dumbbell Lateral Raise', m:'Side Delts', h:'--m-side', last:[[12.5,12],[12.5,10]], best:[12.5,12], from:'Push B make-up' },
+];
+const fmt = (s) => s.map(([w,r]) => `${w} kg × ${r}`).join(' · ');
+const lastFmt = (s) => s.every(([w]) => w === s[0][0]) ? `${s[0][0]} kg × ${s.map(([,r]) => r).join(', ')}` : fmt(s);
+const nb = (t) => t.replace(/ /g, ' ');
+
+function phone(el, { cur, done, clock }) {
+  const st = { cur, sets: LIFTS.map((l, i) => i < done ? l.last.map(([w,r]) => [w,r]) : []) };
+  st.sets[cur] = st.sets[cur] || [];
+  el.innerHTML = `
+    <div class="sb"><span>${clock[0]}</span><span>●●● ${clock[1]}</span></div>
+    <div class="top"><div class="st"><b>Legs A</b><span data-k="clock"></span></div><span class="pz" aria-label="Pause"><i></i></span><button class="fin" type="button">Finish</button></div>
+    <div class="card list" style="--tint:var(--m-quads)" role="list"></div>
+    <div class="card setc" style="--tint:var(--m-quads)"></div>
+    <div class="voice"><svg width="12" height="15" viewBox="0 0 12 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="3.5" y="1" width="5" height="9" rx="2.5"/><path d="M1 8a5 5 0 0 0 10 0M6 13v2"/></svg>Log it by talking “12.5 for 12”</div>
+    <div class="tabbar"><span>Home</span><span>Nova</span><span class="on">Train</span><span>Fuel</span><span>More</span></div><div class="orb"></div>`;
+  const list = el.querySelector('.list'), setc = el.querySelector('.setc'), clk = el.querySelector('[data-k=clock]');
+  let popAt = -1;
+
+  function render(scroll) {
+    const total = LIFTS.length * 2, n = st.sets.reduce((a, s) => a + Math.min(s.length, 2), 0);
+    clk.textContent = `${clock[2]} · ${n} of ${total} sets`;
+    list.innerHTML = LIFTS.map((l, i) => {
+      const s = st.sets[i], isDone = s.length >= 2, isCur = i === st.cur;
+      const cls = ['r', isDone && !isCur ? 'done' : '', isCur ? 'cur' : '', l.from ? 'mku' : ''].join(' ');
+      const line = s.length ? fmt(s) : `last ${fmt(l.last)}`;
+      return `${l.from ? `<p class="divl">${l.from}</p>` : ''}
+        <div class="${cls}" role="listitem" tabindex="0" data-i="${i}" style="--h:var(${l.h})">
+          <span class="mk${popAt === i ? ' pop' : ''}" aria-hidden="true">${isDone && !isCur ? '✓' : ''}</span>
+          <span class="nm">${l.n}</span>
+          <span class="ct">${Math.min(s.length,2)} / 2${isDone ? ' ✓' : ''}</span>
+          <span class="sv">${nb(line)}</span>
+          <div class="more">
+            <div class="ln"><span class="chip">${l.m}</span><span>2 × 6–12</span></div>
+            <div class="ln"><span>Last time <b>${nb(lastFmt(l.last))}</b></span><span>Best <b>${nb(`${l.best[0]} kg × ${l.best[1]}`)}</b></span></div>
+            <div class="acts"><span>Note</span><span>Pain?</span><span class="dots">···</span><span>Coach</span></div>
+          </div>
+        </div>`;
+    }).join('');
+    popAt = -1;
+    const l = LIFTS[st.cur], s = st.sets[st.cur], k = Math.min(s.length, 1);
+    const [w, r] = l.last[k] || l.last[0];
+    setc.style.setProperty('--tint', `var(${l.h})`);
+    setc.innerHTML = `
+      <div class="stabs"><span class="${s.length === 0 ? 'on' : 'ok'}">Set 1${s.length > 0 ? ' ✓' : ''}</span><span class="${s.length === 1 ? 'on' : s.length > 1 ? 'ok' : ''}">Set 2${s.length > 1 ? ' ✓' : ''}</span></div>
+      <div class="kind"><b>Set ${Math.min(s.length + 1, 2)} of 2</b><div class="seg"><span>Warm-up</span><span class="on">Working</span><span>Back-off</span><span>Drop</span></div></div>
+      <div class="nums"><div class="num"><b>${w}</b><span>kg</span></div><div class="num"><b>${r}</b><span>reps</span></div><button class="tick" type="button" aria-label="Log this set">✓</button></div>
+      <div class="steps"><span>−2.5</span><span>+2.5</span><span>−1</span><span>+1</span></div>
+      <div class="rr">RPE <i>−</i><em>—</em><i>+</i><span class="g"></span>RIR <i>−</i><em>—</em><i>+</i></div>`;
+    setc.querySelector('.tick').onclick = () => {
+      const s2 = st.sets[st.cur];
+      if (s2.length >= 2) return;
+      s2.push([w, r]);
+      if (s2.length >= 2) { // the lift folds to one line; the next unfinished one opens
+        popAt = st.cur;
+        const next = st.sets.findIndex((x, i) => i > st.cur && x.length < 2);
+        if (next >= 0) st.cur = next;
+      }
+      render(true);
+    };
+    if (scroll) {
+      const row = list.querySelector('.r.cur');
+      const prev = row && row.previousElementSibling;
+      const anchor = prev && prev.classList.contains('divl') ? prev : row;
+      if (anchor) list.scrollTop = Math.max(0, anchor.offsetTop - (anchor === row ? 52 : 6));
+    }
+  }
+
+  // tap a row to go there; hold one to lift it (the move itself is the build's)
+  let holdT = 0;
+  list.addEventListener('click', (e) => {
+    const r = e.target.closest('.r'); if (!r || r.classList.contains('held')) return;
+    const i = +r.dataset.i; if (i === st.cur) return;
+    st.cur = i; render(false);
+  });
+  list.addEventListener('pointerdown', (e) => {
+    const r = e.target.closest('.r'); if (!r) return;
+    holdT = setTimeout(() => { r.classList.add('held'); }, 450);
+  });
+  const up = () => { clearTimeout(holdT); setTimeout(() => list.querySelectorAll('.held').forEach((x) => x.classList.remove('held')), 260); };
+  list.addEventListener('pointerup', up); list.addEventListener('pointerleave', up);
+  render(true);
+}
+
+phone(document.getElementById('b1'), { cur: 2, done: 2, clock: ['10:21', 84, '24:40'] });
+phone(document.getElementById('b2'), { cur: 8, done: 8, clock: ['10:58', 71, '58:12'] });
+</script>
