@@ -1,0 +1,335 @@
+<title>All Lifts at a Glance</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  130 · THE SESSION KEEPS ONE LIFT AT A TIME, AND SHOWS ALL OF THEM AT A GLANCE
+  Mockup 129 put the build (A, one lift at a time) beside a redesign (B, the
+  session as a list). His answer, 29 Nov 2026: "I prefer A but can we
+  incorporate some way to view all exercises at a glance to select/scroll to
+  like in option B?"
+
+  Today the full list is three taps deep (··· > Reorder exercises > tap a
+  name), and the lift dots on the card only draw for 8 lifts or fewer, so a
+  9-lift day (Legs A plus the Push B make-up) shows none.
+
+  Two ways, both keep A's lift card and set card:
+    X  the "3 of 9" counter opens every lift in a glass panel, B's rows, the
+       make-up under its divider; tap one to go there.
+    Y  a strip of every lift across the top of the card, always there; tap
+       one to go there. It needs room, so the Form cue moves behind "···".
+
+  REAL: Legs A's eight lifts in his order, 2 x 6-12, his last sets (11 Nov),
+  his bests, the Push B make-up (Dumbbell Lateral Raise). DEMO: today's sets,
+  the clock. Phone: 390 x 844, his iPhone 14.
+  Works: X opens and closes, rows go to their lift; Y's chips go to theirs;
+  the tick logs a set in all three phones. Motion off under reduced motion.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b0e22; --bg2:#22254f;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink60:rgba(232,236,246,.62); --ink40:rgba(232,236,246,.38);
+  --sep:rgba(232,236,246,.12);
+  --cy:#59e6ff; --good:#5fe8a8; --warn:#e08383; --push:#ffa257;
+  --m-quads:#7ab8ff; --m-ham:#5aa0ff; --m-calves:#8fd3ff; --m-glutes:#c98bff; --m-add:#a2a2ff; --m-side:#ffa772;
+  --font:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  --spring-snappy:linear(0, .0838, .2723, .4848, .6698, .8073, .8988, .9534, .9826, .9963, 1.0012, 1.0018, 1.0007, 1);
+  --spring-bouncy:linear(0, .0628, .2207, .4198, .6181, .7879, .9147, .9965, 1.0393, 1.0528, 1.0474, 1.0329, 1.0164, 1.0028, .9947, .9917, .9925, .9952, 1);
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2),var(--bg));color:var(--ink);font:15px/1.4 var(--font);padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+header.page{max-width:1290px;margin:0 auto 26px}
+header.page h1{font:700 26px/1.2 var(--font);letter-spacing:-.02em;text-wrap:balance}
+header.page p{color:var(--ink60);margin-top:8px;max-width:74ch;text-wrap:pretty}
+.row{display:flex;flex-wrap:wrap;gap:30px;justify-content:center;max-width:1290px;margin:0 auto}
+.col{width:390px;max-width:100%}
+.col h2{font:700 12px var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--cy);margin-bottom:4px}
+.col .why{color:var(--ink60);font-size:13px;margin-bottom:12px;min-height:74px;text-wrap:pretty}
+
+/* the phone, his iPhone 14 */
+.phone{position:relative;overflow:hidden;border-radius:46px;border:1px solid rgba(255,255,255,.1);
+  background:radial-gradient(90% 40% at 80% 18%,rgba(130,110,255,.28),transparent 70%),radial-gradient(80% 40% at 0% 0%,rgba(40,140,170,.25),transparent 70%),linear-gradient(180deg,#151a3c,#10132c 60%,#0d1026);
+  height:844px;display:flex;flex-direction:column;gap:10px;padding:0 16px 96px}
+.sb{height:50px;flex:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px 2px;font:600 16px var(--font);margin-bottom:-10px}
+.tabbar{position:absolute;left:16px;right:78px;bottom:24px;height:62px;border-radius:31px;background:rgba(30,34,70,.72);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);box-shadow:0 0 0 .5px rgba(255,255,255,.2) inset;display:flex;align-items:center;justify-content:space-around;font:500 11px var(--font);color:var(--ink60);z-index:5}
+.tabbar span.on{color:var(--cy);background:rgba(89,230,255,.1);border-radius:24px;padding:12px 14px}
+.orb{position:absolute;right:14px;bottom:24px;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#bfe9ff,#3b7bff 35%,#141a4a 70%);box-shadow:0 0 0 1px rgba(255,255,255,.2),0 0 22px rgba(80,160,255,.45);z-index:5}
+
+.card{position:relative;border-radius:24px;
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03) 50%,color-mix(in srgb,var(--h,var(--cy)) 8%,transparent)),rgba(28,32,72,.55);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 0 0 .5px rgba(255,255,255,.22),0 14px 34px -18px rgba(0,0,0,.6);
+  backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+
+/* session header, as built */
+.top{flex:none;display:flex;align-items:center;gap:10px;padding:6px 2px 0}
+.top .st{margin-right:auto;min-width:0}
+.top b{display:block;font:700 20px/1.2 var(--font);letter-spacing:-.01em}
+.top .st span{color:var(--ink60);font:500 14px var(--font);font-variant-numeric:tabular-nums}
+.pz{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(232,236,246,.08);box-shadow:inset 0 0 0 1px var(--sep)}
+.pz i{display:block;width:4px;height:13px;border-radius:2px;background:var(--ink);box-shadow:7px 0 0 var(--ink);margin-left:-7px}
+.fin{height:40px;padding:0 16px;border-radius:20px;background:rgba(89,230,255,.14);color:var(--cy);font:600 15px var(--font);box-shadow:inset 0 0 0 1px rgba(89,230,255,.34)}
+
+/* THE LIFT CARD, as built */
+.lift{flex:none;padding:10px 14px 14px;overflow:hidden}
+.xtop{display:flex;align-items:center;gap:4px;height:36px;color:var(--ink60);font:600 15px var(--font)}
+.nav{width:34px;height:36px;display:grid;place-items:center;color:var(--ink2);font-size:20px}
+.nav[disabled]{opacity:.3;cursor:default}
+.of{min-width:54px;text-align:center;font-variant-numeric:tabular-nums}
+/* X: the counter opens every lift */
+.ofb{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 10px;border-radius:17px;color:var(--ink);font:600 15px var(--font);font-variant-numeric:tabular-nums;
+  background:rgba(232,236,246,.08);box-shadow:inset 0 0 0 1px var(--sep);transition:transform 140ms ease-out}
+.ofb:active{transform:scale(.96)}
+.ofb svg{width:16px;height:16px;stroke:var(--ink2);fill:none;stroke-width:1.8;stroke-linecap:round}
+.ofb .cv{transition:transform 320ms var(--spring-snappy)}
+.ofb[aria-expanded="true"] .cv{transform:rotate(180deg)}
+.skip{margin-left:auto;display:inline-flex;align-items:center;gap:7px;color:var(--ink60);font:500 15px var(--font)}
+.xin{animation:none}
+.xin.fromr{animation:fromr 380ms var(--spring-snappy) both}
+.xin.froml{animation:froml 380ms var(--spring-snappy) both}
+@keyframes fromr{from{opacity:0;transform:translateX(26px)}}
+@keyframes froml{from{opacity:0;transform:translateX(-26px)}}
+.xhead{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;margin-top:6px}
+.fig{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--h) 18%,rgba(20,24,56,.6));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--h) 55%,transparent)}
+.fig svg{width:26px;height:26px;stroke:var(--h);fill:none;stroke-width:2;stroke-linecap:round}
+.from{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--font);color:var(--push)}
+.from::before{content:'';width:9px;height:9px;border:1.5px dashed var(--push);border-radius:3px}
+.xname{display:block;font:700 22px/1.2 var(--font);letter-spacing:-.01em}
+.xmeta{display:flex;align-items:center;gap:10px;margin-top:6px;color:var(--ink60);font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;font:600 13px var(--font);color:var(--ink);background:color-mix(in srgb,var(--h) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 45%,transparent)}
+.chip::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--h)}
+.last{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;color:var(--ink60);font-size:15px}
+.last b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.form{display:flex;align-items:center;gap:10px;margin-top:10px;color:var(--ink60);font-size:13px;white-space:nowrap;overflow:hidden}
+.form em{font-style:normal;font:600 12px var(--font);letter-spacing:.08em}
+.form span{overflow:hidden;text-overflow:ellipsis}
+.lacts{display:flex;gap:8px;margin-top:12px}
+.lacts span{flex:1;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;font:600 14px var(--font);color:var(--ink2);box-shadow:inset 0 0 0 1px var(--sep)}
+.lacts span.dots{flex:.55}
+
+/* Y: the strip of every lift */
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:4px -14px 0;padding:2px 14px 4px;scroll-behavior:smooth;scroll-snap-type:x proximity}
+.strip::-webkit-scrollbar{display:none}
+.sc{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 9px;border-radius:17px;font:600 13px var(--font);color:var(--ink2);white-space:nowrap;scroll-snap-align:center;
+  box-shadow:inset 0 0 0 1px var(--sep);transition:background 220ms ease,box-shadow 220ms ease,transform 140ms ease-out}
+.sc:active{transform:scale(.96)}
+.sc .m{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink40);display:grid;place-items:center;font-size:9px;color:transparent}
+.sc.done{color:var(--ink60)} .sc.done .m{background:color-mix(in srgb,var(--good) 24%,transparent);box-shadow:none;color:var(--good)}
+.sc.now{color:var(--ink);background:color-mix(in srgb,var(--h) 16%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--h) 70%,transparent)}
+.sc.now .m{box-shadow:inset 0 0 0 2px var(--h)}
+.sc.mku .m{border-radius:4px;box-shadow:none;border:1.5px dashed var(--push)}
+.sc.mku.done .m{border:0}
+.sdiv{flex:none;align-self:center;width:1px;height:20px;background:color-mix(in srgb,var(--push) 60%,transparent);margin:0 4px}
+
+/* X: the glance panel, grown out of the counter */
+.scrim{position:absolute;inset:0;background:rgba(5,6,18,.55);opacity:0;pointer-events:none;transition:opacity 260ms ease;z-index:6}
+.scrim.on{opacity:1;pointer-events:auto}
+.glance{position:absolute;left:16px;right:16px;z-index:7;padding:8px 8px 6px;border-radius:24px;max-height:610px;overflow-y:auto;scrollbar-width:none;
+  background:rgba(32,36,78,.92);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);
+  box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 0 0 .5px rgba(255,255,255,.26),0 30px 60px -20px rgba(0,0,0,.8);
+  transform-origin:50% 0;clip-path:inset(0 0 100% 0 round 24px);opacity:0;pointer-events:none;
+  transition:clip-path 260ms cubic-bezier(.32,.72,0,1),opacity 200ms ease}
+.glance::-webkit-scrollbar{display:none}
+.glance.on{clip-path:inset(0 0 0 0 round 24px);opacity:1;pointer-events:auto;transition:clip-path 460ms var(--spring-snappy),opacity 160ms ease}
+.gh{display:flex;align-items:baseline;gap:8px;padding:6px 10px 8px}
+.gh b{font:700 17px var(--font)} .gh span{color:var(--ink60);font-size:13px;font-variant-numeric:tabular-nums}
+.gh button{margin-left:auto;color:var(--cy);font:600 15px var(--font);min-height:36px}
+.r{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;text-align:left;min-height:50px;padding:6px 10px;border-radius:14px;position:relative;transition:background 200ms ease,transform 140ms ease-out}
+.r:active{transform:scale(.985)}
+.r + .r::before{content:'';position:absolute;left:46px;right:10px;top:0;height:1px;background:var(--sep)}
+.r.now::before,.r.now + .r::before,.gdiv + .r::before{display:none}
+.r .mk{grid-row:1/3;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink40);display:grid;place-items:center;font:700 12px var(--font);color:transparent}
+.r.done .mk{background:color-mix(in srgb,var(--good) 22%,transparent);box-shadow:none;color:var(--good)}
+.r.now{background:color-mix(in srgb,var(--h) 13%,rgba(255,255,255,.04));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 40%,transparent)}
+.r.now .mk{box-shadow:inset 0 0 0 2px var(--h)}
+.r.mku .mk{border-radius:6px;box-shadow:none;border:1.5px dashed var(--push)}
+.r.mku.done .mk{border:0}
+.r .nm{font:600 15px/1.25 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r.done .nm{color:var(--ink2)}
+.r .sv{grid-column:2;color:var(--ink60);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.r .ct{grid-column:3;grid-row:1/3;color:var(--ink60);font:600 14px var(--font);font-variant-numeric:tabular-nums}
+.r.done .ct{color:var(--good)}
+.r.now .ct{color:var(--ink)}
+.glance.on .r{animation:rin 360ms var(--spring-snappy) both;animation-delay:calc(var(--i) * 18ms + 60ms)}
+@keyframes rin{from{opacity:0;transform:translateY(-6px)}}
+.gdiv{display:flex;align-items:center;gap:10px;color:var(--push);font:600 13px var(--font);margin:8px 6px 2px}
+.gdiv::before,.gdiv::after{content:'';height:1px;flex:1;background:color-mix(in srgb,var(--push) 40%,transparent)}
+
+/* THE SET CARD, as built */
+.setc{flex:none;padding:12px 14px}
+.stabs{display:flex;gap:8px}
+.stabs span{flex:1;height:42px;border-radius:21px;display:flex;align-items:center;justify-content:center;gap:7px;font:600 15px var(--font);color:var(--ink60);box-shadow:inset 0 0 0 1px var(--sep)}
+.stabs span.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(232,236,246,.7)}
+.stabs span.on::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.stabs span.ok{color:var(--good)}
+.kind{display:flex;align-items:center;gap:8px;margin-top:10px}
+.kind b{font:600 15px var(--font);white-space:nowrap}
+.seg{flex:1;display:flex;border-radius:18px;background:rgba(232,236,246,.06);padding:3px;font:500 13px var(--font);color:var(--ink60)}
+.seg span{flex:1;text-align:center;padding:7px 0;border-radius:15px}
+.seg span.on{background:rgba(232,236,246,.18);color:var(--ink);font-weight:600}
+.nums{display:grid;grid-template-columns:1fr 1fr 66px;gap:10px;align-items:center;margin-top:10px}
+.num{height:76px;border-radius:18px;background:rgba(5,8,24,.42);box-shadow:inset 0 0 0 1px var(--sep);display:grid;place-items:center;align-content:center}
+.num b{font:700 40px/1 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.num span{font-size:12px;color:var(--ink60);margin-top:2px}
+.tick{width:66px;height:66px;border-radius:50%;background:var(--cy);color:#062028;display:grid;place-items:center;box-shadow:0 0 26px -6px rgba(89,230,255,.8);transition:transform 140ms ease-out}
+.tick:active{transform:scale(.94)}
+.tick svg{width:26px;height:26px;stroke:#062028;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.steps{display:flex;gap:8px;margin-top:10px}
+.steps span{width:58px;height:40px;border-radius:20px;display:grid;place-items:center;font:600 14px var(--font);background:rgba(232,236,246,.07);box-shadow:inset 0 0 0 1px var(--sep)}
+.rr{display:flex;align-items:center;gap:6px;margin-top:10px;font:600 13px var(--font);color:var(--ink60)}
+.rr i{font-style:normal;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(232,236,246,.07);color:var(--ink);font-size:16px}
+.rr em{font-style:normal;width:22px;text-align:center;color:var(--ink)}
+.rr .g{width:12px}
+.voice{flex:none;display:flex;justify-content:center;align-items:center;gap:6px;color:var(--ink60);font-size:14px;margin-top:-2px}
+.voice svg{width:12px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6}
+
+.notes{max-width:1290px;margin:40px auto 0;color:var(--ink60);font-size:14px;columns:2 340px;column-gap:40px}
+.notes h3{color:var(--ink);font:600 15px var(--font);margin:0 0 6px;break-after:avoid}
+.notes p,.notes li{margin:0 0 8px;break-inside:avoid;text-wrap:pretty}
+.notes ul{padding-left:18px;margin:0 0 14px}
+.notes b{color:var(--ink);font-weight:600}
+button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:opacity 150ms ease!important;scroll-behavior:auto!important}
+  .glance{clip-path:none!important}
+}
+</style>
+
+<header class="page">
+  <h1>130 · One lift at a time, and every lift at a glance</h1>
+  <p>Option A from mockup 129 stays: one lift on the card, the set card under your thumb. Two ways to see every lift and jump to one. Today the list is three taps deep, behind "···". Sunday 29 November, Legs A with one Push B lift at the end, two lifts done.</p>
+</header>
+
+<div class="row">
+  <div class="col">
+    <h2>X · The counter opens every lift</h2>
+    <p class="why">"3 of 9" becomes a button. Nothing else on the card changes. Press it to try the panel in the next frame.</p>
+    <div class="phone" data-mode="x" data-cur="2"></div>
+  </div>
+  <div class="col">
+    <h2>X, open · Tap a lift to go there</h2>
+    <p class="why">All nine lifts in one view: what you lifted, what's next, and the make-up under its divider. Tap a row and the panel folds back to that lift. Reorder opens Order of lifts as it is today.</p>
+    <div class="phone" data-mode="x" data-cur="2" data-open></div>
+  </div>
+  <div class="col">
+    <h2>Y · A strip of every lift, always there</h2>
+    <p class="why">Every lift sits in a row across the card. It scrolls, and the one you're on stays in the middle. It needs room, so the Form cue moves behind "···".</p>
+    <div class="phone" data-mode="y" data-cur="2"></div>
+  </div>
+</div>
+
+<section class="notes">
+  <h3>The two side by side</h3>
+  <ul>
+    <li><b>X</b> adds one button, and the card stays as it is. The list is one tap away and shows every lift with its sets, last time and the make-up divider. It covers the set card while it's open.</li>
+    <li><b>Y</b> shows the lifts the whole time, without a tap, but only their names and ticks. You scroll it to see past the third or fourth lift. Its row takes the Form cue's place on the card.</li>
+    <li>Both work on any day, where today's dots only show for 8 lifts or fewer. Both leave the set card, the swipe between lifts, Skip, Note, Pain and Coach as they are.</li>
+  </ul>
+  <h3>Real and demo</h3>
+  <p>Real: Legs A's eight lifts in your order, 2 × 6–12 each, your last sets (11 Nov), your bests, and the Push B make-up (Dumbbell Lateral Raise, last 12.5 kg × 12, 10). Demo: today's sets and the clock.</p>
+</section>
+
+<script>
+const LIFTS = [
+  { n:'Hack Squat', s:'Hack Squat', m:'Quads', h:'--m-quads', last:[[136.4,10],[136.4,10]], best:[197.6,8], cue:'Feet mid-platform, sit straight down between the hips' },
+  { n:'Seated Calf Raise', s:'Seated Calf', m:'Calves', h:'--m-calves', last:[[70.8,12],[80.8,10]], best:[80.8,10], cue:'Full stretch at the bottom, pause, then drive up' },
+  { n:'Leg Extension', s:'Leg Extension', m:'Quads', h:'--m-quads', last:[[65,12],[70,10]], best:[70,10], cue:'Pad on the shins, squeeze hard at the top' },
+  { n:'Hamstring Lying Leg Curls', s:'Lying Curl', m:'Hamstrings', h:'--m-ham', last:[[62.5,12],[65,9]], best:[65,9], cue:'Hips pinned to the pad, curl to the glutes' },
+  { n:'Machine Hip Thrust', s:'Hip Thrust', m:'Glutes', h:'--m-glutes', last:[[88.1,12],[98.1,10]], best:[98.1,10], cue:'Chin tucked, ribs down, lock out with the glutes' },
+  { n:'Standing Calf Raise', s:'Standing Calf', m:'Calves', h:'--m-calves', last:[[80,10],[80,8]], best:[80,10], cue:'Knees soft, rise as high as you can' },
+  { n:'Seated Leg Curl', s:'Seated Curl', m:'Hamstrings', h:'--m-ham', last:[[75,12],[80,8]], best:[80,8], cue:'Lean forward a little, control the way up' },
+  { n:'Adductor Machine', s:'Adductor', m:'Adductors', h:'--m-add', last:[[70,12],[75,12]], best:[75,12], cue:'Sit tall, squeeze in, open slowly' },
+  { n:'Dumbbell Lateral Raise', s:'Lateral Raise', m:'Side Delts', h:'--m-side', last:[[12.5,12],[12.5,10]], best:[12.5,12], from:'Push B make-up', cue:'Lead with the elbow and sweep the weight out' },
+];
+const NB = (t) => t.replace(/ /g, ' ');
+const fmt = (s) => s.map(([w,r]) => `${w} kg × ${r}`).join(' · ');
+const lastFmt = (s) => s.every(([w]) => w === s[0][0]) ? `${s[0][0]} kg × ${s.map(([,r]) => r).join(', ')}` : fmt(s);
+const ICON = {
+  list:'<svg viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.4" cy="4" r=".6"/><circle cx="2.4" cy="8" r=".6"/><circle cx="2.4" cy="12" r=".6"/></svg>',
+  cv:'<svg class="cv" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>',
+  fig:'<svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><path d="M12 7v7M5 9.5l7 1.5 7-1.5M12 14l-4 7M12 14l4 7"/></svg>',
+  tick:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  mic:'<svg viewBox="0 0 12 16"><rect x="3.5" y="1" width="5" height="9" rx="2.5"/><path d="M1 8a5 5 0 0 0 10 0M6 13v2"/></svg>',
+};
+
+function phone(el) {
+  const mode = el.dataset.mode;
+  const st = { cur: +el.dataset.cur, dir: 0, open: el.hasAttribute('data-open'), sets: LIFTS.map((l, i) => i < +el.dataset.cur ? l.last.map((x) => x.slice()) : []) };
+  el.innerHTML = `
+    <div class="sb"><span>10:21</span><span>●●● 84</span></div>
+    <div class="top"><div class="st"><b>Legs A</b><span data-k="clock"></span></div><span class="pz" aria-hidden="true"><i></i></span><button class="fin" type="button">Finish</button></div>
+    <article class="card lift"></article>
+    <div class="card setc"></div>
+    <div class="voice">${ICON.mic}Log it by talking “70 for 10”</div>
+    <div class="scrim"></div>
+    <div class="glance" role="dialog" aria-label="Every lift today"></div>
+    <div class="tabbar"><span>Home</span><span>Nova</span><span class="on">Train</span><span>Fuel</span><span>More</span></div><div class="orb"></div>`;
+  const $ = (s) => el.querySelector(s);
+  const lift = $('.lift'), setc = $('.setc'), glance = $('.glance'), scrim = $('.scrim');
+
+  const done = (i) => st.sets[i].length >= 2;
+  const go = (i) => { if (i === st.cur || i < 0 || i >= LIFTS.length) return; st.dir = i > st.cur ? 1 : -1; st.cur = i; render(); };
+  const setOpen = (on) => { st.open = on; glance.classList.toggle('on', on); scrim.classList.toggle('on', on); const b = $('.ofb'); if (b) b.setAttribute('aria-expanded', on); };
+
+  function renderGlance() {
+    const n = st.sets.reduce((a, s) => a + Math.min(2, s.length), 0);
+    glance.innerHTML = `<div class="gh"><b>Today's lifts</b><span>${n} of ${LIFTS.length * 2} sets</span><button type="button">Reorder</button></div>` +
+      LIFTS.map((l, i) => {
+        const s = st.sets[i], now = i === st.cur, d = done(i) && !now;
+        const line = s.length ? fmt(s) : `last ${lastFmt(l.last)}`;
+        return `${l.from ? `<p class="gdiv">${l.from}</p>` : ''}<button type="button" class="r${d ? ' done' : ''}${now ? ' now' : ''}${l.from ? ' mku' : ''}" data-i="${i}" style="--h:var(${l.h});--i:${i}">
+          <span class="mk" aria-hidden="true">${d ? '✓' : ''}</span><span class="nm">${l.n}</span><span class="ct">${now ? 'Now' : `${Math.min(2, s.length)} / 2`}</span><span class="sv">${NB(line)}</span></button>`;
+      }).join('');
+    // anchor the panel under the counter it grew from
+    glance.style.top = `${lift.offsetTop + 46}px`;
+    glance.querySelectorAll('.r').forEach((r) => r.onclick = () => { setOpen(false); go(+r.dataset.i); });
+  }
+
+  function render() {
+    const l = LIFTS[st.cur], s = st.sets[st.cur];
+    const n = st.sets.reduce((a, x) => a + Math.min(2, x.length), 0);
+    $('[data-k=clock]').textContent = `24:40 · ${n} of ${LIFTS.length * 2} sets`;
+    lift.style.setProperty('--h', `var(${l.h})`);
+    const counter = mode === 'x'
+      ? `<button type="button" class="ofb" aria-expanded="${st.open}" aria-label="Every lift today: ${st.cur + 1} of ${LIFTS.length}">${ICON.list}${st.cur + 1} of ${LIFTS.length}${ICON.cv}</button>`
+      : `<span class="of">${st.cur + 1} of ${LIFTS.length}</span>`;
+    const strip = mode === 'y' ? `<div class="strip" role="list" aria-label="Every lift today">${LIFTS.map((x, i) => `${x.from ? '<span class="sdiv" aria-hidden="true"></span>' : ''}<button type="button" role="listitem" class="sc${done(i) && i !== st.cur ? ' done' : ''}${i === st.cur ? ' now' : ''}${x.from ? ' mku' : ''}" data-i="${i}" style="--h:var(${x.h})"><span class="m" aria-hidden="true">${done(i) && i !== st.cur ? '✓' : ''}</span>${x.s}</button>`).join('')}</div>` : '';
+    lift.innerHTML = `
+      <div class="xtop"><button type="button" class="nav" data-go="-1" ${st.cur ? '' : 'disabled'} aria-label="Previous lift">‹</button>${counter}<button type="button" class="nav" data-go="1" ${st.cur < LIFTS.length - 1 ? '' : 'disabled'} aria-label="Next lift">›</button><span class="skip">⏭ Skip this lift</span></div>
+      ${strip}
+      <div class="xin ${st.dir > 0 ? 'fromr' : st.dir < 0 ? 'froml' : ''}">
+        <div class="xhead"><span class="fig" aria-hidden="true">${ICON.fig}</span><div style="min-width:0">${l.from ? `<span class="from">${l.from}</span>` : ''}<span class="xname">${l.n}</span><div class="xmeta"><span class="chip">${l.m}</span><span>2 × 6–12</span></div></div></div>
+        <div class="last"><span>Last time <b>${NB(lastFmt(l.last))}</b></span><span>Best <b>${NB(`${l.best[0]} kg × ${l.best[1]}`)}</b></span></div>
+        ${mode === 'y' ? '' : `<div class="form"><em>FORM</em><span>${l.cue}</span><span style="margin-left:auto">⌄</span></div>`}
+        <div class="lacts"><span>Note</span><span>! Pain?</span><span class="dots">···</span><span>Coach</span></div>
+      </div>`;
+    st.dir = 0;
+    lift.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(st.cur + +b.dataset.go));
+    const ofb = $('.ofb'); if (ofb) ofb.onclick = () => { renderGlance(); setOpen(!st.open); };
+    lift.querySelectorAll('.sc').forEach((c) => c.onclick = () => go(+c.dataset.i));
+    const nowChip = $('.sc.now');
+    if (nowChip) { const sr = $('.strip'); sr.style.scrollBehavior = 'auto'; sr.scrollLeft = nowChip.offsetLeft - (sr.clientWidth - nowChip.offsetWidth) / 2; sr.style.scrollBehavior = ''; }
+
+    const k = Math.min(s.length, 1), [w, r] = l.last[k];
+    setc.style.setProperty('--h', `var(${l.h})`);
+    setc.innerHTML = `
+      <div class="stabs"><span class="${s.length === 0 ? 'on' : 'ok'}">Set 1${s.length > 0 ? ' ✓' : ''}</span><span class="${s.length === 1 ? 'on' : s.length > 1 ? 'ok' : ''}">Set 2${s.length > 1 ? ' ✓' : ''}</span></div>
+      <div class="kind"><b>Set ${Math.min(s.length + 1, 2)} of 2</b><div class="seg"><span>Warm-up</span><span class="on">Working</span><span>Back-off</span><span>Drop</span></div></div>
+      <div class="nums"><div class="num"><b>${w}</b><span>kg</span></div><div class="num"><b>${r}</b><span>reps</span></div><button type="button" class="tick" aria-label="Log this set">${ICON.tick}</button></div>
+      <div class="steps"><span>−2.5</span><span>+2.5</span><span>−1</span><span>+1</span></div>
+      <div class="rr">RPE <i>−</i><em>—</em><i>+</i><span class="g"></span>RIR <i>−</i><em>—</em><i>+</i></div>`;
+    $('.tick').onclick = () => {
+      if (s.length >= 2) return;
+      s.push([w, r]);
+      if (s.length >= 2) { const next = st.sets.findIndex((x, i) => i > st.cur && x.length < 2); if (next >= 0) { go(next); return; } }
+      render();
+    };
+    if (st.open) renderGlance();
+  }
+  scrim.onclick = () => setOpen(false);
+  render();
+  if (st.open) { renderGlance(); requestAnimationFrame(() => setOpen(true)); }
+}
+document.querySelectorAll('.phone').forEach(phone);
+</script>
