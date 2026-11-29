@@ -53,6 +53,10 @@ export const EXERCISE_ATLAS = {
   'chest-supported-dumbbell-row': A('Dumbbell', ['lats', 'rhomboids'], ['rear-delts', 'traps']),
   'pull-ups': A('Bodyweight', ['lats'], ['biceps', 'rhomboids', 'forearms']),
   'weighted-pull-up': A('Bodyweight', ['lats'], ['biceps', 'rhomboids', 'forearms']),
+  'lying-t-bar-close-grip-row': A('Machine', ['lats', 'rhomboids'], ['rear-delts', 'traps', 'biceps']),
+  // EMG finds the pec at least as active as the lats on a pullover (Marchetti &
+  // Uchida 2011), so both light; the long head of triceps helps extend the shoulder
+  'dumbbell-pullover': A('Dumbbell', ['lats', 'chest'], ['triceps']),
 
   // ---- Shoulders ----
   'face-pull': A('Cable', ['rear-delts'], ['traps', 'rhomboids']),
@@ -70,6 +74,14 @@ export const EXERCISE_ATLAS = {
   'cable-lateral-raise-behind-back-wrist-height': A('Cable', ['side-delts'], []),
   'dumbbell-shoulder-press-single-arm': A('Dumbbell', ['front-delts', 'side-delts'], ['triceps', 'abs']),
   'dumbbell-lateral-raise': A('Dumbbell', ['side-delts'], ['traps']),
+  'machine-lateral-raise': A('Machine', ['side-delts'], ['traps']),
+  'cable-y-raise': A('Cable', ['side-delts'], ['traps']),
+  'reverse-pec-deck': A('Machine', ['rear-delts'], ['rhomboids', 'traps']),
+  'reverse-single-arm-pec-deck': A('Machine', ['rear-delts'], ['rhomboids', 'traps']),
+  'reverse-single-arm-pec-deck-vertical-grip': A('Machine', ['rear-delts'], ['rhomboids', 'traps']),
+  // behind the neck the arm abducts: side delts rise against the front press
+  // and the front delt stays strongly active (Coratella et al. 2022)
+  'seated-barbell-behind-the-neck-press': A('Barbell', ['front-delts', 'side-delts'], ['triceps', 'traps']),
 
   // ---- Biceps ----
   'barbell-curl': A('Barbell', ['biceps'], ['forearms']),
@@ -86,6 +98,7 @@ export const EXERCISE_ATLAS = {
   'alternate-incline-dumbbell-curl': A('Dumbbell', ['biceps'], ['forearms']),
   'cable-bicep-curl': A('Cable', ['biceps'], ['forearms']),
   'standing-dumbbell-bicep-curl': A('Dumbbell', ['biceps'], ['forearms']),
+  'bayesian-cable-curl': A('Cable', ['biceps'], ['forearms']),
 
   // ---- Triceps ----
   'close-grip-bench-press': A('Barbell', ['triceps'], ['chest', 'front-delts']),
@@ -103,6 +116,8 @@ export const EXERCISE_ATLAS = {
   'triceps-pushdown-straight-bar-attachment': A('Cable', ['triceps'], []),
   'rope-overhead-tricep-extension': A('Cable', ['triceps'], []),
   'carter-extension': A('Cable', ['triceps'], []),
+  'jm-press': A('Barbell', ['triceps'], ['chest']),
+  'cable-triceps-kickback': A('Cable', ['triceps'], []),
 
   // ---- Quads ----
   'back-squat': A('Barbell', ['quads', 'glutes'], ['hamstrings', 'lower-back', 'adductors']),
@@ -125,6 +140,9 @@ export const EXERCISE_ATLAS = {
   'glute-ham-raise': A('Bodyweight', ['hamstrings'], ['glutes', 'lower-back']),
   'single-leg-rdl': A('Dumbbell', ['hamstrings', 'glutes'], ['lower-back']),
   'hamstring-lying-leg-curls': A('Machine', ['hamstrings'], ['calves']),
+
+  // ---- Adductors ----
+  'adductor-machine': A('Machine', ['adductors'], []),
 
   // ---- Glutes ----
   'hip-thrust': A('Barbell', ['glutes'], ['hamstrings']),
@@ -163,6 +181,19 @@ export const EXERCISE_ATLAS = {
   'farmer-s-carry': A('Dumbbell', ['forearms', 'traps'], ['abs', 'glutes']),
   'dead-hang': A('Bodyweight', ['forearms'], ['lats']),
   'plate-pinch': A('Plate', ['forearms'], []),
+
+  // ---- Mobility ----
+  // Filed as mobility, so none of these count as volume; the diagram lights what
+  // each drill stretches or holds. The map has no hip-flexor region, so the hip
+  // flexor stretch lights the quads (rectus femoris, the one hip flexor it shows).
+  'open-book-thoracic-rotation': A('Bodyweight', ['obliques'], ['chest']),
+  'figure-four-glute-stretch': A('Bodyweight', ['glutes'], []),
+  'half-kneeling-hip-flexor-stretch': A('Bodyweight', ['quads'], []),
+  'cat-cow': A('Bodyweight', ['lower-back'], ['abs']),
+  'deep-sumo-squat-torso-twist': A('Bodyweight', ['adductors', 'quads'], ['obliques']),
+  'knee-behind-the-glutes-lunge-stretch': A('Bodyweight', ['quads'], ['glutes', 'adductors']),
+  'reverse-tabletop': A('Bodyweight', ['front-delts', 'chest'], ['glutes', 'triceps']),
+  'founder-pose': A('Bodyweight', ['lower-back', 'glutes'], ['hamstrings']),
 
   // ---- Full body ----
   burpee: A('Bodyweight', ['quads', 'chest'], ['abs', 'front-delts', 'triceps']),

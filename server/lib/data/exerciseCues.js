@@ -52,6 +52,8 @@ export const EXERCISE_CUES = {
   'chest-supported-dumbbell-row': 'The pad removes the cheat, so use it: no torso movement at all. Elbows back past the ribs.',
   'pull-ups': 'Full hang at the bottom, chin over the bar at the top. Squeeze the glutes to stop the legs swinging.',
   'weighted-pull-up': 'Add weight only once the bodyweight rep is clean through the full range. Keep the ribs down under load.',
+  'lying-t-bar-close-grip-row': 'Chest on the pad, close grip, and drive the elbows back toward the hips. Pause with the shoulder blades together, then lower until the arms are long.',
+  'dumbbell-pullover': 'Elbows soft and fixed. Lower the bell behind your head until the lats and chest stretch, then pull it back over the chest, not the face.',
 
   // ---- Shoulders ----
   'face-pull': 'Rope to the eyes, elbows high and wide, and finish by pulling the hands apart. Light weight — this is a rear delt and rotator exercise, not a row.',
@@ -69,6 +71,12 @@ export const EXERCISE_CUES = {
   'cable-lateral-raise-behind-back-wrist-height': 'Cable behind the back puts the tension on the side delt from the very bottom. Stay upright and stop at shoulder height.',
   'dumbbell-shoulder-press-single-arm': 'Brace hard — one side loaded wants to bend you sideways. Keep the ribs square through the press.',
   'dumbbell-lateral-raise': 'Lead with the elbow, stop at shoulder height, control the way down. Swinging is the whole failure mode of this lift.',
+  'machine-lateral-raise': 'Pads on the outside of the arms. Lead with the elbows, stop at shoulder height, and lower slowly; no shrug at the top.',
+  'cable-y-raise': 'Cross the cables in front of your hips, elbows slightly bent. Raise the arms up and out into a Y, torso still, and lower under control.',
+  'reverse-pec-deck': 'Chest on the pad, arms long and elbows soft. Sweep the hands out and back in a wide arc until the arms line up with your body, then return slowly.',
+  'reverse-single-arm-pec-deck': 'Sit side-on and take the far handle, palm down. Sweep the arm out and back in a wide arc until it lines up with your body, then return slowly.',
+  'reverse-single-arm-pec-deck-vertical-grip': 'Same arc as the horizontal grip, palm facing in. The neutral grip works the rear delt a little harder, so keep the elbow soft and the arc wide.',
+  'seated-barbell-behind-the-neck-press': 'Only if your shoulders reach this position without pain. Sit tall, grip just outside the shoulders, lower to ear level behind the head and press straight up.',
 
   // ---- Biceps ----
   'barbell-curl': 'Elbows pinned at the ribs — swinging them forward hands the rep to the front delt. Do not let the bar rest at the top.',
@@ -85,6 +93,7 @@ export const EXERCISE_CUES = {
   'alternate-incline-dumbbell-curl': 'One arm at a time, the other hanging in the stretch. Do not let the resting arm creep up.',
   'cable-bicep-curl': 'Stand far enough back that there is tension at the bottom. Elbows fixed.',
   'standing-dumbbell-bicep-curl': 'Elbows at the ribs, ribs down, no back swing. If the torso moves, the biceps are not the limiting factor any more.',
+  'bayesian-cable-curl': 'Face away from the cable with the arm behind you. Keep the elbow back as you curl, and take the full stretch at the bottom of every rep.',
 
   // ---- Triceps ----
   'close-grip-bench-press': 'Grip just inside shoulder width — narrower wrecks wrists without adding triceps. Elbows tucked close to the body.',
@@ -102,6 +111,8 @@ export const EXERCISE_CUES = {
   'triceps-pushdown-straight-bar-attachment': 'Straight bar means a pronated grip — keep the wrists straight, not bent back. Upper arms pinned at the sides; drive to full lockout without leaning over the bar.',
   'rope-overhead-tricep-extension': 'Elbows narrow and pointing forward. Let the hands go well behind the head for the stretch before extending.',
   'carter-extension': 'Behind-the-head cable extension — elbows stay high and still. Go light; the stretched position is where the long head works and where it is easy to overload.',
+  'jm-press': 'Elbows fixed and pointing forward. Lower to the throat or upper chest, forearms near parallel to the floor, and press back along the same line.',
+  'cable-triceps-kickback': 'Hinge forward with the upper arm pinned beside you, parallel to the floor. Extend to a full lockout and pause; only the forearm moves.',
 
   // ---- Quads ----
   'back-squat': 'Brace before you descend, knees tracking over the toes, and hit at least parallel. Chest and hips rise together — if the hips shoot first it has become a good morning.',
@@ -124,6 +135,9 @@ export const EXERCISE_CUES = {
   'glute-ham-raise': 'Hips stay open the whole way. Go from the knees, not by folding at the waist.',
   'single-leg-rdl': 'Hips square — the giveaway is the free hip opening to the side. Reach the back leg away as a counterweight.',
   'hamstring-lying-leg-curls': 'Hips down on the pad, controlled negative, full range. Do not bounce out of the bottom.',
+
+  // ---- Adductors ----
+  'adductor-machine': 'Sit tall with the pads on the inner knees. Squeeze the legs together, pause, then let them open slowly to a full stretch.',
 
   // ---- Glutes ----
   'hip-thrust': 'Chin tucked and ribs down. Finish with the hips level, not hyperextended — arching the lower back is not more glute.',
@@ -162,6 +176,16 @@ export const EXERCISE_CUES = {
   'farmer-s-carry': 'Stand tall, shoulders back, ribs down. Walk normally; leaning or shrugging defeats the point.',
   'dead-hang': 'Full hang with the shoulders active rather than jammed into the ears. Breathe — the grip fails sooner if you hold your breath.',
   'plate-pinch': 'Pinch with the fingers and thumb, plates smooth side out. Stand tall and just hold.',
+
+  // ---- Mobility ----
+  'open-book-thoracic-rotation': 'Lie on your side, knees stacked and pinned together. Open the top arm across to the floor behind you, turning through the upper back, eyes on the hand.',
+  'figure-four-glute-stretch': 'On your back, cross one ankle over the other knee. Draw the bottom thigh toward you until the outer hip stretches, and keep the top foot flexed.',
+  'half-kneeling-hip-flexor-stretch': 'Kneel on one knee, tuck the pelvis and squeeze that glute. Shift forward a few inches until the front of the hip stretches; keep the lower back flat.',
+  'cat-cow': 'On hands and knees, round the spine up and tuck the chin, then let the belly drop and lift the chest. Move slowly with the breath.',
+  'deep-sumo-squat-torso-twist': 'Feet wide, toes out, sit deep with the heels flat. Reach one arm up and rotate from the upper back, eyes on the hand, then switch sides.',
+  'knee-behind-the-glutes-lunge-stretch': 'Rear knee down, foot raised behind you. Squeeze the rear glute and tuck the tailbone, ribs down, then shift forward only a few inches and hold.',
+  'reverse-tabletop': 'Hands behind you under the shoulders. Press the hips up until the body is flat from shoulders to knees, squeeze the glutes and keep the chest open.',
+  'founder-pose': 'Feet shoulder-width, hips back into a hinge with the weight in the heels. Chest high, shoulder blades together; then take the arms overhead, biceps by the ears.',
 
   // ---- Full body ----
   burpee: 'Chest to the floor at the bottom, full hip extension at the top. Pace it — form falls apart faster here than anywhere.',

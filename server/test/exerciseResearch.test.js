@@ -24,7 +24,7 @@ const { ANATOMY_GROUP: CLIENT_MAP } = await import('../../src/muscleHue.js');
 
 await mkdir(path.join(vault, 'Wiki/Health'), { recursive: true });
 const facePull = await addCustomExercise(vault, 'Face Pull', 'Shoulders', 'weight_reps');      // in the curated atlas
-const bayesian = await addCustomExercise(vault, 'Bayesian Cable Curl', 'Forearms', 'weight_reps'); // new, filed wrong on purpose
+const bayesian = await addCustomExercise(vault, 'Waiter Curl', 'Forearms', 'weight_reps'); // new (in no atlas), filed wrong on purpose
 const lib = async () => (await loadExerciseLibrary(vault)).exercises;
 const byName = async (n) => (await lib()).find((e) => e.name === n);
 
@@ -73,7 +73,7 @@ test('the anatomy-to-filing map is the one the app colours by', () => {
 
 test('new means: not in the curated atlas and never researched', async () => {
   const pending = R.pendingNew(await lib()).map((e) => e.name);
-  assert.deepEqual(pending, ['Bayesian Cable Curl']);
+  assert.deepEqual(pending, ['Waiter Curl']);
 });
 
 test('the weekly window opens Sunday 06:00, stays open to Wednesday, and is one week', () => {
@@ -88,7 +88,7 @@ test('a new exercise is researched, re-filed by its anatomy, filed with undo; an
   let calls = 0;
   const run = async (prompt) => {
     calls += 1;
-    assert.match(prompt, /Bayesian Cable Curl.*NEW/);
+    assert.match(prompt, /Waiter Curl.*NEW/);
     assert.match(prompt, /Face Pull.*ESTABLISHED/);
     return { cost: 0.4, answer: {
       researched: [
@@ -99,12 +99,12 @@ test('a new exercise is researched, re-filed by its anatomy, filed with undo; an
       discovered: [{ name: 'JM Press', why: 'triceps loaded deep in the stretch', ...GOOD, muscleGroup: 'Triceps', primary: ['triceps'], secondary: ['chest'] }, { name: 'face pull', ...GOOD }],
     } };
   };
-  const targets = [await byName('Bayesian Cable Curl'), await byName('Face Pull')];
+  const targets = [await byName('Waiter Curl'), await byName('Face Pull')];
   const faceBefore = (await byName('Face Pull')).muscleGroup; // the audit files it under Rear Delts
   const out = await R.researchPass(vault, { targets, discover: 2, reason: 'test research' }, { run, model: 'sonnet', videos: false });
   assert.equal(calls, 1);
   assert.equal(out.cost, 0.4);
-  const bay = await byName('Bayesian Cable Curl');
+  const bay = await byName('Waiter Curl');
   assert.equal(bay.muscleGroup, 'Biceps', 'a new lift is filed where research puts it');
   assert.deepEqual(bay.research.primary, ['biceps']);
   const fp = await byName('Face Pull');
@@ -126,12 +126,12 @@ test('a new exercise is researched, re-filed by its anatomy, filed with undo; an
   assert.deepEqual(rec.undoData.created, [jm.id]);
 
   await undoRecord(vault, out.recordId);
-  // undo puts the STORED filing back; the audited table (15 Oct 2026) still
-  // counts a Bayesian curl as biceps, so that is what it reads as
-  const bay2 = await byName('Bayesian Cable Curl');
-  assert.equal(bay2.filedAs, 'Forearms', 'undo puts the filing back');
-  assert.equal(bay2.muscleGroup, 'Biceps');
-  assert.equal((await byName('Bayesian Cable Curl')).research, undefined);
+  // undo puts the STORED filing back; a waiter curl is in no audited table,
+  // so it reads as filed again and waits for an audit
+  const bay2 = await byName('Waiter Curl');
+  assert.equal(bay2.muscleGroup, 'Forearms', 'undo puts the filing back');
+  assert.equal(bay2.audit, 'pending');
+  assert.equal((await byName('Waiter Curl')).research, undefined);
   assert.equal((await byName('Face Pull')).research, undefined);
   assert.equal(await byName('JM Press'), undefined, 'an unused addition is gone again');
 });
