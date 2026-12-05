@@ -11,6 +11,7 @@ import { NOVA_LENS } from './lens.js';
 import { boundaryArgs } from './spawnBoundary.js';
 import { modelFor, laneSkipped, laneEnabled, laneOffError, effortArgs } from './modelPrefs.js';
 import { parseEnvelope } from './modelSpend.js';
+import { TRY_REPLIES } from './leaderFocus.js';
 
 // THE LEADER — Hayden's leadership development agent. Its whole job is to
 // make the leadership knowledge he already collects (podcasts, books, notes,
@@ -326,10 +327,11 @@ RULES:
 - "why" is one sentence: why this line, for this focus, today.
 - "rehearse" is who he could rehearse it with first and what he wants from that conversation: {"who": a role such as "your manager" or "a new starter", never a full name, and a first name only when it appears above; "want": one sentence}. Or null.
 - "refs" lists the [ids] of the background items you used for the moment or the partner, else [].
+- "replies" is what the Leader says back after he taps how it went, one line each, at most ${LINE_MAX_WORDS} words, warm and specific to this line: "landed" (e.g. "Good. Next time, try it with someone senior to you."), "half", "flat".
 - Plain words, sentence case, no dashes, no markdown.
 ${fixedLine ? `\nTODAY'S LINE IS FIXED. He did not get the chance yesterday, so it is "${fixedLine}" again, word for word. Choose only the moment, the why and the rehearsal for it.\n` : ''}
 Output ONLY a JSON object, no code fences, no commentary:
-{"line":"...","moment":"...","why":"...","rehearse":{"who":"...","want":"..."},"refs":[]}`;
+{"line":"...","moment":"...","why":"...","rehearse":{"who":"...","want":"..."},"refs":[],"replies":{"landed":"...","half":"...","flat":"..."}}`;
 }
 
 const tidy = (v, n) => String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -375,6 +377,18 @@ export function cleanRehearse(raw, context = '') {
   return { who, want };
 }
 
+// The three replies after a tap: each a short line, else the fixed one.
+export function cleanReplies(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const k of ['landed', 'half', 'flat']) {
+    const t = unquote(tidy(r[k], 160));
+    const n = countWords(t);
+    out[k] = n >= 2 && n <= LINE_MAX_WORDS ? t : TRY_REPLIES[k];
+  }
+  return out;
+}
+
 // Code checks the model's line. Null when the line itself is unusable (the
 // caller then falls back to the catalogue's seed line); every other field is
 // mended or dropped on its own.
@@ -387,7 +401,7 @@ export function normaliseFocusLine(raw, { calendar = [], work = [], context = ''
   if (!calendar.length || !moment || countWords(moment) > MOMENT_MAX_WORDS || !momentFits(moment, calendar)) moment = MOMENT_ELSEWHERE;
   const ids = new Set(work.map((w) => w.id));
   const refs = (Array.isArray(raw.refs) ? raw.refs : []).map((r) => String(r).replace(/^\[|\]$/g, '').trim()).filter((r) => ids.has(r)).slice(0, 4);
-  return { line, moment, why: tidy(raw.why, 240) || about, rehearse: cleanRehearse(raw.rehearse, context), refs };
+  return { line, moment, why: tidy(raw.why, 240) || about, rehearse: cleanRehearse(raw.rehearse, context), refs, replies: cleanReplies(raw.replies) };
 }
 
 /* -------------------------------- research ------------------------------- */
@@ -507,7 +521,7 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
     // any failure, a usage limit included, still leaves him a line today
     failed = e?.message || 'the model failed';
   }
-  if (!norm) norm = { line: fixedLine || focus.seed, moment: MOMENT_ANY, why: focus.about, rehearse: null, refs: [] };
+  if (!norm) norm = { line: fixedLine || focus.seed, moment: MOMENT_ANY, why: focus.about, rehearse: null, refs: [], replies: { ...TRY_REPLIES } };
 
   const lead = {
     date: today,
@@ -522,6 +536,7 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
     rehearse: norm.rehearse,
     returnOf: plan.returnOf,
     refs: norm.refs,
+    replies: norm.replies,
     situation: null,
     ...(plan.repeat ? { repeatOf: plan.repeat.date } : {}),
     ...(failed ? { fallback: true, fallbackWhy: String(failed).slice(0, 200) } : {}),

@@ -60,6 +60,8 @@ test('the prompt carries the focus, the calendar and his tries, and keeps work i
   assert.match(p, /BACKGROUND ONLY[\s\S]*\[s-1234abcd\] An invented rota clash/);
   assert.match(p, /at most 14 words/);
   assert.match(p, /exactly "the next conversation where it fits"/);
+  assert.match(p, /"replies" is what the Leader says back after he taps how it went[^\n]*at most 14 words/);
+  assert.match(p, /"replies":\{"landed":"\.\.\.","half":"\.\.\.","flat":"\.\.\."\}/);
   assert.ok(!/SITUATION|question/i.test(p.slice(p.indexOf('You are the LEADER'))), 'no daily question about work');
   const fixed = L.buildDailyPrompt({ focus: F.focusById('say-early'), day: 5, fixedLine: 'An invented line.', returnOf: null, now: NOW });
   assert.match(fixed, /TODAY'S LINE IS FIXED[\s\S]*"An invented line\." again, word for word/);
@@ -99,6 +101,20 @@ test('the rehearsal partner is a role, or a name that is really in his data', ()
   assert.equal(L.normaliseFocusLine({ line: 'An invented line here.', rehearse: { who: 'your manager' } }, {}).rehearse, null, 'no want, no rehearsal');
 });
 
+test('the three replies: each a short line fitted to the line, else the fixed one', () => {
+  const r = L.cleanReplies({ landed: '"Good. Next time, try it with someone senior to you."', half: 'x', flat: 'this reply runs on for far too many words to ever be a short line back' });
+  assert.equal(r.landed, 'Good. Next time, try it with someone senior to you.');
+  assert.equal(r.half, F.TRY_REPLIES.half, 'one word is not a reply');
+  assert.equal(r.flat, 'That is how it gets learned. Same line tomorrow.');
+  assert.deepEqual(L.cleanReplies(null), { ...F.TRY_REPLIES });
+  assert.deepEqual(F.TRY_REPLIES, {
+    landed: 'Good. Keep it in your pocket for the next one.',
+    half: 'Half counts. Try it a little earlier next time.',
+    flat: 'That is how it gets learned. Same line tomorrow.',
+  });
+  assert.ok(Object.isFrozen(F.TRY_REPLIES));
+});
+
 test('refs keep only the work ids that were offered; dashes are mended', () => {
   const out = L.normaliseFocusLine({ line: 'Say it early \u2014 and kindly.', why: 'Because \u2013 it is small.', refs: ['[s-1]', 's-9', 'w-2'] }, { work: [{ id: 's-1' }, { id: 'w-2' }] });
   assert.deepEqual(out.refs, ['s-1', 'w-2']);
@@ -128,7 +144,7 @@ test('a focus running: the entry is the focus line, with a moment, a rehearsal a
   await seed({ growth: { focuses: [focus('f1', 'say-early', '2026-12-07')] }, profile: { struggles: [{ text: 'An invented rota clash', at }], working: [] } });
   sent.length = 0;
   const workId = G.workItemId('struggles', { text: 'An invented rota clash', at });
-  const r = run({ line: "I'd rather raise the roster now, while it is small.", moment: 'your 2pm one-to-one', why: 'An invented why.', rehearse: { who: 'your manager', want: 'To raise it early.' }, refs: [workId, 'nope'] });
+  const r = run({ line: "I'd rather raise the roster now, while it is small.", moment: 'your 2pm one-to-one', why: 'An invented why.', rehearse: { who: 'your manager', want: 'To raise it early.' }, refs: [workId, 'nope'], replies: { landed: 'Good. Tomorrow, try it with someone senior to you.', half: 'Invented half reply here.', flat: 'Invented flat reply here.' } });
   const { lead } = await gen(r);
   assert.equal(r.calls.length, 1);
   const args = r.calls[0];
@@ -145,6 +161,7 @@ test('a focus running: the entry is the focus line, with a moment, a rehearsal a
   assert.equal(lead.returnOf, null);
   assert.equal(lead.situation, null);
   assert.equal(lead.fallback, undefined);
+  assert.deepEqual(lead.replies, { landed: 'Good. Tomorrow, try it with someone senior to you.', half: 'Invented half reply here.', flat: 'Invented flat reply here.' });
   const stored = L.todayLead(await L.readLeaderState(), NOW);
   assert.equal(stored.line, lead.line);
   // the growth view reads it, and the work item it used says so
@@ -169,6 +186,7 @@ test('the model failing gives the seed line, whenever it fits today, and no rehe
   assert.equal(lead.rehearse, null);
   assert.equal(lead.why, 'Pause instead of filling the gap.');
   assert.equal(lead.fallback, true);
+  assert.deepEqual(lead.replies, { ...F.TRY_REPLIES }, 'the fixed replies when the model fails');
   // an unusable line is a failure too
   await seed({ growth: { focuses: [focus('f1', 'stand-silence', '2026-12-07')] } });
   const { lead: long } = await gen(run({ line: 'this line runs on and on and on for far more than fourteen words in all today' }));
@@ -199,10 +217,12 @@ test('a return day: the line is for the old focus, the entry carries returnOf, a
   assert.equal(lead.focusId, 'f1');
   assert.match(r.calls[0][1], /AN OLD ONE BACK FOR ONE TRY TODAY/);
   assert.deepEqual((await G.readGrowth()).returns, [{ date: TODAY, focusId: 'f0' }]);
-  // a try today counts under the old focus's strand
+  // a try today counts under the old focus's strand, and the reply is the line's own
   const t = await G.recordTry(vault, { kind: 'landed' }, { now: NOW });
   assert.equal(t.strand, 'grow');
   assert.equal(t.focusId, 'f0');
+  const view = G.growthView(await G.readGrowth(), await L.readLeaderState(), NOW);
+  assert.equal(view.todayTry.reply, F.TRY_REPLIES.landed, 'no replies came back, so the fixed one');
 });
 
 test('planDailyLine: no focus, a repeat, a return, or the focus itself', () => {
