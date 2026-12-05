@@ -282,9 +282,20 @@ Row 6, the turn instrument, has nothing to read yet: his receipts hold no spoken
 
 `node scripts/voice-latency.mjs --since 2026-11-30`: four spoken asks on his iPhone on 4 Dec, the first real turns since the instrument was served.
 
-- The network is quick: the ask took 104 to 622 ms on the wire, and the code waited no longer than the network did.
+- The ask itself was quick on the wire (104 to 622 ms). The polls were not always: in the 04:14 and 04:15:09 turns one poll took 6.95 s and 1.88 s on the network, while full snapshots from the phone's address were running (the receipts say no sync ran, so something the instrument does not count sent them).
 - The phone's main thread is idle: a median 3 ms wait on the ask and 36 ms across all its polls, the watchdog never late, and no bulk sync ran beside a turn.
 - Hold and ears together: 2.2 to 4.3 s from his last word to the ask leaving.
 - The rest is the reply: first text after 2.6 to 13 s, first audio after 5.7 to 34 s. From his last word to Nova's first word: 9.6, 9.9, 14.6 and 37.0 s.
 
 So the next speed work is inside the turn on the Mac: the time to Nova's first words (three of the four were the Leader lane), and the gap from first text to first audio, which was 3 to 21 s. Four turns is a small sample; the order of the parts is clear, the exact figures are not.
+
+**The trace, turn by turn (read only, 5 Dec).** Sources: `server/data/voice/turns.json`, the server log, `jobs/receipts.jsonl`, the CLI session journals. L is his last word; phone and Mac clocks are assumed to agree.
+
+| Turn (UTC 4 Dec) | Lane, model | Ask left | First text | First audio | Where the time went |
+|---|---|---|---|---|---|
+| 04:13 | nova, Sonnet low, resumed | L+2.2 | L+4.8 | L+9.6 | audio ready at L+5.5, queued behind the ack and the first-thing line |
+| 04:14 | leader, Opus medium, NEW session | L+3.0 | L+16.0 | L+37.0 | 3.2 s thinking, 47.8k-char prompt, cold cache ($0.35); a poll stalled 6.95 s; the Mac made the clips in 0.7 s but the phone took about 20 s to fetch or decode them |
+| 04:15:09 | leader, resumed | L+3.1 | L+11.2 | L+14.6 | 5.3 s thinking; text arrived whole between slow polls |
+| 04:15:50 | leader, resumed | L+4.3 | L+8.2 | L+9.9 | 3.2 s thinking; an opening VIS line held 0.88 s |
+
+Causes: the Leader thinks for 3 to 5 s before writing on every turn (`server/lib/modelPrefs.js` leader-chat, Opus medium); all speech goes through one strict queue with the first-thing line between the ack and the answer (`src/App.jsx` `drainTtsQueue`, `sayFirstThingAfter`); a clip's decode has no timeout (`src/audioLevel.js` `decodeSpeech`) and its fetch has 60 s (`src/api.js` `ttsAudio`); nothing times a clip's fetch or decode on the phone, so turn 2's 20 s cannot yet be split between download and decode. Not determined: why turn 2 opened a new Leader session, and what sent the snapshots.
