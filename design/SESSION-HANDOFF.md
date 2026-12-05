@@ -11,6 +11,12 @@ the session log at the foot is append-only.
 
 ---
 
+## 6 Dec 2026 (Leader session): MOCKUP 124 ROUND SIX APPROVED; THE BUILD IS RUNNING IN TWO WORKTREES; NOTHING MERGED
+
+- **APPROVED:** round six of mockup 124 (his "Yes", 6 Dec). The contract is `design/mockups/124-the-leader-keeps-up.html` (3025ac43); the plan and API contract are `design/LEADER-124-BUILD.md` (62c25bef). Both local on main, not pushed.
+- **IN FLIGHT:** a server agent and a client agent, each in its own `.claude/worktrees/agent-*` worktree, committing per task there. The Leader session merges, runs the gates, reloads with the script and proves it. **Do not edit** `server/lib/leader.js`, `server/routes/leader.js`, `server/lib/practice*.js`, `server/lib/verbs.js`, `src/LeaderBox.jsx`, `src/vals/valsLeader.js` or anything under `src/leader/` until that merge lands.
+- **ASSUMED:** everything about the build; nothing is verified yet.
+
 ## 6 Dec 2026 (speed and display session): SLICE 2, ANSWER FIRST, QUICKER SPOKEN LEADER, CLIP DEADLINE AND THE PHONE BLUR ALL PUSHED AND SERVED (19f83e70); NOT YET SEEN ON HIS PHONE
 
 - **DONE (each deploy green, served bundle checked):** mockup 126 slice 2 (follow-up in place, side by side, steps figure, ring naming); today's open day left out of the bars mean (6d67c9fd); a clip's decode has a 1.5 s deadline and receipts carry clip fetch/decode and every snapshot beside a turn (5fc04f97..382981af); spoken turns go ack, answer, then the first-thing line (his 5 Dec call, replaces 29 Oct); spoken Leader turns run one effort step under his board and open with a sentence before any VIS line (fd2e3fee..18cbea5b); the phone's raised panel wears the mockup's glass (19f83e70). Server reloaded with the script after each server change.
