@@ -133,7 +133,7 @@ is the status of all seven rows.
 - WHY (measured, counts only): since 26 Aug the Leader wrote 89 daily leads and asked 69 questions about work; 1 was answered. 18 struggles on file, 0 resolved. Repertoire: 69 days, 0 tried. So the daily question and the growing pile are the fault, and the design removes both.
 - VERIFIED: no dashes, only Google Fonts external, no private text in the sample (five-word overlap scan; the one hit is invented sample text already in rounds three and four), no console errors and no sideways scroll at 390 in both builds. I looked at eight of the thirteen screenshots.
 - NOT VERIFIED: Safari or his phone; the motion as a recording; reduced motion; the agent's contrast numbers. The month-in numbers on the page are examples, and the page says so.
-- OPEN WITH HIM: approve round five or say what is still off; Bright or Ink below; are the four strands right; stop the daily question about work; work items fade after 21 quiet days; does the other person keep a face.
+- HIS ANSWERS (5 Dec): "Seems okay"; Bright; four strands yes but asked what research would add (answered: keep four, broaden their contents, plus three loop additions, awaiting his pick); stop the daily work question yes; fade after three quiet weeks yes; the face stays yes. Build waits on his strand pick and a clear go.
 - DO NOT: build any of 124 before he approves it; put real Leader or Practice content in the committed sample; bring back a board of work threads (the same drift as 15 Sep, see memory `nova-leader-drift`).
 
 ## 22 Nov, 4:50pm (Fable 5.2, mentors session): WEAVE-V3 LIVE (A PAGE HAS TO BE EARNED, NOTES, RAISED FOR HIS REVIEW); THE TEN WERE UNDONE AND REDONE; QUEUE STILL PAUSED; SCREENS BUILD SLICE 1 RUNNING
