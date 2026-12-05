@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { backupFile } from './backup.js';
 import { localDateISO } from './localDate.js';
 import {
-  CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, focusById,
+  CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, STYLES, STYLE_KEYS, focusById,
 } from './leaderFocus.js';
 import { readLeaderState, writeLeaderState } from './leader.js';
 
@@ -428,6 +428,136 @@ export function lookBackDue(state, today) {
   let nextOn = w.base;
   if (count < LOOK_BACK_MIN_TRIES) while (nextOn <= today) nextOn = addDays(nextOn, LOOK_BACK_PUSH_DAYS);
   return { due: nextOn <= today && count >= LOOK_BACK_MIN_TRIES, nextOn, count, window: w };
+}
+
+// WHAT THE LOOK BACK READS (plan decision 9): the window's tries and their
+// notes, his own turns in the rehearsals he finished, and the ask answers.
+// Every quotable line carries an id, so the model can only point at one;
+// code takes the words from the record, verbatim.
+export function lookBackInputs(state, practiceState, today) {
+  const due = lookBackDue(state, today);
+  const w = due.window;
+  if (!w) return null;
+  const tries = arr(state?.tries).filter((t) => inWindow(t, w, today))
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const quotes = [];
+  for (const t of tries) if (t.note) quotes.push({ id: t.id, text: t.note, date: t.date, from: 'note' });
+  const turns = [];
+  for (const [sid, sc] of Object.entries(practiceState?.scenes || {})) {
+    if (!sc || !sc.ended || sc.undone) continue;
+    const who = sc.adhoc?.who || sc.scenario || 'a rehearsal';
+    arr(sc.turns).forEach((turn, i) => {
+      if (turn?.who !== 'you' || !turn.text || !turn.at) return;
+      const date = localDateISO(new Date(turn.at));
+      if (!inWindow({ date, at: turn.at }, w, today)) return;
+      const q = { id: `turn:${sid}:${i}`, text: flat(turn.text, 400), date, from: 'rehearsal', with: who };
+      turns.push(q);
+      quotes.push(q);
+    });
+  }
+  const answers = arr(state?.answers).filter((a) => inWindow({ date: a.date, at: a.askedAt }, w, today));
+  quotes.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    window: w,
+    tries,
+    turns,
+    answers,
+    quotes,
+    counts: { tries: tries.filter((t) => t.kind !== 'reh').length, rehearsals: tries.filter((t) => t.kind === 'reh').length },
+  };
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export function basisLine({ tries = 0, rehearsals = 0 } = {}) {
+  const bits = [];
+  if (tries) bits.push(plural(tries, 'try', 'tries'));
+  if (rehearsals) bits.push(plural(rehearsals, 'rehearsal', 'rehearsals'));
+  return bits.length ? `From ${bits.join(' and ')}` : null;
+}
+
+export function buildLookBackPrompt(inputs, { lens = '', knownFor = null, today, focusTitle = (id) => id } = {}) {
+  const tryLines = inputs.tries.map((t) => `- [${t.id}] ${t.date} · ${STRAND_NAMES[t.strand]} · ${focusTitle(t.focusId)} · ${KIND_WORDS[t.kind]}${t.via === 'nova' ? ' (told Nova)' : ''}${t.line ? ` · line "${t.line}"` : ''}${t.note ? ` · he said "${t.note}"` : ''}`);
+  const turnLines = inputs.turns.map((q) => `- [${q.id}] ${q.date} · rehearsing with ${q.with} · he said "${q.text}"`);
+  const answerLines = inputs.answers.map((a) => `- ${a.date} · he asked someone "${a.question}" · they said "${flat(a.answer, 400)}"`);
+  const catalogue = CATALOGUE.map((c) => `- ${c.id}: ${c.title} (${STRAND_NAMES[c.strand]})`).join('\n');
+  const styles = STYLE_KEYS.map((k) => `${k} (${STYLES[k]})`).join(', ');
+  return `${lens}
+
+You are the LEADER inside Nova, writing Hayden's look back: what four weeks of practice at leading show. Today is ${today}; the window began ${inputs.window.fromDate}. You only interpret. Code writes every count and checks every id you give.
+
+HIS TRIES AND REHEARSALS IN THE WINDOW (oldest first):
+${tryLines.join('\n') || '- (none)'}
+
+HIS OWN WORDS IN THE REHEARSALS HE FINISHED:
+${turnLines.join('\n') || '- (none)'}
+
+WHAT PEOPLE TOLD HIM WHEN HE ASKED:
+${answerLines.join('\n') || '- (none)'}
+${knownFor ? `\nHE WANTS TO BE KNOWN FOR: "${knownFor}"\n` : ''}
+THE FOCUS CATALOGUE:
+${catalogue}
+
+RULES:
+- "strength": one sentence to him, second person, about something he now does well, grounded in the tries and his words above. Null if the evidence shows none.
+- "blind": one sentence to him about a pattern that costs him, grounded the same way. Null if none shows.
+- "styleTags": for each try id above whose note or line shows how he led, one style key from: ${styles}. Leave out any you cannot tell.
+- "styleText": one sentence on how he leads, from those tags. Null if there are none.
+- "thenId" and "nowId": the [ids] of two of HIS OWN lines above (a note or a rehearsal turn), an earlier one and a later one, that show a change. Null when there is no such pair.
+- "nextCatalogueId": the id of the catalogue focus that would help him most next.
+- Plain words, sentence case, no dashes, no markdown. Never invent a quote, a count or a person.
+
+Output ONLY a JSON object, no code fences, no commentary:
+{"strength":"...","blind":"...","styleTags":{"<try id>":"<style key>"},"styleText":"...","thenId":"...","nowId":"...","nextCatalogueId":"..."}`;
+}
+
+// Code checks the model's look back and writes everything it can count
+// itself: the basis lines, the style counts, the then and now words (taken
+// verbatim from the records the ids point at), and the next focus (checked
+// against the catalogue, else the least-practised strand's next focus).
+export function normaliseLookBack(raw, inputs, state, { today, now = new Date(), id }) {
+  if (!raw || typeof raw !== 'object' || !inputs) return null;
+  const one = (v) => {
+    const t = flat(String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', '), 240);
+    return t && !/^null$/i.test(t) ? t : null;
+  };
+  const basis = basisLine(inputs.counts);
+  const sees = [];
+  const strength = one(raw.strength);
+  const blind = one(raw.blind);
+  if (strength) sees.push({ key: 'strength', text: strength, basis, verdict: null });
+  if (blind) sees.push({ key: 'blind', text: blind, basis, verdict: null });
+
+  const ids = new Set(inputs.tries.map((t) => t.id));
+  const counts = Object.fromEntries(STYLE_KEYS.map((k) => [k, 0]));
+  let tagged = 0;
+  const tags = raw.styleTags && typeof raw.styleTags === 'object' && !Array.isArray(raw.styleTags) ? raw.styleTags : {};
+  for (const [tid, key] of Object.entries(tags)) {
+    const k = String(key || '').toLowerCase().trim();
+    if (!ids.has(tid) || counts[k] == null) continue;
+    counts[k] += 1;
+    tagged += 1;
+  }
+  let style = null;
+  if (tagged) {
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    style = { counts, text: one(raw.styleText) || `Mostly ${STYLES[top].toLowerCase()}.`, basis: `From ${plural(tagged, 'try', 'tries')}`, verdict: null };
+  }
+
+  const quote = (qid) => inputs.quotes.find((q) => q.id === String(qid || '')) || null;
+  const then = quote(raw.thenId);
+  const nowQ = quote(raw.nowId);
+  const thenNow = then && nowQ && then.id !== nowQ.id && then.date <= nowQ.date
+    ? { then: { text: then.text, date: then.date }, now: { text: nowQ.text, date: nowQ.date } }
+    : null;
+
+  const running = currentFocusOf(state, today);
+  const exclude = running && !focusDone(running, today) ? [running.catalogueId] : [];
+  const pick = focusById(raw.nextCatalogueId);
+  const nextC = pick && !exclude.includes(pick.id) ? pick : focusById(proposalsFor(state, today, { exclude })[0]?.catalogueId);
+  const next = nextC ? { catalogueId: nextC.id, strand: nextC.strand, title: nextC.title } : null;
+
+  if (!sees.length && !style && !thenNow) return null;
+  return { id, date: today, createdAt: now.toISOString(), from: inputs.window.fromDate, sees, style, thenNow, next, counts: { ...inputs.counts } };
 }
 
 export function lookBackView(state, today) {

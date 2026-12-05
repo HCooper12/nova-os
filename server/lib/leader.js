@@ -548,6 +548,62 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   return { lead };
 }
 
+/* -------------------------------- look back -------------------------------- */
+//
+// FOUR WEEKS OF YOU (mockup 124, plan decision 9). When the look back is due
+// (28 days after the first focus started, then every 28, pushed while there
+// are under 4 tries), ONE model call reads the window's tries, notes,
+// rehearsal turns and ask answers. The model only interprets: a strength, a
+// blind spot, a style per try, which two of his own lines show a change, and
+// a next focus. Code checks all of it (normaliseLookBack), counts every basis
+// itself, and writes the entry. Same lane, model and effort as the daily line.
+// A failed or empty answer writes nothing; it is tried again the next day.
+export async function runLookBack(vaultPath, { now = new Date(), runImpl = null, force = false } = {}) {
+  if (laneSkipped('leader-daily', 'the Leader look back')) return { skipped: true, reason: 'lane switched off in Settings' };
+  const G = await import('./leaderGrowth.js');
+  const today = todayISO(now);
+  const growth = await G.readGrowth();
+  const due = G.lookBackDue(growth, today);
+  if (!due.due && !force) return { skipped: true, reason: 'not due', nextOn: due.nextOn };
+  if (growth.lookBackAttempt === today && !force) return { skipped: true, reason: 'already tried today' };
+  await G.updateGrowth((s) => { s.lookBackAttempt = today; });
+
+  let practiceState = { scenes: {} };
+  try { practiceState = await (await import('./practice.js')).readPracticeState(); } catch { /* no rehearsals to read */ }
+  const inputs = G.lookBackInputs(growth, practiceState, today);
+  if (!inputs) return { skipped: true, reason: 'no focus yet' };
+  const { focusById } = await import('./leaderFocus.js');
+  const titleOf = (fid) => focusById(growth.focuses.find((f) => f.id === fid)?.catalogueId)?.title || 'a focus';
+
+  let parsed = null;
+  try {
+    const run = runImpl || runClaude;
+    parsed = await run([
+      '-p', G.buildLookBackPrompt(inputs, { lens: NOVA_LENS, knownFor: growth.knownFor?.text || null, today, focusTitle: titleOf }),
+      '--permission-mode', 'bypassPermissions',
+      '--allowedTools', 'Read Grep Glob',
+      '--disallowedTools', DAILY_DISALLOWED,
+      '--strict-mcp-config',
+      '--output-format', 'json',
+      '--model', modelFor('leader-daily'),
+      ...effortArgs('leader-daily'),
+      '--session-id', randomUUID(),
+    ], vaultPath, 'leader-daily');
+  } catch (e) {
+    return { skipped: true, reason: `the look back could not be read: ${e.message}` };
+  }
+  const entry = G.normaliseLookBack(parsed, inputs, growth, { today, now, id: randomUUID().slice(0, 8) });
+  if (!entry) return { skipped: true, reason: 'the look back came back with nothing code could keep' };
+  const strength = entry.sees.find((x) => x.key === 'strength')?.text || null;
+  const blind = entry.sees.find((x) => x.key === 'blind')?.text || null;
+  entry.logLine = G.logLines.lookBack(today, strength, blind);
+  await G.updateGrowth((s) => {
+    s.lookBacks = [...s.lookBacks.filter((l) => l.date !== today), entry].slice(-24);
+  });
+  try { await G.writeLogLine(vaultPath, entry.logLine); } catch { /* the state is the record */ }
+  return { lookBack: entry };
+}
+
 /* ------------------------------ weekly research ---------------------------- */
 
 const RESEARCH_GAP_DAYS = 6;
@@ -1037,6 +1093,10 @@ export function startLeaderScheduler(vaultPath) {
         await runLeaderResearch(vaultPath); // internally skips if run this week
       }
     } catch (err) { console.error('leader research failed:', err.message); }
+    try {
+      // the look back: one model call when due, nothing otherwise
+      await runLookBack(vaultPath, { now });
+    } catch (err) { console.error('leader look back failed:', err.message); }
   };
   tick();
   setInterval(tick, 30 * 60 * 1000);
