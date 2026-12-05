@@ -468,10 +468,12 @@ export function lookBackInputs(state, practiceState, today) {
     if (!sc || !sc.ended || sc.undone) continue;
     const who = sc.adhoc?.who || sc.scenario || 'a rehearsal';
     arr(sc.turns).forEach((turn, i) => {
-      if (turn?.who !== 'you' || !turn.text || !turn.at) return;
+      // a line he took back ("Try again") is not his: never quoted to him
+      if (turn?.who !== 'you' || turn.taken || !turn.text || !turn.at) return;
       const date = localDateISO(new Date(turn.at));
       if (!inWindow({ date, at: turn.at }, w, today)) return;
-      const q = { id: `turn:${sid}:${i}`, text: flat(turn.text, 400), date, from: 'rehearsal', with: who };
+      // the quote is his words whole; only what the model is shown is capped
+      const q = { id: `turn:${sid}:${i}`, text: String(turn.text).trim(), date, from: 'rehearsal', with: who };
       turns.push(q);
       quotes.push(q);
     });
@@ -498,7 +500,7 @@ export function basisLine({ tries = 0, rehearsals = 0 } = {}) {
 
 export function buildLookBackPrompt(inputs, { lens = '', knownFor = null, today, focusTitle = (id) => id } = {}) {
   const tryLines = inputs.tries.map((t) => `- [${t.id}] ${t.date} · ${STRAND_NAMES[t.strand]} · ${focusTitle(t.focusId)} · ${KIND_WORDS[t.kind]}${t.via === 'nova' ? ' (told Nova)' : ''}${t.line ? ` · line "${t.line}"` : ''}${t.note ? ` · he said "${t.note}"` : ''}`);
-  const turnLines = inputs.turns.map((q) => `- [${q.id}] ${q.date} · rehearsing with ${q.with} · he said "${q.text}"`);
+  const turnLines = inputs.turns.map((q) => `- [${q.id}] ${q.date} · rehearsing with ${q.with} · he said "${flat(q.text, 400)}"`);
   const answerLines = inputs.answers.map((a) => `- ${a.date} · he asked someone "${a.question}" · they said "${flat(a.answer, 400)}"`);
   const catalogue = CATALOGUE.map((c) => `- ${c.id}: ${c.title} (${STRAND_NAMES[c.strand]})`).join('\n');
   const styles = STYLE_KEYS.map((k) => `${k} (${STYLES[k]})`).join(', ');
