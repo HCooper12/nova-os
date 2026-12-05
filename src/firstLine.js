@@ -10,7 +10,8 @@
 //  - Once per day per fault: a fault in today's heard list is never said
 //    again today; tomorrow it may be said once more if it still stands.
 //  - One line per turn, the first fault not yet heard.
-// Pure; shared by App.sayFaultFirst and server/lib/firstLineFaults.js (the
+// Since 5 Dec 2026 the line is said after the answer (src/firstThingTurn.js).
+// Pure; shared by App.sayFirstThingAfter and server/lib/firstLineFaults.js (the
 // day key is the contract between them: his local calendar day).
 
 const pad = (n) => String(n).padStart(2, '0');

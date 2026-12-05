@@ -117,8 +117,8 @@ import { nowPlayingSpeaking, nowPlayingIdle } from './nowPlaying.js';
 import { ContextMenuHost } from './ContextMenu.jsx';
 import { VoicePresence } from './VoicePresence.jsx';
 import { deviceName, deviceId, textKey, pendingTurns, mergeRecord, trimConsult, answeredBy } from './conversationSync.js';
-import { firstThingFits } from './firstThingFit.js';
-import { dueFirstLine, heardOn, dayKey } from './firstLine.js';
+import { heardOn, dayKey } from './firstLine.js';
+import { firstThingNow, pickFirstThing, heardWith } from './firstThingTurn.js';
 import { ReplySheet } from './ReplySheet.jsx';
 import { Interactive } from './Interactive.jsx';
 import { WakeWord } from './WakeWord.jsx';
@@ -9504,6 +9504,8 @@ export default class App extends Component {
           commit();
           const rest = this.state.voiceSpeak ? lintSpoken(toSpokenProse(speakableText(unheardRest(spokenText, stream.spokenUpTo), { final: true }))) : '';
           if (rest.trim()) this.noteSpeechUnavailable([rest], 'you were away when it arrived');
+          // not spoken, so neither is "one thing first": it stays due
+          this.sayFirstThingAfter(turn?.seq, 'answered', { away: true });
           postTurn();
           return;
         }
@@ -9514,6 +9516,9 @@ export default class App extends Component {
           // still up and nobody will call this again. Nudge it once.
           if (spokenReveal && (this.speechActive || 0) === 0) this.maybeAutoListen();
         });
+        // the rest of this answer is not spoken (he cut in, or he is adding to
+        // his question: say() holds it): nor is "one thing first"
+        const answerHeld = (!!this.cutJob && this.cutJob === jobId) || !!(turn && this.lastSent?.claimed && this.lastSent.turn === turn);
         // A REPLY HE CUT INTO WHILE IT WAS STILL BEING WRITTEN: the words that
         // arrived after his voice came in were never said, and neither was
         // the held rest; both join the kept cut if his next ask has not yet
@@ -9532,17 +9537,21 @@ export default class App extends Component {
           // (or instantly if he interrupts — resetTtsQueue runs finalizers)
           speakNewSentences(spokenText, true);
           this.queueTtsFinalize(commit);
+          // "one thing first" after the answer's last sentence (his 5 Dec
+          // order); before the receipt, so the turn covers it
+          this.sayFirstThingAfter(turn?.seq, 'answered', { held: answerHeld });
           this.queueTtsFinalize(postTurn); // after the last word, or at once if he cuts in
         } else {
           commit();
           // Flush whatever trails the last sentence-ender; if nothing ever
           // streamed (non-streaming job), this speaks the whole reply.
-          if (this.state.voiceSpeak) speakNewSentences(spokenText, true);
+          if (this.state.voiceSpeak) { speakNewSentences(spokenText, true); this.sayFirstThingAfter(turn?.seq, 'answered', { held: answerHeld }); }
           else { this.endAnswer(turn); this.maybeAutoListen(); }
           postTurn();
         }
       },
-      onError: (msg) => { clearJob(); postTurn(); if (this.replyStreaming === jobId) this.replyStreaming = null; this.setState((s) => ({ voiceBusy: false, voiceChat: [...s.voiceChat.filter((m) => !m.streaming), { at: Date.now(), who: 'system', text: 'Error: ' + msg }] })); },
+      // no answer is coming: "one thing first" may follow the ack, as before
+      onError: (msg) => { clearJob(); this.sayFirstThingAfter(turn?.seq, 'failed'); postTurn(); if (this.replyStreaming === jobId) this.replyStreaming = null; this.setState((s) => ({ voiceBusy: false, voiceChat: [...s.voiceChat.filter((m) => !m.streaming), { at: Date.now(), who: 'system', text: 'Error: ' + msg }] })); },
     };
     // back from the background (the app switcher, or the push that said the
     // answer is ready): look NOW and start the poll's clock afresh. The same
@@ -13070,7 +13079,9 @@ export default class App extends Component {
     // WHERE HE IS rides the ask (src/where.js): it switches the register
     // lines and, driving, the glass; the receipt records the place too
     const where = this.whereNow();
-    const turn = { askAt: null, lane: null, place: where.place, droppedBase: this.ttsDropped || 0 };
+    // `seq`: which ask this is, so the answer's end can say this turn's
+    // "one thing first" line (sayFirstThingAfter) and no other's
+    const turn = { askAt: null, lane: null, place: where.place, droppedBase: this.ttsDropped || 0, seq: askSeq };
     // A QUESTION FROM HIS MICROPHONE (src/turnPhase.js): until its answer has
     // been heard, the phone's syncs wait. 'wait' now; turnSpeaking at the
     // reply's first sound; turnDone when the receipt posts or the ask fails
@@ -13145,9 +13156,10 @@ export default class App extends Component {
     this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: youAt, who: 'you', text: question, attached: attached.length ? attached : undefined, ...(heardIt ? { heard: true } : {}), ...(aboutProject ? { projectId: aboutProject } : {}), ...(meta || {}) }], voiceBusy: true }));
     if (heardIt) { this.offerFixFor(youAt); this.lastSent = { kind: 'ask', text: question, sentAt: youAt, youAt, turn, replySpeakingAt: null, claimed: false, cut }; }
     this.stopSpeaking();
-    // THE ACK COMES FIRST (his call, 29 Oct 2026): a "one thing first" line is
-    // said after Nova has acknowledged him (speakAckLine), or after the fast
-    // reply when there is no ack, never ahead of either
+    // THE ANSWER COMES FIRST (his call, 5 Dec 2026, replacing 29 Oct's "the
+    // ack, then the line"): a "one thing first" line is said after the
+    // answer's last sentence (sayFirstThingAfter at the answer's end), or
+    // after the ack when no answer comes (src/firstThingTurn.js)
     if (spoken) { this.lastSpokenTurnAt = Date.now(); this.firstThingDue = askSeq; this.firstThingWords = question; }
     asked.then((resp) => {
       if (askSeq !== this.askSeq) return;   // dropped for a continuation or a correction
@@ -13220,7 +13232,7 @@ export default class App extends Component {
         // held silent while he is adding to the question (claimContinuation)
         if (this.state.voiceSpeak && !(this.lastSent?.claimed && this.lastSent.turn === turn)) {
           this.speakTtsSentence(resp.text, show, { onStart: () => { turn.firstAudioAt = Date.now(); this.turnSpeaking(turn); } });
-          this.sayFirstThingAfter(askSeq);
+          this.sayFirstThingAfter(askSeq, 'reflex');
           this.queueTtsFinalize(reflexReceipt);
         } else { show(); this.endAnswer(turn); this.maybeAutoListen(); reflexReceipt(); }
         return;
@@ -13238,7 +13250,7 @@ export default class App extends Component {
       // put it in the voice. Spoken now, before the poll, as the head of
       // this reply's queue.
       if (ack?.text) this.speakAckLine(ack, agent, turn);
-      this.sayFirstThingAfter(askSeq);
+      // ("one thing first" waits for the answer's end: attachAskPoll)
       // A DEEP ASK SAYS SO (18 Oct 2026): 're-evaluate my program' runs the
       // Coach at high effort; server/lib/intentRouter.js marks it and the
       // route sends one code-written line to speak after the ack, so the
@@ -13837,6 +13849,9 @@ export default class App extends Component {
     noteNovaSpeaking(0);
     nowPlayingIdle();
     if (this.state.voiceSpeaking || this.state.voiceStance) this.setState({ voiceSpeaking: false, voiceStance: null });
+    // a stopped answer does not end with "one thing first": the line stays
+    // unmarked, due on his next spoken turn (src/firstThingTurn.js)
+    this.firstThingDue = null;
     clearTimeout(this.audioReleaseTimer);
     this.audioReleaseTimer = setTimeout(() => {
       if ((this.speechActive || 0) === 0 && !this.ttsPlaying) releaseAudioGraph();
@@ -13930,7 +13945,9 @@ export default class App extends Component {
   // the phone is kept here in order (`started` once its audio begins, gone
   // when it ends), so airNow reads it as the engine's queue is read: the one
   // being uttered, and the remainder still queued behind it.
-  speakIncremental(text, { stance = null, ack = false } = {}) {
+  // `onHeard`: runs when the phone's voice really starts this sentence, never
+  // for one cancelled before it began (speakTtsSentence's onHeard)
+  speakIncremental(text, { stance = null, ack = false, onHeard = null } = {}) {
     if (!this.state.voiceSpeak || !text.trim()) return;
     this.beginSpeech();
     const entry = { said: text.trim(), ack: !!ack, started: false };
@@ -13939,7 +13956,7 @@ export default class App extends Component {
       this.browserSaying = (this.browserSaying || []).filter((e) => e !== entry);
       this.endSpeech();
     };
-    this.speakFallback(text, done, { stance, onStart: () => { entry.started = true; } });
+    this.speakFallback(text, done, { stance, onStart: () => { entry.started = true; onHeard?.(); } });
   }
   // conversation mode: when Nova finishes speaking (and nothing is running),
   // reopen the mic — the turn passes back without a tap
@@ -14107,12 +14124,16 @@ export default class App extends Component {
   // `ack` (15 Oct 2026): this entry is the reply's ack, dropped if a real
   // sentence is ready before it has started. `onStart` runs only when the
   // audio truly starts (never on a flush, unlike onPlay): the receipts'
-  // clock (askNova's turn).
-  speakTtsSentence(text, onPlay, { stance = null, ack = false, onStart = null } = {}) {
+  // clock (askNova's turn). `onHeard` (5 Dec 2026): runs only when this
+  // sentence's audio truly starts on EITHER voice (onStart runs at once on the
+  // phone's own voice, for the receipts' clock); what marks a line as heard
+  // (sayFirstThingAfter) hangs here, so a flushed line is marked nothing.
+  speakTtsSentence(text, onPlay, { stance = null, ack = false, onStart = null, onHeard = null } = {}) {
     const clean = (text || '').trim().slice(0, 2400);
     if (!clean) return;
     const conn = getConnection();
-    if (!conn || !this.ttsUsable()) { onPlay?.(); this.speakIncremental(clean, { stance, ack }); onStart?.(); return; }
+    if (!conn || !this.ttsUsable()) { onPlay?.(); this.speakIncremental(clean, { stance, ack, onHeard }); onStart?.(); return; }
+    if (onHeard) { const clock = onStart; onStart = () => { clock?.(); onHeard(); }; }
     const gen = this.ttsGen || 0;
     // conversational output (replies, briefs, greetings) carries a reveal
     // callback; previews/acks/fillers don't — only the former earns a
@@ -14660,8 +14681,8 @@ export default class App extends Component {
   //          already talking) its one code-written line is said first, as
   //          its own reply on the TTS queue
   //   next — drops out of the island on the next sync he sees (not while he
-  //          has stood Nova by), and opens his next spoken turn with "One
-  //          thing first: …" (sayFirstThing)
+  //          has stood Nova by), and closes his next spoken turn's answer
+  //          with "One thing first: …" (sayFirstThingAfter, 5 Dec 2026)
   // Each alert drops once per device. The card stays until he taps it (its
   // action), taps it away or throws it up; each is a receipt on the Mac.
   alertsShownSet() {
@@ -14741,46 +14762,54 @@ export default class App extends Component {
       });
     }
   }
-  // "One thing first: …" — at most one tier-next alert, said at the start of
-  // his spoken turn, before the ack. Code-written on the Mac; never repeated.
-  // the queued "one thing first" for this turn, once, after its first line
-  sayFirstThingAfter(seq) {
-    if (this.firstThingDue !== seq) return;
-    this.firstThingDue = null;
-    // one thing first means ONE: a fault he has not heard today goes ahead
-    // of a tier-next alert, which keeps for his next turn
-    if (this.sayFaultFirst()) return;
-    this.sayFirstThing(this.firstThingWords || '');
-  }
-  // A FAULT HE HAS NOT HEARD TODAY (1 Nov 2026, Wren's preflight first line;
-  // server/lib/firstLineFaults.js names the faults, src/firstLine.js picks).
-  // Said right after the ack (his 29 Oct call: the ack comes first), once per
-  // day per fault, in the source's own words through lintSpoken; the server
-  // keeps the day's heard list, and this device remembers what it just said
-  // until the next sync brings that list back. Tier now: it passes standby
-  // and every place, as a tier-now alert does. Nothing due, nothing said.
-  sayFaultFirst() {
-    if (!this.state.voiceSpeak) return false;
+  // "One thing first: …": at most ONE line per spoken turn, code-written on
+  // the Mac, never repeated. Since his 5 Dec call it is said AFTER the
+  // answer's last sentence (`moment` 'reflex' or 'answered'), or after the ack
+  // when no answer comes ('failed'); src/firstThingTurn.js holds the rules.
+  //  - A FAULT HE HAS NOT HEARD TODAY goes first (1 Nov 2026, Wren's
+  //    preflight first line; server/lib/firstLineFaults.js names the faults),
+  //    once per day per fault, in the source's own words through lintSpoken.
+  //    Tier now: it passes standby and every place, as a tier-now alert does.
+  //  - else a tier-next alert, said at most once; a reading of his body (HRV)
+  //    only into a turn about his body (src/firstThingFit.js, 1 Nov).
+  // Nothing due, nothing said. It is marked heard (the server's heard list,
+  // this device's memory, the alert's spokenAt and receipt) only when its
+  // audio starts: a flushed line is marked nothing and stays due.
+  sayFirstThingAfter(seq, moment, { held = false, away = false } = {}) {
+    const due = seq != null && this.firstThingDue === seq;
+    if (due) this.firstThingDue = null;   // this turn's one chance, taken or not
+    if (!firstThingNow(moment, { due, held, away }) || !this.state.voiceSpeak) return;
     const now = Date.now();
     const fl = this.firstLineLive;
-    const heardToday = heardOn(dayKey(now), fl ? { day: fl.day, ids: fl.heard } : null, this.firstLineHeardHere || null);
-    const due = dueFirstLine({ faults: fl?.faults, heardToday, now });
-    if (!due) return false;
-    this.firstLineHeardHere = { day: due.day, ids: [...heardToday.ids, due.id] };
-    this.speakTtsSentence(lintSpoken(due.line), null);
-    const conn = getConnection();
-    if (conn) api.firstLineHeard(conn, due.id).catch(() => { /* this device still remembers it for today */ });
-    if (due.alertId) this.alertActed(due.alertId, 'spoken-only');
-    return true;
+    const pick = pickFirstThing({
+      faults: fl?.faults,
+      heardToday: heardOn(dayKey(now), fl ? { day: fl.day, ids: fl.heard } : null, this.firstLineHeardHere || null),
+      alerts: this.alertsLive || [],
+      hisWords: this.firstThingWords || '',
+      standby: this.standbyOn(),
+      now,
+    });
+    if (!pick) return;
+    this.speakTtsSentence(pick.kind === 'fault' ? lintSpoken(pick.line) : pick.line, null, { onHeard: () => this.firstThingHeard(pick) });
   }
-  // a reading of his body (HRV) is said only into a turn about his body; it
-  // stays a card otherwise (src/firstThingFit.js, 1 Nov)
-  sayFirstThing(hisWords = '') {
-    const a = (this.alertsLive || []).find((x) => x.tier === 'next' && !x.spokenAt && x.firstThing && !x.waits && x.speak !== false && firstThingFits(x, hisWords));
-    if (!a || !this.state.voiceSpeak || this.standbyOn()) return;
-    a.spokenAt = new Date().toISOString();
-    this.speakTtsSentence(a.firstThing, null);
-    this.alertActed(a.id, 'spoken-only');
+  // The line's audio has started: now it counts as heard, once. A fault goes
+  // on the server's heard list and this device remembers it until the next
+  // sync brings that list back; an alert is marked said here and on the Mac.
+  firstThingHeard(pick) {
+    if (!pick || pick.heard) return;
+    pick.heard = true;
+    if (pick.kind === 'fault') {
+      const fl = this.firstLineLive;
+      this.firstLineHeardHere = heardWith(pick, fl ? { day: fl.day, ids: fl.heard } : null, this.firstLineHeardHere || null);
+      const conn = getConnection();
+      if (conn) api.firstLineHeard(conn, pick.id).catch(() => { /* this device still remembers it for today */ });
+      if (pick.alertId) this.alertActed(pick.alertId, 'spoken-only');
+      return;
+    }
+    // the alert as the latest sync holds it (a sync may have replaced the object)
+    const at = new Date().toISOString();
+    for (const a of this.alertsLive || []) if (a.id === pick.id) a.spokenAt = at;
+    this.alertActed(pick.id, 'spoken-only');
   }
   setStandbyLive(next, { said = false } = {}) {
     const was = this.standbyOn();

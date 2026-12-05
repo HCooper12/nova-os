@@ -224,14 +224,14 @@ test('the wiring: speakIncremental keeps the phone\'s sentences; captureCut and 
   const si = body('speakIncremental');
   assert.match(si, /const entry = \{ said: text\.trim\(\), ack: !!ack, started: false \};/);
   assert.match(si, /\(this\.browserSaying = this\.browserSaying \|\| \[\]\)\.push\(entry\)/);
-  assert.match(si, /onStart: \(\) => \{ entry\.started = true; \}/);
+  assert.match(si, /onStart: \(\) => \{ entry\.started = true;(?: onHeard\?\.\(\);)? \}/);
   assert.match(si, /this\.browserSaying = \(this\.browserSaying \|\| \[\]\)\.filter\(\(e\) => e !== entry\)/, 'gone when it ends');
   assert.match(body('speakFallback'), /if \(onStart\) \{ const clock = u\.onstart; u\.onstart = \(\) => \{ try \{ onStart\(\); \}/);
   assert.match(body('airNow'), /airWithBrowser\(\{ nowSaying: this\.ttsNowSaying, nowAck: !!this\.ttsNowAck, queue: this\.ttsQueue \|\| \[\] \}, this\.browserSaying \|\| \[\]\)/);
   assert.match(body('captureCut'), /const air = this\.airNow\(\);/);
   assert.match(body('askNova'), /if \(replyInAir\(this\.airNow\(\)\)\) this\.stopSpeaking\(\);/);
   // the ack reaches the phone marked as one; a stop clears the list after the cut is read
-  assert.match(body('speakTtsSentence'), /this\.speakIncremental\(clean, \{ stance, ack \}\)/);
+  assert.match(body('speakTtsSentence'), /this\.speakIncremental\(clean, \{ stance, ack(?:, onHeard)? \}\)/);
   const st = body('stopSpeaking');
   assert.ok(st.indexOf('this.captureCut()') < st.indexOf('this.browserSaying = [];'));
 });

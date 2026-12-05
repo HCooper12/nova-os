@@ -1,6 +1,7 @@
 // ONE THING FIRST, FOR A FAULT (1 Nov 2026, Wren parity: lib/preflight.mjs +
 // dock.js preflightFirstLine). A fault of the now tier he has not heard today
-// is said once, right after the ack, in its source's own words; never again
+// is said once, after the answer (his 5 Dec 2026 order; it was right after the
+// ack until then), in its source's own words; never again
 // that day; never invented. Temp data dir BEFORE any server import.
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -128,20 +129,41 @@ const body = (name) => {
   return app.slice(at, app.indexOf('\n  }\n', at));
 };
 
-test('the wiring: after the ack, a fault first and ONE line only; heard is recorded on the server', () => {
+// His 5 Dec 2026 order replaces 29 Oct's for spoken turns: the ack, the
+// answer, then the line (src/firstThingTurn.js; firstThingTurn.test.js has
+// the rules). This pins where the app says it and when it counts as heard.
+test('the wiring: ONE line after the answer, a fault first; heard is recorded only when its audio starts', () => {
   const after = body('sayFirstThingAfter');
-  assert.ok(after.indexOf('this.sayFaultFirst()') > 0 && after.indexOf('this.sayFaultFirst()') < after.indexOf('this.sayFirstThing('), 'the fault goes ahead of the tier-next alert');
-  assert.match(after, /if \(this\.sayFaultFirst\(\)\) return;/, 'never both in one turn');
-  const f = body('sayFaultFirst');
-  assert.match(f, /dueFirstLine\(\{ faults: fl\?\.faults, heardToday, now \}\)/);
-  assert.match(f, /if \(!due\) return false;/, 'nothing due, nothing said');
-  assert.match(f, /this\.speakTtsSentence\(lintSpoken\(due\.line\), null\)/);
-  assert.match(f, /api\.firstLineHeard\(conn, due\.id\)/);
-  assert.match(f, /if \(due\.alertId\) this\.alertActed\(due\.alertId, 'spoken-only'\)/);
+  assert.match(after, /if \(due\) this\.firstThingDue = null;/, 'one chance per turn');
+  assert.match(after, /if \(!firstThingNow\(moment, \{ due, held, away \}\) \|\| !this\.state\.voiceSpeak\) return;/);
+  assert.match(after, /const pick = pickFirstThing\(\{/, 'the fault before the alert, one line only (pickFirstThing)');
+  assert.match(after, /if \(!pick\) return;/, 'nothing due, nothing said');
+  assert.match(after, /this\.speakTtsSentence\(pick\.kind === 'fault' \? lintSpoken\(pick\.line\) : pick\.line, null, \{ onHeard: \(\) => this\.firstThingHeard\(pick\) \}\)/);
+  assert.doesNotMatch(after, /api\.firstLineHeard|alertActed|spokenAt/, 'nothing is marked heard at the moment it is queued');
+  const heard = body('firstThingHeard');
+  assert.match(heard, /if \(!pick \|\| pick\.heard\) return;/, 'marked once');
+  assert.match(heard, /this\.firstLineHeardHere = heardWith\(pick,/);
+  assert.match(heard, /api\.firstLineHeard\(conn, pick\.id\)/);
+  assert.match(heard, /if \(pick\.alertId\) this\.alertActed\(pick\.alertId, 'spoken-only'\)/);
+  assert.match(heard, /this\.alertActed\(pick\.id, 'spoken-only'\)/);
   assert.match(app, /apply\('alerts', \(r\) => \{ this\.setAlertsLive\(r\.alerts\); this\.firstLineLive = r\.firstLine \|\| null; \}\)/);
-  // the ack comes first (his 29 Oct call): the first-thing slot follows speakAckLine
+  // the ack no longer brings it; the fast answer does, after itself
   const ask = body('askNova');
-  assert.ok(ask.indexOf('this.speakAckLine(ack, agent, turn)') < ask.indexOf('this.sayFirstThingAfter(askSeq)', ask.indexOf('this.speakAckLine(ack, agent, turn)')));
+  assert.doesNotMatch(ask.slice(ask.indexOf('this.speakAckLine(ack, agent, turn)')), /this\.sayFirstThingAfter\(/, 'nothing between the ack and the answer');
+  assert.ok(ask.indexOf('this.speakTtsSentence(resp.text, show') < ask.indexOf("this.sayFirstThingAfter(askSeq, 'reflex')"), 'the fast answer, then the line');
+  assert.match(ask, /seq: askSeq \};/, 'the turn knows which ask it is');
+  // the model's answer: after its last sentence and its commit, before the receipt
+  const poll = body('attachAskPoll');
+  const last = poll.indexOf('speakNewSentences(spokenText, true);\n          this.queueTtsFinalize(commit);');
+  const line = poll.indexOf("this.sayFirstThingAfter(turn?.seq, 'answered', { held: answerHeld });", last);
+  assert.ok(last > 0 && line > last && line < poll.indexOf('this.queueTtsFinalize(postTurn);', last), 'answer, line, receipt');
+  assert.match(poll, /this\.sayFirstThingAfter\(turn\?\.seq, 'answered', \{ away: true \}\);/, 'an answer he was away for is shown, and the line stays due');
+  assert.match(poll, /onError: \(msg\) => \{ clearJob\(\); this\.sayFirstThingAfter\(turn\?\.seq, 'failed'\);/, 'no answer: the line may follow the ack');
+  // a stop of any kind (barge-in, New chat, a new ask) ends the turn's chance
+  assert.match(body('stopSpeaking'), /this\.firstThingDue = null;/);
+  // the hook that marks it fires on a real start only, on either voice
+  assert.match(body('speakTtsSentence'), /if \(onHeard\) \{ const clock = onStart; onStart = \(\) => \{ clock\?\.\(\); onHeard\(\); \}; \}/);
+  assert.match(body('speakIncremental'), /onStart: \(\) => \{ entry\.started = true; onHeard\?\.\(\); \}/);
   const api = readFileSync(new URL('../../src/api.js', import.meta.url), 'utf8');
   assert.match(api, /firstLineHeard: \(conn, id\) => post\(conn, '\/api\/alerts\/first-line\/heard', \{ id \}\)/);
 });

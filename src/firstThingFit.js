@@ -1,5 +1,5 @@
 // WHICH "ONE THING FIRST" MAY RIDE INTO HIS TURN. Pure; shared by the app
-// (App.sayFirstThing) and the server's tests.
+// (src/firstThingTurn.js pickFirstThing) and the server's tests.
 //
 // 1 Nov 2026: the morning's "HRV is down 12% on your baseline" alert was
 // raised at 20:13 UTC, shown on the island, and then SPOKEN three and a half
