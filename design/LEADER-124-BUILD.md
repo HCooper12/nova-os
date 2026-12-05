@@ -1,0 +1,131 @@
+# Building mockup 124: the Leader, built around his growth
+
+Approved 6 Dec 2026 (round six, his "Yes"). The contract is
+`design/mockups/124-the-leader-keeps-up.html`: the build matches it frame for
+frame in every state (his standing rule, 31 Oct). Anything that cannot match
+is asked about first, never shipped as a "difference I chose".
+
+Why the redesign (counted 22 Nov, since 26 Aug): 89 daily leads, 69 daily
+questions about work and 1 answer, 18 struggles and 0 resolved, Repertoire
+69 days and 0 tried. The Leader drifted into tracking work. He asked for a
+Leader that develops HIM; work stays in the background.
+
+His answers that bind the build: Bright look (Ink below is dropped from the
+app); four strands; stop the daily question about work; work items fade after
+three quiet weeks; the rehearsal face stays; the four additions (guide, ask
+one person a month, return days, how you lead); clear instructions and
+purpose on every screen.
+
+## The loop
+
+One focus at a time (14 days, one strand) → one line to try each day with a
+named good moment → he tries it at work → one tap (Landed / Half / Fell flat /
+Didn't get the chance) or he tells Nova → the try is an evidence block under
+its strand → the next line. A rehearsal counts as practice (an outline
+block). Every 28 days a look back. Once a month he asks one person one
+question. Now and then an old focus returns for one try.
+
+Strands, keys and hues (the mockup's): `say` Communicating #ff5436, `grow`
+Developing people #b6ee3a, `steer` Setting direction #35b8ff, `stand`
+Presence #ffcf24; `them` #ff78bd is the other person in a rehearsal. Text on
+white uses the `-t` variants (#c23414, #477000, #006a9e, #806000, #b42c6c).
+
+## Architecture decisions (made, with the reason)
+
+1. **New operational store `server/data/leader-growth.json`, plus an
+   append-only vault log `Wiki/Leader/Growth Log.md`.** Same split as the
+   Repertoire (state in data, a human-readable line per event in the vault),
+   so the vault stays the record he can read (Method law 3).
+2. **Focuses come from a code catalogue** (`server/lib/leaderFocus.js`), four
+   per strand, written from the research he approved (Kouzes and Posner,
+   Project Oxygen, Edmondson, Goleman, Hill). Deterministic: a model never
+   invents a focus. His Practice pages stay rehearsal material and context.
+3. **The daily lead becomes the focus line.** `generateDailyLead` keeps its
+   schedule and still writes a `leader.json` `daily` entry, so the widget,
+   reminder and morning brief keep reading one contract: `title` = focus
+   title, `line` = the line, `why`, plus new fields `focusId`, `moment`,
+   `returnOf`, `rehearse {who, want}`, `kind: 'try'`. `situation` is always
+   null from now on.
+4. **Every write rides the inbox rails** (law 2): starting a focus, a try, a
+   skip, an ask answer, a verdict, sorting a work item. Each returns a
+   `receiptId`; Undo is the existing inbox undo route.
+5. **The daily question about work is removed everywhere**: the prompt,
+   `normaliseSituationRead`, `raiseSituationFollowUp` in the scheduler,
+   `openQuestion`, `situation`/`question` in GET /leader, the reminder's
+   "Still open" line, the widget's situation half (returns null, the Swift
+   widget is not touched), and the LeaderBox situation face. The answer
+   route stays callable for old clients but nothing asks any more.
+6. **Tell Nova = a verb**, `leader.try` (tier `act`) in `server/lib/verbs.js`,
+   args `{kind, note}`; returns `said` ("Counted under Communicating,
+   landed.") and `undo`. Also fix the Leader chat REFLECT path so its
+   `receiptId` reaches the turn result (claudeCode.js ~1970).
+7. **Rehearsal accepts an ad hoc scene.** POST /practice/rehearse gains
+   `adhoc {who, want, pressure 0|1|2, moves[], focusId}`; the partner prompt
+   reads it in place of a page scenario. A finished ad hoc scene records a
+   `reh` try under the focus strand, with the debrief as today.
+8. **Work news** is `leader.json` `profile.struggles` + `working`
+   (unresolved), heard = latest of `at`/`checkedAt`. 15 to 21 quiet days =
+   fading; over 21 = hidden (kept in data, counted as `workHidden`). Sorted =
+   resolve, Wrong = remove, both with Undo. The REFLECT pipe keeps feeding it.
+9. **The look back** runs from the scheduler when due (28 days after the
+   first focus started, then every 28). One model call interprets; code
+   writes. Code computes every basis line and count; the model only picks
+   observations, tags tries with one of six styles, picks the then/now quotes
+   (code checks each quote exists verbatim in his notes or rehearsal turns,
+   else drops it) and proposes a catalogue id (validated). Under 4 tries: no
+   look back, the Day-one state with the date it will come.
+10. **The Leader screen is rebuilt** in `src/leader/` (scoped CSS `.nvlead`,
+    the mockup's tokens, Fraunces added to index.html). `Leader.jsx` and its
+    Blend-1 machinery are retired from the route, not deleted in the same
+    commit. LeaderBox keeps its place in all three Home idioms from one view
+    model, showing the focus strand, title and today's line; its second
+    (situation) face is gone.
+
+## API contract (server and client build against this)
+
+`GET /api/leader/growth`
+```
+{ ok, today,
+  guideSeen: bool,
+  focus: null | { id, catalogueId, strand, title, about, day, of: 14, startedAt, done },
+  proposals: [{ catalogueId, strand, title, about }],      // non-empty when focus is null or done; [0] is the suggestion
+  line: null | { date, text, moment, why,
+                 returnOf: null | { focusId, title, strand, month },
+                 rehearse: null | { who, want } },
+  todayTry: null | { id, kind, via, at, receiptId },
+  skippedToday: bool,
+  strands: { say: [try], grow: [try], steer: [try], stand: [try] },   // try = { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId }
+  ask: null | { due: true, questions: [string x4] } | { askedToday: { id, question, answer, receiptId } },
+  answers: [{ id, question, answer, askedAt }],
+  lookBack: { due: false, nextOn } | { id, date, knownFor, thenNow: null | { then: {text, date}, now: {text, date} },
+              sees: [{ key: 'strength'|'blind', text, basis, verdict: null|'y'|'n' }],
+              style: null | { counts: { telling, pace, coaching, asking, vision, harmony }, text, basis, verdict },
+              next: { catalogueId, strand, title } },
+  knownFor: null | { text, at },
+  work: [{ id, text, heardAt, ageDays, fading, usedToday }],
+  workHidden: n }
+```
+Writes (each returns `{ ok, receiptId, ... }`; Undo = existing inbox undo):
+- `POST /api/leader/growth/focus {catalogueId}`
+- `POST /api/leader/growth/try {kind, note?}` (kind landed|half|flat)
+- `POST /api/leader/growth/skip {}`
+- `POST /api/leader/growth/ask {question, answer}`
+- `POST /api/leader/growth/verdict {lookBackId, key: strength|blind|style, verdict: y|n|null, tell?}`
+- `POST /api/leader/growth/known {text}`
+- `POST /api/leader/growth/guide-seen {}`
+- `POST /api/leader/growth/work {id, action: sorted|wrong}`
+- `POST /api/practice/rehearse` gains `adhoc` (decision 7).
+
+## Order of work
+
+1. Server, in its own worktree, one commit per task with tests (store and
+   catalogue, routes, daily line, question removal, verb, ad hoc rehearsal,
+   work fading, look back).
+2. Client, in its own worktree in parallel, against the contract above.
+3. Merge, gates (`npm run lint`, `npm run build`, `cd server && npm test`,
+   `node scripts/guard-cupertino.mjs`), reload with
+   `node scripts/reload-server.mjs`, push, deploy run green, served bundle
+   checked.
+4. Proof: every mockup state screenshotted and recorded in WebKit against his
+   live server and settings, side by side with the mockup's frame; then his
+   phone. Not "done" before that.
