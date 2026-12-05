@@ -468,14 +468,18 @@ export function voiceRouter(vaultPath) {
         // (markHisWords) stay his
         const wl = whereLine(ctx.where.place);
         const placed = (q) => (wl ? `${wl}\n\n${q}` : q);
+        // spoken: he will hear it, so the Leader thinks one step under his
+        // board and says a sentence before any VIS line (claudeCode.js
+        // leaderTurnEffort, LEADER_SPEAK_FIRST; his yes, 5 Dec 2026)
+        const spoken = req.body?.spoken === true;
         if (leaderSession) {
           const fresh = await leaderLiveLine().catch(() => '');
           const q = fresh ? `[Live now — trust this over anything earlier in this conversation: ${fresh}]\n\n${question}` : question;
           markHisWords(q);
-          jobId = startAskLeader(vaultPath, { question: placed(q), sessionId: leaderSession });
+          jobId = startAskLeader(vaultPath, { question: placed(q), sessionId: leaderSession, spoken });
         } else {
           markHisWords(question);
-          jobId = startAskLeader(vaultPath, { question: placed(question), context: await buildLeaderChatContext(vaultPath), sessionId: null });
+          jobId = startAskLeader(vaultPath, { question: placed(question), context: await buildLeaderChatContext(vaultPath), sessionId: null, spoken });
         }
         markNoGlass(jobId, ctx.where.place);
         watchAnswerFor(jobId, 'leader');

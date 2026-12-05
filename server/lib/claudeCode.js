@@ -11,7 +11,7 @@ import { NOVA_LENS } from './lens.js';
 import { turnWords } from './vaultRetrieve.js';
 import { MUSCLE_GROUPS } from './muscleSecondary.js';
 import { JOURNAL_AUTHORSHIP_RULE } from './journal.js';
-import { modelFor, assertLaneOn, laneEnabled, effortFor, maxEffort, CONSULT_EFFORT, DEEP_EFFORT, effortArgs, providerFor, fallbackEnabled, laneCanRunLocal } from './modelPrefs.js';
+import { modelFor, assertLaneOn, laneEnabled, effortFor, maxEffort, stepDownEffort, CONSULT_EFFORT, DEEP_EFFORT, effortArgs, providerFor, fallbackEnabled, laneCanRunLocal } from './modelPrefs.js';
 import { runLocalLane, runTextLane, laneVia, assertGrounded } from './textLane.js';
 import { localModelConfigured } from './localModel.js';
 import { usageLimitNotice, recordRun, fromEnvelope, parseEnvelope } from './modelSpend.js';
@@ -802,8 +802,19 @@ function prewarmSticky(now = Date.now()) {
   const existing = warm.get(key);
   if (existing && existing.child.exitCode === null) return false;
   if (existing) dropWarm(key);
-  spawnWarm(key, { cwd: h.cwd, args: h.args });
+  // the mic is opening, so the Leader turn coming is a SPOKEN one: its
+  // process boots at the spoken effort (leaderTurnEffort), whatever effort
+  // the last turn, perhaps a typed one, ran at
+  const args = h.kind === 'leader' ? withEffort(h.args, leaderTurnEffort({ board: effortFor('leader-chat'), spoken: true })) : h.args;
+  spawnWarm(key, { cwd: h.cwd, args });
   return true;
+}
+// the same spawn args at another effort; args that carry no --effort (an
+// older CLI) are left as they are
+function withEffort(args, effort) {
+  const i = Array.isArray(args) ? args.indexOf('--effort') : -1;
+  if (i < 0 || !effort) return args;
+  return [...args.slice(0, i + 1), effort, ...args.slice(i + 2)];
 }
 
 // ------------------------------- CONSULT ------------------------------------
@@ -1804,7 +1815,49 @@ export function startAskCoach(cwd, { question, asked = null, context, sessionId,
 
 /* ------------------------------- the Leader -------------------------------- */
 
-export function buildLeaderPrompt({ question, context = '', consulted = null, talkPrefs = '' }) {
+// A SPOKEN LEADER TURN SPEAKS FIRST (his yes, 5 Dec 2026). On 4 Dec an
+// opening VIS line held the first speakable words back while the phone waited
+// for the line to finish (design/SPEED-DISPLAY-STUDY.md 4.6, the 04:15:50
+// turn). On a spoken turn only, the reply opens with one plain sentence and
+// the glass follows it; what a VIS line does is unchanged. The Leader page
+// and consults never see this line. It says which rule wins for the opening,
+// because two glass instructions that disagree leave the model obeying the
+// older one (the running-glass lesson).
+export const LEADER_SPEAK_FIRST = '[SPOKEN TURN: he is listening for your answer. Open your reply with ONE plain spoken sentence that starts answering him, BEFORE any VIS line; your first VIS line comes after that sentence. For the opening only, this rule wins over the running glass; every later movement still gets its VIS line.]';
+
+// HOW HARD A LEADER TURN THINKS (his yes, 5 Dec 2026). The Leader thought
+// 3 to 5 s before every spoken answer on 4 Dec at his board's medium. A
+// SPOKEN turn runs one step under his board (medium → low, high → medium,
+// low stays low), so his board stays the one control; a typed turn runs at
+// the board; a consult at CONSULT_EFFORT, as before.
+//
+// A kept process carries the effort it was launched with, for every turn it
+// serves (spawnWarm's `effort`; cannotServe replaces a process asked for
+// another), and by the API's prompt-caching docs an effort change invalidates
+// the cached conversation, so the next turn writes its whole history again
+// (not measured here). So a spoken turn that finds this conversation's process
+// alive and idle at the board's effort (a typed turn just before) or at the
+// step (a spoken one) runs at that effort: switching would cost a new process
+// (about 2 s) and a full cache rewrite, more than the thinking it saves. The
+// receipt says the effort the turn really ran at. Only an effort that fits
+// neither (his board changed since) is replaced.
+export function leaderTurnEffort({ board = null, spoken = false, consulted = false, live = null } = {}) {
+  if (consulted) return CONSULT_EFFORT;
+  if (!spoken) return board;
+  const stepped = stepDownEffort(board);
+  if (live && (live === board || live === stepped)) return live;
+  return stepped;
+}
+
+// The effort a live, idle process of this conversation was launched at, or
+// null when there is none it could serve (gone, busy, another model).
+function liveEffort(kind, sessionId, model) {
+  const w = sessionId ? warm.get(`${kind}:${sessionId}`) : null;
+  if (!w || w.child.exitCode !== null || w.currentJob || w.sig !== (model || '')) return null;
+  return w.effort || null;
+}
+
+export function buildLeaderPrompt({ question, context = '', consulted = null, talkPrefs = '', spoken = false }) {
   return `${NOVA_LENS}
 
 You are the LEADER — Hayden's leadership development partner inside Nova, focused on how he leads people at work. This is a CONTINUING conversation that resumes across days and weeks: remember what he tells you, hold the long arc of his development, and treat every struggle and win he shares as material for how you steer.
@@ -1831,7 +1884,7 @@ ${ARTIFACT_CONTRACT}
 His current picture:
 ${context || '(unavailable)'}
 
-${consulted ? `${consultedBrief(consulted.by, consulted.question)}\n\nThe question: ${question}` : `${talkPrefs ? `${talkPrefs}\n\n` : ''}${TURN_TAKING}\n\nHayden says: ${question}`}`;
+${consulted ? `${consultedBrief(consulted.by, consulted.question)}\n\nThe question: ${question}` : `${talkPrefs ? `${talkPrefs}\n\n` : ''}${spoken ? `${LEADER_SPEAK_FIRST}\n\n` : ''}${TURN_TAKING}\n\nHayden says: ${question}`}`;
 }
 
 const LEADER_TURN_REMINDER = `[Standing reminder: when he shares a struggle, a win, or reports an old struggle handled, end your reply with ONE typed line, EXACTLY this JSON form on its own final line: REFLECT {"struggles":["…"],"working":["…"],"resolved":["…"]} — only the keys that apply, his words tightened. Prose after REFLECT does not work; only the JSON object is machine-readable. It updates your standing profile of him and steers the daily idea and the weekly research. Ground advice in his vault concepts and named sources; concrete and small beats grand. SPEAK IT, DO NOT WRITE IT: no markdown, no [[wikilinks]], no parenthetical asides — he HEARS this. KEEP THE RUNNING GLASS FED: a VIS {…} line on its own before each movement of your reply, as turn one set out (kinds: key, steps, image, media, metric, bars, list). Any reply longer than about three sentences carries at least one — a long spoken answer with nothing on screen is exactly what he asked us to fix. PUSHING BACK: VIS {"stance":"contest"} on its own line immediately before each sentence that disagrees with, or advises against, what he proposed or asked to do; never before your reasons, bad news or a missed target, and say the disagreement in words too. ${consultReminder('leader')}]`;
@@ -1844,8 +1897,12 @@ const LEADER_TURN_REMINDER = `[Standing reminder: when he shares a struggle, a w
 // `consulted`: another agent is asking the Leader (lib/consult.js) — a fresh
 // session that answers that agent and writes nothing (no REFLECT: those are
 // his words, and a consulting agent's question is not him speaking).
-export function startAskLeader(cwd, { question, context, sessionId, consulted = null, keep = false }) {
+// `spoken` (5 Dec 2026): he will HEAR this answer (Nova's door, spoken: true):
+// one effort step under his board and a plain sentence before any VIS line
+// (leaderTurnEffort, LEADER_SPEAK_FIRST). The Leader page never sets it.
+export function startAskLeader(cwd, { question, context, sessionId, consulted = null, keep = false, spoken = false }) {
   assertLaneOn('leader-chat');
+  const heard = !consulted && spoken === true;
   const jobId = randomUUID().slice(0, 8);
   // THE LANE GUARD (lib/askSession.js): an id recorded for Nova or the Coach
   // is never resumed here. The turn opens a fresh Leader session, and its
@@ -1860,7 +1917,10 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
   const claim = consulted?.claim || null;
   const isNewSession = consulted ? !claim?.resume : !sessionId;
   const effectiveSessionId = (consulted ? claim?.sessionId : sessionId) || randomUUID();
-  const effort = consulted ? CONSULT_EFFORT : effortFor('leader-chat');
+  // a resumed spoken turn takes its kept process's effort when that is the
+  // board's or the step's (leaderTurnEffort); the receipt reads job.effort
+  const live = heard && !isNewSession ? liveEffort('leader', effectiveSessionId, modelFor('leader-chat')) : null;
+  const effort = leaderTurnEffort({ board: effortFor('leader-chat'), spoken: heard, consulted: !!consulted, live });
   const job = { id: jobId, status: 'running', result: null, error: null, effort };
   jobs.set(jobId, job);
   if (!consulted) attachVisuals(job, { vaultPath: cwd });   // the glass starts fetching as he is answered
@@ -1877,7 +1937,8 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
     '--verbose',
     // pinned, like every lane — opus by default, changeable in Settings
     '--model', modelFor('leader-chat'),
-    // medium by default, low when consulted (18 Oct 2026)
+    // medium by default, low when consulted (18 Oct 2026), one step under
+    // the board when spoken (leaderTurnEffort, 5 Dec 2026)
     ...effortFlag(effort),
   ];
   args.push(isNewSession ? '--session-id' : '--resume', effectiveSessionId);
@@ -1941,8 +2002,8 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
     sessionId: effectiveSessionId,
     cwd,
     args,
-    text: isNewSession ? buildLeaderPrompt({ question, context: ctx, consulted, talkPrefs: consulted ? '' : talkPrefsBlock(cwd) })
-      : consulted ? consultedResumeText(consulted, question) : `${LEADER_TURN_REMINDER}\n\n${question}`,
+    text: isNewSession ? buildLeaderPrompt({ question, context: ctx, consulted, talkPrefs: consulted ? '' : talkPrefsBlock(cwd), spoken: heard })
+      : consulted ? consultedResumeText(consulted, question) : `${LEADER_TURN_REMINDER}\n\n${heard ? `${LEADER_SPEAK_FIRST}\n\n` : ''}${question}`,
     job,
     finishTurn,
   });

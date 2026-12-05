@@ -728,6 +728,16 @@ export function maxEffort(a, b) {
   return ia >= ib ? a : b;
 }
 
+/** One level below (medium → low, high → medium); low stays low. A spoken
+ *  Leader turn thinks one step under his board (claudeCode.js
+ *  leaderTurnEffort), so the board stays the one control. Not a level (a lane
+ *  that inherits): passed through. */
+export function stepDownEffort(level) {
+  const i = EFFORT_LEVELS.indexOf(level);
+  if (i < 0) return level ?? null;
+  return EFFORT_LEVELS[Math.max(0, i - 1)];
+}
+
 // --------------------------------- store -----------------------------------
 // Read synchronously and cached against the file's mtime: every reader here
 // is on a path that is about to spawn a process and wait seconds for a model,

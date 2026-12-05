@@ -323,3 +323,120 @@ test('a stored session the ask would refuse is no conversation to the prewarm', 
   assert.equal(peekAskSession(null), 'no session');
   assert.equal(guardAskSession('sess-peek-1', now + 60_000).sessionId, 'sess-peek-1', 'peeking never consumed a turn');
 });
+
+// ---- 7. the spoken Leader turn (his yes, 5 Dec 2026) --------------------------
+// On 4 Dec the Leader thought 3 to 5 s before every spoken answer (Opus,
+// medium) and an opening VIS line held its first words back. A SPOKEN turn
+// now runs one effort step under his board and opens with a plain sentence;
+// a typed turn and a consult are unchanged. A kept process carries the effort
+// it was launched with, so a spoken turn that finds this conversation's
+// process alive at the board's effort runs at that effort and says so, rather
+// than paying a new process and a cache rewrite to change it.
+
+const { stepDownEffort } = await import('../lib/modelPrefs.js');
+const { TURN_TAKING } = await import('../lib/talk.js');
+const effortOf = (argv) => argv[argv.indexOf('--effort') + 1];
+const leaderSpawns = (sid, before) => spawns().slice(before).filter((x) => x.argv && x.argv.includes(sid));
+const turnTexts = (before) => spawns().slice(before).filter((x) => x.text !== undefined).map((x) => x.text);
+
+test('the effort step: one level under the board for a spoken turn; typed at the board; a consult at low', () => {
+  assert.deepEqual(['low', 'medium', 'high', 'xhigh', 'max'].map(stepDownEffort), ['low', 'low', 'medium', 'high', 'xhigh']);
+  assert.equal(stepDownEffort(null), null, 'a lane that inherits is passed through');
+  for (const [board, spokenAt] of [['low', 'low'], ['medium', 'low'], ['high', 'medium'], ['xhigh', 'high'], ['max', 'xhigh']]) {
+    assert.equal(cc.leaderTurnEffort({ board, spoken: true }), spokenAt, `spoken, board ${board}`);
+    assert.equal(cc.leaderTurnEffort({ board }), board, `typed, board ${board}`);
+    assert.equal(cc.leaderTurnEffort({ board, consulted: true }), 'low', `consulted, board ${board}`);
+    assert.equal(cc.leaderTurnEffort({ board, spoken: true, consulted: true }), 'low', 'a consult is never his spoken turn');
+  }
+  // a live process of this conversation carries a spoken turn at its launch effort, if that is the board's or the step's
+  assert.equal(cc.leaderTurnEffort({ board: 'medium', spoken: true, live: 'medium' }), 'medium', 'a typed turn just before');
+  assert.equal(cc.leaderTurnEffort({ board: 'medium', spoken: true, live: 'low' }), 'low', 'a spoken turn just before');
+  assert.equal(cc.leaderTurnEffort({ board: 'high', spoken: true, live: 'low' }), 'medium', 'his board moved since: the board wins');
+  assert.equal(cc.leaderTurnEffort({ board: 'medium', live: 'low' }), 'medium', 'a typed turn never follows a spoken process');
+});
+
+test('a spoken Leader turn runs one step under the board, follows a live process, and opens with a sentence; typed is unchanged', async () => {
+  cc._setEffortSupportedForTest(true);
+  cc._dropAllWarm();
+  const before = spawns().length;
+  // a typed turn opens the conversation at his board's medium (the Leader page)
+  const typed = await ready(cc.startAskLeader(stubDir, { question: 'How do I run my one-to-ones?', context: 'ctx', sessionId: null }));
+  assert.equal(typed.status, 'ready', typed.error);
+  const sid = typed.result.sessionId;
+  assert.equal(typed.effort, 'medium');
+  // spoken, with that process alive and idle: it carries the turn at medium, and the job says so
+  const followed = await ready(cc.startAskLeader(stubDir, { question: 'And with Sam?', sessionId: sid, spoken: true }));
+  assert.equal(followed.status, 'ready', followed.error);
+  assert.equal(followed.effort, 'medium');
+  assert.equal(leaderSpawns(sid, before).length, 1, "the typed turn's process served it: no new process, no cache rewrite");
+  // once that process is gone, the spoken turn's own process runs one step under
+  cc._dropAllWarm();
+  const spoken = await ready(cc.startAskLeader(stubDir, { question: 'What do I say first?', sessionId: sid, spoken: true }));
+  assert.equal(spoken.effort, 'low');
+  let mine = leaderSpawns(sid, before);
+  assert.equal(mine.length, 2);
+  assert.deepEqual(mine.map((x) => effortOf(x.argv)), ['medium', 'low']);
+  assert.ok(mine[1].argv.includes('--resume'), 'the same conversation, resumed');
+  // the next spoken turn keeps that process
+  const again = await ready(cc.startAskLeader(stubDir, { question: 'And after that?', sessionId: sid, spoken: true }));
+  assert.equal(again.effort, 'low');
+  assert.equal(leaderSpawns(sid, before).length, 2);
+  // a typed turn runs at the board, so its process is replaced, resuming the same session
+  const typedAgain = await ready(cc.startAskLeader(stubDir, { question: 'Typing this one.', sessionId: sid }));
+  assert.equal(typedAgain.effort, 'medium');
+  mine = leaderSpawns(sid, before);
+  assert.deepEqual(mine.map((x) => effortOf(x.argv)), ['medium', 'low', 'medium']);
+  // the words: a spoken turn opens with a sentence before any VIS line, after the standing reminder and before his words
+  const texts = turnTexts(before);
+  const of = (q) => texts.find((t) => t.includes(q));
+  for (const q of ['And with Sam?', 'What do I say first?', 'And after that?']) {
+    const t = of(q);
+    assert.ok(t.startsWith('[Standing reminder:'), q);
+    assert.ok(t.indexOf(cc.LEADER_SPEAK_FIRST) > 0 && t.indexOf(cc.LEADER_SPEAK_FIRST) < t.indexOf(q), `${q}: the rule rides before his words`);
+  }
+  for (const q of ['How do I run my one-to-ones?', 'Typing this one.']) assert.ok(!of(q).includes(cc.LEADER_SPEAK_FIRST), `${q}: typed carries no spoken rule`);
+  cc._dropAllWarm();
+});
+
+test('a spoken Leader turn on a new conversation: the step under a high board, and the sentence-first rule before the turn rules', async () => {
+  cc._setEffortSupportedForTest(true);
+  cc._dropAllWarm();
+  await setLanePref('leader-chat', { effort: 'high' });
+  try {
+    const before = spawns().length;
+    const j = await ready(cc.startAskLeader(stubDir, { question: 'My team missed the deadline again.', context: 'ctx', sessionId: null, spoken: true }));
+    assert.equal(j.status, 'ready', j.error);
+    assert.equal(j.effort, 'medium', 'high on his board, medium when spoken');
+    assert.equal(effortOf(leaderSpawns(j.result.sessionId, before)[0].argv), 'medium');
+    const prompt = turnTexts(before).find((t) => t.includes('My team missed the deadline again.'));
+    assert.ok(prompt.includes(cc.LEADER_SPEAK_FIRST));
+    assert.ok(prompt.indexOf(cc.LEADER_SPEAK_FIRST) < prompt.indexOf(TURN_TAKING), 'the turn rules stay last before his words');
+  } finally {
+    await setLanePref('leader-chat', { effort: 'medium' });
+    cc._dropAllWarm();
+  }
+  // the prompt builder: spoken only, never a consult, never the Leader page
+  assert.ok(!cc.buildLeaderPrompt({ question: 'q', context: 'c' }).includes(cc.LEADER_SPEAK_FIRST));
+  assert.ok(!cc.buildLeaderPrompt({ question: 'q', context: 'c', consulted: { by: 'nova', question: 'q' }, spoken: true }).includes(cc.LEADER_SPEAK_FIRST));
+  assert.match(cc.LEADER_SPEAK_FIRST, /ONE plain spoken sentence/);
+  assert.match(cc.LEADER_SPEAK_FIRST, /BEFORE any VIS line/);
+});
+
+test('the mic opening boots the Leader at the spoken effort, whatever the last turn ran at', async () => {
+  cc._setEffortSupportedForTest(true);
+  cc._dropAllWarm();
+  const j = await ready(cc.startAskLeader(stubDir, { question: 'Typed on the Leader page.', context: 'ctx', sessionId: null }));
+  assert.equal(j.effort, 'medium');
+  const sid = j.result.sessionId;
+  cc._dropAllWarm();
+  assert.equal(cc._lastHeard().kind, 'leader');
+  const before = spawns().length;
+  assert.equal(cc.prewarmAsk(stubDir, null), true, 'booted the Leader');
+  const booted = await waitFor(() => leaderSpawns(sid, before)[0]);
+  assert.equal(effortOf(booted.argv), 'low', 'the turn coming is spoken');
+  // and the spoken turn then takes that process as it is
+  const spoken = await ready(cc.startAskLeader(stubDir, { question: 'Spoken now.', sessionId: sid, spoken: true }));
+  assert.equal(spoken.effort, 'low');
+  assert.equal(leaderSpawns(sid, before).length, 1, 'the prewarmed process served it');
+  cc._dropAllWarm();
+});
