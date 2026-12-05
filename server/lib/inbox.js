@@ -352,7 +352,7 @@ export async function fileDecision(vaultPath, decision, opts = {}) {
   };
 }
 
-async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
+async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = null } = {}) {
   const { route, payload } = decision;
   const date = todayISO();
 
@@ -975,8 +975,10 @@ async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
     // A verb from the registry (lib/verbs.js) that needed his yes — the
     // shopping-list clear, and anything the model marks confirm-first.
     // The verb runs here, on approve, and hands back its own undo.
+    // `recordId`: the card his yes files, so a verb that keeps its own
+    // record of the act (leader.try) points at that card's one Undo
     const { execute } = await import('./verbs.js');
-    const out = await execute(vaultPath, payload);
+    const out = await execute(vaultPath, payload, recordId ? { recordId } : {});
     return { destination: out.destination, undo: out.undo ? { route, ...out.undo } : null };
   }
 
@@ -2350,7 +2352,7 @@ export async function approveRecord(vaultPath, id) {
   if (record.kind === 'coach-audit') {
     return updateRecord(id, { status: 'filed', destination: null, filedAt: new Date().toISOString(), auto: false, error: null });
   }
-  const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision);
+  const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision, { recordId: id });
   return updateRecord(id, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, ...(projectId ? { projectId } : {}) });
 }
 
