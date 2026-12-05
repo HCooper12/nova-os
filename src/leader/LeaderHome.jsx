@@ -120,6 +120,7 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
   const prevAsk = useRef(null);
   const prevBlocks = useRef(null);
   const flightSeq = useRef(0);
+  const flyLayer = useRef(null); // the flying block's own layer, while it is in the air
 
   const cap = capModel(g, pick);
   const t = tryModel(g);
@@ -241,6 +242,8 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
     Object.assign(fly.style, { left: `${from.left}px`, top: `${from.top - (calm() ? 0 : 8)}px`, width: `${from.width}px`, height: `${from.height}px`, margin: '0', transform: 'none' });
     fly.style.setProperty('--fc', `var(--${strand})`); fly.style.setProperty('--fct', `var(--${strand}-t)`);
     layer.appendChild(fly);
+    flyLayer.current?.remove();
+    flyLayer.current = layer;
     document.body.appendChild(layer);
     big.style.visibility = 'hidden';
     // the record as it will be, drawn now; the request rides underneath
@@ -260,14 +263,17 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
     const tgt = bs?.[bs.length - 1];
     const said = root.current?.querySelector('.try .said');
     if (said) said.style.opacity = '0';
+    // the layer always goes, however the flight ended; a flight overtaken
+    // (an Undo, or another tap) only skips its landing
     const land = () => {
-      if (me !== flightSeq.current) return;
       layer.remove();
-      if (tgt?.isConnected) { tgt.style.visibility = ''; if (!calm()) tgt.animate([{ transform: 'scale(1.35,.7)' }, { transform: 'none' }], SP.land); }
-      setFlight(null);
-      if (said?.isConnected) { said.style.opacity = ''; if (!calm()) said.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'linear' }); }
+      if (flyLayer.current === layer) flyLayer.current = null;
+      const mine = me === flightSeq.current;
+      if (tgt?.isConnected) { tgt.style.visibility = ''; if (mine && !calm()) tgt.animate([{ transform: 'scale(1.35,.7)' }, { transform: 'none' }], SP.land); }
+      if (said?.isConnected) { said.style.opacity = ''; if (mine && !calm()) said.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'linear' }); }
+      if (mine) setFlight(null);
     };
-    req.catch((e) => { fail('try', e); if (me === flightSeq.current) { layer.remove(); setFlight(null); } });
+    req.catch((e) => { fail('try', e); layer.remove(); if (flyLayer.current === layer) flyLayer.current = null; if (me === flightSeq.current) setFlight(null); });
     if (!tgt || calm()) { land(); return; }
     tgt.style.visibility = 'hidden';
     const to = tgt.getBoundingClientRect();
@@ -290,6 +296,10 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
     const rc = g?.todayTry?.receiptId;
     if (!rc) return;
     flightSeq.current++;
+    // a block still in the air is taken off the screen with the try
+    flyLayer.current?.remove();
+    flyLayer.current = null;
+    setFlight(null);
     setErr(null);
     undo(rc, (x) => {
       const y = structuredClone(x);
