@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   words, wordsText, fanLine, strandRows, capModel, tryModel, askModel, feetModel, grewMost, styleChips,
-  lookBackModel, workModel, goneLine, rehearseModel, boxFace, monthWord, short, forToday,
+  lookBackModel, workModel, goneLine, rehearseModel, boxFace, monthWord, short, forToday, readGate,
 } from './growthModel.js';
 import { makeFixture, fixtureWrite } from './fixture.js';
 
@@ -227,4 +227,34 @@ test('the hook hands every screen the record as it stands today', async () => {
   const src = await readFile(new URL('./useGrowth.js', import.meta.url), 'utf8');
   assert.match(src, /const g = useMemo\(\(\) => forToday\(st\.g, day\), \[st\.g, day\]\);/);
   assert.match(src, /return \{ g, error: st\.error/);
+});
+
+test('a read that left before a write never draws over the write\'s answer', () => {
+  const gate = readGate();
+  // the minute beat's read leaves, then he taps Landed
+  const beat = gate.issue();
+  assert.equal(gate.fresh(beat), true);
+  const n = gate.writeStart();
+  const during = gate.issue(); // a read on his return, while the tap is on the wire
+  gate.writeEnd();
+  assert.equal(gate.take(n), true, 'the write\'s own answer draws');
+  assert.equal(gate.fresh(beat), false, 'the read from before the tap is dropped when it lands');
+  assert.equal(gate.fresh(during), false, 'so is one that left while the tap was on the wire');
+  assert.equal(gate.fresh(gate.issue()), true, 'a read after the write draws');
+  // two taps: the later answer is never overwritten by the earlier one
+  const a = gate.writeStart();
+  const b = gate.writeStart();
+  gate.writeEnd(); gate.writeEnd();
+  assert.equal(gate.take(b), true);
+  assert.equal(gate.take(a), false);
+  assert.equal(gate.fresh(null), false);
+});
+
+test('the hook draws a write from its own answer and drops reads older than a write', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('./useGrowth.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(r\?\.growth && typeof r\.growth === 'object'\) \{ if \(gate\.current\.take\(n\)\) draw\(r\.growth\); \} else await load\(\);/);
+  assert.match(src, /if \(!gate\.current\.fresh\(ticket\)\) return gRef\.current;/);
+  assert.match(src, /if \(cur && gate\.current\.fresh\(cur\.ticket\)\) return cur\.p;/);
+  assert.doesNotMatch(src, /if \(inFlight\.current\) return inFlight\.current;/, 'no read from before a write is reused');
 });

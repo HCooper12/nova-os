@@ -301,6 +301,31 @@ export function forToday(g, now = new Date()) { // now: a Date, or today as 'YYY
   return { ...g, line: null, todayTry: null, skippedToday: false, ask };
 }
 
+/**
+ * Which answers may draw the screen. A write's own answer carries the whole
+ * view after it (`growth`), so it draws at once. A read (GET) issued before a
+ * write, or while one was on the wire, may carry the state from before it,
+ * so its answer is dropped when it lands late. Two writes: the later one's
+ * answer is never overwritten by the earlier one's.
+ */
+export function readGate() {
+  let epoch = 0;   // bumps when a write starts
+  let pending = 0; // writes on the wire
+  let seq = 0;     // the writes, numbered as they start
+  let drawn = 0;   // the latest write whose answer drew
+  return {
+    /** A read is about to go out: its ticket. */
+    issue: () => ({ epoch, clean: pending === 0 }),
+    /** May this read's answer draw? Only if no write started since, nor was on the wire when it left. */
+    fresh: (t) => !!t && t.clean && t.epoch === epoch,
+    /** A write is going out: its number. */
+    writeStart: () => { epoch += 1; pending += 1; seq += 1; return seq; },
+    writeEnd: () => { pending = Math.max(0, pending - 1); },
+    /** May write `n`'s answer draw? Not once a later write's has. */
+    take: (n) => { if (n < drawn) return false; drawn = n; return true; },
+  };
+}
+
 /** The Home box (all three Home idioms): one face, the focus strand, its title and today's line. */
 export function boxFace(raw, today = null, now = new Date()) {
   const g = forToday(raw, now);

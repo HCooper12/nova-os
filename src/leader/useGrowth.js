@@ -14,7 +14,7 @@ import { api, getConnection } from '../api.js';
 import { plainCause } from '../../server/lib/plainCause.js';
 import { depthOf } from '../edgeBack.js';
 import { fixtureKind, makeFixture, fixtureWrite } from './fixture.js';
-import { forToday, localDay } from './growthModel.js';
+import { forToday, localDay, readGate } from './growthModel.js';
 
 const CALLS = {
   try: (c, b) => api.leaderGrowthTry(c, b.kind, b.note),
@@ -38,23 +38,35 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
   landed.current = onLanded;
   const undos = useRef(new Map());
   const inFlight = useRef(null);
+  // a read that left before a write must not draw over the write's answer
+  const gate = useRef(null);
+  if (!gate.current) gate.current = readGate();
+
+  const draw = useCallback((g) => {
+    gRef.current = g;
+    setSt({ g, error: null, ready: true });
+    landed.current?.(g);
+  }, []);
 
   const load = useCallback(async () => {
     if (fx) return gRef.current;
     const conn = getConnection();
     if (!conn) { setSt((s) => ({ ...s, ready: true, error: s.g ? null : 'none' })); return null; }
-    if (inFlight.current) return inFlight.current;
+    // ride a read already on the wire only if it left after the last write
+    const cur = inFlight.current;
+    if (cur && gate.current.fresh(cur.ticket)) return cur.p;
+    const ticket = gate.current.issue();
     const p = api.leaderGrowth(conn).then((g) => {
-      setSt({ g, error: null, ready: true });
-      landed.current?.(g);
+      if (!gate.current.fresh(ticket)) return gRef.current; // older than a write: dropped
+      draw(g);
       return g;
     }).catch((e) => {
-      setSt((s) => ({ ...s, ready: true, error: plainCause(e) }));
+      if (gate.current.fresh(ticket)) setSt((s) => ({ ...s, ready: true, error: plainCause(e) }));
       return null;
-    }).finally(() => { inFlight.current = null; });
-    inFlight.current = p;
+    }).finally(() => { if (inFlight.current?.p === p) inFlight.current = null; });
+    inFlight.current = { p, ticket };
     return p;
-  }, [fx]);
+  }, [fx, draw]);
 
   useEffect(() => {
     if (fx) return undefined;
@@ -79,15 +91,20 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
     if (!conn) throw new Error('Offline. Requires Mac connection.');
     const before = gRef.current;
     if (shown && before) { const g = shown(before); gRef.current = g; setSt((s) => ({ ...s, g })); }
+    const n = gate.current.writeStart();
+    let r;
     try {
-      const r = await CALLS[route](conn, body);
-      await load();
-      return r || { ok: true };
+      r = await CALLS[route](conn, body);
     } catch (e) {
+      gate.current.writeEnd();
       if (shown) { gRef.current = before; setSt((s) => ({ ...s, g: before })); }
       throw new Error(plainCause(e));
     }
-  }, [fx, load]);
+    gate.current.writeEnd();
+    // the write's own answer is the view after it; a read only when it has none
+    if (r?.growth && typeof r.growth === 'object') { if (gate.current.take(n)) draw(r.growth); } else await load();
+    return r || { ok: true };
+  }, [fx, load, draw]);
 
   /** Undo, where it happened: the receipt's own inbox undo (the exact reversal). */
   const undo = useCallback(async (receiptId, shown = null) => {
@@ -105,13 +122,18 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
     if (!conn) throw new Error('Offline. Requires Mac connection.');
     const before = gRef.current;
     if (shown && before) { const g = shown(before); gRef.current = g; setSt((s) => ({ ...s, g })); }
+    // an undo is a write too: a read that left before it is dropped, and the
+    // read after it starts fresh
+    gate.current.writeStart();
     try {
       await api.inboxUndo(conn, receiptId);
-      await load();
     } catch (e) {
+      gate.current.writeEnd();
       if (shown) { gRef.current = before; setSt((s) => ({ ...s, g: before })); }
       throw new Error(plainCause(e));
     }
+    gate.current.writeEnd();
+    await load();
   }, [fx, load]);
 
   // a copy from another day (the seed cached by the app, or this screen left
