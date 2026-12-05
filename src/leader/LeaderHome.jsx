@@ -246,43 +246,53 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
     flyLayer.current = layer;
     document.body.appendChild(layer);
     big.style.visibility = 'hidden';
-    // the record as it will be, drawn now; the request rides underneath
+    // the record as it will be, drawn now; the request rides underneath.
+    // The Leader's reply sits above the rows, so the block can only fly
+    // once the reply's lines are drawn: from the line itself when it carries
+    // its replies, else from the answer (the block stays lifted meanwhile).
+    // Otherwise the rows move under a landed block (seen 6 Dec in WebKit).
+    const reply0 = g?.line?.replies?.[kind] || null;
     let req;
     flushSync(() => {
       setFlight(strand);
       req = write('try', note ? { kind, note } : { kind }, (x) => {
         const y = structuredClone(x);
         y.strands = { ...y.strands, [strand]: [...(y.strands?.[strand] || []), { id: 'pending-try', date: y.today, kind, via: 'tap', focusId: y.focus?.id }] };
-        y.todayTry = { id: 'pending-try', kind, via: 'tap', at: new Date().toISOString(), receiptId: null };
+        y.todayTry = { id: 'pending-try', kind, via: 'tap', at: new Date().toISOString(), receiptId: null, reply: reply0 };
         y.skippedToday = false;
         return y;
       });
     });
     nav.back();
-    const bs = root.current?.querySelectorAll(`.strow[data-s="${strand}"] .blks .blk`);
-    const tgt = bs?.[bs.length - 1];
-    const said = root.current?.querySelector('.try .said');
-    if (said) said.style.opacity = '0';
+    const drop = () => { layer.remove(); if (flyLayer.current === layer) flyLayer.current = null; };
+    let failed = false;
+    req.catch((e) => { failed = true; fail('try', e); drop(); if (me === flightSeq.current) setFlight(null); });
+    if (!reply0) await req.catch(() => {});
+    if (failed) return;
+    // a frame for the drawn record (the block and the reply hide themselves while it flies)
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (me !== flightSeq.current) { drop(); return; }
+    const lastBlock = () => { const bs = root.current?.querySelectorAll(`.strow[data-s="${strand}"] .blks .blk`); return bs?.[bs.length - 1] || null; };
     // the layer always goes, however the flight ended; a flight overtaken
     // (an Undo, or another tap) only skips its landing
     const land = () => {
-      layer.remove();
-      if (flyLayer.current === layer) flyLayer.current = null;
-      const mine = me === flightSeq.current;
-      if (tgt?.isConnected) { tgt.style.visibility = ''; if (mine && !calm()) tgt.animate([{ transform: 'scale(1.35,.7)' }, { transform: 'none' }], SP.land); }
-      if (said?.isConnected) { said.style.opacity = ''; if (mine && !calm()) said.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'linear' }); }
-      if (mine) setFlight(null);
+      drop();
+      if (me !== flightSeq.current) return;
+      flushSync(() => setFlight(null));
+      const tgt = lastBlock();
+      if (tgt && !calm()) tgt.animate([{ transform: 'scale(1.35,.7)' }, { transform: 'none' }], SP.land);
+      const said = root.current?.querySelector('.try .said');
+      if (said && !calm()) said.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'linear' });
     };
-    req.catch((e) => { fail('try', e); layer.remove(); if (flyLayer.current === layer) flyLayer.current = null; if (me === flightSeq.current) setFlight(null); });
+    const tgt = lastBlock();
     if (!tgt || calm()) { land(); return; }
-    tgt.style.visibility = 'hidden';
     const to = tgt.getBoundingClientRect();
     const fw = from.width, fh = from.height;
     fly.querySelector('span')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
     const an = fly.animate([
       { transform: 'translate(0px,-8px) scale(1.04)', borderRadius: '10px' },
       { transform: `translate(${f1(to.left - from.left)}px,${f1(to.top - from.top + 8)}px) scale(${f1((to.width / fw) * 1000) / 1000},${f1((to.height / fh) * 1000) / 1000})`, borderRadius: `${f1((7 * fw) / to.width)}px / ${f1((7 * fh) / to.height)}px` },
-    ], { ...SP.fly, delay: 120, fill: 'forwards' });
+    ], { ...SP.fly, delay: reply0 ? 120 : 0, fill: 'forwards' });
     an.onfinish = land;
   };
 
@@ -368,7 +378,7 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
               </>
             )}
             {t.tapped ? (
-              <div className="said">
+              <div className="said" style={flight ? { opacity: 0 } : undefined}>
                 {t.reply && <p>{t.reply}</p>}
                 <span className="meta"><Blk s={strandOfTry} k={t.tapped.kind} />Counted on your row<button className="tlink" type="button" disabled={!t.tapped.receiptId} onClick={undoTry}>Undo</button></span>
               </div>
@@ -414,7 +424,7 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
                         <>{w.n ? <><Odo n={w.n} held={flight === r.key} /> {w.unit}</> : null}{w.n && w.reh ? ', ' : ''}{w.reh}</>
                       )}</span>
                     </span>
-                    <span className="blks">{r.blocks.length ? r.blocks.map((b) => <Blk key={b.id} s={r.key} k={b.kind} id={b.id} />) : <NoneBlk />}</span>
+                    <span className="blks">{r.blocks.length ? r.blocks.map((b) => <Blk key={b.id} s={r.key} k={b.kind} id={b.id} style={flight === r.key && b.id === g?.todayTry?.id ? { visibility: 'hidden' } : undefined} />) : <NoneBlk />}</span>
                   </button>
                   <div className="fanwrap">
                     {st && r.fan.length > 0 && (
