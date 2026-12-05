@@ -927,7 +927,9 @@ async function undoAsk(vaultPath, u) {
 }
 
 // HIS VERDICT on what the look back says: y, n, or null to clear it, with
-// what is wrong with it in his words (`tell`).
+// what is wrong with it in his words (`tell`). Each write stamps the item
+// with its own receipt id, so an Undo can tell whether a newer verdict has
+// landed on the same item since (then it refuses, and the newer one stands).
 export async function setVerdict(vaultPath, { lookBackId, key, verdict = null, tell = '' } = {}, { now = new Date() } = {}) {
   if (!['strength', 'blind', 'style'].includes(key)) throw refuse('a verdict is on the strength, the blind spot or the style');
   if (![null, 'y', 'n'].includes(verdict ?? null)) throw refuse('a verdict is y, n or null');
@@ -939,10 +941,11 @@ export async function setVerdict(vaultPath, { lookBackId, key, verdict = null, t
     if (!lb) throw refuse('there is no look back with that id', 404);
     const item = key === 'style' ? lb.style : (lb.sees || []).find((x) => x.key === key);
     if (!item) throw refuse(`that look back has no ${key === 'blind' ? 'blind spot' : key}`);
-    const prior = { verdict: item.verdict ?? null, tell: item.tell ?? null, logLine: item.logLine ?? null };
+    const prior = { verdict: item.verdict ?? null, tell: item.tell ?? null, logLine: item.logLine ?? null, setId: item.verdictSetId ?? null };
     item.verdict = verdict ?? null;
     item.tell = flat(tell, 600) || null;
     item.logLine = item.verdict ? logLines.verdict(today, item.text, item.verdict, item.tell) : null;
+    item.verdictSetId = receiptId;
     return { prior, item: { ...item }, lbId: lb.id };
   });
   if (out.item.logLine) await safeLog(vaultPath, out.item.logLine, { replaces: out.prior.logLine });
@@ -951,7 +954,10 @@ export async function setVerdict(vaultPath, { lookBackId, key, verdict = null, t
   const filed = await fileReceipt({
     id: receiptId, kind: 'leader-verdict', at,
     text: `Look back: you said "${out.item.text}" ${words}${out.item.tell ? `: "${out.item.tell}"` : ''}`,
-    undoData: { route: 'leader-verdict', lookBackId: out.lbId, key, prior: out.prior },
+    undoData: {
+      route: 'leader-verdict', lookBackId: out.lbId, key, prior: out.prior,
+      setId: receiptId, wrote: { verdict: out.item.verdict, tell: out.item.tell, logLine: out.item.logLine },
+    },
   });
   return { ok: true, receiptId: filed, verdict: out.item.verdict };
 }
@@ -961,10 +967,14 @@ async function undoVerdict(vaultPath, u) {
     const lb = s.lookBacks.find((l) => l.id === u.lookBackId);
     const item = lb ? (u.key === 'style' ? lb.style : (lb.sees || []).find((x) => x.key === u.key)) : null;
     if (!item) return null;
+    // a newer verdict on the same item since: this one is not the one there
+    // now, so putting back what it replaced would wipe the newer one
+    if (u.setId && (item.verdictSetId ?? null) !== u.setId) throw refuse('your verdict on that has changed since, so it was left as it is; undo the newer one first', 409);
     const was = item.logLine ?? null;
     item.verdict = u.prior?.verdict ?? null;
     item.tell = u.prior?.tell ?? null;
     item.logLine = u.prior?.logLine ?? null;
+    if (u.prior?.setId) item.verdictSetId = u.prior.setId; else delete item.verdictSetId;
     return { was };
   });
   if (!out) return 'that look back is gone';

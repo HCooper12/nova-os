@@ -296,3 +296,31 @@ test('after a mid-day switch the new line is untried and can be skipped; the old
   assert.notEqual(one.body.growth.todayTry.receiptId, t.body.receiptId);
   assert.equal((await G.readGrowth()).tries.filter((x) => x.kind !== 'reh').length, 2, 'both tries stand, one per focus');
 });
+
+test('undoing an older verdict never wipes a newer one; in order, each undo puts back the one before', async () => {
+  await reset();
+  await G.updateGrowth((s) => {
+    s.lookBacks.push({ id: 'lb2', date: today, createdAt: new Date().toISOString(), sees: [{ key: 'strength', text: 'Invented strength two.', basis: 'From 4 tries', verdict: null }], style: null, thenNow: null, next: null });
+  });
+  const r1 = await post('verdict', { lookBackId: 'lb2', key: 'strength', verdict: 'y' });
+  const r2 = await post('verdict', { lookBackId: 'lb2', key: 'strength', verdict: 'n', tell: 'an invented tell' });
+  assert.equal(r2.body.growth.lookBack.sees[0].verdict, 'n');
+  const tellLine = (await logLines()).find((l) => l.includes('that is wrong · an invented tell'));
+  assert.ok(tellLine);
+  assert.equal((await getRecord(r2.body.receiptId)).undoData.wrote.verdict, 'n', 'the written verdict rides the undo');
+
+  await assert.rejects(undoRecord(vault, r1.body.receiptId), /changed since/);
+  const held = (await G.readGrowth()).lookBacks.find((l) => l.id === 'lb2').sees[0];
+  assert.equal(held.verdict, 'n', 'the newer verdict stands');
+  assert.equal(held.tell, 'an invented tell', 'and its tell');
+  assert.ok((await logLines()).includes(tellLine), 'and its log line');
+  assert.equal((await getRecord(r1.body.receiptId)).status, 'filed', 'the older receipt can still be undone later');
+
+  await undoRecord(vault, r2.body.receiptId);
+  assert.equal((await get()).lookBack.sees[0].verdict, 'y');
+  assert.ok(!(await logLines()).includes(tellLine));
+  assert.ok((await logLines()).some((l) => l.includes('Invented strength two.') && l.includes('that is right')));
+  await undoRecord(vault, r1.body.receiptId);
+  assert.equal((await get()).lookBack.sees[0].verdict, null);
+  assert.ok(!(await logLines()).some((l) => l.includes('Invented strength two.')));
+});
