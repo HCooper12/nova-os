@@ -40,8 +40,12 @@ export function practiceRouter(vaultPath) {
       // {who, want, pressure 0|1|2, moves[], focusId}, no practice page
       const adhoc = !sessionId && b.adhoc && typeof b.adhoc === 'object' ? b.adhoc : null;
       if (!sessionId && !str(b.slug) && !adhoc) return res.status(400).json({ error: 'which skill? slug is required to start a scene' });
+      // retry: his retake of his last line; ask: one hint from the Leader,
+      // the scene untouched (mockup 124)
+      if ((b.retry === true || b.ask === true) && !sessionId) return res.status(400).json({ error: 'which scene? sessionId is required' });
       res.json(await startRehearsal(vaultPath, {
         slug: str(b.slug), scenario: str(b.scenario), sessionId, text: str(b.text), end: b.end === true, adhoc,
+        retry: b.retry === true, ask: b.ask === true,
       }));
     } catch (err) { res.status(400).json({ error: err.message }); }
   });
