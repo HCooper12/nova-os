@@ -201,8 +201,36 @@ const NET_BYTES = ['clip1Bytes', 'clip2Bytes'];
 const CLIP_BYTES_MAX = 50_000_000;
 export const CLIP_DECODES = new Set(['ok', 'deadline', 'failed', 'nofetch']);
 const NET_WORDS = ['clip1Decode', 'clip2Decode'];
+// EVERY SNAPSHOT THAT STARTED BESIDE THE TURN (5 Dec 2026, src/snapshotLog.js):
+// how many requests of /api/snapshot began between the ask leaving and the
+// first sound, how many were whole, the slowest and the summed time, and the
+// first eight itemised: the trigger (a closed word), whole or not, when it
+// started after the ask, and how long it ran. A zero count is kept: "none
+// started" is a finding. Numbers and closed words only.
+export const SNAP_TRIGGERS = new Set(['boot', 'resume', 'timer', 'watchdog', 'online', 'outbox', 'event', 'owed', 'fallback', 'retry', 'action', 'other']);
+const SNAP_LIST_MAX = 8;
+function snapFields(body) {
+  const out = {};
+  for (const k of ['snapN', 'snapFullN']) if (Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= 1000) out[k] = body[k];
+  for (const k of ['snapMaxMs', 'snapSumMs']) {
+    const v = body[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= TURN_MAX_MS) out[k] = Math.round(v);
+  }
+  if (Array.isArray(body.snaps)) {
+    const list = [];
+    for (const s of body.snaps.slice(0, SNAP_LIST_MAX)) {
+      if (!s || typeof s !== 'object') continue;
+      const startMs = boundedMs(s.startMs);
+      const ms = boundedMs(s.ms);
+      if (startMs === undefined || ms === undefined) continue;
+      list.push({ trigger: SNAP_TRIGGERS.has(s.trigger) ? s.trigger : 'other', full: s.full === true, startMs, ms, ...(s.open === true ? { open: true } : {}) });
+    }
+    if (list.length) out.snaps = list;
+  }
+  return out;
+}
 export const SYNC_STORIES = new Set(['none', 'slices', 'snapshot', 'fallback']);
-export const NET_FIELDS = [...NET_ONE_MS, ...NET_SUM_MS, ...NET_COUNTS, ...NET_BYTES, ...NET_WORDS, 'sync', 'syncAborted'];
+export const NET_FIELDS = [...NET_ONE_MS, ...NET_SUM_MS, ...NET_COUNTS, ...NET_BYTES, ...NET_WORDS, 'snapN', 'snapFullN', 'snapMaxMs', 'snapSumMs', 'snaps', 'sync', 'syncAborted'];
 export function netFields(body = {}) {
   const out = {};
   const ms = (v, cap) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= cap ? Math.round(v) : undefined);
@@ -214,6 +242,7 @@ export function netFields(body = {}) {
   for (const k of NET_WORDS) if (CLIP_DECODES.has(body[k])) out[k] = body[k];
   if (SYNC_STORIES.has(body.sync)) out.sync = body.sync;
   if (body.syncAborted === true) out.syncAborted = true;
+  Object.assign(out, snapFields(body));
   return out;
 }
 

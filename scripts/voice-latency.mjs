@@ -215,3 +215,28 @@ if (clipped.length) {
 } else {
   console.log('\nWHERE THE AUDIO TIME WENT: no ask carries these numbers yet (the 5 Dec build adds them); the next spoken turn on it will.');
 }
+
+// EVERY SNAPSHOT THAT STARTED BESIDE THE TURN (5 Dec 2026, src/snapshotLog.js).
+// The `sync` column above is the heaviest refresh the turn's own instrument
+// saw; on 4 Dec it said none while whole snapshots from the phone were on the
+// Mac. This counts each /api/snapshot request that began between the ask
+// leaving and the first sound, whatever sent it: how many, how many whole,
+// the slowest, and each one as trigger, whole (F) or targeted (s), when it
+// began after the ask and how long it ran. `*` marks one still running at the
+// receipt. Receipts from before the 5 Dec build carry none and are left out.
+const snapped = asks.filter((t) => Number.isFinite(t.snapN));
+if (snapped.length) {
+  const num = (v) => (Number.isFinite(v) ? String(v) : '—');
+  const one = (s) => `${s.trigger} ${s.full ? 'F' : 's'} @${s.startMs} ${s.ms}ms${s.open ? '*' : ''}`;
+  console.log(`\nSNAPSHOTS BESIDE THE TURN, ${snapped.length} spoken ask(s) measured; ${snapped.filter((t) => t.snapN > 0).length} had one start between the ask and the first sound (ms)`);
+  console.log(`  ${'when (UTC)'.padEnd(17)} ${'lane'.padEnd(7)} ${'n'.padStart(3)} ${'whole'.padStart(5)} ${'slowest'.padStart(8)}  each (trigger, F whole / s targeted, @start after the ask, duration)`);
+  for (const t of snapped.slice(-12)) {
+    const each = Array.isArray(t.snaps) ? t.snaps.map(one).join('; ') : '';
+    console.log(`  ${String(t.at || '?').slice(0, 16).padEnd(17)} ${String(t.lane || '?').padEnd(7)} ${num(t.snapN).padStart(3)} ${num(t.snapFullN).padStart(5)} ${num(t.snapMaxMs).padStart(8)}  ${each}`);
+  }
+  const by = new Map();
+  for (const t of snapped) for (const s of t.snaps || []) by.set(s.trigger, (by.get(s.trigger) || 0) + 1);
+  if (by.size) console.log(`  by trigger: ${[...by.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+} else {
+  console.log('\nSNAPSHOTS BESIDE THE TURN: no ask carries these numbers yet (the 5 Dec build adds them); the next spoken turn on it will.');
+}

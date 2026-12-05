@@ -39,6 +39,7 @@ import { loadOutbox, saveOutbox, isOfflineError, macUnreachable, makeOutboxItem,
 import { snapshotPass } from './syncPass.js';
 import { createTurnPhase, createSyncGate, bindTurnPhase } from './turnPhase.js';
 import { createNetRing, createTurnNet, watchResources, bindTurnNet, STALL_TICK_MS } from './turnNet.js';
+import { createSnapshotLog, snapshotFields } from './snapshotLog.js';
 import { loadBests, mergeBests, saveBests, pickBests, routineLiftIds } from './bestsCache.js';
 import { pauseSession, resumeSession, isPaused, setSessionMinutes } from './sessionClock.js';
 import { syncHealth } from './healthSync.js';
@@ -976,13 +977,15 @@ export default class App extends Component {
     this.turnPhase = createTurnPhase({ onChange: (next, prev, why) => this.onTurnPhase(next, prev, why) });
     this.syncGate = createSyncGate({
       phase: () => this.turnPhase.phase(),
-      run: (c) => (c.bulk ? this.refreshLiveData() : this.refreshSlices(c.slices)),
+      run: (c) => (c.bulk ? this.refreshLiveData('owed') : this.refreshSlices(c.slices, 'owed')),
     });
     this.unbindTurnPhase = bindTurnPhase(this.turnPhase);
     // THE TURN'S TWO CLOCKS (22 Nov 2026, src/turnNet.js): the API's own
     // Resource Timing entries in a small ring, set against what the code
     // waited for each voice-turn request; numbers only, on the ask receipt
     this.netRing = createNetRing();
+    // every /api/snapshot this phone asks for, by trigger, so a turn's receipt can say which ran beside it (src/snapshotLog.js)
+    this.snapLog = createSnapshotLog();
     this.stopNetWatch = watchResources({
       Observer: typeof PerformanceObserver === 'function' ? PerformanceObserver : null,
       origin: () => { try { const c = getConnection(); return c ? new URL(c.baseUrl).origin : ''; } catch { return ''; } },
@@ -1029,7 +1032,7 @@ export default class App extends Component {
         for (const key of CACHED_LIVE_KEYS) if (copy.slices[key] !== undefined) hydrate[key] = copy.slices[key];
         return new Promise((resolve) => this.setState(hydrate, () => { this.applyQueuedRows(); resolve(); }));
       });
-      const fetchDone = hydrated.then(() => this.refreshLiveData());
+      const fetchDone = hydrated.then(() => this.refreshLiveData('boot'));
       // the voice chat is the record's window: bring in what other devices
       // and Siri added, and send up anything this device never delivered
       this.loadConversationRecord();
@@ -1182,7 +1185,7 @@ export default class App extends Component {
         try { navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); } catch { /* unsupported */ }
         this.settleSpeechAcrossBackground();
         if (getConnection()) {
-          this.refreshLiveData();
+          this.refreshLiveData('resume');
           this.startEventStream();
         }
       } else {
@@ -1249,7 +1252,7 @@ export default class App extends Component {
       } catch { /* best-effort */ }
     };
     window.addEventListener('pagehide', this.pagehideH);
-    this.refreshIv = setInterval(() => { if (getConnection()) this.refreshLiveData(); }, 5 * 60_000);
+    this.refreshIv = setInterval(() => { if (getConnection()) this.refreshLiveData('timer'); }, 5 * 60_000);
     this.startEventStream();
     // Zombie-stream watchdog: a half-open event stream delivers nothing and
     // throws nothing — "live" calendar updates silently stopped until the
@@ -1260,12 +1263,12 @@ export default class App extends Component {
       if (Date.now() - (this.lastStreamActivity || 0) > 75_000) {
         this.stopEventStream();
         this.startEventStream();
-        this.refreshLiveData(); // catch up on whatever the dead stream missed
+        this.refreshLiveData('watchdog'); // catch up on whatever the dead stream missed
       }
     }, 30_000);
     // Network coming back is the outbox's moment — drain immediately rather
     // than waiting for the next sync tick.
-    this.onlineH = () => { if (getConnection()) { this.drainOutbox(); this.refreshLiveData(); } };
+    this.onlineH = () => { if (getConnection()) { this.drainOutbox(); this.refreshLiveData('online'); } };
     window.addEventListener('online', this.onlineH);
     // ANY FIRST TAP UNLOCKS THE VOICE — not just the one on the little bar.
     //
@@ -1725,7 +1728,7 @@ export default class App extends Component {
       this.outboxDraining = false;
       if (sent) {
         this.toastMsg(`Outbox synced — ${sent} item${sent === 1 ? '' : 's'} filed ✓`);
-        this.refreshLiveData();
+        this.refreshLiveData('outbox');
       }
     }
   }
@@ -2377,14 +2380,14 @@ export default class App extends Component {
       const only = [...this.pendingSlices];
       this.pendingFullSync = false;
       this.pendingSlices.clear();
-      if (full || !only.length) this.refreshLiveData();
-      else this.refreshSlices(only);
+      if (full || !only.length) this.refreshLiveData('event');
+      else this.refreshSlices(only, 'event');
     }, wait);
   }
 
   // Targeted sync: the same snapshot endpoint, narrowed. Any failure falls
   // back to the full pass, so the worst case is the behaviour we had before.
-  async refreshSlices(only) {
+  async refreshSlices(only, trigger = 'action') {
     const conn = getConnection();
     if (!conn) return;
     if (this.refreshInFlight) return; // a full sync is already running and covers these
@@ -2395,7 +2398,9 @@ export default class App extends Component {
     this.slicesInFlight = (this.slicesInFlight || 0) + 1;
     try {
       const startedAt = Date.now();
-      const { slices } = await api.snapshot(conn, { only, place: this.whereNow().place });
+      const snapDone = this.snapLog?.begin(trigger, false);
+      let slices;
+      try { ({ slices } = await api.snapshot(conn, { only, place: this.whereNow().place })); } finally { snapDone?.(); }
       this.applySnapshot(slices, startedAt);
       this.setState({ connectionStatus: 'connected', lastSyncAt: new Date().toISOString() }, () => {
         // keep the offline cache current too, or a reload would show the
@@ -2407,13 +2412,13 @@ export default class App extends Component {
         syncWidgets(conn, { force: true });
       });
     } catch {
-      this.refreshLiveData();
+      this.refreshLiveData('fallback');
     } finally {
       this.slicesInFlight = Math.max(0, (this.slicesInFlight || 1) - 1);
     }
   }
 
-  async refreshLiveData() {
+  async refreshLiveData(trigger = 'action') {
     const plain = getConnection();
     if (!plain) return;
     if (this.refreshInFlight) return this.refreshInFlight;
@@ -2524,7 +2529,12 @@ export default class App extends Component {
       let startedAt = 0;
       const pass = await snapshotPass({
         isCurrent,
-        snapshot: () => { startedAt = Date.now(); this.turnNet?.sync('snapshot'); return api.snapshot(conn, { place: this.whereNow().place }); },
+        snapshot: () => {
+          startedAt = Date.now();
+          this.turnNet?.sync('snapshot');
+          const snapDone = this.snapLog?.begin(trigger, true);
+          return api.snapshot(conn, { place: this.whereNow().place }).finally(() => snapDone?.());
+        },
         ping: () => api.ping(conn).then(() => true),
         unreachable: macUnreachable,
       });
@@ -2624,7 +2634,7 @@ export default class App extends Component {
         // server cannot hold a retry loop)
         const tries = (this.state.syncDegraded?.tries || 0) + 1;
         this.setState({ connectionStatus: 'connected', syncDegraded: { ok: okCount, total, tries } });
-        if (tries <= 3) { clearTimeout(this.degradedT); this.degradedT = setTimeout(() => { if (getConnection()) this.refreshLiveData(); }, 5000); }
+        if (tries <= 3) { clearTimeout(this.degradedT); this.degradedT = setTimeout(() => { if (getConnection()) this.refreshLiveData('retry'); }, 5000); }
       } else {
         this.setState({ connectionStatus: 'offline' });
       }
@@ -2679,6 +2689,13 @@ export default class App extends Component {
     clearTimeout(this.turnNetCap);
     this.turnNetIv = null;
     this.turnNet = null;
+  }
+  // the snapshots that STARTED from the ask leaving until its first sound (or
+  // until now, when nothing was heard): count, whole ones, slowest, and each
+  // one's trigger and time (src/snapshotLog.js)
+  turnSnapshotFields(turn) {
+    if (!turn?.askAt) return {};
+    try { return snapshotFields(this.snapLog, turn.askAt, turn.firstAudioAt || Date.now()); } catch { return {}; }
   }
   // the receipt's numbers for this ask's turn, read once; the watchdog stops
   turnNetFields(turn) {
@@ -9191,6 +9208,8 @@ export default class App extends Component {
         ...(turn.interrupted ? { interrupted: true } : {}),
         // the network against the main thread, for this turn (src/turnNet.js)
         ...this.turnNetFields(turn),
+        // every snapshot that started between the ask leaving and the first sound (src/snapshotLog.js)
+        ...this.turnSnapshotFields(turn),
       });
       // the turn is over; what it held back may run (src/turnPhase.js)
       this.turnDone(turn);
@@ -13195,6 +13214,7 @@ export default class App extends Component {
             ...(turn.preAskSlowest ? { preAskSlowest: turn.preAskSlowest } : {}),
             droppedSentences: Math.max(0, (this.ttsDropped || 0) - (turn.droppedBase || 0)),
             ...(turn.interrupted ? { interrupted: true } : {}),
+            ...this.turnSnapshotFields(turn),
           });
         };
         // held silent while he is adding to the question (claimContinuation)

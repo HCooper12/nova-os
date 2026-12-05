@@ -260,6 +260,26 @@ test('the latency script prints where the audio time went', async () => {
   assert.match(after.stdout, /decodes given up on: 1/);
 });
 
+test('the latency script prints every snapshot that started beside a turn', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'voice-latency.mjs');
+  const file = path.join(dataDir, 'latency-snaps-fixture.json');
+  const old = turnRecord({ surface: 'ask', ms: 4000, heard: true, lane: 'nova', firstAudioMs: 3000 }, 'Mozilla/5.0 (iPhone)');
+  await writeFile(file, JSON.stringify({ turns: [old] }), 'utf8');
+  const before = spawnSync(process.execPath, [script, '--file', file], { encoding: 'utf8' });
+  assert.equal(before.status, 0, before.stderr);
+  assert.match(before.stdout, /SNAPSHOTS BESIDE THE TURN: no ask carries these numbers yet/);
+  const fresh = turnRecord({ surface: 'ask', ms: 9000, heard: true, lane: 'leader', firstAudioMs: 8000, snapN: 2, snapFullN: 1, snapMaxMs: 6950, snapSumMs: 7100,
+    snaps: [{ trigger: 'resume', full: true, startMs: 120, ms: 6950 }, { trigger: 'event', full: false, startMs: 1500, ms: 150, open: true }] }, 'Mozilla/5.0 (iPhone)');
+  await writeFile(file, JSON.stringify({ turns: [old, fresh] }), 'utf8');
+  const after = spawnSync(process.execPath, [script, '--file', file], { encoding: 'utf8' });
+  assert.equal(after.status, 0, after.stderr);
+  assert.match(after.stdout, /SNAPSHOTS BESIDE THE TURN, 1 spoken ask\(s\) measured; 1 had one start/);
+  assert.match(after.stdout, /resume F @120 6950ms; event s @1500 150ms\*/);
+  assert.match(after.stdout, /by trigger: /);
+});
+
 test('the decode-deadline count is a bounded whole number and nothing else', () => {
   assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 2 }).decodeDeadlineN, 2);
   assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 0 }).decodeDeadlineN, 0);
