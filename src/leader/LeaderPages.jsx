@@ -304,8 +304,12 @@ export function WorkBody({ data }) {
   const listRef = useRef(null);
   const drag = useRef(null);
 
-  const rows = [...m.rows.filter((r) => !gone[r.id]), ...Object.entries(gone).map(([id, x]) => ({ id, text: x.text, age: x.age, gone: x }))]
-    .sort((a, b) => a.age - b.age);
+  // a row he sorted keeps its place in the list (the mockup's "sorted, off
+  // the list" line stands where the row stood), with its Undo
+  const rows = m.rows.filter((r) => !gone[r.id]);
+  Object.entries(gone).map(([id, x]) => ({ id, text: x.text, age: x.age, gone: x, pos: x.pos ?? rows.length }))
+    .sort((a, b) => a.pos - b.pos)
+    .forEach((x) => rows.splice(Math.min(x.pos, rows.length), 0, x));
 
   const widthOf = (li) => (li?.querySelector('.bk')?.offsetWidth || 0) + 10;
   const snap = (li, open) => {
@@ -349,7 +353,8 @@ export function WorkBody({ data }) {
   };
   const act = async (r, why) => {
     setErr(null);
-    setGone((x) => ({ ...x, [r.id]: { text: r.text, why, age: r.age, receiptId: null, item: r } }));
+    const pos = rows.findIndex((x) => x.id === r.id);
+    setGone((x) => ({ ...x, [r.id]: { text: r.text, why, age: r.age, receiptId: null, item: r, pos: pos < 0 ? rows.length : pos } }));
     setOpenRow(null);
     try {
       const res = await write('work', { id: r.id, action: why }, (x) => ({ ...x, work: (x.work || []).filter((w) => w.id !== r.id) }));
@@ -375,7 +380,7 @@ export function WorkBody({ data }) {
         <div>
           <ul className="wlist" ref={listRef} onPointerDown={down}>
             {rows.map((r) => (r.gone ? (
-              <li key={r.id} className="wrow gone" data-id={r.id}><span>{goneLine(r.text, r.gone.why)}</span><button className="tlink" type="button" disabled={!r.gone.receiptId} onClick={() => restore(r)}>Undo</button></li>
+              <li key={r.id} className="wrow gone" data-id={r.id}><span>{goneLine(String(r.text).replace(/[.\s]+$/, ''), r.gone.why)}</span><button className="tlink" type="button" disabled={!r.gone.receiptId} onClick={() => restore(r)}>Undo</button></li>
             ) : (
               <li key={r.id} className={`wrow${r.fading ? ' fading' : ''}`} data-id={r.id}>
                 <div className="bk"><button className="btn pri" type="button" onClick={() => act(r, 'sorted')}>Sorted</button><button className="btn" type="button" onClick={() => act(r, 'wrong')}>Wrong</button></div>
