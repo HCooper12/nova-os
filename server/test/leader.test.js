@@ -15,8 +15,8 @@ import assert from 'node:assert/strict';
 const {
   readLeaderState, applyLeaderReflection, parseLeaderReflect, pickSpaced,
   todayLead, leadLineForBrief, leadForWidget, leaderCorpus, profileLines,
-  situationOf, buildSituationContext, normalizeSituationRead,
-  SITUATION_STALE_DAYS, shouldAskSituation, situationQuestion,
+  situationOf,
+  SITUATION_STALE_DAYS, situationQuestion,
 } = await import('../lib/leader.js');
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -277,69 +277,19 @@ test('silence makes it stale — which is the trigger for asking rather than ass
   assert.equal(sit.daysSinceUpdate, SITUATION_STALE_DAYS + 1);
 });
 
-test('the situation context SAYS what it does not know', () => {
-  const sit = situationOf(stateWith([['the trial report', 4]]), NOW);
-  const ctx = buildSituationContext(sit, [{ date: '2026-09-14', title: 'Sell The Restructure As His Goal' }]);
-  assert.match(ctx, /LAST TOLD YOU ANYTHING ABOUT THIS 4 DAYS AGO/);
-  assert.match(ctx, /you do not know/i);
-  assert.match(ctx, /ALREADY TOLD HIM TO TRY[\s\S]*Sell The Restructure/, 'so it does not repeat its own advice');
-});
+/* ------------------------- the answer route, kept -------------------------- */
+// Nothing asks him about work any more (mockup 124, plan decision 5), but the
+// answer route stays callable for an old client; its question still falls
+// back to the newest thing he named.
 
-test('a situation read with no QUESTION is dropped — that is the whole point of it', () => {
-  const facts = situationOf(stateWith([['x', 1]]), NOW);
-  assert.equal(normalizeSituationRead({ headline: 'A thing', stands: 'It stands.' }, facts), null);
-  assert.equal(normalizeSituationRead({ question: 'Did the meeting happen?' }, null), null, 'no facts, no read');
-});
-
-test('the FACTS on a situation read are code\'s, never the model\'s', () => {
-  const facts = situationOf(stateWith([['a', 1], ['b', 2]]), NOW);
-  const read = normalizeSituationRead({ headline: 'The trial', stands: 'It stands.', question: 'What did she say?', openCount: 99, daysSinceUpdate: 0, stale: false }, facts);
-  assert.equal(read.openCount, 2, 'the model does not get to state how many are open');
-  assert.equal(read.daysSinceUpdate, 1);
-  assert.equal(read.question, 'What did she say?');
-});
-
-test('the older single-object model answer still yields a lead, just without a situation', () => {
-  // degradation, not failure: normalizeSituationRead returns null and the lead survives
-  assert.equal(normalizeSituationRead(undefined, situationOf(stateWith([['a', 1]]), NOW)), null);
-});
-
-/* ------------------------------ following up ------------------------------ */
-// "Leader should also be following up with me as it currently does not know
-// where the situational context is now directly at." Every guard on
-// interrupting him is pure, so all of them are tested without a clock.
-
-const NOW_MS = NOW.getTime();
-const rec = (status, daysAgo) => ({ kind: 'leader-followup', status, createdAt: at(daysAgo) });
-
-test('it asks once he has gone quiet long enough to be out of date', () => {
-  const sit = situationOf(stateWith([['the trial report', SITUATION_STALE_DAYS + 2]]), NOW);
-  const v = shouldAskSituation({ situation: sit, records: [], now: NOW_MS });
-  assert.equal(v.ask, true);
-  assert.match(v.why, /days since he said anything/);
-});
-
-test('it stays quiet while the picture is current', () => {
-  const sit = situationOf(stateWith([['the trial report', 1]]), NOW);
-  assert.equal(shouldAskSituation({ situation: sit, records: [], now: NOW_MS }).ask, false);
-});
-
-test('it never asks twice — an unanswered question is already on his phone', () => {
-  const sit = situationOf(stateWith([['x', 9]]), NOW);
-  assert.equal(shouldAskSituation({ situation: sit, records: [rec('pending', 1)], now: NOW_MS }).ask, false);
-  assert.match(shouldAskSituation({ situation: sit, records: [rec('pending', 1)], now: NOW_MS }).why, /already asked/);
-});
-
-test('dismissing a question does not bring it straight back', () => {
-  const sit = situationOf(stateWith([['x', 9]]), NOW);
-  // discarded yesterday — inside the gap, so it holds off
-  assert.equal(shouldAskSituation({ situation: sit, records: [rec('discarded', 1)], now: NOW_MS }).ask, false);
-  // ...and asks again once the gap has passed
-  assert.equal(shouldAskSituation({ situation: sit, records: [rec('discarded', SITUATION_STALE_DAYS + 1)], now: NOW_MS }).ask, true);
-});
-
-test('with nothing open there is nothing to be out of date about', () => {
-  assert.equal(shouldAskSituation({ situation: null, records: [], now: NOW_MS }).ask, false);
+test('nothing asks any more: the follow-up and the open question are gone', async () => {
+  const L = await import('../lib/leader.js');
+  for (const gone of ['raiseSituationFollowUp', 'shouldAskSituation', 'openQuestion', 'normalizeSituationRead', 'buildSituationContext']) {
+    assert.equal(L[gone], undefined, `${gone} is still exported`);
+  }
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../lib/leader.js', import.meta.url), 'utf8');
+  assert.ok(!/leader-followup/.test(src), 'no follow-up record is raised');
 });
 
 test('the question falls back to the newest thing he actually named', () => {

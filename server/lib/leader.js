@@ -266,24 +266,6 @@ export function situationOf(state = {}, now = new Date()) {
   };
 }
 
-// What the model is told about the live thread. Separate from the general
-// context ON PURPOSE — they are two questions and they get two answers.
-export function buildSituationContext(situation, recentLeads = []) {
-  if (!situation) return '';
-  const parts = [`HIS OPEN SITUATION — ${situation.openCount} unresolved thing${situation.openCount === 1 ? '' : 's'} he has told the Leader about, newest first:\n`
-    + situation.open.map((s) => `- "${s.text}" (${s.days}d ago)`).join('\n')];
-  if (situation.working.length) {
-    parts.push('WHAT HE SAID IS WORKING:\n' + situation.working.map((w) => `- "${w.text}" (${w.days}d ago)`).join('\n'));
-  }
-  if (recentLeads.length) {
-    parts.push('WHAT THE LEADER HAS ALREADY TOLD HIM TO TRY about this:\n' + recentLeads.map((d) => `- ${d.date}: ${d.title}`).join('\n'));
-  }
-  parts.push(situation.daysSinceUpdate == null
-    ? 'HE HAS NOT UPDATED ANY OF THIS. You do not know what has happened since.'
-    : `HE LAST TOLD YOU ANYTHING ABOUT THIS ${situation.daysSinceUpdate} DAY${situation.daysSinceUpdate === 1 ? '' : 'S'} AGO. Anything after that, you do not know.`);
-  return parts.join('\n\n');
-}
-
 /* ------------------------------ the daily line ----------------------------- */
 //
 // THE DAILY LEAD IS THE FOCUS LINE (mockup 124, approved 6 Dec 2026; plan
@@ -452,26 +434,6 @@ function runClaude(args, cwd, lane) {
       }
     });
   });
-}
-
-// The situation READ, validated. The deterministic facts (how many are open,
-// how long since he said anything) come from `facts` and are never the model's
-// to state — the same rule the capture receipt runs on. A read with no question
-// is dropped: a situation view whose whole point is getting current, that asks
-// nothing, is just the struggle list again.
-export function normalizeSituationRead(raw, facts) {
-  if (!facts) return null;
-  const clean = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const question = clean(raw?.question, 200);
-  if (!question) return null;
-  return {
-    headline: clean(raw?.headline, 70) || 'Your open situation',
-    stands: clean(raw?.stands, 400),
-    question,
-    openCount: facts.openCount,
-    daysSinceUpdate: facts.daysSinceUpdate,
-    stale: facts.stale,
-  };
 }
 
 export function todayLead(state, now = new Date()) {
@@ -908,34 +870,14 @@ export function researchWindowOpen(now = new Date()) {
   return RESEARCH_WEEKDAYS.includes(now.getDay()) && now.getHours() >= RESEARCH_HOUR;
 }
 
-/* ---------------------------- following up --------------------------------- */
+/* ------------------------- the answer route, kept ------------------------- */
 //
-// "Leader should also be following up with me as it currently does not know
-// where the situational context is now directly at (which is also what Nova
-// itself should be doing just like Jarvis would)." — 15 Sep.
-//
-// The situation card asks its question when he opens Home. This is the other
-// half: when he has gone quiet long enough that Nova is out of date, Nova ASKS,
-// unprompted, on the rails — which means it reaches his phone through the same
-// push and Telegram path every other pending record uses. He does not have to
-// open the app for Nova to notice it has fallen behind.
-const DAY_MS = 86_400_000;
-
-// PURE — every guard on interrupting him, testable without a clock or a store.
-export function shouldAskSituation({ situation, records = [], now = Date.now(), gapDays = SITUATION_STALE_DAYS } = {}) {
-  if (!situation) return { ask: false, why: 'nothing open to be out of date about' };
-  if (!situation.stale) return { ask: false, why: `he updated it ${situation.daysSinceUpdate} day(s) ago` };
-  const mine = records.filter((r) => r.kind === 'leader-followup');
-  // An unanswered ask is already sitting on his phone. Asking twice is nagging.
-  if (mine.some((r) => ['pending', 'classifying'].includes(r.status))) {
-    return { ask: false, why: 'already asked, and still waiting on him' };
-  }
-  // And a question he DISMISSED is an answer of a kind — leave the same gap
-  // before raising another, or dismissing it just brings it straight back.
-  const recent = mine.find((r) => now - new Date(r.createdAt).getTime() < gapDays * DAY_MS);
-  if (recent) return { ask: false, why: 'asked within the gap already' };
-  return { ask: true, why: `${situation.daysSinceUpdate} days since he said anything about it` };
-}
+// THE DAILY QUESTION ABOUT WORK IS GONE (mockup 124, plan decision 5; his
+// call, 6 Dec 2026). Counted since 26 Aug: 69 daily questions about work and
+// one answer. Nothing asks any more: the prompt no longer reads a situation,
+// the scheduler no longer raises a follow-up, GET /leader sends situation and
+// question as null. The answer route below stays callable for an old client
+// that still holds a question; his words still reach the profile on the rails.
 
 // The question, with a deterministic fallback. Today's lead carries the model's
 // question when it has run; when it has not, the newest open thing he named is
@@ -1079,63 +1021,6 @@ async function runAnswerSituation(vaultPath, { text, now = new Date(), runImpl }
   return result;
 }
 
-// THE QUESTION THE LEADER IS WAITING ON, as the Leader page orders it
-// (Blend 1, 9 Oct 2026). The follow-up record when one is pending (the
-// question that reached his phone); otherwise the question this morning's
-// read asked. Open until he answers after it was asked; `about` is the open
-// thing it names when code can tell (the follow-up quotes it), else null:
-// the bead is lit only when that is known, never guessed.
-export function openQuestion(state, records = [], now = new Date()) {
-  const pending = records
-    .filter((r) => r.kind === 'leader-followup' && r.status === 'pending' && r.text)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-  const today = todayLead(state, now);
-  const q = pending
-    ? { text: pending.text, since: pending.createdAt, source: 'followup', recordId: pending.id }
-    : (today?.situation?.question ? { text: today.situation.question, since: today.createdAt || null, source: 'situation', recordId: null } : null);
-  if (!q) return null;
-  const answeredAt = state.lastAnswer?.at || null;
-  const answered = !!(answeredAt && q.since && new Date(answeredAt).getTime() >= new Date(q.since).getTime());
-  const lower = q.text.toLowerCase();
-  const hit = (state.profile?.struggles || []).find((s) => !s.resolvedAt && s.text && lower.includes(String(s.text).slice(0, 140).toLowerCase()));
-  return { ...q, open: !answered, answeredAt: answered ? answeredAt : null, about: hit ? hit.text : null };
-}
-
-export async function raiseSituationFollowUp(vaultPath, { now = new Date() } = {}) {
-  const state = await readLeaderState();
-  const situation = situationOf(state, now);
-  const { listRecords, createRecord } = await import('./inboxStore.js');
-  const verdict = shouldAskSituation({ situation, records: await listRecords(), now: now.getTime() });
-  if (!verdict.ask) return { skipped: true, why: verdict.why };
-
-  const question = situationQuestion(state, situation, now);
-  if (!question) return { skipped: true, why: 'nothing specific enough to ask' };
-
-  const days = situation.daysSinceUpdate;
-  const record = await createRecord({
-    id: randomUUID().slice(0, 8),
-    kind: 'leader-followup',
-    text: question,
-    source: 'nova',
-    mode: 'draft',
-    status: 'pending',
-    createdAt: now.toISOString(),
-    decision: {
-      route: 'journal',
-      confidence: 'high',
-      title: 'Leader — where does it stand?',
-      reason: `You last told the Leader anything about this ${days} day${days === 1 ? '' : 's'} ago, so it is working from a picture that old. Answer in the Leader and it updates itself; approve to file the question, discard if it has gone away.`,
-      payload: {
-        text: `Nova asked: ${question}`,
-        category: 'system',
-        author: 'leader',
-        label: 'Leader follow-up',
-      },
-    },
-  });
-  return { record, question };
-}
-
 export function startLeaderScheduler(vaultPath) {
   const tick = async () => {
     const { beat } = await import('./heartbeat.js');
@@ -1152,11 +1037,6 @@ export function startLeaderScheduler(vaultPath) {
         await runLeaderResearch(vaultPath); // internally skips if run this week
       }
     } catch (err) { console.error('leader research failed:', err.message); }
-    try {
-      // it asks only when it has actually fallen behind — every guard is in
-      // shouldAskSituation, and all of them are about not nagging him
-      await raiseSituationFollowUp(vaultPath, { now });
-    } catch (err) { console.error('leader follow-up failed:', err.message); }
   };
   tick();
   setInterval(tick, 30 * 60 * 1000);

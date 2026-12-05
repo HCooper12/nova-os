@@ -2,7 +2,7 @@
 // His rule: "Unread replies from the leader should jump to the top." The
 // page needs a reply that knows whether he has opened it, kept server-side
 // so it survives a reload; one write, idempotent, no model. Also pinned: the
-// whole picture the strip draws, the open question, Still open on the rails.
+// whole picture the strip draws, and Still open on the rails.
 //
 // NOVA_DATA_DIR is a temp dir, set BEFORE any import (memory:
 // nova-test-data-isolation).
@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 
 const { appendThread, readThread, markReplySeen, newestReply, threadEntry } = await import('../lib/leaderThread.js');
-const { applyLeaderReflection, undoLeaderReflection, readLeaderState, situationOf, openQuestion } = await import('../lib/leader.js');
+const { applyLeaderReflection, undoLeaderReflection, readLeaderState, situationOf } = await import('../lib/leader.js');
 const { leaderRouter } = await import('../routes/leader.js');
 const { listRecords, createRecord } = await import('../lib/inboxStore.js');
 
@@ -107,25 +107,9 @@ test('Still open stamps checkedAt on the rails, counts as word from him, and und
   assert.equal(after.checkedAt, undefined, 'the undo puts back what was there');
 });
 
-test('the open question: the pending follow-up first, answered once he answers after it', async () => {
-  const state = await readLeaderState();
-  const asked = { id: 'fu1', kind: 'leader-followup', status: 'pending', createdAt: '2026-10-03T08:00:00.000Z', text: 'Where does this stand now — "The rota is mine alone"?' };
-  const q = openQuestion(state, [asked]);
-  assert.equal(q.source, 'followup');
-  assert.equal(q.open, true);
-  assert.equal(q.about, 'The rota is mine alone', 'the thing it names, when code can tell');
-  const answered = openQuestion({ ...state, lastAnswer: { at: '2026-10-04T08:00:00.000Z' } }, [asked]);
-  assert.equal(answered.open, false);
-  // an answer from before it was asked does not answer it
-  assert.equal(openQuestion({ ...state, lastAnswer: { at: '2026-10-01T08:00:00.000Z' } }, [asked]).open, true);
-  // a filed or discarded follow-up is not waiting
-  assert.equal(openQuestion({ ...state, daily: [] }, [{ ...asked, status: 'discarded' }]), null);
-  // a model question names nothing code can find: no bead is lit
-  assert.equal(openQuestion(state, [{ ...asked, text: 'How did the week go?' }]).about, null);
-});
-
-test('GET /leader sends the whole picture, the question and the kept thread', async () => {
+test('GET /leader sends the whole picture and the kept thread, and no question about work', async () => {
   for (let i = 0; i < 9; i++) await applyLeaderReflection({ struggles: [`Open thing number ${i}`] });
+  // an old pending follow-up on the rails is no longer read as a question
   await createRecord({ id: 'fu2', kind: 'leader-followup', status: 'pending', createdAt: new Date().toISOString(), text: 'Where does it stand?', source: 'nova', mode: 'draft' });
   const L = await (await fetch(base + '/leader')).json();
   const open = (await readLeaderState()).profile.struggles.filter((s) => !s.resolvedAt).length;
@@ -135,8 +119,8 @@ test('GET /leader sends the whole picture, the question and the kept thread', as
   assert.equal(L.picture.resolvedCount, 1);
   assert.equal(L.picture.resolved[0].text, 'Two leads disagree about the booking process');
   assert.equal(L.picture.lastToldDays, 0);
-  assert.equal(L.question.text, 'Where does it stand?');
-  assert.equal(L.question.open, true);
+  assert.equal(L.question, null, 'the daily question about work is gone');
+  assert.equal(L.situation, null);
   assert.ok(L.thread.some((x) => x.who === 'leader' && x.seenAt), 'a seen reply carries its stamp');
   assert.ok(L.thread.some((x) => x.who === 'you' && x.quote), 'his line keeps the item he quoted');
 });

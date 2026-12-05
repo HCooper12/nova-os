@@ -16,7 +16,7 @@
 // month and he filed 9; a daily ping that sometimes carries nothing is exactly
 // how the next one stops being read.
 
-import { readLeaderState, todayLead, situationOf } from './leader.js';
+import { readLeaderState, todayLead } from './leader.js';
 import { sendTelegramText, telegramConfigured } from './telegram.js';
 import { nextWorkBlock, LEAD_WINDOW_MIN, untilWords } from '../../src/workBlock.js';
 
@@ -31,21 +31,21 @@ export function localDayKey(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-// The message. Kept to what he can act on in the hour before he starts: the
-// lead itself, the one line that says what to do, and the situation question
-// when there is one still unanswered — that last is the thing the Home card
-// has been asking for and not getting.
-export function buildReminder(lead, work, situation) {
+// The message. Kept to what he can act on in the hour before he starts: his
+// focus, the line to try and its good moment (mockup 124). The "Still open"
+// question about work is gone with the daily question (plan decision 5).
+export function buildReminder(lead, work) {
   if (!lead?.title) return null;
   const lines = [];
   lines.push(`🧭 *Before work* — ${work?.label || 'Work'} ${untilWords(work?.startsIn)}`);
   lines.push('');
   lines.push(`*${lead.title}*`);
-  if (lead.line) lines.push(lead.line);
-  if (lead.why) lines.push(`_${lead.why}_`);
-  if (situation?.question) {
-    lines.push('');
-    lines.push(`Still open: ${situation.question}`);
+  if (lead.kind === 'try') {
+    if (lead.line) lines.push(`Try: "${lead.line}"`);
+    if (lead.moment) lines.push(`Good moment: ${lead.moment}`);
+  } else {
+    if (lead.line) lines.push(lead.line);
+    if (lead.why) lines.push(`_${lead.why}_`);
   }
   return lines.join('\n');
 }
@@ -61,15 +61,15 @@ export function dueNow(events, now, { sentDay = lastSentDay } = {}) {
   return work;
 }
 
-// THE SAME TWO FACTS THE HOME CARD SHOWS, derived the same way. readLeaderState
-// returns the raw store — `today` and `situation` are COMPUTED by todayLead()
-// and situationOf(), which is what GET /api/leader does. Reading the store
+// THE SAME FACT THE HOME CARD SHOWS, derived the same way. readLeaderState
+// returns the raw store; `today` is COMPUTED by todayLead(), which is what
+// GET /api/leader does. Reading the store
 // directly (as the first cut of this file did) finds no lead on any day and
 // the reminder silently never sends: the exact failure mode that kept haptics
 // broken for a year, caught here by running it against his real state.
 async function leaderFacts() {
   const state = await readLeaderState();
-  return { today: todayLead(state), situation: situationOf(state) };
+  return { today: todayLead(state) };
 }
 
 export async function runLeaderReminder(now = new Date(), deps = {}) {
@@ -86,7 +86,7 @@ export async function runLeaderReminder(now = new Date(), deps = {}) {
   if (!work) return { sent: false, why: 'not in the window, or already sent today' };
 
   const L = await state();
-  const text = buildReminder(L?.today, work, L?.situation);
+  const text = buildReminder(L?.today, work);
   // A window with nothing in it is not a message. Marked as sent anyway, so a
   // leadless day does not retry every minute for the whole hour.
   lastSentDay = localDayKey(now);
