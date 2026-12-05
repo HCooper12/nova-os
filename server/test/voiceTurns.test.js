@@ -222,6 +222,44 @@ test('the latency script reads old rows and new rows, and prints the new columns
   assert.match(after.stdout, /2 ask\(s\)/, 'the old row still counts in the tables above');
 });
 
+const CLIP_ROW = {
+  surface: 'ask', ms: 9000, heard: true, lane: 'leader', firstAudioMs: 8000, decodeDeadlineN: 1,
+  ackFetchMs: 640.4, clip1FetchMs: 18800.2, clip1Bytes: 183456, clip1DecodeMs: 1500, clip1Decode: 'deadline',
+  clip2FetchMs: 700, clip2Bytes: 91000, clip2DecodeMs: 35, clip2Decode: 'ok',
+};
+
+test('where a clip\'s time went: numbers and one closed word, each bounded', () => {
+  const rec = turnRecord(CLIP_ROW, 'Mozilla/5.0 (iPhone)');
+  assert.equal(rec.ackFetchMs, 640, 'rounded');
+  assert.equal(rec.clip1FetchMs, 18800);
+  assert.equal(rec.clip1Bytes, 183456);
+  assert.equal(rec.clip1Decode, 'deadline');
+  assert.equal(rec.clip2Decode, 'ok');
+  const bad = turnRecord({ surface: 'ask', clip1FetchMs: -1, clip1Bytes: 9e9, clip1DecodeMs: 'x', clip1Decode: 'his words here', clip2Decode: 'ok; drop', ackFetchMs: 99 * 60_000 });
+  for (const k of ['clip1FetchMs', 'clip1Bytes', 'clip1DecodeMs', 'clip1Decode', 'clip2Decode', 'ackFetchMs']) assert.ok(!(k in bad), k);
+  const plain = turnRecord({ surface: 'ask', ms: 1 });
+  for (const k of ['ackFetchMs', 'clip1FetchMs', 'clip1Decode', 'decodeDeadlineN']) assert.ok(!(k in plain), k);
+});
+
+test('the latency script prints where the audio time went', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'voice-latency.mjs');
+  const file = path.join(dataDir, 'latency-clips-fixture.json');
+  const old = turnRecord({ surface: 'ask', ms: 4000, heard: true, lane: 'nova', firstAudioMs: 3000 }, 'Mozilla/5.0 (iPhone)');
+  await writeFile(file, JSON.stringify({ turns: [old] }), 'utf8');
+  const before = spawnSync(process.execPath, [script, '--file', file], { encoding: 'utf8' });
+  assert.equal(before.status, 0, before.stderr);
+  assert.match(before.stdout, /WHERE THE AUDIO TIME WENT: no ask carries these numbers yet/);
+  await writeFile(file, JSON.stringify({ turns: [old, turnRecord(CLIP_ROW, 'Mozilla/5.0 (iPhone)')] }), 'utf8');
+  const after = spawnSync(process.execPath, [script, '--file', file], { encoding: 'utf8' });
+  assert.equal(after.status, 0, after.stderr);
+  assert.match(after.stdout, /WHERE THE AUDIO TIME WENT, 1 spoken ask\(s\) measured/);
+  assert.match(after.stdout, /18800 179K 1500 deadline/, 'the stalled clip: fetch, size, decode, outcome');
+  assert.match(after.stdout, /700 89K 35/);
+  assert.match(after.stdout, /decodes given up on: 1/);
+});
+
 test('the decode-deadline count is a bounded whole number and nothing else', () => {
   assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 2 }).decodeDeadlineN, 2);
   assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 0 }).decodeDeadlineN, 0);

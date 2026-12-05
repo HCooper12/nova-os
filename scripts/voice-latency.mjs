@@ -192,3 +192,26 @@ if (measured.length) {
 } else {
   console.log("\nTHE NETWORK AGAINST THE MAIN THREAD: no ask carries these numbers yet (the 22 Nov build adds them); the next spoken turn on it will.");
 }
+
+// WHERE EACH TURN'S AUDIO TIME WENT (5 Dec 2026, src/turnNet.js clip). On 4 Dec
+// the Mac made a turn's clips in 0.7 s and the first word still reached him
+// about 20 s later; nothing said whether the phone's fetch or its decode held
+// it. For the ack and the first two answer clips: the fetch (request to blob),
+// the blob's size, the decode (ms, and ok / deadline / failed), then the
+// turn's count of decodes given up on after 1.5 s and the first audio.
+// Receipts from before the 5 Dec build carry none and are left out.
+const clipped = asks.filter((t) => ['ackFetchMs', 'clip1FetchMs', 'clip2FetchMs', 'decodeDeadlineN'].some((k) => t[k] !== undefined));
+if (clipped.length) {
+  const num = (v) => (Number.isFinite(v) ? String(v) : '—');
+  const kb = (v) => (Number.isFinite(v) ? `${Math.round(v / 1024)}K` : '—');
+  const clipCell = (t, n) => `${num(t[`clip${n}FetchMs`])} ${kb(t[`clip${n}Bytes`])} ${num(t[`clip${n}DecodeMs`])}${t[`clip${n}Decode`] && t[`clip${n}Decode`] !== 'ok' ? ` ${t[`clip${n}Decode`]}` : ''}`;
+  console.log(`\nWHERE THE AUDIO TIME WENT, ${clipped.length} spoken ask(s) measured (ms; clip = fetch, size, decode)`);
+  console.log(`  ${'when (UTC)'.padEnd(17)} ${'lane'.padEnd(7)} ${'ack fetch'.padStart(9)}  ${'clip 1 fetch/size/decode'.padEnd(30)} ${'clip 2 fetch/size/decode'.padEnd(30)} ${'deadlines'.padStart(9)} ${'first audio'.padStart(11)}`);
+  for (const t of clipped.slice(-12)) {
+    console.log(`  ${String(t.at || '?').slice(0, 16).padEnd(17)} ${String(t.lane || '?').padEnd(7)} ${num(t.ackFetchMs).padStart(9)}  ${clipCell(t, 1).padEnd(30)} ${clipCell(t, 2).padEnd(30)} ${num(t.decodeDeadlineN).padStart(9)} ${num(t.firstAudioMs).padStart(11)}`);
+  }
+  const medClip = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return v.length ? `${pct(v, 50)} (n=${v.length})` : '—'; };
+  console.log(`  p50: ack fetch ${medClip(clipped.map((t) => t.ackFetchMs))}, clip 1 fetch ${medClip(clipped.map((t) => t.clip1FetchMs))}, clip 1 decode ${medClip(clipped.map((t) => t.clip1DecodeMs))}; decodes given up on: ${clipped.reduce((n, t) => n + (t.decodeDeadlineN || 0), 0)}`);
+} else {
+  console.log('\nWHERE THE AUDIO TIME WENT: no ask carries these numbers yet (the 5 Dec build adds them); the next spoken turn on it will.');
+}

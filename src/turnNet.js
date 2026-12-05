@@ -35,6 +35,10 @@ export const RING_MAX = 64;
 // the heaviest refresh that touched the wire during the turn
 export const SYNC_STORIES = Object.freeze(['none', 'slices', 'snapshot', 'fallback']);
 
+// the clips whose fetch and decode the receipt itemises: the first two answers
+export const CLIP_DETAIL_MAX = 2;
+export const CLIP_DECODES = Object.freeze(['ok', 'deadline', 'failed', 'nofetch']);
+
 const r = (v) => Math.max(0, Math.round(v));
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -116,14 +120,33 @@ export function createTurnNet({ ring = createNetRing() } = {}) {
   let aborted = false;
   let deadlines = 0;
   let clips = 0;
+  let answerSlots = 0;
+  let ackFetch = null;
+  const answers = {};
   return {
+    // The place of a spoken clip in this turn's order, taken when it is queued
+    // (App.speakTtsSentence): the answer clips are numbered 1, 2, ... and the
+    // ack has none, so "the first two answer clips" means the first two QUEUED.
+    clipSlot(kind) { return closed || kind !== 'answer' ? 0 : (answerSlots += 1); },
     // A spoken clip of this turn finished its fetch and decode
-    // (App.fetchTtsEntry). `outcome` is 'deadline' when the decode was given
-    // up on (src/voicePacing.js decodeWithDeadline).
+    // (App.fetchTtsEntry), or its fetch gave up. fetchMs: the request to the
+    // blob; bytes: the blob; decodeMs: the decode, which ends at the deadline
+    // when it is given up on (src/voicePacing.js decodeWithDeadline).
+    // outcome: 'ok' | 'deadline' | 'failed' (the decode threw) | 'nofetch'
+    // (no clip ever arrived). Numbers and one closed word only.
     clip(kind, rec = {}) {
       if (closed || (kind !== 'ack' && kind !== 'answer')) return;
       clips += 1;
       if (rec.outcome === 'deadline') deadlines += 1;
+      if (kind === 'ack') { if (ackFetch === null && fin(rec.fetchMs)) ackFetch = r(rec.fetchMs); return; }
+      const n = rec.n;
+      if (!(n >= 1 && n <= CLIP_DETAIL_MAX) || answers[n]) return;
+      answers[n] = {
+        fetchMs: fin(rec.fetchMs) ? r(rec.fetchMs) : null,
+        bytes: fin(rec.bytes) ? r(rec.bytes) : null,
+        decodeMs: fin(rec.decodeMs) ? r(rec.decodeMs) : null,
+        decode: CLIP_DECODES.includes(rec.outcome) ? rec.outcome : null,
+      };
     },
     request(kind, { url, t0, t1 } = {}) {
       if (closed || !NET_KINDS.includes(kind) || !fin(t0) || !fin(t1) || t1 < t0) return null;
@@ -189,6 +212,15 @@ export function createTurnNet({ ring = createNetRing() } = {}) {
       }
       if (ticks > 0) { out.stallMaxMs = r(stallMax); out.stallSumMs = r(stallSum); }
       if (clips > 0) out.decodeDeadlineN = deadlines;
+      if (ackFetch !== null) out.ackFetchMs = ackFetch;
+      for (let n = 1; n <= CLIP_DETAIL_MAX; n += 1) {
+        const c = answers[n];
+        if (!c) continue;
+        if (c.fetchMs !== null) out[`clip${n}FetchMs`] = c.fetchMs;
+        if (c.bytes !== null) out[`clip${n}Bytes`] = c.bytes;
+        if (c.decodeMs !== null) out[`clip${n}DecodeMs`] = c.decodeMs;
+        if (c.decode !== null) out[`clip${n}Decode`] = c.decode;
+      }
       out.sync = story;
       out.syncDeferred = deferred;
       if (aborted) out.syncAborted = true;

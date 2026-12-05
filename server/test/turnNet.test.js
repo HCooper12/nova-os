@@ -168,6 +168,40 @@ test('the hook\'s bridge reaches the bound instrument, and is a no-op unbound', 
 
 // A DECODE HAS A DEADLINE (5 Dec 2026): the turn counts the clips whose
 // decode was given up on, answers and the ack alike.
+test('the first two answer clips and the ack say where their time went', () => {
+  const net = createTurnNet();
+  const a = net.clipSlot('ack');
+  const c1 = net.clipSlot('answer');
+  const c2 = net.clipSlot('answer');
+  const c3 = net.clipSlot('answer');
+  assert.deepEqual([a, c1, c2, c3], [0, 1, 2, 3]);
+  net.clip('ack', { n: a, fetchMs: 612.6, bytes: 5000, decodeMs: 20, outcome: 'ok' });
+  // the second clip lands first; slots, not arrival, decide who is "clip 2"
+  net.clip('answer', { n: c2, fetchMs: 700, bytes: 91000, decodeMs: 35, outcome: 'ok' });
+  net.clip('answer', { n: c1, fetchMs: 18800, bytes: 183456, decodeMs: 1500, outcome: 'deadline' });
+  net.clip('answer', { n: c3, fetchMs: 5, bytes: 1, decodeMs: 1, outcome: 'ok' });
+  const f = net.fields();
+  assert.equal(f.ackFetchMs, 613);
+  assert.equal(f.clip1FetchMs, 18800);
+  assert.equal(f.clip1Bytes, 183456);
+  assert.equal(f.clip1DecodeMs, 1500);
+  assert.equal(f.clip1Decode, 'deadline');
+  assert.equal(f.clip2Decode, 'ok');
+  assert.equal(f.decodeDeadlineN, 1);
+  assert.ok(!Object.keys(f).some((k) => k.startsWith('clip3')), 'only the first two are itemised');
+});
+
+test('a clip whose fetch gave up is recorded as such, with no size or decode', () => {
+  const net = createTurnNet();
+  const n = net.clipSlot('answer');
+  net.clip('answer', { n, fetchMs: 60000, outcome: 'nofetch' });
+  const f = net.fields();
+  assert.equal(f.clip1FetchMs, 60000);
+  assert.equal(f.clip1Decode, 'nofetch');
+  assert.ok(!('clip1Bytes' in f) && !('clip1DecodeMs' in f));
+  assert.equal(f.decodeDeadlineN, 0);
+});
+
 test('the receipt counts the decode deadlines of the turn, and says nothing before any clip', () => {
   const none = createTurnNet();
   assert.ok(!('decodeDeadlineN' in none.fields()), 'no clip, no count');

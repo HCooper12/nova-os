@@ -193,11 +193,16 @@ function latency(body) {
 // and what refreshed beside the turn. Numbers and one closed word only; a
 // value that is not a bounded, non-negative number is left off, never kept as
 // a guess. Rows from before 22 Nov carry none of them and read as before.
-const NET_ONE_MS = ['txRtMs', 'txNetMs', 'txConnectMs', 'txTlsMs', 'txTtfbMs', 'askRtMs', 'askNetMs', 'askConnectMs', 'askTlsMs', 'askTtfbMs', 'pollRtMaxMs', 'pollNetMaxMs', 'pollHeldMaxMs', 'pollConnectMaxMs', 'pollTtfbMaxMs', 'stallMaxMs'];
+const NET_ONE_MS = ['txRtMs', 'txNetMs', 'txConnectMs', 'txTlsMs', 'txTtfbMs', 'askRtMs', 'askNetMs', 'askConnectMs', 'askTlsMs', 'askTtfbMs', 'pollRtMaxMs', 'pollNetMaxMs', 'pollHeldMaxMs', 'pollConnectMaxMs', 'pollTtfbMaxMs', 'stallMaxMs', 'ackFetchMs', 'clip1FetchMs', 'clip1DecodeMs', 'clip2FetchMs', 'clip2DecodeMs'];
 const NET_SUM_MS = ['pollRtSumMs', 'pollHeldSumMs', 'stallSumMs'];
 const NET_COUNTS = ['pollN', 'pollNetN', 'pollConnectN', 'syncDeferred', 'decodeDeadlineN'];
+// a spoken clip is a few hundred KB; fifty million bytes is a fault, not a clip
+const NET_BYTES = ['clip1Bytes', 'clip2Bytes'];
+const CLIP_BYTES_MAX = 50_000_000;
+export const CLIP_DECODES = new Set(['ok', 'deadline', 'failed', 'nofetch']);
+const NET_WORDS = ['clip1Decode', 'clip2Decode'];
 export const SYNC_STORIES = new Set(['none', 'slices', 'snapshot', 'fallback']);
-export const NET_FIELDS = [...NET_ONE_MS, ...NET_SUM_MS, ...NET_COUNTS, 'sync', 'syncAborted'];
+export const NET_FIELDS = [...NET_ONE_MS, ...NET_SUM_MS, ...NET_COUNTS, ...NET_BYTES, ...NET_WORDS, 'sync', 'syncAborted'];
 export function netFields(body = {}) {
   const out = {};
   const ms = (v, cap) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= cap ? Math.round(v) : undefined);
@@ -205,6 +210,8 @@ export function netFields(body = {}) {
   // a sum over a whole turn may outlast one wait, never the longest turn
   for (const k of NET_SUM_MS) { const v = ms(body[k], TURN_MAX_MS); if (v !== undefined) out[k] = v; }
   for (const k of NET_COUNTS) if (Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= 10_000) out[k] = body[k];
+  for (const k of NET_BYTES) { const v = ms(body[k], CLIP_BYTES_MAX); if (v !== undefined) out[k] = v; }
+  for (const k of NET_WORDS) if (CLIP_DECODES.has(body[k])) out[k] = body[k];
   if (SYNC_STORIES.has(body.sync)) out.sync = body.sync;
   if (body.syncAborted === true) out.syncAborted = true;
   return out;

@@ -14101,6 +14101,7 @@ export default class App extends Component {
     const entry = { done: false, buffer: null, blob: null, onPlay, revealed: false, said: clean, stance, ack, onStart };
     // this turn's instrument (src/turnNet.js): the clip's fetch and decode land on its receipt
     entry.net = this.turnNet || null;
+    entry.clipNo = entry.net ? entry.net.clipSlot(ack ? 'ack' : 'answer') : 0;
     (this.ttsQueue = this.ttsQueue || []).push(entry);
     this.beginSpeech(); // matched by endSpeech when the entry plays out or drops
     // A reply already committed to the browser voice does not go back to the
@@ -14131,6 +14132,8 @@ export default class App extends Component {
     entry.fetchState = 'fetching';
     entry.tries += 1;
     this.ttsInFlight = (this.ttsInFlight || 0) + 1;
+    // where this clip's time goes (src/turnNet.js clip): from its first request
+    if (entry.fetchT0 === undefined) entry.fetchT0 = perfNow();
     api.ttsAudio(entry.conn, entry.said, this.state.voiceVoiceId || undefined)
       .then(async (blob) => {
         // decode NOW, while earlier sentences play — playback then starts
@@ -14141,9 +14144,10 @@ export default class App extends Component {
         // A DECODE HAS A DEADLINE (5 Dec 2026): 1.5 s, then the clip is done
         // with no buffer and plays through the <audio> element, as a failed
         // decode already does. A decode that lands later is ignored.
+        const fetchMs = perfNow() - entry.fetchT0;
         const decoded = await decodeWithDeadline(async () => decodeSpeech(await blob.arrayBuffer()));
         entry.buffer = decoded.buffer;
-        entry.net?.clip(entry.ack ? 'ack' : 'answer', { outcome: decoded.outcome });
+        entry.net?.clip(entry.ack ? 'ack' : 'answer', { n: entry.clipNo, fetchMs, bytes: blob.size, decodeMs: decoded.ms, outcome: decoded.outcome });
         entry.fetchState = 'ok';
         entry.done = true;
       })
@@ -14162,6 +14166,7 @@ export default class App extends Component {
         entry.fetchState = 'failed';
         entry.failed = true;
         entry.done = true;
+        entry.net?.clip(entry.ack ? 'ack' : 'answer', { n: entry.clipNo, fetchMs: perfNow() - entry.fetchT0, outcome: 'nofetch' });
       })
       .finally(() => {
         if (gen !== (this.ttsGen || 0)) return; // flushed: resetTtsQueue zeroed the count
