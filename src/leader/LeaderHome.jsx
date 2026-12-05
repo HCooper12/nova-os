@@ -364,7 +364,7 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
           <div className="try">
             <span className="lab">{t.label}</span>
             {t.kind === 'return' && (
-              <div className="old"><Blk s={t.old.strand} /><span><b>{t.old.title}</b><small>{t.old.strandName}</small></span></div>
+              <div className="old"><Blk s={t.old.strand} /><span><b>{String(t.old.title).replace(/\.$/, '')}</b><small>{t.old.strandName}</small></span></div>
             )}
             <p className="line">{t.quoted}</p>
             <p className="moment">{t.moment}</p>
