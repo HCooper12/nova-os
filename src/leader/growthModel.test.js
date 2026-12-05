@@ -60,7 +60,7 @@ test('the cap: the focus with its day, or the proposal that cycles with Pick ano
 test('the try block: the line quoted, the moment, and the three after-states', () => {
   const t = tryModel(month());
   assert.equal(t.label, 'Try this today');
-  assert.equal(t.quoted, '“I’d rather raise this now while it is still small.”');
+  assert.equal(t.quoted, '“I\'d rather raise this now while it is still small.”');
   assert.equal(t.moment, 'Good moment: your 2pm one-to-one');
   assert.equal(t.how, 'Use it once today, then tap how it went.');
   assert.equal(t.tapped, null);
@@ -121,7 +121,7 @@ test('the look back: the strand that grew most, the sees, the six styles, and wh
   assert.deepEqual(m.chips.map((c) => c.cls), ['lots', 'lots', 'some', '', '', '']);
   assert.equal(m.style.basis, 'From 8 tries. Darker means more often.');
   assert.equal(m.answers[0].basis, 'Asked 10 Nov: “What do you need from me that you are not getting?”');
-  assert.deepEqual(m.nexts.map((n) => n.title), ['Ask before you answer.']);
+  assert.deepEqual(m.nexts.map((n) => n.title), ['Ask before you answer.', 'Say where we are heading.', 'Let the silence work.']);
   // a quote from a note, not a rehearsal, never claims to be one
   const g2 = structuredClone(g);
   g2.lookBack.thenNow.then.from = 'note';
@@ -162,7 +162,7 @@ test('the Home box: the focus strand, its title and today’s line; the proposal
   const f = boxFace(month());
   assert.equal(f.strand, 'say');
   assert.equal(f.title, 'Say the hard thing early.');
-  assert.equal(f.line, '“I’d rather raise this now while it is still small.”');
+  assert.equal(f.line, '“I\'d rather raise this now while it is still small.”');
   assert.equal(boxFace(makeFixture('dayone', NOW)).label, 'The Leader suggests starting here');
   assert.equal(boxFace(makeFixture('return', NOW)).title, 'Point first, then the reasons');
   assert.equal(boxFace(null, { kind: 'try', title: 'T', line: 'L', strand: 'grow' }).strand, 'grow');

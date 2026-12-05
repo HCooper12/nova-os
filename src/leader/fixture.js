@@ -29,7 +29,7 @@ const PROPOSALS = [
   { catalogueId: 'stand-silence', strand: 'stand', title: 'Let the silence work.', about: 'Pause before you fill it.' },
 ];
 const LINES = {
-  'say-early': 'I’d rather raise this now while it is still small.',
+  'say-early': 'I\'d rather raise this now while it is still small.',
   'grow-ask': 'What would you try first?',
   'steer-heading': 'Here is the one thing that matters this week.',
   'stand-silence': 'Let me think about that for a second.',
@@ -50,7 +50,8 @@ export function makeFixture(kind, now = new Date()) {
       day: 6, of: 14, startedAt: ago(5), done: false,
       moves: ['Say the no first', 'Offer what you can do', 'Hold the silence'],
     },
-    proposals: fresh ? PROPOSALS : [],
+    // with a focus running, the others stand by for the look back's Pick another
+    proposals: fresh ? PROPOSALS : PROPOSALS.slice(1),
     line: fresh ? null : kind === 'return'
       ? { date: iso(today), text: 'Here is the short version.', moment: null, why: '', returnOf: { focusId: 'f0', title: 'Point first, then the reasons', strand: 'say', month: ago(56) }, rehearse: { who: 'Dana, your manager', want: 'To say no to extra cover tonight, and have it hold.' } }
       : { date: iso(today), text: LINES['say-early'], moment: 'your 2pm one-to-one', why: '', returnOf: null, rehearse: { who: 'Dana, your manager', want: 'To say no to extra cover tonight, and have it hold.' } },
@@ -68,7 +69,7 @@ export function makeFixture(kind, now = new Date()) {
       id: 'lb1', date: iso(today),
       knownFor: 'Someone who says the hard thing kindly, and early.',
       thenNow: {
-        then: { text: 'I get it, and I’m sorry, I just think maybe if we split it we might not finish either one.', date: ago(20), from: 'rehearsal' },
+        then: { text: 'I get it, and I\'m sorry, I just think maybe if we split it we might not finish either one.', date: ago(20), from: 'rehearsal' },
         now: { text: 'If we split, neither gets finished. I can give you the front half done by nine.', date: ago(1), from: 'rehearsal' },
       },
       sees: [
@@ -98,17 +99,17 @@ export function makeFixture(kind, now = new Date()) {
 // THE SCRIPTED SCENE (the mockup's Dana), so a rehearsal can be looked at too
 export const FIXTURE_SCENE = {
   turns: [
-    'I need your team on the back dock tonight as well. We’re short.',
-    'It’s one night. Everyone else is stretching.',
+    'I need your team on the back dock tonight as well. We\'re short.',
+    'It\'s one night. Everyone else is stretching.',
     'So you can do it, then?',
-    'Fine. Front half by nine. I’ll find cover for the dock.',
+    'Fine. Front half by nine. I\'ll find cover for the dock.',
   ],
-  hint: 'You’re apologising. Say what you can do, with a time on it.',
+  hint: 'You\'re apologising. Say what you can do, with a time on it.',
   moveFor: (text) => (/^no\b/i.test(text) ? 'Say the no first' : /\bby nine\b|\bI can give\b/i.test(text) ? 'Offer what you can do' : null),
   debrief: {
-    best: 'No, we can’t do the dock tonight.',
+    best: 'No, we can\'t do the dock tonight.',
     why: 'You said the no before the reason, so there was nothing to argue with.',
-    landed: [{ move: 'Say the no first', quote: 'No, we can’t do the dock tonight.' }, { move: 'Offer what you can do', quote: 'I can give you the front half done by nine.' }],
+    landed: [{ move: 'Say the no first', quote: 'No, we can\'t do the dock tonight.' }, { move: 'Offer what you can do', quote: 'I can give you the front half done by nine.' }],
     missed: [{ move: 'Hold the silence' }],
     held: 'Dana had already told the area manager the dock would be done tonight.',
     work: 'Say the no, then count to three before you add anything.',
