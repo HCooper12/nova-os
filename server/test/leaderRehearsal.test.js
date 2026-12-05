@@ -183,3 +183,22 @@ test('Ask the Leader: one short hint, the scene untouched', async () => {
   const broken = await P.startRehearsal(vault, { sessionId: out.sessionId, ask: true }, { ask, hintImpl: async () => { throw new Error('invented outage'); } });
   assert.equal(broken.hint, 'Try this next: Name it in one sentence.');
 });
+
+test('two overlapping ends count one rehearsal and file one record', async () => {
+  await reset();
+  await G.startFocus(vault, { catalogueId: 'grow-ask' });
+  const { ask } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'a new starter', want: 'To let them find the answer.', pressure: 0, moves: ['Ask what they think'] } }, { ask });
+  const reply = 'Done.\nDEBRIEF {"landed":[{"move":"Ask what they think","quote":"What would you try?"}],"missed":[],"best":"What would you try?","work":"Wait longer.","next":""}';
+  const now = new Date(2026, 11, 6, 10);
+  const [a, b] = await Promise.all([
+    P.finishPracticeTurn(reply, { vaultPath: vault, sessionId: out.sessionId, mode: 'debrief', now }),
+    P.finishPracticeTurn(reply, { vaultPath: vault, sessionId: out.sessionId, mode: 'debrief', now }),
+  ]);
+  const filed = [a, b].filter((r) => r.record);
+  assert.equal(filed.length, 1, 'one record');
+  const other = [a, b].find((r) => !r.record);
+  assert.equal(other.already, true);
+  assert.match(other.text, /already debriefed, so nothing was filed a second time/);
+  assert.equal((await G.readGrowth()).tries.filter((t) => t.kind === 'reh').length, 1, 'one rehearsal block');
+});
