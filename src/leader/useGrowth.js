@@ -17,7 +17,7 @@ import { fixtureKind, makeFixture, fixtureWrite } from './fixture.js';
 
 const CALLS = {
   try: (c, b) => api.leaderGrowthTry(c, b.kind, b.note),
-  skip: (c) => api.leaderGrowthSkip(c),
+  skip: (c, b) => api.leaderGrowthSkip(c, b.note),
   focus: (c, b) => api.leaderGrowthFocus(c, b.catalogueId),
   ask: (c, b) => api.leaderGrowthAsk(c, b.question, b.answer),
   verdict: (c, b) => api.leaderGrowthVerdict(c, b),

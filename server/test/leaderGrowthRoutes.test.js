@@ -357,3 +357,18 @@ test('undoing a focus days later takes every line written for it, and says who i
   assert.ok(!/An invented old focus/.test(lone));
   assert.deepEqual((await readLeaderState()).daily, []);
 });
+
+test('a skip keeps what he said about it: the store, the receipt and the Growth Log line carry the note', async () => {
+  await reset();
+  await post('focus', { catalogueId: 'grow-ask' });
+  const s = await post('skip', { note: 'an invented   reason it did not come up' });
+  assert.equal(s.status, 200);
+  const rec = (await G.readGrowth()).skips[0];
+  assert.equal(rec.note, 'an invented reason it did not come up');
+  assert.ok((await logLines()).includes(`- ${today} · Developing people · did not get the chance to try "What would you try first?" · an invented reason it did not come up`));
+  assert.match((await getRecord(s.body.receiptId)).text, /an invented reason it did not come up/);
+  // and the client sends it: the screen's {note} reaches the route
+  const src = (p) => readFile(path.join(import.meta.dirname, '..', '..', p), 'utf8');
+  assert.match(await src('src/api.js'), /leaderGrowthSkip: \(conn, note\) => post\(conn, '\/api\/leader\/growth\/skip', note \? \{ note \} : \{\}\)/);
+  assert.match(await src('src/leader/useGrowth.js'), /skip: \(c, b\) => api\.leaderGrowthSkip\(c, b\.note\)/);
+});

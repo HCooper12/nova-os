@@ -71,7 +71,7 @@ export const EMPTY_GROWTH = () => ({
   // { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId,
   //   strand, line, note, at, receiptId, logLine, who? }
   tries: [],
-  // { id, date, focusId, line, at, receiptId, logLine }
+  // { id, date, focusId, line, note, at, receiptId, logLine }
   skips: [],
   // { date, focusId }: the days an old focus came back for one try
   returns: [],
@@ -213,7 +213,7 @@ export const logLines = {
     return `- ${date} · ${STRAND_NAMES[strand]} · ${what} · ${how}${told}${flat(note) ? ` · ${flat(note)}` : ''}`;
   },
   rehearsal: (date, strand, who) => `- ${date} · ${STRAND_NAMES[strand]} · rehearsed${flat(who, 80) ? ` with ${flat(who, 80)}` : ''}`,
-  skip: (date, strand, line) => `- ${date} · ${STRAND_NAMES[strand]} · did not get the chance${line ? ` to try "${flat(line, 200)}"` : ''}`,
+  skip: (date, strand, line, note) => `- ${date} · ${STRAND_NAMES[strand]} · did not get the chance${line ? ` to try "${flat(line, 200)}"` : ''}${flat(note) ? ` · ${flat(note)}` : ''}`,
   ask: (date, question, answer) => `- ${date} · Asked someone "${question}" · ${flat(answer, 600)}`,
   verdict: (date, text, verdict, tell) => `- ${date} · Look back: "${flat(text, 240)}" · ${verdict === 'y' ? 'that is right' : 'that is wrong'}${flat(tell) ? ` · ${flat(tell)}` : ''}`,
   known: (date, text) => `- ${date} · Wants to be known for: "${flat(text, 240)}"`,
@@ -888,7 +888,7 @@ async function undoTry(vaultPath, u) {
 // "Didn't get the chance". Once a day for the line's focus (a focus started
 // mid-day has a line of its own); the line keeps for tomorrow (the daily lane
 // repeats a skipped line, see leader.js).
-export async function recordSkip(vaultPath, _body = {}, { now = new Date() } = {}) {
+export async function recordSkip(vaultPath, { note = '' } = {}, { now = new Date() } = {}) {
   const today = localDateISO(now);
   const at = now.toISOString();
   const receiptId = newId();
@@ -899,7 +899,8 @@ export async function recordSkip(vaultPath, _body = {}, { now = new Date() } = {
     const had = s.skips.find((k) => k.date === today && k.focusId === target.focus.id);
     if (had) return { had };
     const strand = focusById(target.focus.catalogueId).strand;
-    const r = { id: newId(), date: today, focusId: target.focus.id, strand, line: target.line, at, receiptId, logLine: logLines.skip(today, strand, target.line) };
+    const cleanNote = flat(note, 600);
+    const r = { id: newId(), date: today, focusId: target.focus.id, strand, line: target.line, note: cleanNote || null, at, receiptId, logLine: logLines.skip(today, strand, target.line, cleanNote) };
     s.skips.push(r);
     return { rec: r };
   });
@@ -907,7 +908,7 @@ export async function recordSkip(vaultPath, _body = {}, { now = new Date() } = {
   await safeLog(vaultPath, out.rec.logLine);
   const filed = await fileReceipt({
     id: receiptId, kind: 'leader-skip', at,
-    text: `Did not get the chance today${out.rec.line ? `: "${out.rec.line}"` : ''}. It keeps for tomorrow.`,
+    text: `Did not get the chance today${out.rec.line ? `: "${out.rec.line}"` : ''}. It keeps for tomorrow.${out.rec.note ? ` You said: "${out.rec.note}"` : ''}`,
     undoData: { route: 'leader-skip', skipId: out.rec.id },
   });
   return { ok: true, receiptId: filed, skipId: out.rec.id };
