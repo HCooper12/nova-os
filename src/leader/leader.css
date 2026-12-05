@@ -1,0 +1,333 @@
+/* THE LEADER, built around his growth: ported from the approved mockup 124,
+   round six (design/mockups/124-the-leader-keeps-up.html), the Bright look
+   only (his answer: "Ink below" is dropped from the app). The Leader is its
+   own colour-on-top surface, the same in every Nova style and theme, so the
+   values here are the mockup's and are not re-themed. Four strands of
+   leadership own one hue each; the other person in a rehearsal owns pink;
+   the Leader's own voice has no hue, ink on white. Everything is scoped
+   under .nvlead so nothing leaks into the rest of Nova (the mentors
+   precedent, src/mentors/mentors.css). */
+
+.nvlead {
+  color-scheme: light;
+  --paper: #ffffff; --raise: #f1f1ee; --ink: #151517; --ink2: rgba(21,21,23,.70); --ink3: rgba(21,21,23,.62); --line: rgba(21,21,23,.12); --tint: rgba(21,21,23,.14);
+  --say: #ff5436; --grow: #b6ee3a; --steer: #35b8ff; --stand: #ffcf24; --them: #ff78bd; --on: #151517;
+  --say-t: #c23414; --grow-t: #477000; --steer-t: #006a9e; --stand-t: #806000; --them-t: #b42c6c;
+  --btn: #151517; --btnink: #ffffff; --capink: #151517; --onquiet: rgba(21,21,23,.86);
+  --serif: 'Fraunces', ui-serif, 'New York', Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', sans-serif;
+  --out: cubic-bezier(.23,1,.32,1);
+  --lead-top: max(60px, calc(env(safe-area-inset-top, 0px) + 16px));
+  --lead-dock: 0px;
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-align: left;
+}
+.nvlead *, .nvlead *::before, .nvlead *::after { box-sizing: border-box; }
+.nvlead [hidden] { display: none !important; }
+.nvlead button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.nvlead :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nvlead .disp { font-family: var(--serif); font-weight: 700; font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.02em; }
+.nvlead h3 { font-weight: 700; }
+
+/* the page: Home sits in <main>; on the phone it runs to the status bar
+   (the top bar stands aside on this screen) and clears the dock */
+.nvlead.home { min-height: 100%; }
+.nvlead.mob { --lead-dock: calc(84px + env(safe-area-inset-bottom, 0px)); }
+.nvlead .scr { position: relative; display: flex; flex-direction: column; min-height: 100%; isolation: isolate; background: var(--paper); color: var(--ink); }
+.nvlead.mob .scr { min-height: 100dvh; padding-bottom: var(--lead-dock); }
+/* a page of its own (the guide, rehearse, the look back, work): above the
+   app, under nothing but its own sheets; a history level, so the back swipe
+   closes it (data-edge-page) */
+.nvlead.layer { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.nvlead.layer::-webkit-scrollbar { display: none; }
+.nvlead.layer .scr { min-height: 100%; }
+.nvlead.layer.mob .scr { min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* wider than a phone: one column, the phone's own measure, centred */
+.nvlead.wide .scr { max-width: 560px; margin: 0 auto; }
+.nvlead.wide.home { background: var(--paper); }
+.nvlead .back { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .nvlead.layer .back { display: inline-flex; position: absolute; top: 16px; left: 18px; z-index: 3; align-items: center; gap: 6px; appearance: none; border: 0; background: none; padding: 6px 0; font-size: 13px; font-weight: 700; color: currentColor; cursor: pointer; }
+  .nvlead.layer .back svg { width: 8px; height: 13px; transform: scaleX(-1); }
+}
+
+/* the colour cap: one hue per screen, the screen's one headline */
+.nvlead .cap { position: relative; background: var(--h, var(--say)); color: var(--on); padding: var(--lead-top) 22px 24px; border-radius: 0 0 28px 28px; flex: none; }
+.nvlead .cap.ink { background: var(--capink); color: #fff; }
+.nvlead .cap .strand { display: block; font-size: 13px; font-weight: 700; margin: 0; }
+.nvlead .cap .hl { margin: 6px 0 0; font-size: 38px; line-height: 1.02; text-wrap: balance; }
+.nvlead .cap.small .hl { font-size: 34px; }
+.nvlead .cap .sub { margin: 10px 0 0; font-size: 15px; font-weight: 600; color: var(--onquiet); }
+.nvlead .cap.ink .sub { color: rgba(255,255,255,.80); }
+.nvlead .prog { display: flex; align-items: center; gap: 12px; margin: 18px 0 0; font-size: 13px; font-weight: 700; }
+.nvlead .prog .tr { flex: 1; height: 3px; border-radius: 2px; background: rgba(21,21,23,.18); overflow: hidden; }
+.nvlead .prog .tr i { display: block; height: 100%; width: 100%; background: var(--on); transform-origin: left; }
+.nvlead .cap .acts { margin-top: 18px; }
+.nvlead .capbtn { background: var(--on); color: #fff; }
+.nvlead .capbtn2 { background: transparent; color: var(--on); box-shadow: inset 0 0 0 2px var(--on); }
+
+.nvlead .bd { padding: 24px 22px 26px; display: flex; flex-direction: column; gap: 26px; flex: 1; }
+.nvlead .lab { display: block; margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.nvlead .btn { appearance: none; border: 0; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--raise); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.nvlead .btn.pri { background: var(--btn); color: var(--btnink); }
+.nvlead .btn.capbtn { background: var(--on); color: #fff; }
+.nvlead .btn.capbtn2 { background: transparent; color: var(--on); box-shadow: inset 0 0 0 2px var(--on); }
+.nvlead .btn:disabled { cursor: default; opacity: .55; }
+.nvlead .acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.nvlead .tlink { appearance: none; border: 0; background: none; padding: 8px 0; color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* the one how-to line, where the person acts: content, never a banner */
+.nvlead .how { margin: 12px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
+
+/* ---------- the guide ---------- */
+.nvlead .stepw { position: relative; }
+.nvlead .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.nvlead .stepw .rail { position: absolute; left: 13px; top: 14px; width: 2px; height: 0; border-radius: 1px; background: var(--ink); transform-origin: 50% 0; }
+.nvlead .steps li { position: relative; display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 0 14px; align-items: start; }
+.nvlead .steps .n { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; background: var(--btn); color: var(--btnink); display: grid; place-items: center; font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 4px var(--paper); }
+.nvlead .steps b { display: block; font-size: 16px; font-weight: 700; line-height: 1.3; padding-top: 3px; }
+.nvlead .steps small { display: block; margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--ink2); }
+.nvlead .tips, .nvlead .parts { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.nvlead .tips li { padding: 11px 0; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.4; color: var(--ink2); }
+.nvlead .tips b { color: var(--ink); font-weight: 700; }
+.nvlead .parts li { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 0 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line); }
+.nvlead .parts .blk { margin-top: 1px; }
+.nvlead .parts b { display: block; font-size: 15px; font-weight: 650; line-height: 1.3; }
+.nvlead .parts small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.35; color: var(--ink2); }
+.nvlead .guidego { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+
+/* press feedback, everywhere (G). `scale` stays clear of any transform a motion owns */
+.nvlead .prs { scale: .97; }
+.nvlead button, .nvlead .blk, .nvlead .strow, .nvlead .wrow .fg { transition: scale 120ms var(--out); }
+
+/* ---------- Home ---------- */
+.nvlead .try .line { margin: 0; font: italic 500 22px/1.25 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; text-wrap: pretty; }
+.nvlead .try .moment { margin: 10px 0 18px; font-size: 14px; color: var(--ink2); }
+.nvlead .said { margin: 16px 0 0; display: flex; flex-direction: column; gap: 2px; }
+.nvlead .said p { margin: 0; font: 600 20px/1.25 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .said .meta { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink2); }
+
+.nvlead .rows { border-bottom: 1px solid var(--line); }
+.nvlead .strow { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px 12px; width: 100%; appearance: none; border: 0; background: none; padding: 11px 0; text-align: left; cursor: pointer; border-top: 1px solid var(--line); }
+.nvlead .strow .nm { display: block; font-size: 15px; font-weight: 650; line-height: 1.25; }
+.nvlead .strow .ct { display: block; font-size: 13px; line-height: 1.3; color: var(--ink2); margin-top: 1px; font-variant-numeric: tabular-nums; }
+.nvlead .blks { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: nowrap; }
+.nvlead .blk { --c: var(--say); --ct: var(--say-t); position: relative; display: block; width: 22px; height: 22px; border-radius: 7px; background: var(--c); flex: none; }
+.nvlead .blk.half { background: none; box-shadow: inset 0 0 0 2px var(--ct); overflow: hidden; }
+.nvlead .blk.half::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 2px; height: calc(50% - 2px); border-radius: 0 0 5px 5px; background: var(--c); }
+.nvlead .blk.flat, .nvlead .blk.reh, .nvlead .blk.none { background: none; box-shadow: inset 0 0 0 2px var(--ct); }
+.nvlead .blk.none { box-shadow: none; border-radius: 7px; }
+.nvlead .blk.none::after { content: ""; position: absolute; inset: 2px; border-radius: 5px; border: 1.5px dashed var(--ink3); }
+.nvlead .s-say { --c: var(--say); --ct: var(--say-t); } .nvlead .s-grow { --c: var(--grow); --ct: var(--grow-t); } .nvlead .s-steer { --c: var(--steer); --ct: var(--steer-t); } .nvlead .s-stand { --c: var(--stand); --ct: var(--stand-t); } .nvlead .s-them { --c: var(--them); --ct: var(--them-t); }
+.nvlead .blk.solid.s-grow, .nvlead .blk.solid.s-stand { box-shadow: inset 0 0 0 1px rgba(21,21,23,.12); }
+.nvlead .fanwrap { overflow: hidden; }
+.nvlead .fan { list-style: none; margin: 0 0 12px; padding: 0 0 0 2px; display: flex; flex-direction: column; gap: 7px; }
+.nvlead .fan li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink2); }
+.nvlead .fan .blk { width: 14px; height: 14px; border-radius: 4px; }
+.nvlead .fan .blk.half, .nvlead .fan .blk.flat, .nvlead .fan .blk.reh { box-shadow: inset 0 0 0 1.6px var(--ct); }
+.nvlead .knows { display: flex; align-items: center; justify-content: space-between; width: 100%; appearance: none; border: 0; background: none; padding: 2px 0; font-size: 14px; color: var(--ink2); cursor: pointer; text-align: left; }
+.nvlead .knows svg { width: 8px; height: 13px; flex: none; }
+.nvlead .odo { display: inline-grid; height: 1.3em; line-height: 1.3em; overflow: hidden; vertical-align: top; }
+.nvlead .odo span { grid-area: 1/1; }
+.nvlead .feet { display: flex; flex-direction: column; gap: 12px; }
+/* a return day: an old focus back for one try */
+.nvlead .old { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 10px; }
+.nvlead .old .blk { width: 16px; height: 16px; border-radius: 5px; margin-top: 2px; }
+.nvlead .old b { display: block; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.nvlead .old small { display: block; font-size: 13px; color: var(--ink2); }
+/* once a month, ask one person */
+.nvlead .ask .aq { margin: 0; font: 600 20px/1.25 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; text-wrap: pretty; }
+.nvlead .ask .hint { margin: 8px 0 16px; font-size: 14px; color: var(--ink2); }
+.nvlead .ask .said { margin: 0; }
+.nvlead .askq { margin: -8px 0 16px; font: italic 500 16px/1.35 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; color: var(--ink2); }
+
+/* ---------- the sheet and the scrim ---------- */
+.nvlead .scrim { position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,.6); }
+.nvlead .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; background: var(--paper); border-radius: 28px 28px 0 0; padding: 10px 22px calc(30px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -10px 30px -12px rgba(0,0,0,.35); }
+.nvlead.wide .sheet { max-width: 560px; margin: 0 auto; }
+.nvlead .grab { display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 16px; }
+.nvlead .sheet .q { margin: 0 0 18px; font-size: 28px; line-height: 1.08; }
+.nvlead .pick3 { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.nvlead .big { appearance: none; border: 0; position: relative; height: 104px; border-radius: 10px; padding: 0 0 10px 12px; display: flex; align-items: flex-end; font-size: 15px; font-weight: 700; color: var(--on); text-align: left; cursor: pointer; background: var(--fc, var(--say)); overflow: hidden; }
+.nvlead .big.half { background: var(--paper); box-shadow: inset 0 0 0 2.5px var(--fct, var(--say-t)); }
+.nvlead .big.half::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: var(--fc, var(--say)); }
+.nvlead .big.half span { position: relative; }
+.nvlead .big.flat { background: var(--paper); box-shadow: inset 0 0 0 2.5px var(--fct, var(--say-t)); color: var(--ink); }
+.nvlead .sheet .nochance { display: block; margin: 14px auto 0; }
+.nvlead .mic { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; padding: 12px 14px; border-radius: 18px; background: var(--raise); width: 100%; appearance: none; border: 0; font-size: 15px; font-weight: 600; color: var(--ink2); cursor: pointer; text-align: left; }
+.nvlead .mic svg { width: 18px; height: 18px; flex: none; color: var(--ink); }
+.nvlead .mic.on svg { color: var(--say-t); }
+/* the say-it row, once he types into it: the same row, a field in it */
+.nvlead .mic textarea { flex: 1; min-width: 0; appearance: none; border: 0; background: none; resize: none; padding: 0; margin: 0; font: 600 16px/1.35 var(--sans); color: var(--ink); outline: none; }
+.nvlead .mic textarea::placeholder { color: var(--ink2); }
+.nvlead .flyer { position: fixed; z-index: 12; border-radius: 10px; pointer-events: none; transform-origin: 0 0; box-shadow: 0 10px 24px -10px rgba(0,0,0,.45); }
+.nvlead .err { margin: 10px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--say-t); }
+
+/* ---------- rehearsal ---------- */
+.nvlead .msg { max-width: 84%; padding: 11px 14px; border-radius: 20px; font-size: 15.5px; line-height: 1.38; }
+.nvlead .capface { display: flex; align-items: center; gap: 16px; }
+.nvlead .capface .fc { flex: none; width: 72px; height: 72px; }
+.nvlead .capface.sm .fc { width: 44px; height: 44px; }
+.nvlead .capface .hl { margin: 0; }
+.nvlead .capface.sm .hl { font-size: 30px; }
+.nvlead .capface .role { display: block; font-size: 14px; font-weight: 650; color: var(--onquiet); margin-top: 4px; }
+.nvlead .face { display: block; width: 100%; height: 100%; overflow: visible; }
+.nvlead .face .eye { transform-box: fill-box; transform-origin: center; transition: transform 90ms; }
+.nvlead .face.blink .eye { transform: scaleY(.1); }
+.nvlead .lvl { margin-left: auto; align-self: flex-start; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.55); font-size: 13px; font-weight: 700; color: var(--on); }
+.nvlead .kv { display: flex; flex-direction: column; gap: 18px; }
+.nvlead .kv .v { margin: 0; font: 600 19px/1.28 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .kv .from { margin: 4px 0 0; font-size: 13px; color: var(--ink2); }
+.nvlead .moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.nvlead .moves li { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 650; }
+.nvlead .stk { width: 18px; height: 18px; flex: none; transform: rotate(-4deg); overflow: visible; }
+.nvlead .stk .sf { fill: var(--say); stroke: var(--on); stroke-width: 1.6; stroke-linejoin: round; }
+.nvlead .stk.out .sf { fill: none; stroke: var(--ink3); }
+.nvlead .dial { position: relative; height: 52px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.nvlead .dial .tr { position: absolute; left: 22px; right: 22px; top: 12px; height: 8px; border-radius: 4px; background: var(--raise); }
+.nvlead .dial .fl { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 4px; background: var(--them); transform-origin: left; transform: scaleX(.5); transition: transform 420ms cubic-bezier(.34,1.3,.64,1); }
+.nvlead .dial .sp { position: absolute; top: 8px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--paper); border: 3px solid var(--raise); }
+.nvlead .dial .kn { position: absolute; left: 0; top: 2px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--them); border: 3px solid var(--ink); transition: transform 420ms cubic-bezier(.34,1.3,.64,1); }
+.nvlead .dial.drag .fl, .nvlead .dial.drag .kn { transition: none; }
+.nvlead .dial .lb { position: absolute; top: 34px; font-size: 12.5px; font-weight: 700; color: var(--ink2); transform: translateX(-50%); white-space: nowrap; }
+.nvlead .dial .lb.on { color: var(--ink); }
+.nvlead .dialline { margin: 2px 0 0; font-size: 13px; color: var(--ink2); }
+
+.nvlead .talk { display: flex; flex-direction: column; gap: 10px; }
+.nvlead .tu { display: flex; flex-direction: column; gap: 6px; }
+.nvlead .msg.them { align-self: flex-start; background: var(--them); color: var(--on); border-bottom-left-radius: 6px; font-family: var(--serif); font-weight: 500; font-size: 16.5px; line-height: 1.3; }
+.nvlead .msg.mine { align-self: flex-end; background: var(--btn); color: var(--btnink); border-bottom-right-radius: 6px; font-family: var(--serif); font-weight: 500; font-size: 16.5px; line-height: 1.3; }
+.nvlead .msg.typing { opacity: .7; }
+.nvlead .mv { align-self: flex-end; display: flex; align-items: center; gap: 7px; margin: 0 4px 0 0; font-size: 13px; font-weight: 700; color: var(--ink); }
+.nvlead .mv.stamp .stk { animation: nvleadStamp 420ms cubic-bezier(.34,1.56,.64,1) both; }
+@keyframes nvleadStamp { from { transform: scale(1.6) rotate(-14deg); opacity: 0; } 60% { opacity: 1; } to { transform: scale(1) rotate(-4deg); opacity: 1; } }
+.nvlead .tu.in { animation: nvleadFade 150ms linear both; }
+@keyframes nvleadFade { from { opacity: 0; } }
+.nvlead .msg.taken { position: relative; opacity: .45; transform: scale(.94) rotate(1.5deg); transform-origin: right center; transition: transform 520ms cubic-bezier(.34,1.56,.64,1), opacity 400ms var(--out); }
+.nvlead .msg.taken::after { content: ""; position: absolute; left: 12px; right: 12px; top: 50%; height: 2.5px; margin-top: -1px; background: currentColor; animation: nvleadStrike 520ms var(--out) 120ms both; }
+@keyframes nvleadStrike { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.nvlead .ctl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.nvlead .ctl .btn { min-height: 42px; padding: 0 14px; font-size: 14px; }
+.nvlead .whisper { position: fixed; left: 18px; right: 18px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 9; background: #151517; color: #fff; border-radius: 18px; padding: 16px 18px 10px; }
+.nvlead.wide .whisper { max-width: 524px; margin: 0 auto; }
+.nvlead .whisper .who { display: block; font-size: 13px; font-weight: 700; color: rgba(255,255,255,.78); }
+.nvlead .whisper p { margin: 6px 0 4px; font: 600 21px/1.25 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .whisper p.wait { font: 500 15px/1.4 var(--sans); color: rgba(255,255,255,.78); }
+.nvlead .whisper .tlink { color: #fff; }
+/* his line to the scene: the Nova chat's compose pill (the mockup's .compose), a field in it */
+.nvlead .compose { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 6px 6px 18px; border-radius: 26px; background: var(--raise); font-size: 15px; color: var(--ink2); }
+.nvlead .compose textarea { flex: 1; min-width: 0; appearance: none; border: 0; background: none; resize: none; padding: 6px 0; margin: 0; font: 500 16px/1.35 var(--sans); color: var(--ink); outline: none; max-height: 120px; }
+.nvlead .compose textarea::placeholder { color: var(--ink2); }
+.nvlead .compose .go { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--btn); color: var(--btnink); appearance: none; border: 0; cursor: pointer; }
+.nvlead .compose .go svg { width: 16px; height: 16px; }
+.nvlead .compose .go.on { background: var(--them); color: var(--on); }
+
+.nvlead .sayc { background: var(--say); color: var(--on); border-radius: 18px; padding: 16px 18px 18px; }
+.nvlead .sayc .lab { color: var(--onquiet); }
+.nvlead .best { margin: 0; font-size: 27px; line-height: 1.12; text-wrap: balance; }
+.nvlead .best .w { display: inline-block; white-space: pre; font-weight: 400; transition: font-weight 520ms var(--out), opacity 300ms var(--out), transform 520ms cubic-bezier(.34,1.3,.64,1); opacity: 0; transform: translateY(8px); }
+.nvlead .best .w.on { font-weight: 700; opacity: 1; transform: none; }
+.nvlead .bestwhy { margin: 10px 0 0; font-size: 14px; color: var(--onquiet); }
+.nvlead .pegs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nvlead .pegs li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 2px 10px; align-items: start; }
+.nvlead .pegs .stk { width: 20px; height: 20px; margin-top: 1px; }
+.nvlead .pegs b { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.nvlead .pegs q { grid-column: 2; font: italic 500 15px/1.3 var(--serif); color: var(--ink2); quotes: "\201C" "\201D"; }
+.nvlead .pegs small { grid-column: 2; font-size: 13px; color: var(--ink2); }
+.nvlead .flip { display: block; width: 100%; appearance: none; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; perspective: 900px; }
+.nvlead .flip .in3 { display: grid; transform-style: preserve-3d; transition: transform 720ms cubic-bezier(.32,.72,0,1); }
+.nvlead .flip[aria-pressed="true"] .in3 { transform: rotateX(180deg); }
+.nvlead .flip .f, .nvlead .flip .bk { grid-area: 1/1; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 18px; padding: 16px 18px; background: var(--raise); }
+.nvlead .flip .bk { transform: rotateX(180deg); background: var(--them); color: var(--on); }
+.nvlead .flip .f b { display: block; font: 600 19px/1.22 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; margin: 0 0 4px; }
+.nvlead .flip .f small { font-size: 13px; font-weight: 700; color: var(--them-t); }
+.nvlead .flip .bk .lab { color: var(--onquiet); }
+.nvlead .flip .bk p { margin: 0; font: 600 18px/1.3 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; }
+.nvlead .nextl { margin: 0; font: 600 19px/1.28 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .rcpt { display: flex; align-items: flex-start; gap: 12px; padding: 4px 0 0; }
+.nvlead .rcpt .blk { margin-top: 1px; }
+.nvlead .rcpt p { margin: 0; font-size: 15px; line-height: 1.35; flex: 1; }
+.nvlead .rcpt .tlink { padding: 0; margin-left: 4px; }
+
+/* ---------- the look back ---------- */
+.nvlead .kfor { margin: 0; font: 600 22px/1.22 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .kfor.none { font: 500 16px/1.4 var(--sans); color: var(--ink2); }
+.nvlead .kset { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.nvlead .wipe { position: relative; display: grid; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; --x: 14%; margin-bottom: 16px; }
+.nvlead .wipe .card { grid-area: 1/1; border-radius: 18px; padding: 14px 22px 22px; min-height: 132px; }
+.nvlead .wipe .card small { display: block; font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+.nvlead .wipe .card p { margin: 0; font: 600 18px/1.3 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.005em; }
+.nvlead .wipe .then { background: var(--raise); color: var(--ink); clip-path: inset(0 calc(100% - var(--x)) 0 0 round 18px); }
+.nvlead .wipe .then small { color: var(--ink2); }
+.nvlead .wipe .now { background: var(--h, var(--say)); color: var(--on); clip-path: inset(0 0 0 var(--x) round 18px); }
+.nvlead .wipe .now small { text-align: right; color: var(--onquiet); }
+.nvlead .wipe .hd { position: absolute; top: -6px; bottom: -6px; left: var(--x); width: 0; pointer-events: none; }
+.nvlead .wipe .hd::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1.5px; width: 3px; border-radius: 2px; background: var(--ink); }
+.nvlead .wipe .hd i { position: absolute; top: auto; bottom: -12px; left: -17px; width: 34px; height: 34px; margin-top: 0; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; }
+.nvlead .wipe .hd svg { width: 16px; height: 12px; }
+.nvlead .sees { display: flex; flex-direction: column; gap: 18px; }
+.nvlead .see { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; align-items: start; }
+.nvlead .see .k { grid-column: 1/-1; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.nvlead .see p { margin: 0; font: 600 19px/1.26 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .see .basis { display: block; margin-top: 4px; font: 500 13px var(--sans); color: var(--ink2); }
+.nvlead .tc { display: flex; gap: 8px; }
+.nvlead .tk { appearance: none; border: 0; width: 40px; height: 40px; border-radius: 50%; background: var(--raise); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.nvlead .tk svg { width: 16px; height: 16px; }
+.nvlead .tk[aria-pressed="true"] { background: var(--btn); color: var(--btnink); }
+.nvlead .see .tell { grid-column: 1/-1; margin: 6px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--raise); display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--ink); }
+.nvlead .see .tell svg { width: 16px; height: 16px; flex: none; }
+.nvlead .see .tell textarea { flex: 1; min-width: 0; appearance: none; border: 0; background: none; resize: none; padding: 0; margin: 0; font: 500 16px/1.35 var(--sans); color: var(--ink); outline: none; }
+.nvlead .see .tell textarea::placeholder { color: var(--ink); }
+.nvlead .see.kept .k::after { content: ", kept"; font-weight: 650; }
+.nvlead .nf { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.nvlead .nf .blk { width: 30px; height: 30px; border-radius: 9px; }
+.nvlead .nf b { display: block; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.nvlead .nf span.t { display: block; font: 700 22px/1.12 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.02em; }
+/* how you lead: six styles, darker means more often */
+.nvlead .styles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.nvlead .sty { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 999px; font-size: 14px; font-weight: 650; color: var(--ink2); box-shadow: inset 0 0 0 1.5px var(--ink3); white-space: nowrap; }
+.nvlead .sty.lots { background: var(--btn); color: var(--btnink); box-shadow: none; }
+.nvlead .sty.some { background: var(--tint); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.nvlead .styles + .see { margin-top: 16px; }
+.nvlead .told { display: flex; flex-direction: column; gap: 16px; }
+.nvlead .told p { margin: 0; font: 600 19px/1.26 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.01em; }
+.nvlead .told .basis { display: block; margin-top: 4px; font-size: 13px; color: var(--ink2); }
+.nvlead .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 10px 0; }
+.nvlead .empty p { margin: 0; font: 600 20px/1.3 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; max-width: 24ch; text-wrap: pretty; }
+
+/* ---------- what the Leader knows about work ---------- */
+.nvlead .wlist { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.nvlead .wrow { position: relative; overflow: hidden; border-top: 1px solid var(--line); }
+.nvlead .wrow .bk { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; gap: 8px; padding-right: 2px; }
+.nvlead .wrow .bk .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.nvlead .wrow .fg { position: relative; display: block; width: 100%; appearance: none; border: 0; padding: 13px 0; background: var(--paper); text-align: left; cursor: pointer; touch-action: pan-y; transform: translateX(var(--sx, 0px)); }
+.nvlead .wrow .fg b { display: block; font-size: 15.5px; font-weight: 650; line-height: 1.3; }
+.nvlead .wrow .fg small { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 13px; color: var(--ink2); }
+.nvlead .wrow .fg small .blk { width: 12px; height: 12px; border-radius: 3px; }
+.nvlead .wrow.fading .fg b, .nvlead .wrow.fading .fg small { color: var(--ink3); }
+.nvlead .wrow.gone { padding: 13px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--ink2); }
+.nvlead .wrow.gone .tlink { padding: 0; }
+.nvlead .foot { margin: 0; font-size: 13.5px; color: var(--ink2); }
+
+/* ---------- loading and the plain truth ---------- */
+.nvlead .sk { display: block; border-radius: 10px; background: var(--raise); animation: nvleadPulse 1.4s ease-in-out infinite; }
+.nvlead .cap .sk { background: rgba(21,21,23,.10); }
+@keyframes nvleadPulse { 50% { opacity: .55; } }
+.nvlead .plain p { margin: 0; font: 600 20px/1.3 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 1; max-width: 26ch; }
+.nvlead .plain small { display: block; margin-top: 8px; font-size: 14px; line-height: 1.4; color: var(--ink2); }
+.nvlead .srx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 420px) {
+  .nvlead .bd { padding-left: 18px; padding-right: 18px; }
+  .nvlead .cap { padding-left: 18px; padding-right: 18px; }
+  .nvlead .cap .hl { font-size: 34px; }
+  .nvlead .cap.small .hl { font-size: 31px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nvlead *, .nvlead *::before, .nvlead *::after { animation: none !important; transition: opacity 150ms linear !important; }
+  .nvlead .prs { scale: 1; }
+}
