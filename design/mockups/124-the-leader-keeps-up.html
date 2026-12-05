@@ -9,7 +9,7 @@
 :root{
   color-scheme:light;
   --pagebg:#e6e6e2; --pgink:#151517; --pgink2:rgba(21,21,23,.74); --pgline:rgba(21,21,23,.14);
-  --paper:#ffffff; --raise:#f1f1ee; --ink:#151517; --ink2:rgba(21,21,23,.70); --ink3:rgba(21,21,23,.62); --line:rgba(21,21,23,.12);
+  --paper:#ffffff; --raise:#f1f1ee; --ink:#151517; --ink2:rgba(21,21,23,.70); --ink3:rgba(21,21,23,.62); --line:rgba(21,21,23,.12); --tint:rgba(21,21,23,.14);
   --say:#ff5436; --grow:#b6ee3a; --steer:#35b8ff; --stand:#ffcf24; --them:#ff78bd; --on:#151517;
   --say-t:#c23414; --grow-t:#477000; --steer-t:#006a9e; --stand-t:#806000; --them-t:#b42c6c;
   --btn:#151517; --btnink:#ffffff; --capink:#151517; --onquiet:rgba(21,21,23,.86);
@@ -50,12 +50,16 @@ h2{font:700 32px/1.06 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;l
 .seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:999px;background:rgba(21,21,23,.08);align-self:flex-start}
 .seg button{position:relative;z-index:1;appearance:none;border:0;background:none;padding:8px 16px;font-size:13.5px;font-weight:700;color:var(--pgink2);cursor:pointer;white-space:nowrap;transition:color 200ms var(--out)}
 .seg button[aria-pressed="true"]{color:#fff}
-.seg .knob{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/2);border-radius:999px;background:var(--pgink);transform:translateX(calc(var(--at,0)*100%));transition:transform 380ms cubic-bezier(.34,1.25,.64,1)}
+.seg .knob{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--n,2));border-radius:999px;background:var(--pgink);transform:translateX(calc(var(--at,0)*100%));transition:transform 380ms cubic-bezier(.34,1.25,.64,1)}
+.seg.three button{padding:8px 12px}
+.copy .src{margin-top:16px;font-size:14px;max-width:40ch}
+.stops ul.new li::before{background:var(--pgink);box-shadow:none}
+.stops h2.gap{margin-top:64px}
 
 /* ---------- the phone ---------- */
 .phone{width:375px;max-width:100%;border-radius:50px;padding:9px;background:#151517}
 .scr{position:relative;overflow:hidden;border-radius:42px;min-height:780px;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;isolation:isolate}
-body[data-look="ink"] .scr{--paper:#151517;--raise:#222226;--ink:#f5f5f2;--ink2:rgba(245,245,242,.72);--ink3:rgba(245,245,242,.60);--line:rgba(245,245,242,.14);
+body[data-look="ink"] .scr{--paper:#151517;--raise:#222226;--ink:#f5f5f2;--ink2:rgba(245,245,242,.72);--ink3:rgba(245,245,242,.60);--line:rgba(245,245,242,.14);--tint:rgba(245,245,242,.18);
   --say-t:#ff5436;--grow-t:#b6ee3a;--steer-t:#35b8ff;--stand-t:#ffcf24;--them-t:#ff78bd;--btn:#f5f5f2;--btnink:#151517;--capink:#2a2a2e}
 .island{position:absolute;top:12px;left:50%;width:112px;height:32px;margin-left:-56px;border-radius:20px;background:#000;z-index:20}
 
@@ -82,6 +86,25 @@ body[data-look="ink"] .scr{--paper:#151517;--raise:#222226;--ink:#f5f5f2;--ink2:
 .btn.capbtn2{background:transparent;color:var(--on);box-shadow:inset 0 0 0 2px var(--on)}
 .acts{display:flex;flex-wrap:wrap;gap:10px}
 .tlink{appearance:none;border:0;background:none;padding:8px 0;color:var(--ink);font-size:14px;font-weight:700;cursor:pointer;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px}
+/* the one how-to line, where the person acts: content, never a banner */
+.how{margin:12px 0 0;font-size:13.5px;line-height:1.4;color:var(--ink2);text-wrap:pretty}
+
+/* ---------- the guide ---------- */
+.stepw{position:relative}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px}
+.stepw .rail{position:absolute;left:13px;top:14px;width:2px;height:0;border-radius:1px;background:var(--ink);transform-origin:50% 0}
+.steps li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 14px;align-items:start}
+.steps .n{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;background:var(--btn);color:var(--btnink);display:grid;place-items:center;font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;box-shadow:0 0 0 4px var(--paper)}
+.steps b{display:block;font-size:16px;font-weight:700;line-height:1.3;padding-top:3px}
+.steps small{display:block;margin-top:3px;font-size:14px;line-height:1.4;color:var(--ink2)}
+.tips,.parts{list-style:none;margin:0;padding:0;border-bottom:1px solid var(--line)}
+.tips li{padding:11px 0;border-top:1px solid var(--line);font-size:14.5px;line-height:1.4;color:var(--ink2)}
+.tips b{color:var(--ink);font-weight:700}
+.parts li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 12px;align-items:start;padding:11px 0;border-top:1px solid var(--line)}
+.parts .blk{margin-top:1px}
+.parts b{display:block;font-size:15px;font-weight:650;line-height:1.3}
+.parts small{display:block;margin-top:2px;font-size:13.5px;line-height:1.35;color:var(--ink2)}
+.guidego{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
 
 /* press feedback, everywhere (G). `scale` stays clear of any transform a motion owns */
 .prs{scale:.97}
@@ -117,6 +140,17 @@ button,.blk,.strow,.wrow .fg{transition:scale 120ms var(--out)}
 .knows svg{width:8px;height:13px;flex:none}
 .odo{display:inline-grid;height:1.3em;line-height:1.3em;overflow:hidden;vertical-align:top}
 .odo span{grid-area:1/1}
+.feet{display:flex;flex-direction:column;gap:12px}
+/* a return day: an old focus back for one try */
+.old{display:flex;align-items:flex-start;gap:10px;margin:0 0 10px}
+.old .blk{width:16px;height:16px;border-radius:5px;margin-top:2px}
+.old b{display:block;font-size:15px;font-weight:700;line-height:1.3}
+.old small{display:block;font-size:13px;color:var(--ink2)}
+/* once a month, ask one person */
+.ask .aq{margin:0;font:600 20px/1.25 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;letter-spacing:-.01em;text-wrap:pretty}
+.ask .hint{margin:8px 0 16px;font-size:14px;color:var(--ink2)}
+.ask .said{margin:0}
+.askq{margin:-8px 0 16px;font:italic 500 16px/1.35 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;color:var(--ink2)}
 
 /* ---------- the sheet and the scrim ---------- */
 .scrim{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.6)}
@@ -255,8 +289,17 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
 .nf .blk{width:30px;height:30px;border-radius:9px}
 .nf b{display:block;font-size:13px;font-weight:700;color:var(--ink2)}
 .nf span.t{display:block;font:700 22px/1.12 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;letter-spacing:-.02em}
+/* how you lead: six styles, darker means more often */
+.styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sty{display:flex;align-items:center;justify-content:center;min-width:0;min-height:36px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:650;color:var(--ink2);box-shadow:inset 0 0 0 1.5px var(--ink3);white-space:nowrap}
+.sty.lots{background:var(--btn);color:var(--btnink);box-shadow:none}
+.sty.some{background:var(--tint);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.styles + .see{margin-top:16px}
+.told{display:flex;flex-direction:column;gap:16px}
+.told p{margin:0;font:600 19px/1.26 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;letter-spacing:-.01em}
+.told .basis{display:block;margin-top:4px;font-size:13px;color:var(--ink2)}
 .empty{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:10px 0}
-.empty p{margin:0;font:600 20px/1.3 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;max-width:24ch}
+.empty p{margin:0;font:600 20px/1.3 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 1;max-width:24ch;text-wrap:pretty}
 
 /* ---------- what the Leader knows about work ---------- */
 .wlist{list-style:none;margin:0;padding:0;border-bottom:1px solid var(--line)}
@@ -286,21 +329,32 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
 
 <main class="pg">
   <header class="mast">
-    <p class="who">Mockup 124, round five, for your approval</p>
+    <p class="who">Mockup 124, round six, for your approval</p>
     <h1>The Leader, built around your growth</h1>
     <p class="lede">One focus at a time. One thing to try each day. One tap to say how it went. Work is where you practise, and it stays in the background.</p>
     <p class="fine">Everything on this page is sample content. The counts, the blocks and the look back show what a month in could look like.</p>
     <div class="lookrow"><p>Below the colour</p><div class="seg" id="look" style="--at:0"><span class="knob"></span><button type="button" aria-pressed="true" data-v="0">Bright</button><button type="button" aria-pressed="false" data-v="1">Ink below</button></div></div>
   </header>
 
+  <section class="scene" id="s-guide">
+    <div class="copy">
+      <h2>How it works</h2>
+      <p>The first time you open the Leader, he shows you how he works: the five steps, how to get the most from them, and the four parts of leading he follows. After that it waits at the foot of Home, under How this works.</p>
+      <p class="src">Built on Kouzes and Posner’s The Leadership Challenge, Google’s Project Oxygen, Amy Edmondson on psychological safety, Goleman’s leadership styles, and deliberate practice.</p>
+    </div>
+    <div class="side">
+      <div class="phone"><div class="scr" id="p0"><span class="island"></span></div></div>
+    </div>
+  </section>
+
   <section class="scene" id="s-home">
     <div class="copy">
       <h2>You, as a leader</h2>
-      <p>Home holds one focus, one line to try today, and a row of evidence for each part of leading. Tap a row to see what is in it.</p>
+      <p>Home holds one focus, one line to try today, and a row of evidence for each part of leading. Tap a row to see what is in it. Once a month it asks you to put one question to one person, and on a return day an old focus comes back for one try.</p>
     </div>
     <div class="side">
-      <p class="honest">A month in is an example. Day one is what you would see first.</p>
-      <div class="seg dayseg" style="--at:1"><span class="knob"></span><button type="button" aria-pressed="false" data-v="0">Day one</button><button type="button" aria-pressed="true" data-v="1">A month in</button></div>
+      <p class="honest">A month in and a return day are examples. Day one is what you would see first.</p>
+      <div class="seg dayseg three" id="day1" style="--at:1;--n:3"><span class="knob"></span><button type="button" aria-pressed="false" data-v="0">Day one</button><button type="button" aria-pressed="true" data-v="1">A month in</button><button type="button" aria-pressed="false" data-v="2">A return day</button></div>
       <div class="phone"><div class="scr" id="p1"><span class="island"></span></div></div>
     </div>
   </section>
@@ -308,7 +362,7 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
   <section class="scene" id="s-loop">
     <div class="copy">
       <h2>One tap says how it went</h2>
-      <p>Tap how it went, or just mention it to Nova in passing. Either way it counts on your row, with Undo.</p>
+      <p>Tap how it went, or just mention it to Nova in passing. Either way it counts on your row, with Undo. Under the three choices, one line asks you to be honest, because Fell flat teaches him as much as Landed.</p>
     </div>
     <div class="side">
       <div class="seg" id="mode2" style="--at:0"><span class="knob"></span><button type="button" aria-pressed="true" data-v="0">Tap</button><button type="button" aria-pressed="false" data-v="1">Tell Nova</button></div>
@@ -319,7 +373,7 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
   <section class="scene" id="s-reh">
     <div class="copy">
       <h2>Rehearse it first</h2>
-      <p>The Leader plays the other person, already set up from your focus. A finished rehearsal counts as practice, drawn as an outline.</p>
+      <p>The Leader plays the other person, already set up from your focus. A finished rehearsal counts as practice, drawn as an outline. One line, before you start and during the scene, says how: talk as you would at work, and ask the Leader if you get stuck.</p>
     </div>
     <div class="side">
       <div class="phone"><div class="scr" id="p3"><span class="island"></span></div></div>
@@ -330,10 +384,10 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
   <section class="scene" id="s-back">
     <div class="copy">
       <h2>Four weeks of you</h2>
-      <p>Once a month the Leader looks back with you, says what he sees, and proposes the next focus. You decide.</p>
+      <p>Once a month the Leader looks back with you, says what he sees, and proposes the next focus. You decide. It now shows how you lead across six styles, and what the person you asked told you.</p>
     </div>
     <div class="side">
-      <div class="seg dayseg" style="--at:1"><span class="knob"></span><button type="button" aria-pressed="false" data-v="0">Day one</button><button type="button" aria-pressed="true" data-v="1">A month in</button></div>
+      <div class="seg dayseg" id="day4" style="--at:1"><span class="knob"></span><button type="button" aria-pressed="false" data-v="0">Day one</button><button type="button" aria-pressed="true" data-v="1">A month in</button></div>
       <div class="phone"><div class="scr" id="p4"><span class="island"></span></div></div>
     </div>
   </section>
@@ -341,7 +395,7 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
   <section class="scene" id="s-work">
     <div class="copy">
       <h2>Work stays in the background</h2>
-      <p>What the Leader has heard about work, kept short and fading on its own. He uses it to pick good moments, and nothing here needs an answer.</p>
+      <p>What the Leader has heard about work, kept short. He uses it to pick good moments, and nothing here needs an answer. Anything quiet for three weeks fades off on its own.</p>
     </div>
     <div class="side">
       <div class="phone"><div class="scr" id="p5"><span class="island"></span></div></div>
@@ -349,7 +403,15 @@ body[data-look="ink"] .whisper{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
   </section>
 
   <section class="stops">
-    <h2>What the Leader stops doing</h2>
+    <h2>New in round six</h2>
+    <ul class="new">
+      <li>A guide to how the Leader works, shown first and kept at the foot of Home</li>
+      <li>One plain line on each screen, where you act, saying how to use it</li>
+      <li>Once a month, ask one person one question, for your look back</li>
+      <li>Old focuses come back for one try, so they keep</li>
+      <li>How you lead, across six styles, in the look back</li>
+    </ul>
+    <h2 class="gap">What the Leader stops doing</h2>
     <ul>
       <li>The daily question about work</li>
       <li>The board of threads</li>
@@ -388,7 +450,7 @@ function spring(k = 190, c = 20) {
   const s = pts.filter((p, i) => i % step === 0 || i === pts.length - 1).map((p) => Math.round(p * 1000) / 1000);
   return { easing: `linear(${s.join(', ')})`, duration: Math.round(t * 1000) };
 }
-const SP = { sheet: spring(230, 27), fly: spring(150, 17), land: spring(420, 14), soft: spring(200, 24), fan: spring(260, 21) };
+const SP = { sheet: spring(230, 27), fly: spring(150, 17), land: spring(420, 14), soft: spring(200, 24), fan: spring(260, 21), draw: spring(90, 19) };
 function springNum(st, to, set, k = 200, c = 22) {
   cancelAnimationFrame(st.raf); st.to = to;
   if (calm) { st.x = to; st.v = 0; set(to); return; }
@@ -419,6 +481,20 @@ let events = [
   { id: 'e7', s: 'steer', d: 19, k: 'landed', w: 'at work' }, { id: 'e8', s: 'steer', d: 8, k: 'half', w: 'at work' },
 ];
 let dayOne = false, started1 = false, prop1 = 0, skipped = false, removed = new Set();
+/* phone 1 shows three days: 0 day one, 1 a month in, 2 a return day. The look back only knows day one or not. */
+let dayK = 1;
+/* a return day: an old focus back for one try (invented, the same in both outputs) */
+const OLD = { s: 'say', t: 'Point first, then the reasons', line: 'Here is the short version.', d: 56 };
+const monthOf = (d) => d.toLocaleDateString('en-AU', { month: 'long' });
+/* once a month, ask one person one question. The answers are examples. */
+const ASKS = [
+  { q: 'What is one thing I could do that would help you more?', a: 'Tell me sooner when plans change, even before it is settled.' },
+  { q: 'What is one thing I should keep doing?', a: 'Asking how my week is going before you hand out the jobs.' },
+  { q: 'What is one thing I should stop doing?', a: 'Answering for me in meetings when I am about to speak.' },
+  { q: 'What would make it easier to tell you bad news?', a: 'If you asked what I need before you said what you think.' },
+];
+const ASK_BEFORE = { q: 'What do you need from me that you are not getting?', a: 'A few minutes with you before a busy week, to plan it together.', d: 26 };
+let askQ = 0, asked = false;
 const PROPS = [{ s: L.strand, t: L.focus, line: L.line },
   { s: 'grow', t: 'Ask before you answer.', line: 'What would you try first?' },
   { s: 'steer', t: 'Say where we are heading.', line: 'Here is the one thing that matters this week.' },
@@ -441,11 +517,19 @@ function rowsHTML(H, d1) {
       <div class="fanwrap">${open ? `<ul class="fan" data-s="${s}">${es.slice().reverse().map((e) => `<li>${blk(s, e.k, '', ` data-of="${e.id}"`)}<span>${short(ago(e.d))}, ${KW[e.k]}${e.k === 'reh' ? '' : ', ' + e.w}</span></li>`).join('')}</ul>` : ''}</div>`;
   }).join('');
 }
+function askHTML() {
+  const x = ASKS[askQ];
+  if (asked) return `<div class="ask"><span class="lab">What they said, an example</span><div class="said"><p>“${esc(x.a)}”</p><span class="meta">Asked today. It goes in your look back.<button class="tlink" type="button" data-a="unask">Undo</button></span></div></div>`;
+  return `<div class="ask"><span class="lab">This month, ask one person</span><p class="aq">“${esc(x.q)}”</p><p class="hint">Someone you work with most</p>
+    <div class="acts"><button class="btn" type="button" data-a="asked">I asked</button><button class="btn" type="button" data-a="anotherq">Another question</button></div></div>`;
+}
+const HOW_TRY = '<p class="how">Use it once today, then tap how it went.</p>';
+const TRY_ACTS = '<div class="acts"><button class="btn pri" type="button" data-a="rehearse">Rehearse it first</button><button class="btn" type="button" data-a="tried">I tried it</button></div>';
 function drawHome(H, o = {}) {
-  const d1 = !H.fixed && dayOne; const p = PROPS[prop1];
+  const d1 = !H.fixed && dayOne; const back = !H.fixed && dayK === 2; const p = PROPS[prop1];
   const proposing = d1 && !started1; const s = d1 ? p.s : L.strand;
   const focus = d1 ? p.t : L.focus; const line = d1 ? p.line : L.line;
-  const tapped = !d1 && events.some((e) => e.id === 'tap');
+  const tapped = !d1 && !back && events.some((e) => e.id === 'tap');
   const known = D.threads.length - removed.size;
   const cap = proposing
     ? `<div class="cap" style="--h:var(--${s})"><span class="strand">${STR[s]}</span><p class="sub" style="margin-top:2px">The Leader suggests starting here</p><h3 class="hl disp">${esc(focus)}</h3>
@@ -454,11 +538,16 @@ function drawHome(H, o = {}) {
        <div class="prog"><span>Day ${d1 ? 1 : L.day} of ${L.of}</span><span class="tr"><i style="transform:scaleX(${f1((d1 ? 1 : L.day) / L.of * 100) / 100})"></i></span></div></div>`;
   const said = tapped ? `<div class="said"><p>${esc(L.reply)}</p><span class="meta">${blk(L.strand, events.find((e) => e.id === 'tap').k)}Counted on your row<button class="tlink" type="button" data-a="undo">Undo</button></span></div>`
     : (skipped && !d1 ? `<div class="said"><p>No harm. It keeps for tomorrow.</p></div>` : '');
-  const tryB = proposing ? '' : `<div class="try"><span class="lab">Try this today</span><p class="line">“${esc(line)}”</p>
+  const tryB = proposing ? '' : back
+    ? `<div class="try"><span class="lab">Back for one try</span><div class="old">${blk(OLD.s, 'landed')}<span><b>${esc(OLD.t)}</b><small>${STR[OLD.s]}</small></span></div>
+      <p class="line">“${esc(OLD.line)}”</p><p class="moment">From your focus in ${monthOf(ago(OLD.d))}. One try keeps it from fading.</p>${TRY_ACTS}${HOW_TRY}</div>`
+    : `<div class="try"><span class="lab">Try this today</span><p class="line">“${esc(line)}”</p>
     <p class="moment">Good moment: ${esc(d1 ? 'whenever it fits today' : L.moment)}</p>
-    ${tapped ? '' : `<div class="acts"><button class="btn pri" type="button" data-a="rehearse">Rehearse it first</button><button class="btn" type="button" data-a="tried">I tried it</button></div>`}${said}</div>`;
-  H.host.innerHTML = `${cap}<div class="bd">${tryB}<div><span class="lab">What you are building</span><div class="rows">${rowsHTML(H, d1)}</div></div>
-    ${d1 ? '<p class="foot">The Leader has not heard anything about work yet.</p>' : `<button class="knows" type="button" data-a="work"><span>The Leader knows ${known} ${known === 1 ? 'thing' : 'things'} about work</span><svg><use href="#chevr"/></svg></button>`}</div>`;
+    ${tapped ? '' : TRY_ACTS + HOW_TRY}${said}</div>`;
+  const askB = !H.fixed && !d1 && !back ? askHTML() : '';
+  const guide = '<button class="knows" type="button" data-a="guide"><span>How this works</span><svg><use href="#chevr"/></svg></button>';
+  H.host.innerHTML = `${cap}<div class="bd">${tryB}${askB}<div><span class="lab">What you are building</span><div class="rows">${rowsHTML(H, d1)}</div></div>
+    <div class="feet">${d1 ? '<p class="foot">The Leader has not heard anything about work yet.</p>' : `<button class="knows" type="button" data-a="work"><span>The Leader knows ${known} ${known === 1 ? 'thing' : 'things'} about work</span><svg><use href="#chevr"/></svg></button>`}${guide}</div></div>`;
   /* the count rolls when it changed (A) */
   ORDER.forEach((s2) => {
     const n = d1 ? 0 : tries(evOf(s2)); const was = H.prev[s2]; H.prev[s2] = n;
@@ -466,6 +555,12 @@ function drawHome(H, o = {}) {
   });
   if (o.hide) { const b = H.host.querySelector(`.blks [data-id="${o.hide}"]`); if (b) b.style.visibility = 'hidden'; }
   if (o.pop && !calm) { const b = H.host.querySelector(`.blks [data-id="${o.pop}"]`); if (b) b.animate([{ transform: 'scale(0)' }, { transform: 'none' }], SP.land); }
+  /* a month in and a return day trade places: only the try block moves */
+  if (o.swap && !calm) { const t = H.host.querySelector('.try'); if (t) { t.animate([{ transform: 'translateY(12px)' }, { transform: 'none' }], SP.soft); t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'linear' }); } }
+  /* the answer lands back in the feed as a receipt (the one hero), its line follows */
+  if (o.askLand && !calm) { const sd = H.host.querySelector('.ask .said'); if (sd) {
+    sd.querySelector('p').animate([{ transform: 'translateY(22px)', opacity: 0 }, { transform: 'none', opacity: 1 }], SP.soft);
+    sd.querySelector('.meta').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 240, easing: 'linear', fill: 'backwards' }); } }
 }
 function roll(od, from, to, delay) {
   if (calm) return; const up = to > from;
@@ -512,20 +607,94 @@ function homeClicks(H) {
     else if (k === 'tried') { if (H === H2) openSheet(); else { setMode2(0); go('s-loop'); setTimeout(openSheet, calm ? 0 : 750); } }
     else if (k === 'undo') { undoTap(); }
     else if (k === 'work') go('s-work');
+    else if (k === 'guide') go('s-guide');
+    else if (k === 'asked') openAsk();
+    else if (k === 'anotherq') nextQuestion(H);
+    else if (k === 'unask') { asked = false; drawHome(H1); drawBack(); }
   });
 }
+/* Another question: the question swaps in place, nothing else on Home moves */
+function nextQuestion(H) {
+  askQ = (askQ + 1) % ASKS.length; const q = H.host.querySelector('.ask .aq'); if (!q) return;
+  q.getAnimations().forEach((a) => a.cancel()); q.textContent = `“${ASKS[askQ].q}”`;
+  if (!calm) { q.animate([{ transform: 'translateY(10px)' }, { transform: 'none' }], SP.soft); q.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'linear' }); }
+}
+
+/* ---------- phone 0: how the Leader works (first time, and from the foot of Home) ---------- */
+const P0 = $('p0');
+const STEPS = [
+  ['Pick a focus', 'Two weeks on one skill. He suggests where to start, and you can pick another.'],
+  ['Try one line at work each day', 'He names a good moment for it, from what he knows of your week.'],
+  ['Tap how it went, or just tell Nova', 'Landed, Half or Fell flat. Each try adds a block to your row.'],
+  ['Rehearse first when it is hard', 'He plays the other person, so the words are ready when you need them.'],
+  ['Look back every four weeks', 'He proposes what is next and you decide. Old focuses come back for one try, so they keep.'],
+];
+const HOLDS = { say: 'Saying it clearly, listening before telling, feedback both ways.', grow: 'Coaching, handing work over and not taking it back, recognition.',
+  steer: 'Where we are heading, making the call, following through.', stand: 'Staying steady, keeping your word, making it safe to speak up.' };
+P0.insertAdjacentHTML('beforeend', `<div class="cap ink small"><span class="strand">How the Leader works</span><h3 class="hl disp">He helps you grow as a leader, one skill at a time.</h3></div>
+  <div class="bd">
+    <div><span class="lab">How you use it</span><div class="stepw"><i class="rail" aria-hidden="true"></i><ol class="steps" id="steps0">${STEPS.map(([t, h], i) => `<li><span class="n">${i + 1}</span><span><b>${t}</b><small>${h}</small></span></li>`).join('')}</ol></div></div>
+    <div><span class="lab">To get the most from it</span><ul class="tips">
+      <li><b>About a minute a day.</b> Read the line, use it once, tap how it went.</li>
+      <li><b>Be honest.</b> A Fell flat teaches him as much as a Landed.</li>
+      <li><b>Once a month, ask one person one question.</b> What they say goes in your look back.</li></ul></div>
+    <div><span class="lab">The four parts of leading</span><ul class="parts">${ORDER.map((s) => `<li>${blk(s, 'landed')}<span><b>${STR[s]}</b><small>${HOLDS[s]}</small></span></li>`).join('')}</ul></div>
+    <div class="guidego"><button class="btn pri" type="button" id="begin0">Start with my first focus</button><p class="foot">Find this again under How this works, at the foot of Home.</p></div>
+  </div>`);
+/* the five steps are one path: the line joining them draws once, when the guide comes into view */
+const rail0 = P0.querySelector('.rail');
+function layoutRail() { const lis = $('steps0').children; const a = lis[0].offsetTop, b = lis[lis.length - 1].offsetTop; rail0.style.top = (a + 14) + 'px'; rail0.style.height = Math.max(0, b - a) + 'px'; }
+layoutRail(); if (document.fonts) document.fonts.ready.then(layoutRail); addEventListener('resize', () => requestAnimationFrame(layoutRail));
+if (!calm) rail0.style.transform = 'scaleY(0)';
+io($('steps0'), () => { if (calm) return; rail0.style.transform = ''; rail0.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], SP.draw); }, 0.4);
+$('begin0').addEventListener('click', () => { setDay(0); go('s-home'); });
 
 /* ---------- phone 1 ---------- */
-H1.host = document.createElement('div'); H1.host.style.cssText = 'display:flex;flex-direction:column;flex:1'; $('p1').appendChild(H1.host);
+const P1 = $('p1');
+H1.host = document.createElement('div'); H1.host.style.cssText = 'display:flex;flex-direction:column;flex:1'; P1.appendChild(H1.host);
 homeClicks(H1);
-function setDayOne(v) {
-  const was = dayOne; dayOne = v; document.querySelectorAll('.dayseg').forEach((el) => setSeg(el, v ? 0 : 1));
-  if (v) { started1 = false; prop1 = 0; }
-  drawHome(H1); drawBack();
-  /* F: going back to a month in, the blocks drop in one by one */
-  if (was && !v && !calm) H1.host.querySelectorAll('.blks .blk').forEach((b, i) => b.animate([{ transform: 'translateY(-16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { ...SP.soft, delay: i * 40, fill: 'backwards' }));
+function setDay(v) {
+  const was = dayK; dayK = v; dayOne = v === 0; setSeg($('day1'), v); setSeg($('day4'), v === 0 ? 0 : 1);
+  if (v === 0) { started1 = false; prop1 = 0; }
+  closeAsk(); drawHome(H1, { swap: was !== v && was > 0 && v > 0 }); drawBack();
+  /* F: leaving day one, the blocks drop in one by one */
+  if (was === 0 && v > 0 && !calm) H1.host.querySelectorAll('.blks .blk').forEach((b, i) => b.animate([{ transform: 'translateY(-16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { ...SP.soft, delay: i * 40, fill: 'backwards' }));
 }
-document.querySelectorAll('.dayseg').forEach((el) => el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setDayOne(b.dataset.v === '0'); }));
+const setDayOne = (v) => setDay(v ? 0 : 1);
+$('day1').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && +b.dataset.v !== dayK) setDay(+b.dataset.v); });
+/* the look back only knows day one or a month in; a return day is a month in already */
+$('day4').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === '0') { if (dayK !== 0) setDay(0); } else if (dayK === 0) setDay(1); });
+
+/* I asked: a small sheet over a 60% scrim, opening out of the button and closing back into it */
+P1.insertAdjacentHTML('beforeend', `<div class="scrim" id="scrim1" hidden></div>
+  <div class="sheet" id="sheet1" hidden role="dialog" aria-label="What did they say?"><span class="grab"></span><h3 class="q disp">What did they say?</h3>
+    <p class="askq" id="askq1"></p>
+    <button class="mic" type="button" style="margin-top:0"><svg><use href="#mic"/></svg>Say it, or type it</button>
+    <p class="how">As close to their words as you remember.</p>
+    <div class="acts" style="margin-top:18px"><button class="btn pri" type="button" id="asksave">Save</button><button class="btn" type="button" id="asknot">Not now</button></div>
+  </div>`);
+const sheet1 = $('sheet1'), scrim1 = $('scrim1'); const S1 = { open: false, a: null, c: null };
+const askBtn = () => H1.host.querySelector('[data-a="asked"]');
+function openAsk() {
+  if (S1.open) return; S1.open = true; $('askq1').textContent = `You asked: “${ASKS[askQ].q}”`;
+  scrim1.hidden = false; sheet1.hidden = false; if (S1.a) S1.a.cancel(); if (S1.c) S1.c.cancel();
+  const r = sheet1.getBoundingClientRect();
+  if (!calm) { S1.a = sheet1.animate(morphFrames(sheet1, askBtn()), { ...SP.sheet, fill: 'none' }); S1.c = scrim1.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }); }
+  /* on the page the phone is taller than the window: bring the sheet's foot into view */
+  if (r.bottom > innerHeight - 16) scrollBy({ top: r.bottom - innerHeight + 32, behavior: calm ? 'auto' : 'smooth' });
+}
+function closeAsk(done) {
+  if (!S1.open) { if (done) done(); return; } S1.open = false;
+  const cs = getComputedStyle(sheet1); const fromT = cs.transform === 'none' ? 'translateY(0px)' : cs.transform; const fromC = cs.clipPath === 'none' ? 'inset(0px 0px 0px 0px round 28px 28px 0px 0px)' : cs.clipPath;
+  if (S1.a) S1.a.cancel(); if (S1.c) S1.c.cancel();
+  if (calm) { sheet1.hidden = true; scrim1.hidden = true; if (done) done(); return; }
+  const end = morphFrames(sheet1, askBtn())[0];
+  const me = (S1.a = sheet1.animate([{ transform: fromT, clipPath: fromC, opacity: 1 }, end], { duration: 300, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }));
+  S1.c = scrim1.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+  me.onfinish = () => { if (S1.a !== me) return; sheet1.hidden = true; scrim1.hidden = true; me.cancel(); if (S1.c) S1.c.cancel(); if (done) done(); };
+}
+scrim1.addEventListener('click', () => closeAsk()); $('asknot').addEventListener('click', () => closeAsk());
+$('asksave').addEventListener('click', () => { if (!S1.open) return; closeAsk(() => { asked = true; drawHome(H1, { askLand: true }); drawBack(); }); });
 
 /* ---------- phone 2: closing the loop ---------- */
 let mode2 = 0;
@@ -535,7 +704,8 @@ P2.insertAdjacentHTML('beforeend', `<div class="v-tap" style="display:flex;flex-
   <div class="sheet" id="sheet2" hidden role="dialog" aria-label="How did it go?" style="--fc:var(--${L.strand});--fct:var(--${L.strand}-t)">
     <span class="grab"></span><h3 class="q disp">How did it go?</h3>
     <div class="pick3"><button class="big" type="button" data-k="landed"><span>Landed</span></button><button class="big half" type="button" data-k="half"><span>Half</span></button><button class="big flat" type="button" data-k="flat"><span>Fell flat</span></button></div>
-    <button class="tlink nochance" type="button" id="nochance">Didn’t get the chance</button>
+    <p class="how">Be honest.<br>Fell flat teaches him as much as Landed.</p>
+    <button class="tlink nochance" type="button" id="nochance" style="margin-top:8px">Didn’t get the chance</button>
     <button class="mic" type="button"><svg><use href="#mic"/></svg>Say what happened, if you like</button>
   </div>
   <div class="v-tell" hidden style="display:flex;flex-direction:column;flex:1">
@@ -545,8 +715,10 @@ P2.insertAdjacentHTML('beforeend', `<div class="v-tap" style="display:flex;flex-
 H2.host = P2.querySelector('.v-tap'); homeClicks(H2);
 const sheet = $('sheet2'), scrim = $('scrim2');
 let sheetOpen = false, sAnim = null, cAnim = null, flight = 0;
-function sheetFrames() {
-  const sr = sheet.getBoundingClientRect(); const b = H2.host.querySelector('[data-a="tried"]');
+function sheetFrames() { return morphFrames(sheet, H2.host.querySelector('[data-a="tried"]')); }
+/* a sheet opens out of the button that asked for it (or slides up when that button is gone) */
+function morphFrames(sheet, b) {
+  const sr = sheet.getBoundingClientRect();
   if (!b || !b.offsetParent) return [{ transform: `translateY(${f1(sr.height)}px)`, clipPath: 'inset(0px 0px 0px 0px round 28px 28px 0px 0px)', opacity: 1 }, { transform: 'translateY(0px)', clipPath: 'inset(0px 0px 0px 0px round 28px 28px 0px 0px)', opacity: 1 }];
   const br = b.getBoundingClientRect();
   return [{ transform: `translateY(${f1(br.top - sr.top)}px)`, clipPath: `inset(0px ${f1(sr.right - br.right)}px ${f1(sr.height - br.height)}px ${f1(br.left - sr.left)}px round 22px)`, opacity: 0 },
@@ -677,6 +849,7 @@ function kick() { if (!faceRaf) { let last = performance.now(); const tick = (t)
 const P3 = $('p3'); const F3 = makeFace();
 const [WHO, ...ROLE] = D.sim.who.split(/,\s*/); const ROLEs = ROLE.join(', ');
 const LV = ['Easy', 'Realistic', 'Tough'];
+const HOW_REH = 'Say it how you would at work.<br>Tap Ask the Leader if you get stuck.';
 const LVLINE = ['Pushes back once.', 'Pushes back and repeats the ask.', 'Interrupts and holds the line.'];
 const LVPOSE = ['calm', 'press', 'press2'];
 let level = D.sim.level, run3 = 0, shown3 = 0, r3 = 0, paused3 = false, step3 = 'setup';
@@ -694,7 +867,7 @@ function setupHTML() {
     <div><span class="lab">Moves to use</span><ul class="moves">${D.sim.moves.map((m, i) => `<li>${stk(i)}<span>${esc(m.name)}</span></li>`).join('')}</ul></div>
     <div><span class="lab">How hard</span><div class="dial" id="dial3" role="slider" tabindex="0" aria-label="How hard" aria-valuemin="0" aria-valuemax="2"><div class="tr"><i class="fl"></i></div><i class="sp"></i><i class="sp"></i><i class="sp"></i><i class="kn"></i><span class="lb">Easy</span><span class="lb">Realistic</span><span class="lb">Tough</span></div><p class="dialline" id="dialLine"></p></div>
   </div>
-  <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px"><button class="btn pri" type="button" id="go3">Start</button>
+  <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px"><p class="how" style="margin:0 0 6px">${HOW_REH}</p><button class="btn pri" type="button" id="go3">Start</button>
   <button class="tlink" type="button" id="more3" aria-expanded="false" style="align-self:center">More ways to practise</button><p class="foot" id="more3t" hidden style="text-align:center">Also here: Test an idea, and Drill a skill.</p></div>`;
 }
 /* the pressure dial */
@@ -728,7 +901,7 @@ function setStep3(k) {
   if (k === 'setup') { b.innerHTML = setupHTML(); wireDial(); setLevel(level); layoutDial();
     $('go3').addEventListener('click', () => { setStep3('scene'); playScene(); });
     $('more3').addEventListener('click', () => { const t = $('more3t'); t.hidden = !t.hidden; $('more3').setAttribute('aria-expanded', String(!t.hidden)); }); }
-  else if (k === 'scene') { b.innerHTML = `<div class="talk" id="talk3"></div><div class="ctl"><button class="btn" type="button" id="ask3">Ask the Leader</button><button class="btn" type="button" id="again3">Try again</button><button class="btn pri" type="button" id="end3">End scene</button></div>`;
+  else if (k === 'scene') { b.innerHTML = `<div class="talk" id="talk3"></div><p class="how" style="margin:auto 0 -14px">${HOW_REH}</p><div class="ctl" style="margin-top:0"><button class="btn" type="button" id="ask3">Ask the Leader</button><button class="btn" type="button" id="again3">Try again</button><button class="btn pri" type="button" id="end3">End scene</button></div>`;
     $('ask3').addEventListener('click', openWhisper); $('again3').addEventListener('click', retry3); $('end3').addEventListener('click', endScene); }
 }
 const talk3 = () => $('talk3');
@@ -818,27 +991,41 @@ const myTurns = D.sim.turns.filter((t) => t.by === 'me');
 const THEN = (myTurns.find((t) => t.move == null) || myTurns[0]).text; const NOW = D.sim.retry.text;
 const NEXTS = [L.next, ...PROPS.slice(1).filter((p) => p.s !== L.next.strand).map((p) => ({ strand: p.s, title: p.t }))];
 let next4 = 0, started4 = false, seen4 = new Map(), wipeX = { x: 0.88, v: 0, raf: 0 }, wipeSeen = false;
+/* one observation with its tick / cross pair; a cross asks what is wrong with it */
+function seeHTML(key, k, text, basis) {
+  const st = seen4.get(key);
+  return `<div class="see${st === 'y' ? ' kept' : ''}" data-i="${key}">${k}<p>${text}<span class="basis">${basis}</span></p>
+    <span class="tc"><button class="tk" type="button" data-v="y" aria-label="That is right" aria-pressed="${st === 'y'}"><svg width="16" height="16"><use href="#tick"/></svg></button><button class="tk" type="button" data-v="n" aria-label="That is wrong" aria-pressed="${st === 'n'}"><svg width="16" height="16"><use href="#cross"/></svg></button></span>
+    ${st === 'n' ? '<div class="tell"><svg><use href="#mic"/></svg>Tell the Leader what is wrong with it.</div>' : ''}</div>`;
+}
+/* the six styles, in a fixed order so a month can be compared with the last. Example weights. */
+const STYLES = [['Telling', 'lots'], ['Setting the pace', 'lots'], ['Coaching', 'some'], ['Asking the team', ''], ['Vision', ''], ['Keeping harmony', '']];
+const chips = (d1) => `<div class="styles">${STYLES.map(([n, k]) => `<span class="sty${!d1 && k ? ' ' + k : ''}">${n}</span>`).join('')}</div>`;
 function grewMost() { const n = {}; events.filter((e) => e.d <= 28).forEach((e) => { n[e.s] = (n[e.s] || 0) + 1; }); return ORDER.reduce((a, s) => ((n[s] || 0) > (n[a] || 0) ? s : a), L.strand); }
 function drawBack() {
   const g = dayOne ? L.strand : grewMost();
   const cap = `<div class="cap small" style="--h:var(--${g})"><span class="strand">Look back</span><h3 class="hl disp">Four weeks of you</h3></div>`;
-  if (dayOne) { P4.innerHTML = `<span class="island"></span>${cap}<div class="bd"><div class="empty">${blk(L.strand, 'flat')}<p>Nothing to look back on yet. Your first try or rehearsal starts it.</p></div></div>`; return; }
+  if (dayOne) { P4.innerHTML = `<span class="island"></span>${cap}<div class="bd"><div class="empty">${blk(L.strand, 'flat')}<p>Nothing to look back on yet. Your first try or rehearsal starts it.</p></div>
+    <div><span class="lab">How you lead</span>${chips(true)}<p class="how">He will see this after a few weeks of tries.</p></div></div>`; return; }
   const nx = NEXTS[next4];
+  const n28 = tries(events.filter((e) => e.d <= 28));
+  const ans = (x, d) => `<div class="ans"><p>“${esc(x.a)}”</p><span class="basis">An example, asked ${d ? short(ago(d)) : 'today'}: “${esc(x.q)}”</span></div>`;
   P4.innerHTML = `<span class="island"></span>${cap}<div class="bd">
     <div><span class="lab">You said you want to be known for</span>${L.knownFor ? `<p class="kfor">“${esc(L.knownFor)}”</p>` : '<p class="kfor none">You have not said yet. The Leader will ask once.</p>'}</div>
     <div><span class="lab">Then and now, in your own words</span><div class="wipe" id="wipe4" style="--h:var(--${g});--x:${f1(wipeX.x * 1000) / 10}%" role="slider" tabindex="0" aria-label="Then and now" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(wipeX.x * 100)}">
       <div class="card then"><small>Then, your first rehearsal</small><p>${esc(THEN)}</p></div><div class="card now"><small>Now, your latest</small><p>${esc(NOW)}</p></div><span class="hd"><i><svg><use href="#lr"/></svg></i></span></div></div>
-    <div><span class="lab">What the Leader sees</span><div class="sees">${L.sees.map((s, i) => { const st = seen4.get(i);
-      return `<div class="see${st === 'y' ? ' kept' : ''}" data-i="${i}"><span class="k">${esc(s.k)}</span><p>${esc(s.text)}<span class="basis">${esc(s.basis)}</span></p>
-      <span class="tc"><button class="tk" type="button" data-v="y" aria-label="That is right" aria-pressed="${st === 'y'}"><svg width="16" height="16"><use href="#tick"/></svg></button><button class="tk" type="button" data-v="n" aria-label="That is wrong" aria-pressed="${st === 'n'}"><svg width="16" height="16"><use href="#cross"/></svg></button></span>
-      ${st === 'n' ? '<div class="tell"><svg><use href="#mic"/></svg>Tell the Leader what is wrong with it.</div>' : ''}</div>`; }).join('')}</div></div>
+    <div><span class="lab">What the Leader sees</span><p class="how" style="margin:0 0 14px">Tick what is true, cross what is not.<br>You choose the next focus.</p><div class="sees">${L.sees.map((s, i) =>
+      seeHTML(String(i), `<span class="k">${esc(s.k)}</span>`, esc(s.text), esc(s.basis))).join('')}</div></div>
+    <div><span class="lab">How you lead</span>${chips(false)}
+      ${seeHTML('style', '', 'You mostly set the pace yourself. With the newest person, coaching may land better.', `An example: from ${n28} ${n28 === 1 ? 'try' : 'tries'}. Darker means more often.`)}</div>
+    <div><span class="lab">What they told you</span><div class="told">${asked ? ans(ASKS[askQ], 0) : ''}${ans(ASK_BEFORE, ASK_BEFORE.d)}</div></div>
     <div><span class="lab">Next focus, proposed</span><div class="nf">${blk(nx.strand, 'landed')}<span><b>${STR[nx.strand]}</b><span class="t">${esc(nx.title)}</span></span></div>
       ${started4 ? `<p class="foot">Starts when this focus ends. <button class="tlink" type="button" data-a="unstart" style="padding:0">Undo</button></p>` : '<div class="acts"><button class="btn pri" type="button" data-a="startnext">Start it</button><button class="btn" type="button" data-a="pick">Pick another</button></div>'}</div>
   </div>`;
   wireWipe();
 }
 P4.addEventListener('click', (e) => {
-  const t = e.target.closest('.tk'); if (t) { const i = +t.closest('.see').dataset.i; seen4.set(i, seen4.get(i) === t.dataset.v ? null : t.dataset.v); drawBack(); return; }
+  const t = e.target.closest('.tk'); if (t) { const i = t.closest('.see').dataset.i; seen4.set(i, seen4.get(i) === t.dataset.v ? null : t.dataset.v); drawBack(); return; }
   const a = e.target.closest('[data-a]'); if (!a) return;
   if (a.dataset.a === 'startnext') started4 = true; else if (a.dataset.a === 'unstart') started4 = false; else if (a.dataset.a === 'pick') next4 = (next4 + 1) % NEXTS.length;
   drawBack();
@@ -870,7 +1057,7 @@ const quietDays = (t) => Math.round((today - lastOf(t)) / DAY);
 const heard = (n) => (n <= 0 ? 'heard today' : n === 1 ? 'heard yesterday' : `heard ${n} days ago`);
 let openRow = null;
 P5.insertAdjacentHTML('beforeend', `<div class="cap small ink"><span class="strand">Leader</span><h3 class="hl disp">What I know about work</h3><p class="sub">Nothing here needs an answer.</p></div>
-  <div class="bd"><div><ul class="wlist" id="wl5"></ul><p class="foot" style="margin-top:12px">Things fade after 21 quiet days unless you bring them up.</p></div>
+  <div class="bd"><div><ul class="wlist" id="wl5"></ul><p class="foot" style="margin-top:12px">Things fade after three quiet weeks unless you bring them up.</p></div>
   <p class="foot" style="margin-top:auto">Heard from your chat with Nova. You never have to come here.</p></div>`);
 function drawWork() {
   const order = D.threads.map((t, i) => i).sort((a, b) => lastOf(D.threads[b]) - lastOf(D.threads[a]));
