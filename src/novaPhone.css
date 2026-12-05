@@ -228,6 +228,19 @@ html[data-island-feed] [data-island-card], html[data-island-feed] [data-island-r
 .nv-ph-c.twin::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 60%, transparent), inset 0 1px 0 color-mix(in srgb, var(--nv-ink) 30%, transparent); }
 .nv-ph-c.twin .nv-ph-pnl::before, .nv-ph-c.twin .nv-ph-pnl::after { opacity: .9; z-index: 3; }
 
+/* THE GLASS OF A RAISED PANEL (mockup 126 .pnl: blur 26 px, saturation 1.5,
+   over the glass). A small panel is a flat, near-opaque copy (the rule above
+   turns its own glass off, so a board of nine costs nothing); the one that has
+   come forward, and the pair side by side, wear the mockup's glass on the
+   copy itself (its background above is already the lit glass), so the dimmed
+   panels behind show through blurred, not sharp. Put back, it lets go of it.
+   `.back` keeps it for the trip home, so the glass does not pop off mid-flight. */
+.nv-ph.all .nv-ph-c.in.big, .nv-ph.all .nv-ph-c.in.back, .nv-ph.all .nv-ph-grid .nv-ph-c.in.twin.on {
+  -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5); }
+@media (prefers-reduced-transparency: reduce) {
+  .nv-ph.all .nv-ph-c.in.big, .nv-ph.all .nv-ph-c.in.back, .nv-ph.all .nv-ph-grid .nv-ph-c.in.twin.on { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 /* ---- a panel opened full size over a dimmed stage ---- */
 .nv-ph-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(4, 5, 10, .62); opacity: 0; pointer-events: none; transition: opacity .25s var(--nv-ease); }
 .nv-ph-top.opened .nv-ph-scrim { opacity: 1; pointer-events: auto; }
