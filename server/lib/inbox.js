@@ -2174,6 +2174,24 @@ export async function expireStaleDrafts() {
   return expired;
 }
 
+// THE LEADER'S OLD FOLLOW-UP CARDS (mockup 124, 6 Dec 2026). The Leader no
+// longer asks about work, but the leader-followup cards raised before that
+// still sat pending, each asking him to "answer it in the Leader", where
+// there is no answer place now. At boot they are set down: discarded by
+// Nova, never by him (`expired`, so no reader takes it as his no), with the
+// reason on the record. Idempotent: only pending ones are touched, so a
+// second boot finds none.
+export const FOLLOWUP_RETIRED_REASON = 'the Leader no longer asks about work, so there is no place to answer it';
+export async function retireLeaderFollowups({ now = new Date() } = {}) {
+  let retired = 0;
+  for (const r of await listRecords()) {
+    if (r.kind !== 'leader-followup' || r.status !== 'pending') continue;
+    await updateRecord(r.id, { status: 'discarded', discardedAt: now.toISOString(), expired: true, error: null, declineReason: FOLLOWUP_RETIRED_REASON, retiredBy: 'leader-124' });
+    retired += 1;
+  }
+  return { retired };
+}
+
 export async function approveRecord(vaultPath, id) {
   const record = await getRecord(id);
   if (!record) throw new Error('inbox record not found');
