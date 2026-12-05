@@ -11,6 +11,14 @@ the session log at the foot is append-only.
 
 ---
 
+## 6 Dec 2026 (speed and display session): SLICE 2, ANSWER FIRST, QUICKER SPOKEN LEADER, CLIP DEADLINE AND THE PHONE BLUR ALL PUSHED AND SERVED (19f83e70); NOT YET SEEN ON HIS PHONE
+
+- **DONE (each deploy green, served bundle checked):** mockup 126 slice 2 (follow-up in place, side by side, steps figure, ring naming); today's open day left out of the bars mean (6d67c9fd); a clip's decode has a 1.5 s deadline and receipts carry clip fetch/decode and every snapshot beside a turn (5fc04f97..382981af); spoken turns go ack, answer, then the first-thing line (his 5 Dec call, replaces 29 Oct); spoken Leader turns run one effort step under his board and open with a sentence before any VIS line (fd2e3fee..18cbea5b); the phone's raised panel wears the mockup's glass (19f83e70). Server reloaded with the script after each server change.
+- **VERIFIED:** clean-copy gates at each step (last full suite 6085 pass / 0 fail). Blur proven in Simulator Safari on test data only; Mac blur unchanged (already right in iPad Safari).
+- **ASSUMED:** everything on his iPhone; side-by-side glass (computed style only).
+- **NEXT:** read `node scripts/voice-latency.mjs --since 2026-12-06` after his next spoken questions: the new clip and snapshot tables say where any long silence went, and `effort` shows the Leader step. Then the one-second full snapshot (since 16 Nov, study 4.5).
+- **DISK:** 5 Dec it filled (ENOSPC); his data survived (atomic writes), two model-spend rows lost. 194 GB of his phone videos sit in Downloads. Check `df` before any Simulator or data copy.
+
 ## 30 Nov 2026 (speed and display session): MOCKUP 126 SLICE 1 AND THE CHART PANELS PUSHED (0eb1f087, deploy 46319451925 green, served bundle checked); NOT YET SEEN ON HIS PHONE
 
 - **GOAL:** his 22 Nov ask (the Jarvis and Rose reels): displays he drives by voice. Record: `design/SPEED-DISPLAY-STUDY.md` section 4.4.
