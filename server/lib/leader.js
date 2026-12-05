@@ -85,7 +85,7 @@ export async function readLeaderState() {
   }
 }
 
-async function writeLeaderState(state) {
+export async function writeLeaderState(state) {
   await mkdir(dataRoot(), { recursive: true });
   const tmp = STATE_PATH() + '.tmp';
   await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');

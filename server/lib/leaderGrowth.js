@@ -2,12 +2,13 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { backupFile } from './backup.js';
 import { localDateISO } from './localDate.js';
 import {
   CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, focusById,
 } from './leaderFocus.js';
+import { readLeaderState, writeLeaderState } from './leader.js';
 
 // THE LEADER, BUILT AROUND HIS GROWTH (mockup 124, approved 6 Dec 2026;
 // design/LEADER-124-BUILD.md).
@@ -489,4 +490,375 @@ export function growthView(state, leaderState, now = new Date()) {
     work,
     workHidden,
   };
+}
+
+/* --------------------------------- writes ---------------------------------- */
+//
+// EVERY WRITE RIDES THE RAILS (Method law 2; plan decision 4). The state is
+// written first, then the vault line, then the Inbox record with its undoData,
+// and the record's id comes back as `receiptId`: the Undo on his screen is the
+// Inbox's own undo route (POST /api/inbox/:id/undo), never a second path.
+// Filed, not pending: these are his own taps, and a tap he has to approve is
+// friction pretending to be a gate (the REFLECT receipt's reasoning).
+
+// The routes the Inbox hands back here. Twin of the list in inbox.js
+// undoRoute; a test pins them together.
+export const GROWTH_UNDO_ROUTES = Object.freeze(['leader-focus', 'leader-try', 'leader-skip', 'leader-ask', 'leader-verdict', 'leader-known', 'leader-work']);
+
+export const TRY_KINDS = Object.freeze(['landed', 'half', 'flat']);
+const newId = () => randomUUID().slice(0, 8);
+
+const refuse = (message, status = 400) => Object.assign(new Error(message), { status });
+
+async function safeLog(vaultPath, line, opts) {
+  try { return await writeLogLine(vaultPath, line, opts); } catch { return false; } // the state is the record; the page is a nicety
+}
+async function safeUnlog(vaultPath, line, opts) {
+  try { return await removeLogLine(vaultPath, line, opts); } catch { return false; }
+}
+
+async function fileReceipt({ id, kind, text, destination = GROWTH_LOG_REL, undoData, at }) {
+  try {
+    const { createRecord } = await import('./inboxStore.js');
+    await createRecord({ id, kind, text, source: 'leader', mode: 'auto', status: 'filed', auto: true, createdAt: at, filedAt: at, destination, undoData });
+    return id;
+  } catch {
+    return null; // the write already happened; a missing receipt must not undo it
+  }
+}
+
+// THE FOCUS. With no focus running (Day one, or the last one done) it starts
+// today. With one running, it is queued to start the day after that one ends
+// (the look back's "Start it": "Starts when this focus ends"), replacing any
+// focus queued before it.
+export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Date() } = {}) {
+  const c = focusById(catalogueId);
+  if (!c) throw refuse('that is not a focus in the catalogue');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const { rec, replaced } = await updateGrowth((s) => {
+    const active = activeFocusOf(s, today);
+    if (active && active.catalogueId === c.id) throw refuse(`${c.title} is the focus you are in`);
+    const queued = queuedFocusOf(s, today);
+    const startedOn = active ? focusEndsOn(active) : today;
+    if (queued) s.focuses = s.focuses.filter((f) => f.id !== queued.id);
+    const r = { id: newId(), catalogueId: c.id, strand: c.strand, startedOn, at, receiptId, logLine: logLines.focus(today, c, startedOn) };
+    s.focuses.push(r);
+    return { rec: r, replaced: queued || null };
+  });
+  await safeLog(vaultPath, rec.logLine, { replaces: replaced?.logLine || null });
+  const queued = rec.startedOn > today;
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-focus', at,
+    text: queued ? `Your next focus, starting ${rec.startedOn}: ${c.title} (${STRAND_NAMES[c.strand]})` : `Your focus for the next ${FOCUS_DAYS} days: ${c.title} (${STRAND_NAMES[c.strand]})`,
+    undoData: { route: 'leader-focus', focusId: rec.id, replaced },
+  });
+  return { ok: true, receiptId: filed, focusId: rec.id, catalogueId: c.id, startsOn: rec.startedOn, queued };
+}
+
+async function undoFocus(vaultPath, u) {
+  let gone = null;
+  const title = await updateGrowth((s) => {
+    const f = s.focuses.find((x) => x.id === u.focusId);
+    if (!f) return null;
+    const counted = s.tries.filter((t) => t.focusId === f.id).length;
+    if (counted) throw refuse(`that focus has ${counted} ${counted === 1 ? 'try' : 'tries'} counted under it, so it stays`);
+    s.focuses = s.focuses.filter((x) => x.id !== f.id);
+    if (u.replaced?.id && !s.focuses.some((x) => x.id === u.replaced.id)) s.focuses.push(u.replaced);
+    gone = f;
+    return focusById(f.catalogueId)?.title || 'that focus';
+  });
+  if (!gone) return 'that focus was already gone';
+  await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
+  return `took ${title} back off${u.replaced ? ', and put back the focus it replaced' : ''}`;
+}
+
+// Where a try or a skip belongs: today's line names it (its own focus, or the
+// old focus on a return day); with no line yet, the focus running.
+function targetOf(s, entry, today) {
+  if (entry) {
+    const id = entry.returnOf?.focusId || entry.focusId;
+    const f = s.focuses.find((x) => x.id === id);
+    if (f) return { focus: f, line: entry.line || null };
+  }
+  const active = activeFocusOf(s, today);
+  return active ? { focus: active, line: null } : null;
+}
+
+// A TRY. kind landed | half | flat, from a tap (via 'tap') or from telling
+// Nova (via 'nova'); a rehearsal is kind 'reh' (via 'rehearsal'). A second
+// try at the same line on the same day REPLACES the first (a re-mark, like
+// the Repertoire's), so nothing is counted twice; rehearsals always add.
+// `receipt: false` is for a caller that files its own record (the verb, the
+// rehearsal debrief) and hands its id in as `receiptId`.
+export async function recordTry(vaultPath, { kind, note = '', via = 'tap', focusId = null, who = null, sessionId = null } = {}, { now = new Date(), receipt = true, receiptId = null } = {}) {
+  const reh = kind === 'reh';
+  if (!reh && !TRY_KINDS.includes(kind)) throw refuse('a try is landed, half or flat');
+  if (!['tap', 'nova', 'rehearsal'].includes(via)) throw refuse('a try comes from a tap, from Nova or from a rehearsal');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const rid = receipt ? newId() : receiptId || null;
+  const entry = reh ? null : todayLine(await readLeaderState(), today);
+  const { rec, replaced } = await updateGrowth((s) => {
+    const named = reh && focusId ? s.focuses.find((x) => x.id === focusId) : null;
+    const target = named ? { focus: named, line: null } : targetOf(s, entry, today);
+    if (!target) throw refuse('there is no focus running, so there is nothing to count it under; start one first');
+    const strand = focusById(target.focus.catalogueId).strand;
+    const old = reh ? null : s.tries.find((t) => t.date === today && t.kind !== 'reh' && t.focusId === target.focus.id) || null;
+    if (old) s.tries = s.tries.filter((t) => t.id !== old.id);
+    const cleanNote = flat(note, 600);
+    const r = {
+      id: newId(), date: today, kind, via, focusId: target.focus.id, strand, line: target.line,
+      note: cleanNote || null, at, receiptId: rid,
+      logLine: reh ? logLines.rehearsal(today, strand, who) : logLines.try(today, strand, kind, target.line, via, cleanNote),
+      ...(reh && who ? { who: flat(who, 80) } : {}),
+      ...(sessionId ? { sessionId } : {}),
+    };
+    s.tries.push(r);
+    return { rec: r, replaced: old };
+  });
+  await safeLog(vaultPath, rec.logLine, { replaces: replaced?.logLine || null });
+  const undoData = { route: 'leader-try', tryId: rec.id, replaced };
+  const said = `${STRAND_NAMES[rec.strand]}, ${KIND_WORDS[rec.kind]}`;
+  const filed = receipt
+    ? await fileReceipt({ id: rid, kind: 'leader-try', at, text: `Counted under ${said}${rec.note ? `: "${rec.note}"` : ''}`, undoData })
+    : rid;
+  return { ok: true, receiptId: filed, tryId: rec.id, strand: rec.strand, kind: rec.kind, focusId: rec.focusId, replaced: !!replaced, said, undoData };
+}
+
+async function undoTry(vaultPath, u) {
+  let gone = null;
+  await updateGrowth((s) => {
+    const t = s.tries.find((x) => x.id === u.tryId);
+    if (!t) return;
+    s.tries = s.tries.filter((x) => x.id !== t.id);
+    if (u.replaced?.id && !s.tries.some((x) => x.id === u.replaced.id)) s.tries.push(u.replaced);
+    gone = t;
+  });
+  if (!gone) return 'that try was already off your row';
+  await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
+  return `took that ${gone.kind === 'reh' ? 'rehearsal' : 'try'} off your ${STRAND_NAMES[gone.strand]} row${u.replaced ? ', and put back the one it replaced' : ''}`;
+}
+
+// "Didn't get the chance". Once a day; the line keeps for tomorrow (the daily
+// lane repeats a skipped line, see leader.js).
+export async function recordSkip(vaultPath, _body = {}, { now = new Date() } = {}) {
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const entry = todayLine(await readLeaderState(), today);
+  const out = await updateGrowth((s) => {
+    const had = s.skips.find((k) => k.date === today);
+    if (had) return { had };
+    const target = targetOf(s, entry, today);
+    if (!target) throw refuse('there is no focus running, so there is nothing to skip');
+    const strand = focusById(target.focus.catalogueId).strand;
+    const r = { id: newId(), date: today, focusId: target.focus.id, strand, line: target.line, at, receiptId, logLine: logLines.skip(today, strand, target.line) };
+    s.skips.push(r);
+    return { rec: r };
+  });
+  if (out.had) return { ok: true, receiptId: out.had.receiptId || null, unchanged: true };
+  await safeLog(vaultPath, out.rec.logLine);
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-skip', at,
+    text: `Did not get the chance today${out.rec.line ? `: "${out.rec.line}"` : ''}. It keeps for tomorrow.`,
+    undoData: { route: 'leader-skip', skipId: out.rec.id },
+  });
+  return { ok: true, receiptId: filed, skipId: out.rec.id };
+}
+
+async function undoSkip(vaultPath, u) {
+  let gone = null;
+  await updateGrowth((s) => {
+    gone = s.skips.find((k) => k.id === u.skipId) || null;
+    if (gone) s.skips = s.skips.filter((k) => k.id !== gone.id);
+  });
+  if (!gone) return 'that skip was already gone';
+  await safeUnlog(vaultPath, gone.logLine);
+  return 'took back "did not get the chance"';
+}
+
+// ONE PERSON, ONE QUESTION. Only the four questions, word for word; a second
+// answer the same day replaces the first.
+export async function recordAsk(vaultPath, { question, answer } = {}, { now = new Date() } = {}) {
+  const q = ASK_QUESTIONS.find((x) => x.toLowerCase() === flat(question, 300).toLowerCase());
+  if (!q) throw refuse('that is not one of the four questions');
+  const a = flat(answer, 1000);
+  if (!a) throw refuse('what did they say?');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const { rec, replaced } = await updateGrowth((s) => {
+    const old = s.answers.find((x) => x.date === today) || null;
+    if (old) s.answers = s.answers.filter((x) => x.id !== old.id);
+    const r = { id: newId(), question: q, answer: a, date: today, askedAt: at, receiptId, logLine: logLines.ask(today, q, a) };
+    s.answers.push(r);
+    return { rec: r, replaced: old };
+  });
+  await safeLog(vaultPath, rec.logLine, { replaces: replaced?.logLine || null });
+  const filed = await fileReceipt({ id: receiptId, kind: 'leader-ask', at, text: `You asked someone "${q}" and they said: "${a}"`, undoData: { route: 'leader-ask', answerId: rec.id, replaced } });
+  return { ok: true, receiptId: filed, answerId: rec.id };
+}
+
+async function undoAsk(vaultPath, u) {
+  let gone = null;
+  await updateGrowth((s) => {
+    gone = s.answers.find((x) => x.id === u.answerId) || null;
+    if (!gone) return;
+    s.answers = s.answers.filter((x) => x.id !== gone.id);
+    if (u.replaced?.id && !s.answers.some((x) => x.id === u.replaced.id)) s.answers.push(u.replaced);
+  });
+  if (!gone) return 'that answer was already gone';
+  await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
+  return 'took that answer back out';
+}
+
+// HIS VERDICT on what the look back says: y, n, or null to clear it, with
+// what is wrong with it in his words (`tell`).
+export async function setVerdict(vaultPath, { lookBackId, key, verdict = null, tell = '' } = {}, { now = new Date() } = {}) {
+  if (!['strength', 'blind', 'style'].includes(key)) throw refuse('a verdict is on the strength, the blind spot or the style');
+  if (![null, 'y', 'n'].includes(verdict ?? null)) throw refuse('a verdict is y, n or null');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const out = await updateGrowth((s) => {
+    const lb = s.lookBacks.find((l) => l.id === lookBackId);
+    if (!lb) throw refuse('there is no look back with that id', 404);
+    const item = key === 'style' ? lb.style : (lb.sees || []).find((x) => x.key === key);
+    if (!item) throw refuse(`that look back has no ${key === 'blind' ? 'blind spot' : key}`);
+    const prior = { verdict: item.verdict ?? null, tell: item.tell ?? null, logLine: item.logLine ?? null };
+    item.verdict = verdict ?? null;
+    item.tell = flat(tell, 600) || null;
+    item.logLine = item.verdict ? logLines.verdict(today, item.text, item.verdict, item.tell) : null;
+    return { prior, item: { ...item }, lbId: lb.id };
+  });
+  if (out.item.logLine) await safeLog(vaultPath, out.item.logLine, { replaces: out.prior.logLine });
+  else if (out.prior.logLine) await safeUnlog(vaultPath, out.prior.logLine);
+  const words = out.item.verdict === 'y' ? 'is right' : out.item.verdict === 'n' ? 'is wrong' : 'has no verdict now';
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-verdict', at,
+    text: `Look back: you said "${out.item.text}" ${words}${out.item.tell ? `: "${out.item.tell}"` : ''}`,
+    undoData: { route: 'leader-verdict', lookBackId: out.lbId, key, prior: out.prior },
+  });
+  return { ok: true, receiptId: filed, verdict: out.item.verdict };
+}
+
+async function undoVerdict(vaultPath, u) {
+  const out = await updateGrowth((s) => {
+    const lb = s.lookBacks.find((l) => l.id === u.lookBackId);
+    const item = lb ? (u.key === 'style' ? lb.style : (lb.sees || []).find((x) => x.key === u.key)) : null;
+    if (!item) return null;
+    const was = item.logLine ?? null;
+    item.verdict = u.prior?.verdict ?? null;
+    item.tell = u.prior?.tell ?? null;
+    item.logLine = u.prior?.logLine ?? null;
+    return { was };
+  });
+  if (!out) return 'that look back is gone';
+  if (out.was) await safeUnlog(vaultPath, out.was, { restore: u.prior?.logLine || null });
+  else if (u.prior?.logLine) await safeLog(vaultPath, u.prior.logLine);
+  return 'put your verdict back as it was';
+}
+
+// WHAT HE WANTS TO BE KNOWN FOR. Only ever his own sentence.
+export async function setKnownFor(vaultPath, { text } = {}, { now = new Date() } = {}) {
+  const t = flat(text, 240);
+  if (!t) throw refuse('say what you want to be known for');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const logLine = logLines.known(today, t);
+  const prior = await updateGrowth((s) => {
+    const p = s.knownFor || null;
+    s.knownFor = { text: t, at, logLine };
+    return p;
+  });
+  await safeLog(vaultPath, logLine, { replaces: prior?.logLine || null });
+  const filed = await fileReceipt({ id: receiptId, kind: 'leader-known', at, text: `You want to be known for "${t}"`, undoData: { route: 'leader-known', prior, setAt: at } });
+  return { ok: true, receiptId: filed, knownFor: { text: t, at } };
+}
+
+async function undoKnown(vaultPath, u) {
+  let was = null;
+  await updateGrowth((s) => {
+    if (!s.knownFor || s.knownFor.at !== u.setAt) return;
+    was = s.knownFor;
+    s.knownFor = u.prior || null;
+  });
+  if (!was) return 'that has changed since, so it was left as it is';
+  await safeUnlog(vaultPath, was.logLine, { restore: u.prior?.logLine || null });
+  return u.prior ? 'put back what you said before' : 'took that back out';
+}
+
+// The guide, seen once. A receipt, not a decision: nothing to undo.
+export async function markGuideSeen({ now = new Date() } = {}) {
+  await updateGrowth((s) => {
+    if (s.guideSeen) return;
+    s.guideSeen = true;
+    s.guideSeenAt = now.toISOString();
+  });
+  return { ok: true };
+}
+
+// WORK NEWS, SORTED. leader.json is the store (the REFLECT pipe feeds it);
+// Sorted resolves the item, Wrong removes it, both with an exact undo.
+export async function sortWork(vaultPath, { id, action } = {}, { now = new Date() } = {}) {
+  if (!['sorted', 'wrong'].includes(action)) throw refuse('a work item is sorted or wrong');
+  const state = await readLeaderState();
+  let hit = null;
+  for (const list of ['struggles', 'working']) {
+    const i = state.profile[list].findIndex((x) => x && !x.resolvedAt && workItemId(list, x) === id);
+    if (i !== -1) { hit = { list, index: i, item: { ...state.profile[list][i] } }; break; }
+  }
+  if (!hit) throw refuse('the Leader is not holding that any more', 404);
+  const at = now.toISOString();
+  if (action === 'sorted') state.profile[hit.list][hit.index].resolvedAt = at;
+  else state.profile[hit.list].splice(hit.index, 1);
+  await writeLeaderState(state);
+  const logLine = logLines.work(localDateISO(now), hit.item.text, action);
+  await safeLog(vaultPath, logLine);
+  const receiptId = newId();
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-work', at, destination: 'your leadership profile',
+    text: action === 'sorted' ? `"${hit.item.text}" is sorted, off the Leader's list` : `"${hit.item.text}" taken off the Leader's list as wrong`,
+    undoData: { route: 'leader-work', action, list: hit.list, index: hit.index, item: hit.item, logLine },
+  });
+  return { ok: true, receiptId: filed, id, action };
+}
+
+async function undoWork(vaultPath, u) {
+  const state = await readLeaderState();
+  const list = state.profile[u.list === 'working' ? 'working' : 'struggles'];
+  const same = (x) => x && x.text === u.item?.text && x.at === u.item?.at;
+  if (u.action === 'sorted') {
+    const x = list.find(same);
+    if (!x) return 'that item is no longer on the Leader\'s list';
+    delete x.resolvedAt;
+  } else {
+    if (list.some(same)) return 'that item is already back';
+    list.splice(Math.min(Math.max(0, Number(u.index) || 0), list.length), 0, u.item);
+  }
+  await writeLeaderState(state);
+  await safeUnlog(vaultPath, u.logLine);
+  return `put "${u.item?.text}" back on the Leader's list`;
+}
+
+// The Inbox's undo, for every growth record (inbox.js undoRoute).
+export async function undoGrowth(vaultPath, undo = {}) {
+  switch (undo.route) {
+    case 'leader-focus': return undoFocus(vaultPath, undo);
+    case 'leader-try': return undoTry(vaultPath, undo);
+    case 'leader-skip': return undoSkip(vaultPath, undo);
+    case 'leader-ask': return undoAsk(vaultPath, undo);
+    case 'leader-verdict': return undoVerdict(vaultPath, undo);
+    case 'leader-known': return undoKnown(vaultPath, undo);
+    case 'leader-work': return undoWork(vaultPath, undo);
+    default: throw new Error(`"${undo.route}" is not a growth record`);
+  }
+}
+
+// GET /api/leader/growth, off the two stores.
+export async function readGrowthView(now = new Date()) {
+  return growthView(await readGrowth(), await readLeaderState(), now);
 }

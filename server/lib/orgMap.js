@@ -86,6 +86,9 @@ export const KIND_BEING = {
   // the same shelf the Librarian already keeps (conceptReview.js)
   'concept-recall': 'librarian',
   review: 'leader', 'leader-reflect': 'leader', 'leader-followup': 'leader',
+  // the growth loop (mockup 124): his focus, tries, asks, verdicts and work sorted
+  'leader-focus': 'leader', 'leader-try': 'leader', 'leader-skip': 'leader', 'leader-ask': 'leader',
+  'leader-verdict': 'leader', 'leader-known': 'leader', 'leader-work': 'leader',
   // the tenth being, his pick of 26 Sep (the two masks), in Mind with the Leader
   'practice-skill': 'practice', 'practice-session': 'practice', 'practice-status': 'practice',
   // Nova's own work and his own words: the core, not a department
