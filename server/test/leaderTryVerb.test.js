@@ -82,6 +82,8 @@ test('telling Nova counts a try under the strand, names it, and the act receipt 
   assert.equal(s.tries[0].receiptId, out.acted.recordId, 'the try points at the one receipt');
   const rec = await getRecord(out.acted.recordId);
   assert.equal(rec.kind, 'act');
+  assert.equal(rec.destination, 'Counted as a try: Communicating, landed.');
+  assert.equal(out.acted.title, 'Counted as a try: Communicating, landed.');
   assert.equal(rec.undoData.route, 'act');
   assert.equal(rec.undoData.verb, 'leader.try');
   // the screen's todayTry carries it

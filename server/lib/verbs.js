@@ -518,7 +518,7 @@ verb({
     const { recordTry } = await import('./leaderGrowth.js');
     const out = await recordTry(vaultPath, { kind, note: typeof args.note === 'string' ? args.note : '', via: 'nova' }, { receipt: false, receiptId: ctx.recordId || null });
     return {
-      destination: `Leader: a try under ${out.said}`,
+      destination: `Counted as a try: ${out.said}.`,
       said: `Counted under ${out.said}.`,
       undo: { tryId: out.undoData.tryId, replaced: out.undoData.replaced },
     };
