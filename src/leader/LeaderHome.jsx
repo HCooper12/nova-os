@@ -54,7 +54,7 @@ function SheetLayer({ open, anchor, label, onClose, onGone, mob, wide, children,
       <div className={`nvlead over${mob ? ' mob' : ''}${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={label}
         style={{ position: 'fixed', inset: 0, zIndex: Z_SHEET, background: 'transparent', pointerEvents: closing ? 'none' : undefined }}>
         <div className="scrim" ref={scrimRef} data-edge-close="" onClick={onClose} />
-        <div className="sheet" ref={sheetRef} style={sheetStyle}>{children}</div>
+        <div className="sheet" data-sheet="" ref={sheetRef} style={sheetStyle}>{children}</div>
       </div>
     </Layer>
   );

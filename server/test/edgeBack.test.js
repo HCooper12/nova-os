@@ -202,7 +202,8 @@ test('a drag-driven back skips the view transition', async () => {
   // Settings A (7 Oct 2026): a Settings page change slides itself
   // (src/settingsNav.js), so it skips the transition for the same reason
   // and a page pushed over Fuel or Train (13 Oct 2026) slides itself back too
-  assert.match(app, /if \(dragged \|\| changed \|\| settingsHop \|\| pageHop\) apply\(\); else this\.withTransition\(apply\);/,
+  // and the Leader's own pages (mockup 124, 6 Dec 2026) slide themselves too
+  assert.match(app, /if \(dragged \|\| changed \|\| settingsHop \|\| pageHop \|\| leaderHop\) apply\(\); else this\.withTransition\(apply\);/,
     'a swipe and a view transition will run at the same time');
   assert.match(app, /const settingsHop = !changed && this\.state\.screen === 'settings';/);
   // (15 Oct: a back may fold into the briefing pill first; still never on a drag)
