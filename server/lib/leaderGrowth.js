@@ -362,6 +362,39 @@ export function pickReturn(state, today) {
   return best ? view(best.f) : null;
 }
 
+/* ------------------------------ today's line -------------------------------- */
+
+// What today's daily line is FOR (leader.js generateDailyLead writes it).
+// Null when no focus is running: then there is no line at all. A skipped
+// yesterday (a skip and no try) repeats yesterday's line, word for word, when
+// it belonged to the same focus. Otherwise a return day, when one is due, or
+// the focus itself. `lineFocusId` is the focus a try at today's line counts
+// under; `newReturn` says a return day must be recorded.
+export function planDailyLine(state, leaderState, today) {
+  const active = activeFocusOf(state, today);
+  if (!active) return null;
+  const focuses = arr(state?.focuses);
+  const yesterday = addDays(today, -1);
+  const prev = arr(leaderState?.daily).find((d) => d && d.date === yesterday && d.kind === 'try');
+  const skipped = arr(state?.skips).some((k) => k.date === yesterday) && !arr(state?.tries).some((t) => t.date === yesterday && t.kind !== 'reh');
+  if (prev && skipped && prev.focusId === active.id && prev.line) {
+    const back = prev.returnOf ? focuses.find((f) => f.id === prev.returnOf.focusId) : null;
+    if (!prev.returnOf || back) {
+      return { active, repeat: prev, returnOf: prev.returnOf || null, lineFocusId: back ? back.id : active.id, catalogueId: back ? back.catalogueId : active.catalogueId, newReturn: false };
+    }
+  }
+  const pick = pickReturn(state, today);
+  if (pick) {
+    return {
+      active, repeat: null,
+      returnOf: { focusId: pick.focusId, title: pick.title, strand: pick.strand, month: pick.month },
+      lineFocusId: pick.focusId, catalogueId: pick.catalogueId,
+      newReturn: !arr(state?.returns).some((r) => r.date === today),
+    };
+  }
+  return { active, repeat: null, returnOf: null, lineFocusId: active.id, catalogueId: active.catalogueId, newReturn: false };
+}
+
 /* -------------------------------- look back -------------------------------- */
 
 export const LOOK_BACK_DAYS = 28;

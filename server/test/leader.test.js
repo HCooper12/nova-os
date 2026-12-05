@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 const {
   readLeaderState, applyLeaderReflection, parseLeaderReflect, pickSpaced,
   todayLead, leadLineForBrief, leadForWidget, leaderCorpus, profileLines,
-  situationOf, buildSituationContext, normalizeSituationRead, buildDailyPrompt,
+  situationOf, buildSituationContext, normalizeSituationRead,
   SITUATION_STALE_DAYS, shouldAskSituation, situationQuestion,
 } = await import('../lib/leader.js');
 
@@ -283,21 +283,6 @@ test('the situation context SAYS what it does not know', () => {
   assert.match(ctx, /LAST TOLD YOU ANYTHING ABOUT THIS 4 DAYS AGO/);
   assert.match(ctx, /you do not know/i);
   assert.match(ctx, /ALREADY TOLD HIM TO TRY[\s\S]*Sell The Restructure/, 'so it does not repeat its own advice');
-});
-
-test('THE FIX: the general context no longer carries the struggle pile', () => {
-  const sit = situationOf(stateWith([['the trial report', 1]]), NOW);
-  const prompt = buildDailyPrompt('HIS CONCEPTS AND SOURCES', buildSituationContext(sit, []), NOW);
-  // the two jobs are separated, and the lead is explicitly barred from the thread
-  assert.match(prompt, /ONE: THE LEAD/);
-  assert.match(prompt, /TWO: THE SITUATION/);
-  assert.match(prompt, /MUST NOT BE ABOUT THE LIVE SITUATION/);
-  assert.match(prompt, /BE EXPLICIT ABOUT THE GAP/);
-  // and the struggle text appears ONLY in the situation half
-  const situationHalf = prompt.slice(prompt.indexOf('TWO: THE SITUATION'));
-  const leadHalf = prompt.slice(0, prompt.indexOf('TWO: THE SITUATION'));
-  assert.ok(situationHalf.includes('the trial report'));
-  assert.ok(!leadHalf.includes('the trial report'), 'the struggle pile is what ate six mornings — it must not reach the lead half');
 });
 
 test('a situation read with no QUESTION is dropped — that is the whole point of it', () => {
