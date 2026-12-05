@@ -2,7 +2,8 @@ import { projectsWaiting as projectsWaitingFor } from './valsProjects.js';
 import { beliefsHomeCard } from './valsBeliefs.js';
 import { agentsWorkingLabels } from './agentsWorking.js';
 import { nextWorkBlock, currentWorkBlock, leadLeadsNow, untilWords, leftWords } from '../workBlock.js';
-import { KIND_LABEL, situationFace, situationReply } from './valsLeader.js';
+import { boxFace } from '../leader/growthModel.js';
+import { fixtureKind, makeFixture } from '../leader/fixture.js';
 import { pickOneThing, prMomentFor, ringState, pickFocalVital } from '../missionFocus.js';
 import { plainLabel, liveBlock, isLiveBlock, blockCta, blockDetail, minsLeft, pickTagline } from '../missionLine.js';
 import { localDateISO } from '../localDate.js';
@@ -1021,42 +1022,22 @@ const bodyMetrics = demoMode
         close: () => app.withTransition(() => app.setState({ repertoireBookOpen: false, repertoireOpenReport: null })),
       };
     })() : null,
-    // THE LEADER BOX — TWO FACES, HIS SWIPE. His instruction, 15 Sep: the
-    // Leader had drifted from general advice into one running situation, and
-    // "I like both ideas so turn that box on home into a swipe capable box I
-    // can smoothly swipe between".
-    //
-    // So neither face wins the slot. LEAD is the day's leadership idea, back
-    // to being about the craft; SITUATION is the live thread — what is open,
-    // how long since he last said anything, and the one question Nova needs
-    // answered to be current. The order puts LEAD first because that is the
-    // half he said had gone missing.
+    // THE LEADER BOX, ONE FACE (mockup 124, approved 6 Dec 2026). The Leader
+    // was rebuilt around his growth: one focus, one line to try today. The
+    // box holds that, in the focus strand's hue, and a tap opens the Leader.
+    // The second face (his situation and its daily question about work) went
+    // with the question. One view model, every Home idiom.
     // His instruction, 18 Sep: the lead leads in the hour before work, because
     // that is when it is actionable. One definition, shared with the Telegram
     // reminder that fires on the same edge — see src/workBlock.js.
-    leadFirst: !demoMode && !!st.liveLeader && leadLeadsNow(st.liveCalendar, nowMin),
+    leadFirst: !demoMode && !!(st.liveLeaderGrowth || st.liveLeader) && leadLeadsNow(st.liveCalendar, nowMin),
     leaderBox: (() => {
-      if (demoMode) return null;
-      const L = st.liveLeader;
-      if (!L) return null;
-      const faces = [];
-      if (L.today?.title) {
-        faces.push({
-          key: 'lead',
-          label: 'Lead · try today',
-          chip: KIND_LABEL[L.today.kind] || 'CONSIDER',
-          title: L.today.title,
-          line: L.today.line,
-          foot: L.today.why || null,
-        });
-      }
-      // The AGE is the honest part: Nova is current only to what he last
-      // said, and the card says so rather than implying it knows today.
-      // The shape is valsLeader's, because the Leader screen shows the same
-      // situation and two copies of these words would drift.
-      const face = situationFace(L.situation);
-      if (face) faces.push(face);
-      if (!faces.length) return null;
+      // the invented fixture (src/leader/fixture.js) only when asked for, so
+      // the box can be looked at without a server; never on by default
+      const fx = fixtureKind();
+      if (demoMode && !fx) return null;
+      const face = boxFace(fx ? makeFixture(fx) : st.liveLeaderGrowth, st.liveLeader?.today);
+      if (!face) return null;
       // WHY IT HAS MOVED. Within the hour before a work block the lead goes to
       // the top of Home (see src/workBlock.js), and the card says so — a panel
       // that reorders itself silently reads as a layout bug.
@@ -1070,23 +1051,8 @@ const bodyMetrics = demoMode
         : (ahead && ahead.startsIn <= 60
           ? { minutes: ahead.startsIn, words: untilWords(ahead.startsIn), label: ahead.label, during: false }
           : null);
-      const index = Math.min(Math.max(0, st.leaderFace || 0), faces.length - 1);
-      const setFace = (i) => app.setState({ leaderFace: (i + faces.length) % faces.length });
-      return {
-        faces,
-        index,
-        face: faces[index],
-        count: faces.length,
-        soon,
-        next: faces.length > 1 ? () => setFace(index + 1) : null,
-        prev: faces.length > 1 ? () => setFace(index - 1) : null,
-        select: (i) => setFace(i),
-        openLeader: go('leader'),
-        answer: () => app.answerSituation(),
-        // ANSWER IN PLACE — typed or spoken, no chat to steer. Same shape the
-        // Leader screen uses, so the two are one send.
-        reply: situationReply(app),
-      };
+      const one = { key: 'lead', ...face };
+      return { faces: [one], face: one, index: 0, count: 1, soon, next: null, prev: null, select: null, openLeader: go('leader') };
     })(),
     // TODAY'S TECHNIQUE — his ask, 15 Sep: "present me with one of these
     // psychological tricks/techniques daily that I can develop and use".
