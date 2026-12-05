@@ -277,3 +277,14 @@ Not built: the follow-up that changes a panel in place, and side by side (slice 
 The calendar fault is gone. The slow tails of the other two shrank. The snapshot's higher median has nothing to do with the fix: read by day from the request log, the full snapshot (`GET /api/snapshot?place=...`) has taken about one second every day since 16 Nov (15 Nov: 48 ms; 16 to 29 Nov: 915 to 1,234 ms), while the partial ones (`only=...`) stay near 80 ms. Something that landed on 15 or 16 Nov made the full read about 20 times slower. Not yet traced; it is the next thing to read on speed.
 
 Row 6, the turn instrument, has nothing to read yet: his receipts hold no spoken question since 24 Nov.
+
+### 4.6 Row 6 answered: the wait is in Nova's reply, not the path to the phone (5 Dec)
+
+`node scripts/voice-latency.mjs --since 2026-11-30`: four spoken asks on his iPhone on 4 Dec, the first real turns since the instrument was served.
+
+- The network is quick: the ask took 104 to 622 ms on the wire, and the code waited no longer than the network did.
+- The phone's main thread is idle: a median 3 ms wait on the ask and 36 ms across all its polls, the watchdog never late, and no bulk sync ran beside a turn.
+- Hold and ears together: 2.2 to 4.3 s from his last word to the ask leaving.
+- The rest is the reply: first text after 2.6 to 13 s, first audio after 5.7 to 34 s. From his last word to Nova's first word: 9.6, 9.9, 14.6 and 37.0 s.
+
+So the next speed work is inside the turn on the Mac: the time to Nova's first words (three of the four were the Leader lane), and the gap from first text to first audio, which was 3 to 21 s. Four turns is a small sample; the order of the parts is clear, the exact figures are not.
