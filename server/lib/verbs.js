@@ -501,6 +501,34 @@ verb({
   },
 });
 
+// TELL NOVA HOW IT WENT (mockup 124, plan decision 6). He mentions a try at
+// his Leader focus line in passing ("raised the roster thing early, it went
+// fine") and it lands as a block under its strand, exactly as the Landed /
+// Half / Fell flat tap does, marked as told to Nova. A second try at the same
+// line that day replaces the first, never double counts. The receipt is this
+// verb's own record (runVerb hands its id in), so Undo is the one rail.
+const TRY_WORDS = { landed: 'landed', 'it landed': 'landed', good: 'landed', half: 'half', 'half landed': 'half', partly: 'half', flat: 'flat', 'fell flat': 'flat', 'fell-flat': 'flat', 'did not land': 'flat', "didn't land": 'flat' };
+verb({
+  id: 'leader.try', tier: 'act',
+  describe: 'count a try at his Leader focus line when he says how it went at work: landed, half (half landed) or flat (fell flat)',
+  args: { kind: 'landed, half or flat', note: 'optional, what happened, in his words' },
+  async run(vaultPath, args, ctx = {}) {
+    const kind = TRY_WORDS[String(args.kind || '').toLowerCase().trim()];
+    if (!kind) throw new Error(`"${say(args.kind)}" is not how a try went; it landed, half landed or fell flat`);
+    const { recordTry } = await import('./leaderGrowth.js');
+    const out = await recordTry(vaultPath, { kind, note: typeof args.note === 'string' ? args.note : '', via: 'nova' }, { receipt: false, receiptId: ctx.recordId || null });
+    return {
+      destination: `Leader: a try under ${out.said}`,
+      said: `Counted under ${out.said}.`,
+      undo: { tryId: out.undoData.tryId, replaced: out.undoData.replaced },
+    };
+  },
+  async undo(vaultPath, u) {
+    const { undoGrowth } = await import('./leaderGrowth.js');
+    return undoGrowth(vaultPath, { route: 'leader-try', tryId: u.tryId, replaced: u.replaced || null });
+  },
+});
+
 verb({
   id: 'stash.add', tier: 'act',
   describe: 'stash a link under one of his Stash categories', args: { url: 'the link', name: 'what it is, a few words', category: 'the Stash category, in his words' },
@@ -1606,7 +1634,9 @@ export async function runVerb(vaultPath, question, raw, { source = 'voice', from
     await createRecord(record);
     return { proposal: { recordId: record.id, title: record.decision.title, route: 'act' } };
   }
-  const out = await execute(vaultPath, { verb: id, args }, { fromMac, direct, ...(projectId ? { projectId } : {}), ...(intakeSessionId ? { intakeSessionId } : {}) });
+  // `recordId`: the receipt this act will file, so a verb that keeps its own
+  // record of the act (leader.try) can point at the one Undo
+  const out = await execute(vaultPath, { verb: id, args }, { fromMac, direct, recordId: base.id, ...(projectId ? { projectId } : {}), ...(intakeSessionId ? { intakeSessionId } : {}) });
   // a verb that changed nothing he owns (a screen opened, a session drafted
   // for his tap) lands no receipt: there is nothing to undo or to find later
   if (out.receipt === false) {

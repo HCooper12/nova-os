@@ -290,6 +290,9 @@ async function buildBaseAskContext(vaultPath, { fast = false } = {}) {
       // Leader's own chat, and Nova should point there for real depth
       const { readLeaderState, todayLead } = await import('./leader.js');
       const t = todayLead(await readLeaderState());
+      // since mockup 124 the day's entry is his focus and the line to try;
+      // when he tells Nova how a try went, it is counted by the leader.try verb
+      if (t?.kind === 'try') return `HIS LEADERSHIP FOCUS TODAY (from the Leader): he is working on "${t.title}" and trying the line "${t.line}"${t.moment ? `, a good moment being ${t.moment}` : ''}. When he says how a try at it went at work (it landed, half landed or fell flat), count it with ACT leader.try, kind landed, half or flat, and his words as the note. Point him at the Leader for anything deeper.`;
       return t ? `TODAY'S LEADERSHIP IDEA (from the Leader agent — mention it in a morning brief, engage if he raises it, and point him at the Leader chat for the deeper conversation): "${t.title}" — ${t.line}${t.why ? ` (${t.why})` : ''}` : null;
     } },
     // THE CEO READS THE ROOM. Coach and the Leader are Nova's own agents,
