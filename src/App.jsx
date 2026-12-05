@@ -183,7 +183,9 @@ const SCREEN_LOADERS = {
   todos: () => import('./screens/Todos.jsx'),
   notes: () => import('./screens/Notes.jsx'),
   library: () => import('./screens/Library.jsx'),
-  leader: () => import('./screens/Leader.jsx'),
+  // the Leader, built around his growth (mockup 124, 6 Dec 2026); the Blend 1
+  // page (screens/Leader.jsx) is retired from the route, not yet deleted
+  leader: () => import('./leader/LeaderScreen.jsx'),
   practice: () => import('./screens/Practice.jsx'),
   briefing: () => import('./screens/Briefing.jsx'),
   index: () => import('./screens/Index.jsx'),
@@ -487,6 +489,8 @@ const CACHED_LIVE_KEYS = [
   'liveStuck',
   // the Stream self-labels with timestamps, so a cached copy degrades honestly
   'liveOpsStream',
+  // the Leader's growth record (mockup 124): Home's box draws from it
+  'liveLeaderGrowth',
 ];
 
 const INBOX_MODE_KEY = 'novaos.inboxMode';
@@ -569,6 +573,7 @@ export default class App extends Component {
     attachBusy: false,
     // the Leader — leadership development: state mirror + its conversation
     liveLeader: null, leaderChat: [], leaderInput: '', leaderBusy: false,
+    liveLeaderGrowth: null, // GET /api/leader/growth: the focus, the line, the rows (mockup 124)
     leaderFace: 0, // which face of the Home Leader box he swiped to
     // the Leader page, Blend 1: whom the running turn is asking (the job's
     // roster), his answer just taken (the card holds the Leader's line back
@@ -1322,6 +1327,8 @@ export default class App extends Component {
       // a Settings page slides itself (src/settingsNav.js): the whole-page
       // transition would photograph the slide it is about to play
       const settingsHop = !changed && this.state.screen === 'settings';
+      // the Leader's pages and sheets play their own exits (src/leader/)
+      const leaderHop = !changed && this.state.screen === 'leader';
       // a page pushed over Fuel or Train slides itself back (getSnapshotBeforeUpdate)
       const hs = window.history.state;
       const pageHop = !changed && ((this.state.screen === 'recipes' && (this.state.fuelView || null) !== (hs?.novaView === 'fuelRecipes' ? 'recipes' : null))
@@ -1336,7 +1343,7 @@ export default class App extends Component {
         if (fold?.play()) { handDiscard(handSnap); return; }
         handArrive(handSnap, { build: this.handBuilds(this.state.screen) });
       });
-      if (dragged || changed || settingsHop || pageHop) apply(); else this.withTransition(apply);
+      if (dragged || changed || settingsHop || pageHop || leaderHop) apply(); else this.withTransition(apply);
       this.consumeDeepLink();
     };
     window.addEventListener('popstate', this.popH);
@@ -2292,6 +2299,7 @@ export default class App extends Component {
     });
     apply('library', (r) => { this.setState({ liveLibrary: r.items }); this.refreshBookCovers(r.items); });
     apply('leader', (r) => this.setState({ liveLeader: r }));
+    apply('leaderGrowth', (r) => this.setState({ liveLeaderGrowth: r }));
     apply('standby', (r) => this.setStandbyLive(r));
     apply('alerts', (r) => { this.setAlertsLive(r.alerts); this.firstLineLive = r.firstLine || null; });
     apply('practice', (r) => this.setPracticeLive(r));
@@ -2552,6 +2560,8 @@ export default class App extends Component {
         // instead of a whole sync-cycle later. Cached data covers the gap.
         // Practice is not a snapshot slice (yet): read it beside the sync
         if (slices.practice === undefined) this.refreshPractice();
+        // the Leader's growth record is not a snapshot slice either
+        if (slices.leaderGrowth === undefined) this.refreshLeaderGrowth();
         if (slices.calendar === undefined) {
           api.calendarToday(conn, { timeoutMs: 30_000 })
             .then((r) => this.setState({ liveCalendar: r.events }))
@@ -2565,6 +2575,7 @@ export default class App extends Component {
         // ping says OFFLINE, and here the Mac answered.
         this.turnNet?.sync('fallback');
         const results = await Promise.allSettled(tasks.map((t) => t()));
+        this.refreshLeaderGrowth();
         // a newer sync started while these ran: its answer is the one that
         // counts, so this one sets no chip and asks for no degraded retry
         if (!isCurrent()) return;
@@ -15100,6 +15111,18 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) return;
     api.leader(conn).then((r) => this.setState({ liveLeader: r })).catch(() => {});
+  }
+  // THE LEADER'S GROWTH RECORD (mockup 124): read beside the sync so Home's
+  // box shows the focus and today's line; the Leader screen reads its own
+  // and hands each answer back here. An older server has no such route: the
+  // cached copy stands and nothing is said.
+  refreshLeaderGrowth() {
+    const conn = getConnection();
+    if (!conn || this.leaderGrowthInFlight) return;
+    this.leaderGrowthInFlight = api.leaderGrowth(conn)
+      .then((r) => this.setState({ liveLeaderGrowth: r }))
+      .catch(() => {})
+      .finally(() => { this.leaderGrowthInFlight = null; });
   }
   // ---------- the Leader page, Blend 1 (design/mockups/82-redesign-leader-r2.html) ----------
   // SET IT DOWN — the round-up's tick, or from the drawn picture. The same
