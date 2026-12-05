@@ -529,8 +529,14 @@ export function todayLead(state, now = new Date()) {
 // failing: the catalogue's seed line, "whenever it fits today", no rehearsal.
 // The entry keeps the old contract (title, line, why) so the brief, the
 // widget and the reminder keep reading one shape; `situation` is always null.
+//
+// THE LANE SWITCHED OFF stops the model, never the loop: with a focus running,
+// code writes the line itself (the catalogue's seed line, or a skipped
+// yesterday's line again, "whenever it fits today", the fixed replies), so
+// his line and its "I tried it" tap are there every day. No calendar read, no
+// model, no Telegram: the lane he switched off was the composer and its push.
 export async function generateDailyLead(vaultPath, { force = false, now = new Date(), runImpl = null, calendarImpl = null, notify = null } = {}) {
-  if (laneSkipped('leader-daily', 'the daily leadership line')) return { skipped: true, reason: 'lane switched off in Settings' };
+  const laneOff = laneSkipped('leader-daily', 'the daily leadership line; the line is written by code');
   const state = await readLeaderState();
   const existing = todayLead(state, now);
   if (existing && !force) return { skipped: true, lead: existing };
@@ -540,16 +546,16 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   const growth = await G.readGrowth();
   const today = todayISO(now);
   const plan = G.planDailyLine(growth, state, today);
-  if (!plan) return { skipped: true, reason: 'no focus is running, so there is no line to give' };
+  if (!plan) return { skipped: true, reason: laneOff ? 'lane switched off in Settings, and no focus is running' : 'no focus is running, so there is no line to give' };
   const focus = focusById(plan.catalogueId);
 
   let calendar = [];
-  try {
+  if (!laneOff) try {
     const load = calendarImpl || (async (d) => (await import('./calendar.js')).fetchEventsForDay(d));
     calendar = (await load(now)).filter((e) => e && eventLabel(e)).slice(0, 12);
   } catch { /* no calendar: the moment says so */ }
   let practice = [];
-  try {
+  if (!laneOff) try {
     const { listSkills } = await import('./practice.js');
     practice = (await listSkills(vaultPath)).slice(0, 8).map((p) => ({
       title: p.title, moves: (p.moves || []).map((m) => m.name).slice(0, 6), scenes: (p.scenarios || []).map((s) => s.name).slice(0, 4), others: (p.scenarios || []).map((s) => s.other || '').join(' '),
@@ -569,8 +575,8 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   ].join('\n');
 
   let norm = null;
-  let failed = null;
-  try {
+  let failed = laneOff ? 'the daily line lane is switched off in Settings, so code wrote the line' : null;
+  if (!laneOff) try {
     const run = runImpl || runClaude;
     const parsed = await run([
       '-p', buildDailyPrompt({ focus, day: G.focusDay(plan.active, today), returnOf: plan.returnOf, calendar, recent, given, practice, work, fixedLine, now }),
@@ -626,7 +632,9 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
     await G.updateGrowth((s) => { if (!s.returns.some((r) => r.date === today)) s.returns.push({ date: today, focusId: plan.lineFocusId }); });
   }
 
-  // he chose Telegram as a surface; the day's line reaches his pocket
+  // he chose Telegram as a surface; the day's line reaches his pocket (not
+  // while the lane is switched off: that push was the lane's)
+  if (laneOff) return { lead };
   const send = notify || (async (text) => (await import('./telegram.js')).sendTelegramText(text));
   Promise.resolve().then(() => send(`Try today, ${STRAND_NAMES[focus.strand]}\n\n"${lead.line}"\n${lead.title}${lead.returnOf ? ` (back from ${lead.returnOf.month})` : ''}\nGood moment: ${lead.moment}`)).catch(() => {});
 

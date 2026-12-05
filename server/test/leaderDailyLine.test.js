@@ -233,3 +233,40 @@ test('planDailyLine: no focus, a repeat, a return, or the focus itself', () => {
   assert.equal(plain.returnOf, null);
   assert.equal(plain.newReturn, false);
 });
+
+test('the daily lane switched off: code still writes the line, with no model, no calendar and no push', async () => {
+  const { setLanePref } = await import('../lib/modelPrefs.js');
+  await setLanePref('leader-daily', { enabled: false });
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await seed({ growth: { focuses: [focus('f1', 'stand-silence', '2026-12-07')] } });
+    sent.length = 0;
+    const r = run({ line: 'A model line that must never be asked for.' });
+    let cal = 0;
+    const { lead } = await gen(r, { calendarImpl: async () => { cal += 1; return CAL; } });
+    assert.equal(r.calls.length, 0, 'no model');
+    assert.equal(cal, 0, 'no calendar read');
+    assert.equal(lead.line, 'Let me think about that for a second.', 'the catalogue seed line');
+    assert.equal(lead.moment, 'whenever it fits today');
+    assert.equal(lead.focusId, 'f1');
+    assert.deepEqual(lead.replies, { ...F.TRY_REPLIES });
+    assert.equal(lead.fallback, true);
+    const view = G.growthView(await G.readGrowth(), await L.readLeaderState(), NOW);
+    assert.equal(view.line.text, 'Let me think about that for a second.', 'Home has a line to tap');
+    await new Promise((res) => setTimeout(res, 5));
+    assert.equal(sent.length, 0, 'no Telegram push from a lane he switched off');
+    // a skipped yesterday still repeats word for word
+    const yesterday = { date: '2026-12-09', kind: 'try', focusId: 'f1', title: 'Leave the silence.', line: 'An invented line from yesterday.', moment: 'x', why: 'y', returnOf: null, rehearse: null, refs: [], situation: null };
+    await seed({ growth: { focuses: [focus('f1', 'stand-silence', '2026-12-07')], skips: [{ id: 'k1', date: '2026-12-09', focusId: 'f1' }] }, daily: [yesterday] });
+    assert.equal((await gen(r)).lead.line, 'An invented line from yesterday.');
+    // no focus: nothing is written
+    await seed();
+    const none = await gen(r);
+    assert.equal(none.skipped, true);
+    assert.deepEqual((await L.readLeaderState()).daily, []);
+  } finally {
+    console.log = log;
+    await setLanePref('leader-daily', { enabled: true });
+  }
+});
