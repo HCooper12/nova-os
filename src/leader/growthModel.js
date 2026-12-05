@@ -281,8 +281,29 @@ export function rehearseModel(g) {
   };
 }
 
+/**
+ * The growth record as it stands today. A copy cached on another day (the
+ * phone offline next morning, the app left open overnight) keeps the focus,
+ * the rows and the look back, but drops that day's line, its tap, its skip
+ * and the ask answered that day: they were yesterday's, and shown as today's
+ * they would be false. The screen then shows its loading or offline state
+ * for today's line instead.
+ */
+export function forToday(g, now = new Date()) { // now: a Date, or today as 'YYYY-MM-DD'
+  if (!g || typeof g !== 'object' || !g.today) return g;
+  const today = localDay(now);
+  if (!today || g.today === today) return g;
+  let ask = g.ask || null;
+  if (ask?.askedToday) {
+    const { askedToday: _gone, ...rest } = ask;
+    ask = Object.keys(rest).length ? rest : null;
+  }
+  return { ...g, line: null, todayTry: null, skippedToday: false, ask };
+}
+
 /** The Home box (all three Home idioms): one face, the focus strand, its title and today's line. */
-export function boxFace(g, today = null) {
+export function boxFace(raw, today = null, now = new Date()) {
+  const g = forToday(raw, now);
   if (g) {
     const cap = capModel(g);
     if (cap?.kind === 'focus') {
@@ -292,8 +313,9 @@ export function boxFace(g, today = null) {
     }
     if (cap?.kind === 'proposal') return { strand: cap.strand, label: cap.sub, title: cap.title, line: null, foot: null, strandName: cap.strandName };
   }
-  // before the growth record has loaded: the daily lead carries the same title and line
-  if (today?.title && today.kind === 'try') {
+  // before the growth record has loaded: the daily lead carries the same
+  // title and line, when it is today's (a cached lead can be yesterday's)
+  if (today?.title && today.kind === 'try' && today.date === localDay(now)) {
     return { strand: isStrand(today.strand) ? today.strand : null, label: STRANDS[today.strand] || 'Leader', title: today.title, line: today.line ? `“${today.line}”` : null, foot: today.moment ? `Good moment: ${today.moment}` : null, strandName: STRANDS[today.strand] || null };
   }
   return null;

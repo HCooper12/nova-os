@@ -14,6 +14,7 @@ import { api, getConnection } from '../api.js';
 import { plainCause } from '../../server/lib/plainCause.js';
 import { depthOf } from '../edgeBack.js';
 import { fixtureKind, makeFixture, fixtureWrite } from './fixture.js';
+import { forToday, localDay } from './growthModel.js';
 
 const CALLS = {
   try: (c, b) => api.leaderGrowthTry(c, b.kind, b.note),
@@ -113,7 +114,13 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
     }
   }, [fx, load]);
 
-  return { g: st.g, error: st.error, ready: st.ready, fixture: fx, load, write, undo };
+  // a copy from another day (the seed cached by the app, or this screen left
+  // open overnight with no Mac) never shows that day's line, tap or answer
+  // as today's; the date is read each render, so midnight is enough
+  const day = localDay(new Date());
+  const g = useMemo(() => forToday(st.g, day), [st.g, day]);
+
+  return { g, error: st.error, ready: st.ready, fixture: fx, load, write, undo };
 }
 
 /* ---------------------------- the history levels ---------------------------- */

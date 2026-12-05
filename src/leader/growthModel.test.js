@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   words, wordsText, fanLine, strandRows, capModel, tryModel, askModel, feetModel, grewMost, styleChips,
-  lookBackModel, workModel, goneLine, rehearseModel, boxFace, monthWord, short,
+  lookBackModel, workModel, goneLine, rehearseModel, boxFace, monthWord, short, forToday,
 } from './growthModel.js';
 import { makeFixture, fixtureWrite } from './fixture.js';
 
@@ -159,15 +159,44 @@ test('the rehearsal set-up comes from today’s line and the focus, and is absen
 });
 
 test('the Home box: the focus strand, its title and today’s line; the proposal before a focus', () => {
-  const f = boxFace(month());
+  const f = boxFace(month(), null, NOW);
   assert.equal(f.strand, 'say');
   assert.equal(f.title, 'Say the hard thing early.');
   assert.equal(f.line, '“I\'d rather raise this now while it is still small.”');
-  assert.equal(boxFace(makeFixture('dayone', NOW)).label, 'The Leader suggests starting here');
-  assert.equal(boxFace(makeFixture('return', NOW)).title, 'Point first, then the reasons');
-  assert.equal(boxFace(null, { kind: 'try', title: 'T', line: 'L', strand: 'grow' }).strand, 'grow');
-  assert.equal(boxFace(null, { kind: 'idea', title: 'T' }), null);
-  assert.equal(boxFace(null, null), null);
+  assert.equal(boxFace(makeFixture('dayone', NOW), null, NOW).label, 'The Leader suggests starting here');
+  assert.equal(boxFace(makeFixture('return', NOW), null, NOW).title, 'Point first, then the reasons');
+  assert.equal(boxFace(null, { kind: 'try', date: '2026-12-06', title: 'T', line: 'L', strand: 'grow' }, NOW).strand, 'grow');
+  assert.equal(boxFace(null, { kind: 'idea', title: 'T' }, NOW), null);
+  assert.equal(boxFace(null, null, NOW), null);
+});
+
+test('a growth record cached yesterday never shows yesterday\'s line, tap or answer as today\'s', () => {
+  const g = month(); // read on 6 Dec
+  const tapped = { ...g, todayTry: { id: 'x', kind: 'landed', via: 'tap', reply: 'Invented reply.' }, skippedToday: true, ask: { askedToday: { id: 'a', question: 'Q?', answer: 'Invented answer.' } } };
+  const MORNING = new Date(2026, 11, 7, 7, 30); // next morning, offline
+  const next = forToday(tapped, MORNING);
+  assert.equal(next.line, null);
+  assert.equal(next.todayTry, null);
+  assert.equal(next.skippedToday, false);
+  assert.equal(next.ask, null);
+  assert.equal(next.focus, tapped.focus, 'the focus, rows and look back stay');
+  assert.equal(next.strands, tapped.strands);
+  assert.equal(tryModel(next), null, 'no line to try is drawn from yesterday');
+  assert.equal(askModel(next), null);
+  const box = boxFace(tapped, null, MORNING);
+  assert.equal(box.title, 'Say the hard thing early.');
+  assert.equal(box.line, null, 'the Home box drops yesterday\'s line');
+  assert.equal(box.foot, null);
+  // a due ask keeps its questions; only the answer of that day goes
+  const due = forToday({ ...g, ask: { due: true, questions: ['Q1?'], askedToday: { id: 'a', answer: 'x' } } }, MORNING);
+  assert.deepEqual(due.ask, { due: true, questions: ['Q1?'] });
+  // today's own copy is untouched; the day can be handed in as a date string
+  assert.equal(forToday(tapped, NOW), tapped);
+  assert.equal(forToday(tapped, '2026-12-06'), tapped);
+  assert.equal(forToday(tapped, '2026-12-07').line, null);
+  // and a cached daily lead from yesterday does not stand in either
+  assert.equal(boxFace(null, { kind: 'try', date: '2026-12-06', title: 'T', line: 'L', strand: 'grow' }, MORNING), null);
+  assert.equal(forToday(null, MORNING), null);
 });
 
 test('fixture writes undo exactly', () => {
@@ -191,4 +220,11 @@ test('"Asked today" is his local day: an answer before 10am AEST is today, not t
   const stamp = new Date(2026, 11, 6, 7, 30).toISOString();
   g.answers = [{ id: 'a9', question: 'What is one thing I should keep doing?', answer: 'Invented answer.', askedAt: stamp }];
   assert.equal(lookBackModel(g).answers[0].basis, 'Asked today: “What is one thing I should keep doing?”');
+});
+
+test('the hook hands every screen the record as it stands today', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('./useGrowth.js', import.meta.url), 'utf8');
+  assert.match(src, /const g = useMemo\(\(\) => forToday\(st\.g, day\), \[st\.g, day\]\);/);
+  assert.match(src, /return \{ g, error: st\.error/);
 });
