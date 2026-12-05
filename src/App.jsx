@@ -9210,6 +9210,8 @@ export default class App extends Component {
         ...this.turnNetFields(turn),
         // every snapshot that started between the ask leaving and the first sound (src/snapshotLog.js)
         ...this.turnSnapshotFields(turn),
+        // the thinking level the answer really ran at (the poll's `effort`, 5 Dec 2026)
+        ...(turn.effort ? { effort: turn.effort } : {}),
       });
       // the turn is over; what it held back may run (src/turnPhase.js)
       this.turnDone(turn);
@@ -9301,6 +9303,7 @@ export default class App extends Component {
       // local requests and takes ~200ms off the wait.
       intervalMs: 150,
       onProgress: (job) => {
+        if (turn && !turn.effort && job.effort) turn.effort = job.effort;   // for the receipt (postTurn)
         if (job.visuals) this.absorbVisuals(job.visuals);
         if (job.lookup) this.setState((s) => {
           if (JSON.stringify(s.askLookup) === JSON.stringify(job.lookup)) return null;
@@ -9363,6 +9366,7 @@ export default class App extends Component {
       },
       onReady: (job) => {
         if (turn && !turn.firstTextAt) turn.firstTextAt = Date.now();
+        if (turn && !turn.effort && job.effort) turn.effort = job.effort;
         const text = job.result.text;
         // the documents this reply filed: their cards draw at once
         rememberArtifacts(job.result.artifacts);

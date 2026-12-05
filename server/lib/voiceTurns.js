@@ -230,6 +230,13 @@ function snapFields(body) {
   return out;
 }
 export const SYNC_STORIES = new Set(['none', 'slices', 'snapshot', 'fallback']);
+// THE EFFORT THE ANSWER RAN AT (5 Dec 2026): the thinking level of the process
+// that wrote it, from the poll (job.effort). A spoken Leader turn runs one
+// step under his board, or at its kept process's level (claudeCode.js
+// leaderTurnEffort), so the board alone cannot say what a turn ran at. The
+// closed set is modelPrefs.js EFFORT_LEVELS (voiceTurns.test.js holds them
+// equal); anything else is left off.
+export const TURN_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 export const NET_FIELDS = [...NET_ONE_MS, ...NET_SUM_MS, ...NET_COUNTS, ...NET_BYTES, ...NET_WORDS, 'snapN', 'snapFullN', 'snapMaxMs', 'snapSumMs', 'snaps', 'sync', 'syncAborted'];
 export function netFields(body = {}) {
   const out = {};
@@ -288,6 +295,7 @@ export function turnRecord(body = {}, ua = '') {
     ...latency(body),
     ...netFields(body),
     ...(typeof body.lane === 'string' && body.lane ? { lane: body.lane.slice(0, 12) } : {}),
+    ...(TURN_EFFORTS.has(body.effort) ? { effort: body.effort } : {}),
     ...(typeof body.ackText === 'string' && body.ackText ? { ackText: body.ackText.slice(0, 60) } : {}),
     ...(typeof body.ackId === 'string' && body.ackId ? { ackId: body.ackId.slice(0, 40) } : {}),
     // WHERE HE WAS (src/where.js): the closed set only, so voice-latency can

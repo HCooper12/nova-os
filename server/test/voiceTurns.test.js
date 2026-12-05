@@ -285,3 +285,25 @@ test('the decode-deadline count is a bounded whole number and nothing else', () 
   assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 0 }).decodeDeadlineN, 0);
   for (const bad of [-1, 1.5, '2', 99999, null]) assert.ok(!('decodeDeadlineN' in turnRecord({ surface: 'ask', decodeDeadlineN: bad })), String(bad));
 });
+
+// THE EFFORT THE ANSWER RAN AT (5 Dec 2026): a spoken Leader turn runs one
+// step under his board, or at its kept process's level, so the receipt says
+// which; one closed word, the same set the model board offers.
+test('an ask row carries the effort its answer ran at, one closed word and nothing else', async () => {
+  const { TURN_EFFORTS } = await import('../lib/voiceTurns.js');
+  const { EFFORT_LEVELS } = await import('../lib/modelPrefs.js');
+  assert.deepEqual([...TURN_EFFORTS], EFFORT_LEVELS, 'the receipt and the board name the same levels');
+  for (const e of EFFORT_LEVELS) assert.equal(turnRecord({ surface: 'ask', lane: 'leader', effort: e }).effort, e);
+  for (const bad of ['extreme', 'LOW', '', null, 3, { level: 'low' }]) assert.ok(!('effort' in turnRecord({ surface: 'ask', effort: bad })), String(bad));
+  assert.ok(!('effort' in turnRecord({ surface: 'ask', lane: 'reflex' })), 'a reflex answer ran no model: nothing to say');
+  await appendTurn({ surface: 'ask', ms: 9900, heard: true, lane: 'leader', effort: 'low', firstAudioMs: 6100 }, 'Mozilla/5.0 (iPhone)');
+  assert.equal(readTurns().at(-1).effort, 'low');
+  // the path: the poll hands over job.effort (both shapes, the driving one
+  // too), the phone keeps the first it sees and posts it with the receipt
+  const route = await readFile(new URL('../routes/claudeCode.js', import.meta.url), 'utf8');
+  assert.match(route, /const effort = typeof job\.effort === 'string' \? job\.effort : null;/);
+  assert.equal((route.match(/, effort \}\);/g) || []).length, 2, 'both poll responses carry it');
+  const app = await readFile(new URL('../../src/App.jsx', import.meta.url), 'utf8');
+  assert.equal((app.match(/if \(turn && !turn\.effort && job\.effort\) turn\.effort = job\.effort;/g) || []).length, 2, 'from a partial or the finished answer');
+  assert.match(app, /\.\.\.\(turn\.effort \? \{ effort: turn\.effort \} : \{\}\),\n\s*\}\);\n\s*\/\/ the turn is over; what it held back may run/);
+});
