@@ -114,7 +114,17 @@ export function createTurnNet({ ring = createNetRing() } = {}) {
   let story = 'none';
   let deferred = 0;
   let aborted = false;
+  let deadlines = 0;
+  let clips = 0;
   return {
+    // A spoken clip of this turn finished its fetch and decode
+    // (App.fetchTtsEntry). `outcome` is 'deadline' when the decode was given
+    // up on (src/voicePacing.js decodeWithDeadline).
+    clip(kind, rec = {}) {
+      if (closed || (kind !== 'ack' && kind !== 'answer')) return;
+      clips += 1;
+      if (rec.outcome === 'deadline') deadlines += 1;
+    },
     request(kind, { url, t0, t1 } = {}) {
       if (closed || !NET_KINDS.includes(kind) || !fin(t0) || !fin(t1) || t1 < t0) return null;
       const call = { kind, url: normUrl(url), t0, t1, rtMs: r(t1 - t0), timing: null };
@@ -178,6 +188,7 @@ export function createTurnNet({ ring = createNetRing() } = {}) {
         }
       }
       if (ticks > 0) { out.stallMaxMs = r(stallMax); out.stallSumMs = r(stallSum); }
+      if (clips > 0) out.decodeDeadlineN = deadlines;
       out.sync = story;
       out.syncDeferred = deferred;
       if (aborted) out.syncAborted = true;

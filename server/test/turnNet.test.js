@@ -165,3 +165,21 @@ test('the hook\'s bridge reaches the bound instrument, and is a no-op unbound', 
   noteTurnRequest('tx', { url: TX, t0: 0, t1: 10 });
   assert.deepEqual(got, [['tx', 9]]);
 });
+
+// A DECODE HAS A DEADLINE (5 Dec 2026): the turn counts the clips whose
+// decode was given up on, answers and the ack alike.
+test('the receipt counts the decode deadlines of the turn, and says nothing before any clip', () => {
+  const none = createTurnNet();
+  assert.ok(!('decodeDeadlineN' in none.fields()), 'no clip, no count');
+  const net = createTurnNet();
+  net.clip('ack', { outcome: 'ok' });
+  net.clip('answer', { outcome: 'deadline' });
+  net.clip('answer', { outcome: 'failed' });
+  net.clip('answer', { outcome: 'deadline' });
+  net.clip('bogus', { outcome: 'deadline' });
+  assert.equal(net.fields().decodeDeadlineN, 2);
+  const closed = createTurnNet();
+  closed.fields();
+  closed.clip('answer', { outcome: 'deadline' });
+  assert.ok(!('decodeDeadlineN' in closed.fields()), 'a closed instrument takes nothing');
+});

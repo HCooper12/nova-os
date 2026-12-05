@@ -221,3 +221,9 @@ test('the latency script reads old rows and new rows, and prints the new columns
   assert.match(after.stdout, /fallback, 3 held, one called off/);
   assert.match(after.stdout, /2 ask\(s\)/, 'the old row still counts in the tables above');
 });
+
+test('the decode-deadline count is a bounded whole number and nothing else', () => {
+  assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 2 }).decodeDeadlineN, 2);
+  assert.equal(turnRecord({ surface: 'ask', decodeDeadlineN: 0 }).decodeDeadlineN, 0);
+  for (const bad of [-1, 1.5, '2', 99999, null]) assert.ok(!('decodeDeadlineN' in turnRecord({ surface: 'ask', decodeDeadlineN: bad })), String(bad));
+});

@@ -88,3 +88,41 @@ test('what a failed fetch does next', () => {
   assert.equal(ttsFailureAction({ status: 409 }, 1), 'give-up');
   assert.equal(ttsFailureAction({ status: 503 }, 2), 'give-up', 'one retry only');
 });
+
+// A DECODE HAS A DEADLINE (5 Dec 2026): a decode that never resolves must not
+// hold the queue, and a late one must not be handed back.
+import { decodeWithDeadline, DECODE_DEADLINE_MS } from '../../src/voicePacing.js';
+
+test('the deadline is 1.5 s', () => {
+  assert.equal(DECODE_DEADLINE_MS, 1500);
+});
+
+test('a decode that never resolves lets the queue move at the deadline, with no buffer', async () => {
+  const t0 = Date.now();
+  const r = await decodeWithDeadline(() => new Promise(() => {}), { ms: 40 });
+  assert.equal(r.buffer, null);
+  assert.equal(r.outcome, 'deadline');
+  assert.ok(Date.now() - t0 < 1000, 'released near the deadline');
+  assert.ok(r.ms >= 30 && r.ms < 500, `decode ms ${r.ms}`);
+});
+
+test('a decode that resolves after the deadline is ignored', async () => {
+  let late;
+  const slow = new Promise((res) => { late = res; });
+  const r = await decodeWithDeadline(() => slow, { ms: 20 });
+  assert.equal(r.outcome, 'deadline');
+  late({ duration: 1 });
+  await new Promise((res) => setTimeout(res, 10));
+  assert.equal(r.buffer, null, 'the late buffer never reaches the clip');
+});
+
+test('a decode in time returns its buffer; a throw is a failed decode, not a deadline', async () => {
+  const ok = await decodeWithDeadline(() => Promise.resolve({ duration: 2 }), { ms: 200 });
+  assert.equal(ok.outcome, 'ok');
+  assert.equal(ok.buffer.duration, 2);
+  const bad = await decodeWithDeadline(() => Promise.reject(new Error('EncodingError')), { ms: 200 });
+  assert.equal(bad.outcome, 'failed');
+  assert.equal(bad.buffer, null);
+  const thrown = await decodeWithDeadline(() => { throw new Error('no audio context'); }, { ms: 200 });
+  assert.equal(thrown.outcome, 'failed');
+});

@@ -136,3 +136,38 @@ export function resumeAt(said, next, spokenUpTo = String(said || '').length) {
   for (const m of b.slice(0, n).matchAll(/[.!?]["'”’)]*\s+|\n/g)) cut = m.index + m[0].length;
   return cut;
 }
+
+/**
+ * A DECODE HAS A DEADLINE (5 Dec 2026). On 4 Dec a spoken turn's clips were
+ * made by the Mac in 0.7 s and Nova's first word reached him about 20 s
+ * later: the phone's fetch or decode of a clip stalled, and decodeAudioData
+ * has no timeout of its own. The strict queue plays nothing past an
+ * unfinished head, so one stuck decode held every word behind it.
+ *
+ * `work()` is the whole decode (blob to samples). It is raced against `ms`.
+ * The result always settles, as { buffer, outcome, ms }:
+ *   outcome 'ok'        the samples, in time
+ *   outcome 'deadline'  no buffer: the clip plays through the <audio>
+ *                       element, which already covers a failed decode
+ *   outcome 'failed'    the decode threw: the same element path
+ * A decode that resolves AFTER the deadline is ignored: the clip was already
+ * released, and its late buffer is never handed back. Timers are handed in
+ * so a test can run without a clock.
+ */
+export const DECODE_DEADLINE_MS = 1500;
+export function decodeWithDeadline(work, { ms = DECODE_DEADLINE_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  const t0 = now();
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (buffer, outcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimer(timer);
+      resolve({ buffer, outcome, ms: Math.max(0, Math.round(now() - t0)) });
+    };
+    const timer = setTimer(() => settle(null, 'deadline'), ms);
+    let p;
+    try { p = Promise.resolve(work()); } catch { settle(null, 'failed'); return; }
+    p.then((buffer) => settle(buffer || null, buffer ? 'ok' : 'failed'), () => settle(null, 'failed'));
+  });
+}

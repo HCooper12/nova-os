@@ -20,7 +20,7 @@ import { replyDocument } from './novaStageFacts.js';
 import { streamShown, sameWidthTokens, rememberArtifacts, OPEN_EVENT } from './artifactClient.js';
 import { cutHeld, asksForRest, HELD_UNHEARD_LINE, budgetCut, spokenBudget } from './turnFold.js';
 import { greetDue, standsDown, notePresence } from './greetDue.js';
-import { firstClauseCut, artifactOpenerLine, ttsFetchesToStart, ttsFailureAction, resumeAt } from './voicePacing.js';
+import { firstClauseCut, artifactOpenerLine, ttsFetchesToStart, ttsFailureAction, resumeAt, decodeWithDeadline } from './voicePacing.js';
 import { toSpokenProse } from './spokenProse.js';
 import { UNDO_KEY, stashOf, usableUndo } from './chatUndo.js';
 import { forceLayout, degrees, GALAXY_MAX_NODES, zoomAt, panBy, recencyAlpha } from './galaxyLayout.js';
@@ -14099,6 +14099,8 @@ export default class App extends Component {
     // no-button reply window when the speaking ends
     if (onPlay) this.replyWorthy = true;
     const entry = { done: false, buffer: null, blob: null, onPlay, revealed: false, said: clean, stance, ack, onStart };
+    // this turn's instrument (src/turnNet.js): the clip's fetch and decode land on its receipt
+    entry.net = this.turnNet || null;
     (this.ttsQueue = this.ttsQueue || []).push(entry);
     this.beginSpeech(); // matched by endSpeech when the entry plays out or drops
     // A reply already committed to the browser voice does not go back to the
@@ -14136,7 +14138,12 @@ export default class App extends Component {
         // keep the blob EITHER WAY — the decoded buffer can only play through
         // the audio graph, and on iOS the graph is often suspended by then
         entry.blob = blob;
-        try { entry.buffer = await decodeSpeech(await blob.arrayBuffer()); } catch { /* element path covers it */ }
+        // A DECODE HAS A DEADLINE (5 Dec 2026): 1.5 s, then the clip is done
+        // with no buffer and plays through the <audio> element, as a failed
+        // decode already does. A decode that lands later is ignored.
+        const decoded = await decodeWithDeadline(async () => decodeSpeech(await blob.arrayBuffer()));
+        entry.buffer = decoded.buffer;
+        entry.net?.clip(entry.ack ? 'ack' : 'answer', { outcome: decoded.outcome });
         entry.fetchState = 'ok';
         entry.done = true;
       })

@@ -195,7 +195,7 @@ function latency(body) {
 // a guess. Rows from before 22 Nov carry none of them and read as before.
 const NET_ONE_MS = ['txRtMs', 'txNetMs', 'txConnectMs', 'txTlsMs', 'txTtfbMs', 'askRtMs', 'askNetMs', 'askConnectMs', 'askTlsMs', 'askTtfbMs', 'pollRtMaxMs', 'pollNetMaxMs', 'pollHeldMaxMs', 'pollConnectMaxMs', 'pollTtfbMaxMs', 'stallMaxMs'];
 const NET_SUM_MS = ['pollRtSumMs', 'pollHeldSumMs', 'stallSumMs'];
-const NET_COUNTS = ['pollN', 'pollNetN', 'pollConnectN', 'syncDeferred'];
+const NET_COUNTS = ['pollN', 'pollNetN', 'pollConnectN', 'syncDeferred', 'decodeDeadlineN'];
 export const SYNC_STORIES = new Set(['none', 'slices', 'snapshot', 'fallback']);
 export const NET_FIELDS = [...NET_ONE_MS, ...NET_SUM_MS, ...NET_COUNTS, 'sync', 'syncAborted'];
 export function netFields(body = {}) {
