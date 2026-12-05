@@ -359,3 +359,27 @@ test('the whole view: a focus running, today\'s line, a try, and no proposals', 
   assert.equal(v.skippedToday, false, 'a try outranks a skip');
   assert.equal(v.strands.say.length, 2);
 });
+
+test('after a mid-day switch, the old focus\'s try and skip are not the new line\'s', () => {
+  const s = state({
+    focuses: [{ ...focus('f1', 'say-early', '2026-12-01'), endedOn: '2026-12-06', endedHow: 'switched' }, { ...focus('f2', 'grow-ask', '2026-12-06'), at: '2026-12-06T03:00:00.000Z' }],
+    tries: [tri('t1', 'say', '2026-12-06', 'landed', { focusId: 'f1', receiptId: 'r-old' })],
+    skips: [{ id: 'k1', date: '2026-12-06', focusId: 'f1' }],
+  });
+  const leader = { daily: [{ date: '2026-12-06', kind: 'try', focusId: 'f2', title: 'Ask before you answer.', line: 'Invented new line.', moment: null, why: null, returnOf: null, rehearse: null, refs: [] }], profile: { struggles: [], working: [] } };
+  const v = G.growthView(s, leader, new Date(2026, 11, 6, 15));
+  assert.equal(v.focus.id, 'f2');
+  assert.equal(v.line.text, 'Invented new line.');
+  assert.equal(v.todayTry, null, 'the new line is untried; its Undo cannot reach the old focus\'s try');
+  assert.equal(v.skippedToday, false, 'the old focus\'s skip is not the new line\'s');
+  // a try at the new line is the try of the day
+  const tried = G.growthView({ ...s, tries: [...s.tries, tri('t2', 'grow', '2026-12-06', 'half', { focusId: 'f2', at: '2026-12-06T05:00:00.000Z' })] }, leader, new Date(2026, 11, 6, 15));
+  assert.equal(tried.todayTry.id, 't2');
+  // on a return day the try counts under the old focus, and is the line's own
+  const ret = state({
+    focuses: [{ ...focus('f0', 'say-point', '2026-10-01') }, focus('f2', 'grow-ask', '2026-12-01')],
+    tries: [tri('t3', 'say', '2026-12-06', 'flat', { focusId: 'f0' })],
+  });
+  const retLeader = { daily: [{ ...leader.daily[0], returnOf: { focusId: 'f0', title: 'Invented', strand: 'say', month: 'October' } }], profile: { struggles: [], working: [] } };
+  assert.equal(G.growthView(ret, retLeader, new Date(2026, 11, 6, 15)).todayTry.id, 't3');
+});

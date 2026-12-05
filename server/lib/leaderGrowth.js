@@ -616,8 +616,13 @@ export function growthView(state, leaderState, now = new Date()) {
   // has since switched away from is not shown
   const raw = todayLine(leaderState, today);
   const entry = raw && focus && !focus.done && raw.focusId === focus.id ? raw : null;
+  // the focus a try or a skip at today's line counts under (targetOf's rule):
+  // the line's own (the old focus on a return day), else the focus running.
+  // After a mid-day switch the old focus's try and skip belong to the old
+  // focus: the new line is untried, and its Undo cannot reach the old try.
+  const lineFocusId = entry ? (entry.returnOf?.focusId || entry.focusId) : (focus && !focus.done ? focus.id : null);
   const tries = arr(state?.tries);
-  const todayTry = tries.filter((t) => t.date === today && t.kind !== 'reh').pop() || null;
+  const todayTry = lineFocusId ? tries.filter((t) => t.date === today && t.kind !== 'reh' && t.focusId === lineFocusId).pop() || null : null;
   const { work, workHidden } = workList(leaderState, { today, refs: entry?.refs || [] });
   const exclude = focus && !focus.done ? [focus.catalogueId] : [];
   const lookBack = lookBackView(state, today);
@@ -648,7 +653,7 @@ export function growthView(state, leaderState, now = new Date()) {
       // the Leader's line back after a tap; a try told to Nova gets Nova's own answer
       reply: todayTry.via === 'tap' ? (entry?.replies?.[todayTry.kind] || TRY_REPLIES[todayTry.kind] || null) : null,
     } : null,
-    skippedToday: !todayTry && arr(state?.skips).some((s) => s.date === today),
+    skippedToday: !todayTry && !!lineFocusId && arr(state?.skips).some((s) => s.date === today && s.focusId === lineFocusId),
     strands: strandsView(state),
     ask: askView(state, today),
     answers: answersView(state),
@@ -847,18 +852,19 @@ async function undoTry(vaultPath, u) {
   return `took that ${gone.kind === 'reh' ? 'rehearsal' : 'try'} off your ${STRAND_NAMES[gone.strand]} row${u.replaced ? ', and put back the one it replaced' : ''}`;
 }
 
-// "Didn't get the chance". Once a day; the line keeps for tomorrow (the daily
-// lane repeats a skipped line, see leader.js).
+// "Didn't get the chance". Once a day for the line's focus (a focus started
+// mid-day has a line of its own); the line keeps for tomorrow (the daily lane
+// repeats a skipped line, see leader.js).
 export async function recordSkip(vaultPath, _body = {}, { now = new Date() } = {}) {
   const today = localDateISO(now);
   const at = now.toISOString();
   const receiptId = newId();
   const entry = todayLine(await readLeaderState(), today);
   const out = await updateGrowth((s) => {
-    const had = s.skips.find((k) => k.date === today);
-    if (had) return { had };
     const target = targetOf(s, entry, today);
     if (!target) throw refuse('there is no focus running, so there is nothing to skip');
+    const had = s.skips.find((k) => k.date === today && k.focusId === target.focus.id);
+    if (had) return { had };
     const strand = focusById(target.focus.catalogueId).strand;
     const r = { id: newId(), date: today, focusId: target.focus.id, strand, line: target.line, at, receiptId, logLine: logLines.skip(today, strand, target.line) };
     s.skips.push(r);

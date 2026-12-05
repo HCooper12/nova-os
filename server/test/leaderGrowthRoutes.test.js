@@ -277,3 +277,22 @@ test('a focus with tries under it cannot be undone out from under them', async (
   await assert.rejects(undoRecord(vault, f.body.receiptId), /counted under it/);
   assert.equal((await get()).focus.catalogueId, 'stand-silence');
 });
+
+test('after a mid-day switch the new line is untried and can be skipped; the old try stays the old focus\'s', async () => {
+  await reset();
+  await post('focus', { catalogueId: 'say-early' });
+  const t = await post('try', { kind: 'landed' });
+  const s1 = await post('skip');
+  const next = await post('focus', { catalogueId: 'grow-ask' });
+  assert.equal(next.body.growth.focus.catalogueId, 'grow-ask');
+  assert.equal(next.body.growth.todayTry, null, 'the old focus\'s try is not the new line\'s');
+  assert.equal(next.body.growth.skippedToday, false);
+  const s2 = await post('skip');
+  assert.notEqual(s2.body.unchanged, true, 'the new line has its own skip');
+  assert.notEqual(s2.body.receiptId, s1.body.receiptId);
+  assert.equal(s2.body.growth.skippedToday, true);
+  const one = await post('try', { kind: 'half' });
+  assert.equal(one.body.growth.todayTry.receiptId, one.body.receiptId);
+  assert.notEqual(one.body.growth.todayTry.receiptId, t.body.receiptId);
+  assert.equal((await G.readGrowth()).tries.filter((x) => x.kind !== 'reh').length, 2, 'both tries stand, one per focus');
+});
