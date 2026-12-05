@@ -317,9 +317,10 @@ export function RehearseBody({ data, onDone, onPage, mob, wide }) {
     setWhisper({ text: null });
     try {
       const conn = getConnection();
-      const r = await api.practiceRehearse(conn, { sessionId: sess.current.id, text: 'how am I doing', ask: true });
-      const res = await pollTurn(r.jobId);
-      const text = stripPracticeDirective(res.text || '');
+      // the hint comes back in the answer itself: there is no job to poll,
+      // and a partner turn still on its way keeps its own poller
+      const r = await api.practiceRehearse(conn, { sessionId: sess.current.id, ask: true });
+      const text = stripPracticeDirective(String(r?.hint || ''));
       setWhisper((w) => (w ? { ...w, text: text || 'He had nothing to add. Carry on.' } : w));
     } catch (e) {
       setWhisper((w) => (w ? { ...w, text: null, err: plainCause(e) } : w));
