@@ -64,6 +64,15 @@ export const STYLES = Object.freeze({
 });
 export const STYLE_KEYS = Object.freeze(Object.keys(STYLES));
 
+// The Leader's one-line reply after he taps how a try went. The daily line
+// asks the model for three replies fitted to the line; these are what code
+// says when it has none (an unusable reply, a failed call, a seeded line).
+export const TRY_REPLIES = Object.freeze({
+  landed: 'Good. Keep it in your pocket for the next one.',
+  half: 'Half counts. Try it a little earlier next time.',
+  flat: 'That is how it gets learned. Same line tomorrow.',
+});
+
 // Once a month he asks one person one question. These four, word for word;
 // the route refuses any other question.
 export const ASK_QUESTIONS = Object.freeze([

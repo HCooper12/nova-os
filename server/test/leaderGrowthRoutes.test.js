@@ -78,7 +78,12 @@ test('GET on Day one, then starting a focus files a receipt and Undo takes it ba
   assert.equal(body.queued, false);
   assert.equal(body.growth.focus.title, 'Say the hard thing early.');
   assert.equal(body.growth.focus.day, 1);
+  assert.deepEqual(body.growth.focus.moves, ['Name it in one sentence', 'Say why it matters', 'Ask what they see']);
   assert.deepEqual(body.growth.proposals, []);
+  // today's line is there at once: the seed, whenever it fits today
+  assert.equal(body.growth.line.text, "I'd rather raise this now while it is still small.");
+  assert.equal(body.growth.line.moment, 'whenever it fits today');
+  assert.equal(body.growth.line.rehearse, null);
   const rec = await getRecord(body.receiptId);
   assert.equal(rec.kind, 'leader-focus');
   assert.equal(rec.status, 'filed');
@@ -90,23 +95,36 @@ test('GET on Day one, then starting a focus files a receipt and Undo takes it ba
   assert.equal(again.status, 400, 'the focus he is already in');
 
   await undoRecord(vault, body.receiptId);
-  assert.equal((await get()).focus, null);
+  const undone = await get();
+  assert.equal(undone.focus, null);
+  assert.equal(undone.line, null, 'the seeded line goes with it');
+  assert.deepEqual((await readLeaderState()).daily, []);
   assert.deepEqual(await logLines(), []);
 });
 
-test('with a focus running, starting another queues it for the day after it ends', async () => {
+test('with a focus running, starting another switches at once; Undo puts the first back', async () => {
   await reset();
-  await post('focus', { catalogueId: 'say-early' });
+  const first = await post('focus', { catalogueId: 'say-early' });
   const next = await post('focus', { catalogueId: 'grow-ask' });
-  assert.equal(next.body.queued, true);
-  assert.equal(next.body.startsOn, G.addDays(today, 14));
-  assert.equal(next.body.growth.focus.catalogueId, 'say-early');
-  assert.equal(next.body.growth.upNext.catalogueId, 'grow-ask');
-  // a second pick replaces the first; Undo puts the first back
-  const other = await post('focus', { catalogueId: 'steer-call' });
-  assert.equal(other.body.growth.upNext.catalogueId, 'steer-call');
-  await undoRecord(vault, other.body.receiptId);
-  assert.equal((await get()).upNext.catalogueId, 'grow-ask');
+  assert.equal(next.status, 200);
+  assert.equal(next.body.queued, false);
+  assert.equal(next.body.switched, true);
+  assert.equal(next.body.startsOn, today);
+  assert.equal(next.body.growth.focus.catalogueId, 'grow-ask');
+  assert.equal(next.body.growth.focus.day, 1);
+  assert.equal(next.body.growth.line.text, 'What would you try first?');
+  const old = (await G.readGrowth()).focuses.find((f) => f.id === first.body.focusId);
+  assert.equal(old.endedOn, today);
+  assert.equal(old.endedHow, 'switched');
+  assert.match((await getRecord(next.body.receiptId)).text, /in place of Say the hard thing early\./);
+  await undoRecord(vault, next.body.receiptId);
+  const back = await get();
+  assert.equal(back.focus.catalogueId, 'say-early');
+  assert.equal(back.focus.done, false);
+  assert.equal(back.line.text, "I'd rather raise this now while it is still small.", 'the line it replaced is back');
+  const restored = (await G.readGrowth()).focuses.find((f) => f.id === first.body.focusId);
+  assert.equal(restored.endedOn, undefined);
+  assert.equal(restored.endedHow, undefined);
 });
 
 test('a try lands under its strand, a second try the same day replaces the first, Undo restores it', async () => {
@@ -125,6 +143,7 @@ test('a try lands under its strand, a second try the same day replaces the first
   assert.equal(one.body.growth.todayTry.kind, 'half');
   assert.equal(one.body.growth.todayTry.via, 'tap');
   assert.equal(one.body.growth.todayTry.receiptId, one.body.receiptId);
+  assert.equal(one.body.growth.todayTry.reply, 'Half counts. Try it a little earlier next time.');
   assert.equal(one.body.growth.strands.say.length, 1);
   assert.equal((await getRecord(one.body.receiptId)).kind, 'leader-try');
 

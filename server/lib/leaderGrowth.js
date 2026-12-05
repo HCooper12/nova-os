@@ -6,9 +6,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { backupFile } from './backup.js';
 import { localDateISO } from './localDate.js';
 import {
-  CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, STYLES, STYLE_KEYS, focusById,
+  CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, STYLES, STYLE_KEYS, TRY_REPLIES, focusById,
 } from './leaderFocus.js';
-import { readLeaderState, writeLeaderState } from './leader.js';
+import { readLeaderState, writeLeaderState, MOMENT_ANY } from './leader.js';
 
 // THE LEADER, BUILT AROUND HIS GROWTH (mockup 124, approved 6 Dec 2026;
 // design/LEADER-124-BUILD.md).
@@ -65,7 +65,8 @@ export const monthName = (iso) => MONTHS[parts(iso)[1] - 1] || null;
 export const EMPTY_GROWTH = () => ({
   guideSeen: false,
   guideSeenAt: null,
-  // { id, catalogueId, strand, startedOn, at, receiptId, logLine }
+  // { id, catalogueId, strand, startedOn, at, receiptId, logLine,
+  //   endedOn?, endedHow?: 'switched' }
   focuses: [],
   // { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId,
   //   strand, line, note, at, receiptId, logLine, who? }
@@ -175,9 +176,7 @@ export const KIND_WORDS = { landed: 'landed', half: 'half landed', flat: 'fell f
 
 // The log's wording, one place. Plain, dated, no model in it.
 export const logLines = {
-  focus: (date, f, startsOn = null) => (startsOn && startsOn !== date
-    ? `- ${date} · Chose the next focus: ${f.title} (${STRAND_NAMES[f.strand]}), starting ${startsOn}`
-    : `- ${date} · Started a focus: ${f.title} (${STRAND_NAMES[f.strand]}, ${FOCUS_DAYS} days)`),
+  focus: (date, f, from = null) => `- ${date} · Started a focus: ${f.title} (${STRAND_NAMES[f.strand]}, ${FOCUS_DAYS} days)${from ? `, in place of ${from}` : ''}`,
   try: (date, strand, kind, line, via, note) => {
     const what = line ? `tried "${flat(line, 200)}"` : 'tried the focus';
     const how = KIND_WORDS[kind] || kind;
@@ -204,15 +203,12 @@ export function currentFocusOf(state, today) {
   return started.length ? started[started.length - 1] : null;
 }
 
-// The focus chosen to start when the current one ends (the look back's
-// "Start it" while a focus is still running).
-export function queuedFocusOf(state, today) {
-  return sortedFocuses(state).find((f) => f.startedOn > today) || null;
-}
-
 export const focusDay = (f, today) => daysBetween(f.startedOn, today) + 1;
-export const focusEndsOn = (f) => addDays(f.startedOn, FOCUS_DAYS); // the first day after it
-export const focusDone = (f, today) => focusDay(f, today) > FOCUS_DAYS;
+// The day it stopped: the first day after its 14, or the day he switched
+// away from it (a switch ends the old focus at once, never queues the new).
+export const focusEndsOn = (f) => f.endedOn || addDays(f.startedOn, FOCUS_DAYS);
+export const focusDone = (f, today) => focusDay(f, today) > FOCUS_DAYS || (!!f.endedOn && f.endedOn <= today);
+const switchedAway = (f) => f.endedHow === 'switched';
 
 export function activeFocusOf(state, today) {
   const f = currentFocusOf(state, today);
@@ -238,13 +234,6 @@ export function focusView(state, today) {
   };
 }
 
-export function upNextView(state, today) {
-  const f = queuedFocusOf(state, today);
-  if (!f) return null;
-  const c = focusById(f.catalogueId);
-  return { id: f.id, catalogueId: c.id, strand: c.strand, title: c.title, startsOn: f.startedOn, receiptId: f.receiptId || null };
-}
-
 /* -------------------------------- proposals -------------------------------- */
 
 // How much each strand has been practised: every try and rehearsal counts.
@@ -255,10 +244,11 @@ export function practisedByStrand(state) {
 }
 
 // Catalogue ids of the focuses that have run their 14 days, with the day each
-// last ended.
+// last ended. One he switched away from was not finished.
 export function finishedFocuses(state, today) {
   const out = new Map();
   for (const f of sortedFocuses(state)) {
+    if (switchedAway(f)) continue;
     const ends = focusEndsOn(f);
     if (ends <= today) out.set(f.catalogueId, ends);
   }
@@ -349,7 +339,7 @@ export function pickReturn(state, today) {
   if (returns.some((r) => r.date < today && daysBetween(r.date, today) < RETURN_SPACING_DAYS)) return null;
   let best = null;
   for (const f of focuses) {
-    if (f.id === active.id || f.catalogueId === active.catalogueId) continue;
+    if (f.id === active.id || f.catalogueId === active.catalogueId || switchedAway(f)) continue;
     const ends = focusEndsOn(f);
     if (ends > today) continue;
     const mine = returns.filter((r) => r.focusId === f.id && r.date < today).map((r) => r.date).sort();
@@ -547,7 +537,7 @@ export function normaliseLookBack(raw, inputs, state, { today, now = new Date(),
   const then = quote(raw.thenId);
   const nowQ = quote(raw.nowId);
   const thenNow = then && nowQ && then.id !== nowQ.id && then.date <= nowQ.date
-    ? { then: { text: then.text, date: then.date }, now: { text: nowQ.text, date: nowQ.date } }
+    ? { then: { text: then.text, date: then.date, from: then.from }, now: { text: nowQ.text, date: nowQ.date, from: nowQ.from } }
     : null;
 
   const running = currentFocusOf(state, today);
@@ -622,19 +612,29 @@ export function todayLine(leaderState, today) {
 export function growthView(state, leaderState, now = new Date()) {
   const today = localDateISO(now);
   const focus = focusView(state, today);
-  const upNext = upNextView(state, today);
-  const entry = todayLine(leaderState, today);
+  // today's line is the running focus's own; a line left from a focus he
+  // has since switched away from is not shown
+  const raw = todayLine(leaderState, today);
+  const entry = raw && focus && !focus.done && raw.focusId === focus.id ? raw : null;
   const tries = arr(state?.tries);
   const todayTry = tries.filter((t) => t.date === today && t.kind !== 'reh').pop() || null;
   const { work, workHidden } = workList(leaderState, { today, refs: entry?.refs || [] });
-  const exclude = [focus && !focus.done ? focus.catalogueId : null, upNext?.catalogueId].filter(Boolean);
+  const exclude = focus && !focus.done ? [focus.catalogueId] : [];
+  const lookBack = lookBackView(state, today);
+  // proposals: on Day one, when the focus is done, and while a look back
+  // stands (its "Pick another"), with the look back's own pick first
+  let proposals = [];
+  if (!focus || focus.done || lookBack.id) {
+    proposals = proposalsFor(state, today, { exclude });
+    const first = lookBack.next && !exclude.includes(lookBack.next.catalogueId) ? focusById(lookBack.next.catalogueId) : null;
+    if (first) proposals = [proposalOf(first), ...proposals.filter((p) => p.catalogueId !== first.id)];
+  }
   return {
     ok: true,
     today,
     guideSeen: !!state?.guideSeen,
     focus,
-    upNext,
-    proposals: !focus || (focus.done && !upNext) ? proposalsFor(state, today, { exclude }) : [],
+    proposals,
     line: entry ? {
       date: entry.date,
       text: entry.line,
@@ -643,12 +643,16 @@ export function growthView(state, leaderState, now = new Date()) {
       returnOf: entry.returnOf || null,
       rehearse: entry.rehearse || null,
     } : null,
-    todayTry: todayTry ? { id: todayTry.id, kind: todayTry.kind, via: todayTry.via, at: todayTry.at, receiptId: todayTry.receiptId || null } : null,
+    todayTry: todayTry ? {
+      id: todayTry.id, kind: todayTry.kind, via: todayTry.via, at: todayTry.at, receiptId: todayTry.receiptId || null,
+      // the Leader's line back after a tap; a try told to Nova gets Nova's own answer
+      reply: todayTry.via === 'tap' ? (entry?.replies?.[todayTry.kind] || TRY_REPLIES[todayTry.kind] || null) : null,
+    } : null,
     skippedToday: !todayTry && arr(state?.skips).some((s) => s.date === today),
     strands: strandsView(state),
     ask: askView(state, today),
     answers: answersView(state),
-    lookBack: lookBackView(state, today),
+    lookBack,
     knownFor: state?.knownFor ? { text: state.knownFor.text, at: state.knownFor.at } : null,
     work,
     workHidden,
@@ -690,34 +694,57 @@ async function fileReceipt({ id, kind, text, destination = GROWTH_LOG_REL, undoD
   }
 }
 
-// THE FOCUS. With no focus running (Day one, or the last one done) it starts
-// today. With one running, it is queued to start the day after that one ends
-// (the look back's "Start it": "Starts when this focus ends"), replacing any
-// focus queued before it.
+// THE FOCUS. It starts today, always. With one running, that one ends today
+// as 'switched' (his call, 6 Dec: no queueing). Today's line is seeded at
+// once from the catalogue (the seed line, "whenever it fits today", the
+// fixed replies), so Home has a line the moment he starts; the daily lane
+// writes tomorrow's.
 export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Date() } = {}) {
   const c = focusById(catalogueId);
   if (!c) throw refuse('that is not a focus in the catalogue');
   const today = localDateISO(now);
   const at = now.toISOString();
   const receiptId = newId();
-  const { rec, replaced } = await updateGrowth((s) => {
+  const { rec, switched } = await updateGrowth((s) => {
     const active = activeFocusOf(s, today);
     if (active && active.catalogueId === c.id) throw refuse(`${c.title} is the focus you are in`);
-    const queued = queuedFocusOf(s, today);
-    const startedOn = active ? focusEndsOn(active) : today;
-    if (queued) s.focuses = s.focuses.filter((f) => f.id !== queued.id);
-    const r = { id: newId(), catalogueId: c.id, strand: c.strand, startedOn, at, receiptId, logLine: logLines.focus(today, c, startedOn) };
+    let sw = null;
+    if (active) {
+      sw = { id: active.id, title: focusById(active.catalogueId).title, endedOn: active.endedOn ?? null, endedHow: active.endedHow ?? null };
+      active.endedOn = today;
+      active.endedHow = 'switched';
+    }
+    const r = { id: newId(), catalogueId: c.id, strand: c.strand, startedOn: today, at, receiptId, logLine: logLines.focus(today, c, sw?.title || null) };
     s.focuses.push(r);
-    return { rec: r, replaced: queued || null };
+    return { rec: r, switched: sw };
   });
-  await safeLog(vaultPath, rec.logLine, { replaces: replaced?.logLine || null });
-  const queued = rec.startedOn > today;
+  const priorEntry = await seedTodayLine(rec, c, today, now);
+  await safeLog(vaultPath, rec.logLine);
   const filed = await fileReceipt({
     id: receiptId, kind: 'leader-focus', at,
-    text: queued ? `Your next focus, starting ${rec.startedOn}: ${c.title} (${STRAND_NAMES[c.strand]})` : `Your focus for the next ${FOCUS_DAYS} days: ${c.title} (${STRAND_NAMES[c.strand]})`,
-    undoData: { route: 'leader-focus', focusId: rec.id, replaced },
+    text: `Your focus for the next ${FOCUS_DAYS} days: ${c.title} (${STRAND_NAMES[c.strand]})${switched ? `, in place of ${switched.title}` : ''}`,
+    undoData: { route: 'leader-focus', focusId: rec.id, switched, priorEntry },
   });
-  return { ok: true, receiptId: filed, focusId: rec.id, catalogueId: c.id, startsOn: rec.startedOn, queued };
+  return { ok: true, receiptId: filed, focusId: rec.id, catalogueId: c.id, startsOn: today, queued: false, switched: !!switched };
+}
+
+// Today's line for a focus just started, written by code. Returns the entry
+// it replaced (a switch mid-day), so the undo can put it back.
+async function seedTodayLine(rec, c, today, now) {
+  try {
+    const state = await readLeaderState();
+    const prior = state.daily.find((d) => d.date === today) || null;
+    const entry = {
+      date: today, kind: 'try', focusId: rec.id, catalogueId: c.id, strand: c.strand, title: c.title,
+      line: c.seed, moment: MOMENT_ANY, why: c.about, rehearse: null, returnOf: null, refs: [],
+      replies: { ...TRY_REPLIES }, situation: null, seeded: true, createdAt: now.toISOString(),
+    };
+    state.daily = [...state.daily.filter((d) => d.date !== today), entry].slice(-90);
+    await writeLeaderState(state);
+    return prior;
+  } catch {
+    return null; // no line today; the daily lane writes one on its next pass
+  }
 }
 
 async function undoFocus(vaultPath, u) {
@@ -728,24 +755,40 @@ async function undoFocus(vaultPath, u) {
     const counted = s.tries.filter((t) => t.focusId === f.id).length;
     if (counted) throw refuse(`that focus has ${counted} ${counted === 1 ? 'try' : 'tries'} counted under it, so it stays`);
     s.focuses = s.focuses.filter((x) => x.id !== f.id);
-    if (u.replaced?.id && !s.focuses.some((x) => x.id === u.replaced.id)) s.focuses.push(u.replaced);
+    const back = u.switched?.id ? s.focuses.find((x) => x.id === u.switched.id) : null;
+    if (back) {
+      if (u.switched.endedOn) back.endedOn = u.switched.endedOn; else delete back.endedOn;
+      if (u.switched.endedHow) back.endedHow = u.switched.endedHow; else delete back.endedHow;
+    }
     gone = f;
     return focusById(f.catalogueId)?.title || 'that focus';
   });
   if (!gone) return 'that focus was already gone';
-  await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
-  return `took ${title} back off${u.replaced ? ', and put back the focus it replaced' : ''}`;
+  // the seeded line goes too, and the one it replaced comes back
+  try {
+    const state = await readLeaderState();
+    const day = localDateISO(new Date(gone.at));
+    const seeded = state.daily.find((d) => d.date === day && d.focusId === gone.id);
+    if (seeded) {
+      state.daily = state.daily.filter((d) => d !== seeded);
+      if (u.priorEntry && u.priorEntry.date === day) state.daily.push(u.priorEntry);
+      state.daily.sort((a, b) => a.date.localeCompare(b.date));
+      await writeLeaderState(state);
+    }
+  } catch { /* the focus is back as it was; a stale line is replaced tomorrow */ }
+  await safeUnlog(vaultPath, gone.logLine);
+  return `took ${title} back off${u.switched ? `, and ${u.switched.title} is your focus again` : ''}`;
 }
 
 // Where a try or a skip belongs: today's line names it (its own focus, or the
 // old focus on a return day); with no line yet, the focus running.
 function targetOf(s, entry, today) {
-  if (entry) {
+  const active = activeFocusOf(s, today);
+  if (entry && active && entry.focusId === active.id) {
     const id = entry.returnOf?.focusId || entry.focusId;
     const f = s.focuses.find((x) => x.id === id);
     if (f) return { focus: f, line: entry.line || null };
   }
-  const active = activeFocusOf(s, today);
   return active ? { focus: active, line: null } : null;
 }
 

@@ -77,13 +77,16 @@ test('a focus counts day N of 14 and is done on the fifteenth day', () => {
   assert.equal(G.activeFocusOf(s, '2026-12-15'), null);
 });
 
-test('a queued focus is up next until its day comes, then it is the focus', () => {
-  const s = state({ focuses: [focus('f1', 'say-early', '2026-12-01'), focus('f2', 'grow-ask', '2026-12-15')] });
-  assert.equal(G.focusView(s, '2026-12-10').catalogueId, 'say-early');
-  assert.equal(G.upNextView(s, '2026-12-10').startsOn, '2026-12-15');
-  assert.equal(G.focusView(s, '2026-12-15').catalogueId, 'grow-ask');
-  assert.equal(G.focusView(s, '2026-12-15').day, 1);
-  assert.equal(G.upNextView(s, '2026-12-15'), null);
+test('a focus he switched away from ends that day, and is neither finished nor brought back', () => {
+  const s = state({ focuses: [{ ...focus('f1', 'say-early', '2026-12-01'), endedOn: '2026-12-05', endedHow: 'switched' }, focus('f2', 'grow-ask', '2026-12-05')] });
+  assert.equal(G.focusView(s, '2026-12-05').catalogueId, 'grow-ask');
+  assert.equal(G.focusView(s, '2026-12-05').day, 1);
+  assert.equal(G.focusDone(s.focuses[0], '2026-12-05'), true);
+  assert.equal(G.focusEndsOn(s.focuses[0]), '2026-12-05');
+  const later = state({ focuses: [...s.focuses, focus('f3', 'steer-call', '2026-12-19')] });
+  assert.deepEqual([...G.finishedFocuses(later, '2027-01-01').keys()], ['grow-ask'], 'a switched focus was not finished');
+  assert.notEqual(G.pickReturn(later, '2026-12-28')?.focusId, 'f1', 'and does not come back');
+  assert.equal(G.pickReturn(later, '2026-12-28')?.focusId, 'f2');
 });
 
 /* ------------------------------- proposals --------------------------------- */
@@ -284,7 +287,7 @@ test('the vault log: created with its heading, newest first, a replaced line lea
 test('the log wording is plain, dated and carries no dash', () => {
   const all = [
     G.logLines.focus('2026-12-01', F.focusById('say-early')),
-    G.logLines.focus('2026-12-01', F.focusById('grow-ask'), '2026-12-15'),
+    G.logLines.focus('2026-12-01', F.focusById('grow-ask'), 'Say the hard thing early.'),
     G.logLines.try('2026-12-02', 'say', 'half', 'Invented line.', 'nova', 'invented note'),
     G.logLines.rehearsal('2026-12-02', 'say', 'your manager'),
     G.logLines.skip('2026-12-03', 'say', 'Invented line.'),
@@ -298,10 +301,23 @@ test('the log wording is plain, dated and carries no dash', () => {
     assert.ok(!/[\u2013\u2014]/.test(l), l);
   }
   assert.equal(all[2], '- 2026-12-02 · Communicating · tried "Invented line." · half landed (told Nova) · invented note');
-  assert.equal(all[1], '- 2026-12-01 · Chose the next focus: Ask before you answer. (Developing people), starting 2026-12-15');
+  assert.equal(all[1], '- 2026-12-01 · Started a focus: Ask before you answer. (Developing people, 14 days), in place of Say the hard thing early.');
 });
 
 /* --------------------------------- the view -------------------------------- */
+
+test('proposals stay filled while a look back stands, its own pick first, never the running focus', () => {
+  const s = state({
+    focuses: [focus('f1', 'say-early', '2026-11-20')],
+    lookBacks: [{ id: 'lb1', date: '2026-11-30', createdAt: '2026-11-30T07:00:00.000Z', sees: [], style: null, thenNow: null, next: { catalogueId: 'stand-steady', strand: 'stand', title: 'Stay steady when it heats up.' } }],
+  });
+  const v = G.growthView(s, { daily: [], profile: { struggles: [], working: [] } }, new Date(2026, 11, 1, 9));
+  assert.equal(v.focus.done, false);
+  assert.equal(v.proposals[0].catalogueId, 'stand-steady');
+  assert.ok(v.proposals.length >= 4);
+  assert.ok(!v.proposals.some((p) => p.catalogueId === 'say-early'));
+  assert.equal(new Set(v.proposals.map((p) => p.catalogueId)).size, v.proposals.length);
+});
 
 test('the whole view: Day one, before any focus', () => {
   const v = G.growthView(state(), { daily: [], profile: { struggles: [], working: [] } }, new Date(2026, 11, 6, 9));
@@ -332,6 +348,14 @@ test('the whole view: a focus running, today\'s line, a try, and no proposals', 
   assert.deepEqual(v.line, { date: '2026-12-06', text: 'Invented line.', moment: 'the invented standup', why: 'Invented why.', returnOf: null, rehearse: { who: 'your manager', want: 'Invented want.' } });
   assert.equal(v.todayTry.id, 't1', 'a rehearsal is not the try of the day');
   assert.equal(v.todayTry.receiptId, 'r9');
+  assert.equal(v.todayTry.reply, 'Half counts. Try it a little earlier next time.', 'the fixed reply when the line has none');
+  const fitted = G.growthView(s, { ...leader, daily: [{ ...leader.daily[0], replies: { landed: 'a', half: 'Invented half reply.', flat: 'c' } }] }, new Date(2026, 11, 6, 9));
+  assert.equal(fitted.todayTry.reply, 'Invented half reply.');
+  const told = G.growthView({ ...s, tries: [tri('t1', 'say', '2026-12-06', 'half', { via: 'nova' })] }, leader, new Date(2026, 11, 6, 9));
+  assert.equal(told.todayTry.reply, null, 'a try told to Nova gets no tap reply');
+  // a line left from a focus he switched away from is not shown
+  const other = G.growthView(s, { ...leader, daily: [{ ...leader.daily[0], focusId: 'gone' }] }, new Date(2026, 11, 6, 9));
+  assert.equal(other.line, null);
   assert.equal(v.skippedToday, false, 'a try outranks a skip');
   assert.equal(v.strands.say.length, 2);
 });

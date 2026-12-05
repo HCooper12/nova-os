@@ -88,7 +88,7 @@ test('code keeps what checks out: valid tags only, quotes verbatim, a real next 
   assert.deepEqual(e.style.counts, { telling: 1, pace: 0, coaching: 0, asking: 1, vision: 0, harmony: 2 });
   assert.equal(e.style.basis, 'From 4 tries');
   assert.equal(e.style.text, 'You keep the peace first.');
-  assert.deepEqual(e.thenNow, { then: { text: 'I apologised and it got argued.', date: '2026-11-03' }, now: { text: 'No, we cannot do the dock tonight.', date: '2026-11-12' } });
+  assert.deepEqual(e.thenNow, { then: { text: 'I apologised and it got argued.', date: '2026-11-03', from: 'note' }, now: { text: 'No, we cannot do the dock tonight.', date: '2026-11-12', from: 'rehearsal' } });
   assert.deepEqual(e.next, { catalogueId: 'stand-silence', strand: 'stand', title: 'Let the silence work.' });
   assert.equal(e.id, 'lb1');
   assert.equal(e.date, TODAY);
