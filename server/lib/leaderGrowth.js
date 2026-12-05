@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { localDateISO } from './localDate.js';
 import {
   CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, STYLES, STYLE_KEYS, TRY_REPLIES, focusById,
 } from './leaderFocus.js';
-import { readLeaderState, writeLeaderState, MOMENT_ANY } from './leader.js';
+import { readLeaderState, updateLeaderState, MOMENT_ANY } from './leader.js';
 
 // THE LEADER, BUILT AROUND HIS GROWTH (mockup 124, approved 6 Dec 2026;
 // design/LEADER-124-BUILD.md).
@@ -86,38 +86,67 @@ export const EMPTY_GROWTH = () => ({
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 
+// A file that cannot be read or parsed is never read as empty: the screen
+// would show Day one over his history, and the next write would wipe it. The
+// read throws (the GET says why), every write refuses, and the file is kept
+// as it is for him (or a backup) to mend.
+const unreadable = (cause) => Object.assign(
+  new Error(`leader-growth.json could not be read (${cause}), so nothing was written over it`),
+  { status: 503, unreadable: true },
+);
+let lastUnreadable = null;
+function logUnreadable(e) {
+  if (e.message === lastUnreadable) return;
+  lastUnreadable = e.message;
+  console.error(`leader growth: ${e.message}`);
+}
+
 export async function readGrowth() {
   if (!existsSync(STATE_PATH())) return EMPTY_GROWTH();
+  let raw;
   try {
-    const raw = JSON.parse(await readFile(STATE_PATH(), 'utf8'));
-    const base = EMPTY_GROWTH();
-    return {
-      ...base,
-      guideSeen: raw.guideSeen === true,
-      guideSeenAt: raw.guideSeenAt || null,
-      focuses: arr(raw.focuses),
-      tries: arr(raw.tries),
-      skips: arr(raw.skips),
-      returns: arr(raw.returns),
-      answers: arr(raw.answers),
-      lookBacks: arr(raw.lookBacks),
-      lookBackAttempt: raw.lookBackAttempt || null,
-      knownFor: raw.knownFor && typeof raw.knownFor === 'object' && raw.knownFor.text ? raw.knownFor : null,
-    };
-  } catch {
-    return EMPTY_GROWTH();
+    raw = JSON.parse(await readFile(STATE_PATH(), 'utf8'));
+  } catch (e) {
+    const err = unreadable(e.message);
+    logUnreadable(err);
+    throw err;
   }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    const err = unreadable('it does not hold an object');
+    logUnreadable(err);
+    throw err;
+  }
+  const base = EMPTY_GROWTH();
+  return {
+    ...base,
+    guideSeen: raw.guideSeen === true,
+    guideSeenAt: raw.guideSeenAt || null,
+    focuses: arr(raw.focuses),
+    tries: arr(raw.tries),
+    skips: arr(raw.skips),
+    returns: arr(raw.returns),
+    answers: arr(raw.answers),
+    lookBacks: arr(raw.lookBacks),
+    lookBackAttempt: raw.lookBackAttempt || null,
+    knownFor: raw.knownFor && typeof raw.knownFor === 'object' && raw.knownFor.text ? raw.knownFor : null,
+  };
 }
 
 async function writeGrowth(state) {
   await mkdir(dataRoot(), { recursive: true });
-  const tmp = `${STATE_PATH()}.tmp`;
-  await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
-  await rename(tmp, STATE_PATH());
+  const tmp = `${STATE_PATH()}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
+    await rename(tmp, STATE_PATH());
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
 }
 
 // Read, change, write, under one lock: two taps landing together cannot
-// clobber each other. `fn` may return a value, which is handed back.
+// clobber each other. `fn` may return a value, which is handed back. An
+// unreadable store throws before `fn` runs, so nothing is written over it.
 let lock = Promise.resolve();
 export function updateGrowth(fn) {
   const run = lock.catch(() => {}).then(async () => {
@@ -737,16 +766,16 @@ export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Da
 // it replaced (a switch mid-day), so the undo can put it back.
 async function seedTodayLine(rec, c, today, now) {
   try {
-    const state = await readLeaderState();
-    const prior = state.daily.find((d) => d.date === today) || null;
-    const entry = {
-      date: today, kind: 'try', focusId: rec.id, catalogueId: c.id, strand: c.strand, title: c.title,
-      line: c.seed, moment: MOMENT_ANY, why: c.about, rehearse: null, returnOf: null, refs: [],
-      replies: { ...TRY_REPLIES }, situation: null, seeded: true, createdAt: now.toISOString(),
-    };
-    state.daily = [...state.daily.filter((d) => d.date !== today), entry].slice(-90);
-    await writeLeaderState(state);
-    return prior;
+    return await updateLeaderState((state) => {
+      const prior = state.daily.find((d) => d.date === today) || null;
+      const entry = {
+        date: today, kind: 'try', focusId: rec.id, catalogueId: c.id, strand: c.strand, title: c.title,
+        line: c.seed, moment: MOMENT_ANY, why: c.about, rehearse: null, returnOf: null, refs: [],
+        replies: { ...TRY_REPLIES }, situation: null, seeded: true, createdAt: now.toISOString(),
+      };
+      state.daily = [...state.daily.filter((d) => d.date !== today), entry].slice(-90);
+      return prior;
+    });
   } catch {
     return null; // no line today; the daily lane writes one on its next pass
   }
@@ -771,15 +800,15 @@ async function undoFocus(vaultPath, u) {
   if (!gone) return 'that focus was already gone';
   // the seeded line goes too, and the one it replaced comes back
   try {
-    const state = await readLeaderState();
-    const day = localDateISO(new Date(gone.at));
-    const seeded = state.daily.find((d) => d.date === day && d.focusId === gone.id);
-    if (seeded) {
-      state.daily = state.daily.filter((d) => d !== seeded);
-      if (u.priorEntry && u.priorEntry.date === day) state.daily.push(u.priorEntry);
-      state.daily.sort((a, b) => a.date.localeCompare(b.date));
-      await writeLeaderState(state);
-    }
+    await updateLeaderState((state) => {
+      const day = localDateISO(new Date(gone.at));
+      const seeded = state.daily.find((d) => d.date === day && d.focusId === gone.id);
+      if (seeded) {
+        state.daily = state.daily.filter((d) => d !== seeded);
+        if (u.priorEntry && u.priorEntry.date === day) state.daily.push(u.priorEntry);
+        state.daily.sort((a, b) => a.date.localeCompare(b.date));
+      }
+    });
   } catch { /* the focus is back as it was; a stale line is replaced tomorrow */ }
   await safeUnlog(vaultPath, gone.logLine);
   return `took ${title} back off${u.switched ? `, and ${u.switched.title} is your focus again` : ''}`;
@@ -1027,17 +1056,18 @@ export async function markGuideSeen({ now = new Date() } = {}) {
 // Sorted resolves the item, Wrong removes it, both with an exact undo.
 export async function sortWork(vaultPath, { id, action } = {}, { now = new Date() } = {}) {
   if (!['sorted', 'wrong'].includes(action)) throw refuse('a work item is sorted or wrong');
-  const state = await readLeaderState();
-  let hit = null;
-  for (const list of ['struggles', 'working']) {
-    const i = state.profile[list].findIndex((x) => x && !x.resolvedAt && workItemId(list, x) === id);
-    if (i !== -1) { hit = { list, index: i, item: { ...state.profile[list][i] } }; break; }
-  }
-  if (!hit) throw refuse('the Leader is not holding that any more', 404);
   const at = now.toISOString();
-  if (action === 'sorted') state.profile[hit.list][hit.index].resolvedAt = at;
-  else state.profile[hit.list].splice(hit.index, 1);
-  await writeLeaderState(state);
+  const hit = await updateLeaderState((state) => {
+    let h = null;
+    for (const list of ['struggles', 'working']) {
+      const i = state.profile[list].findIndex((x) => x && !x.resolvedAt && workItemId(list, x) === id);
+      if (i !== -1) { h = { list, index: i, item: { ...state.profile[list][i] } }; break; }
+    }
+    if (!h) throw refuse('the Leader is not holding that any more', 404);
+    if (action === 'sorted') state.profile[h.list][h.index].resolvedAt = at;
+    else state.profile[h.list].splice(h.index, 1);
+    return h;
+  });
   const logLine = logLines.work(localDateISO(now), hit.item.text, action);
   await safeLog(vaultPath, logLine);
   const receiptId = newId();
@@ -1050,18 +1080,20 @@ export async function sortWork(vaultPath, { id, action } = {}, { now = new Date(
 }
 
 async function undoWork(vaultPath, u) {
-  const state = await readLeaderState();
-  const list = state.profile[u.list === 'working' ? 'working' : 'struggles'];
   const same = (x) => x && x.text === u.item?.text && x.at === u.item?.at;
-  if (u.action === 'sorted') {
-    const x = list.find(same);
-    if (!x) return 'that item is no longer on the Leader\'s list';
-    delete x.resolvedAt;
-  } else {
-    if (list.some(same)) return 'that item is already back';
-    list.splice(Math.min(Math.max(0, Number(u.index) || 0), list.length), 0, u.item);
-  }
-  await writeLeaderState(state);
+  const stop = await updateLeaderState((state) => {
+    const list = state.profile[u.list === 'working' ? 'working' : 'struggles'];
+    if (u.action === 'sorted') {
+      const x = list.find(same);
+      if (!x) return 'that item is no longer on the Leader\'s list';
+      delete x.resolvedAt;
+    } else {
+      if (list.some(same)) return 'that item is already back';
+      list.splice(Math.min(Math.max(0, Number(u.index) || 0), list.length), 0, u.item);
+    }
+    return null;
+  });
+  if (stop) return stop;
   await safeUnlog(vaultPath, u.logLine);
   return `put "${u.item?.text}" back on the Leader's list`;
 }

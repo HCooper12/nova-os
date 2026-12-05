@@ -1,8 +1,7 @@
 // THE LEADER'S GROWTH LOOP (mockup 124): the catalogue, the store, the vault
 // log and every pure rule. Temp data dir and temp vault BEFORE any import, so
 // nothing here can touch his live data. All content is invented.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -250,7 +249,7 @@ test('work news: heard is the latest stamp, fading at 15 to 21 quiet days, hidde
 
 /* ------------------------------ store and log ------------------------------ */
 
-test('the store round-trips under its lock and a corrupt file reads as empty', async () => {
+test('the store round-trips under its lock; a corrupt file is never read as empty or written over', async () => {
   const out = await Promise.all([
     G.updateGrowth((s) => { s.focuses.push(focus('f1', 'say-early', '2026-12-01')); return 1; }),
     G.updateGrowth((s) => { s.tries.push(tri('a', 'say', '2026-12-01')); return 2; }),
@@ -259,11 +258,15 @@ test('the store round-trips under its lock and a corrupt file reads as empty', a
   const s = await G.readGrowth();
   assert.equal(s.focuses.length, 1);
   assert.equal(s.tries.length, 1, 'two writes together, neither lost');
-  assert.ok(!existsSync(path.join(dataDir, 'leader-growth.json.tmp')));
+  assert.ok(!(await readdir(dataDir)).some((f) => f.endsWith('.tmp')), 'no tmp file left behind');
   const keep = await readFile(path.join(dataDir, 'leader-growth.json'), 'utf8');
   await writeFile(path.join(dataDir, 'leader-growth.json'), '{ not json', 'utf8');
-  assert.deepEqual(await G.readGrowth(), G.EMPTY_GROWTH());
+  await assert.rejects(G.readGrowth(), (e) => e.unreadable && /could not be read/.test(e.message));
+  await assert.rejects(G.updateGrowth((s) => { s.focuses = []; }), /could not be read/);
+  await assert.rejects(G.markGuideSeen(), /could not be read/);
+  assert.equal(await readFile(path.join(dataDir, 'leader-growth.json'), 'utf8'), '{ not json', 'the file is kept as it was');
   await writeFile(path.join(dataDir, 'leader-growth.json'), keep, 'utf8');
+  assert.equal((await G.readGrowth()).tries.length, 1);
 });
 
 test('the vault log: created with its heading, newest first, a replaced line leaves, undo puts it back', async () => {

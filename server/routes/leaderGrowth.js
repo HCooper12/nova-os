@@ -35,7 +35,7 @@ export function leaderGrowthRouter(vaultPath) {
   router.get('/leader/growth', async (req, res) => {
     try {
       res.json(await readGrowthView());
-    } catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+    } catch (err) { res.status(err.status || 500).json({ ok: false, error: err.message }); }
   });
 
   router.post('/leader/growth/focus', write((b) => startFocus(vaultPath, { catalogueId: b.catalogueId })));
