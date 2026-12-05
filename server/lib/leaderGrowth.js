@@ -781,37 +781,41 @@ async function seedTodayLine(rec, c, today, now) {
   }
 }
 
-async function undoFocus(vaultPath, u) {
+async function undoFocus(vaultPath, u, { now = new Date() } = {}) {
   let gone = null;
-  const title = await updateGrowth((s) => {
+  const out = await updateGrowth((s) => {
     const f = s.focuses.find((x) => x.id === u.focusId);
     if (!f) return null;
     const counted = s.tries.filter((t) => t.focusId === f.id).length;
     if (counted) throw refuse(`that focus has ${counted} ${counted === 1 ? 'try' : 'tries'} counted under it, so it stays`);
     s.focuses = s.focuses.filter((x) => x.id !== f.id);
+    s.returns = s.returns.filter((r) => r.focusId !== f.id);
     const back = u.switched?.id ? s.focuses.find((x) => x.id === u.switched.id) : null;
     if (back) {
       if (u.switched.endedOn) back.endedOn = u.switched.endedOn; else delete back.endedOn;
       if (u.switched.endedHow) back.endedHow = u.switched.endedHow; else delete back.endedHow;
     }
     gone = f;
-    return focusById(f.catalogueId)?.title || 'that focus';
+    // "X is your focus again" only when X is really there and running today
+    const again = back && activeFocusOf(s, localDateISO(now))?.id === back.id ? focusById(back.catalogueId)?.title || null : null;
+    return { title: focusById(f.catalogueId)?.title || 'that focus', again };
   });
   if (!gone) return 'that focus was already gone';
-  // the seeded line goes too, and the one it replaced comes back
+  // every line written for it goes too (the seeded one and any the daily lane
+  // wrote on later days), so the widget, the reminder, the brief and Nova's
+  // context stop quoting it; the line the seed replaced comes back
   try {
     await updateLeaderState((state) => {
-      const day = localDateISO(new Date(gone.at));
-      const seeded = state.daily.find((d) => d.date === day && d.focusId === gone.id);
-      if (seeded) {
-        state.daily = state.daily.filter((d) => d !== seeded);
-        if (u.priorEntry && u.priorEntry.date === day) state.daily.push(u.priorEntry);
-        state.daily.sort((a, b) => a.date.localeCompare(b.date));
-      }
+      const start = gone.startedOn || localDateISO(new Date(gone.at));
+      const its = (d) => d && d.date >= start && (d.focusId === gone.id || d.returnOf?.focusId === gone.id);
+      if (!state.daily.some(its)) return;
+      state.daily = state.daily.filter((d) => !its(d));
+      if (u.priorEntry && u.priorEntry.date === start && !state.daily.some((d) => d.date === start)) state.daily.push(u.priorEntry);
+      state.daily.sort((a, b) => a.date.localeCompare(b.date));
     });
-  } catch { /* the focus is back as it was; a stale line is replaced tomorrow */ }
+  } catch { /* the focus is back as it was; Home shows only the running focus's own line */ }
   await safeUnlog(vaultPath, gone.logLine);
-  return `took ${title} back off${u.switched ? `, and ${u.switched.title} is your focus again` : ''}`;
+  return `took ${out.title} back off${out.again ? `, and ${out.again} is your focus again` : ''}`;
 }
 
 // Where a try or a skip belongs: today's line names it (its own focus, or the

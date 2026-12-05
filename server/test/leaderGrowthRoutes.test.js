@@ -324,3 +324,36 @@ test('undoing an older verdict never wipes a newer one; in order, each undo puts
   assert.equal((await get()).lookBack.sees[0].verdict, null);
   assert.ok(!(await logLines()).some((l) => l.includes('Invented strength two.')));
 });
+
+test('undoing a focus days later takes every line written for it, and says who is back only when they are', async () => {
+  await reset();
+  const d = (n) => G.addDays(today, n);
+  const line = (date, focusId, text, extra = {}) => ({ date, kind: 'try', focusId, title: 'Invented', line: text, moment: 'whenever it fits today', why: 'Invented why.', returnOf: null, rehearse: null, refs: [], situation: null, ...extra });
+  await G.updateGrowth((s) => {
+    s.focuses.push({ id: 'fa', catalogueId: 'say-early', strand: 'say', startedOn: d(-5), at: `${d(-5)}T08:00:00.000Z`, endedOn: d(-3), endedHow: 'switched' });
+    s.focuses.push({ id: 'fb', catalogueId: 'grow-ask', strand: 'grow', startedOn: d(-3), at: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+    s.returns.push({ date: d(-1), focusId: 'fb' });
+  });
+  const priorEntry = line(d(-3), 'fa', 'Invented line for A on the switch day.');
+  await writeLeader({ daily: [
+    line(d(-4), 'fa', 'Invented line for A.'),
+    line(d(-3), 'fb', 'Invented seed for B.', { seeded: true }),
+    line(d(-2), 'fb', 'Invented day lane line for B.'),
+    line(d(-1), 'fb', 'Invented line on a return day.'),
+    line(today, 'fb', 'Invented line for B today.'),
+  ] });
+  const said = await G.undoGrowth(vault, { route: 'leader-focus', focusId: 'fb', switched: { id: 'fa', title: 'Say the hard thing early.', endedOn: null, endedHow: null }, priorEntry });
+  const daily = (await readLeaderState()).daily;
+  assert.deepEqual(daily.map((x) => [x.date, x.focusId]), [[d(-4), 'fa'], [d(-3), 'fa']], 'no line of the undone focus is left; the one its seed replaced is back');
+  assert.equal((await G.readGrowth()).returns.length, 0);
+  assert.equal(said, 'took Ask before you answer. back off, and Say the hard thing early. is your focus again');
+  assert.equal((await get()).focus.catalogueId, 'say-early');
+
+  // the focus it replaced is gone too: nothing is said about it
+  await G.updateGrowth((s) => { s.focuses.push({ id: 'fc', catalogueId: 'stand-silence', strand: 'stand', startedOn: today, at: new Date().toISOString() }); });
+  await writeLeader({ daily: [line(today, 'fc', 'Invented line for C.')] });
+  const lone = await G.undoGrowth(vault, { route: 'leader-focus', focusId: 'fc', switched: { id: 'no-such-focus', title: 'An invented old focus.', endedOn: null, endedHow: null }, priorEntry: null });
+  assert.ok(!/focus again/.test(lone), lone);
+  assert.ok(!/An invented old focus/.test(lone));
+  assert.deepEqual((await readLeaderState()).daily, []);
+});
