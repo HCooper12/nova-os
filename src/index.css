@@ -401,6 +401,9 @@ span.nv-count > span { display: inline !important; margin: 0 !important; }
      on something he proposed. Thinking is --nv-cy, listening the core's violet. */
   --nv-say:#50e4a8; --nv-say-rim:#96faf0; --nv-say-glow:#1ec88c; --nv-contest:#ff5460;
   --nv-or:#ffa257;   /* PRACTICE — the rehearsal hue (27 Sep 2026): stage warmth, one muscle, one colour */
+  /* THE LEADER'S FOUR STRANDS (mockup 124, 6 Dec 2026): one hue per part of
+     leading, the same hues his Leader page is printed in (src/leader/leader.css) */
+  --nv-lead-say:#ff5436; --nv-lead-grow:#b6ee3a; --nv-lead-steer:#35b8ff; --nv-lead-stand:#ffcf24;
   /* THE ISLAND (24 Sep 2026). Nova's notifications grow out of the Dynamic
      Island, so the card IS the island: hardware black in every theme, with
      its own ink. The hues it wears are the theme's, lifted toward white by
@@ -507,6 +510,7 @@ span.nv-count > span { display: inline !important; margin: 0 !important; }
   --nv-good:#1c7a3e;  /* 5.38:1 */  --nv-warn:#c9251c; /* 5.58:1 */
   --nv-say:#0b7f52; --nv-say-rim:#0a7a72; --nv-say-glow:#0b7f52; --nv-contest:#c9251c;   /* speaking and pushing back, for white */
   --nv-or:#b34f00;    /* 5.20:1 — the practice hue */
+  --nv-lead-say:#c23414; --nv-lead-grow:#477000; --nv-lead-steer:#006a9e; --nv-lead-stand:#806000;   /* the strands' text hues, for white */
   --nv-island-lift:45%;  /* the text-weight hues above are for WHITE; on the black island they sink */
   --nv-acc:#0060df; --nv-acc-bg:rgba(0,96,223,.1); --nv-acc-border:rgba(0,96,223,.35);
   --nv-well:rgba(120,120,128,.12); --nv-on-acc:#ffffff;

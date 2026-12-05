@@ -643,6 +643,22 @@ export const api = {
   leaderReflect: (conn, body) => post(conn, '/api/leader/reflect', body),
   // the seen mark: once, when he opens the Leader with that reply on top
   leaderSeen: (conn, id) => post(conn, '/api/leader/seen', { id }),
+  // THE LEADER, BUILT AROUND HIS GROWTH (mockup 124; design/LEADER-124-BUILD.md).
+  // One read for the whole screen; every write rides the inbox rails and
+  // returns a receiptId, undone with inboxUndo. The read carries the
+  // server's own sentence when it fails, so the screen can say the cause.
+  leaderGrowth: (conn) => callSaying(conn, '/api/leader/growth'),
+  leaderGrowthFocus: (conn, catalogueId) => post(conn, '/api/leader/growth/focus', { catalogueId }),
+  // kind landed | half | flat; note: what he said happened, in his words
+  leaderGrowthTry: (conn, kind, note) => post(conn, '/api/leader/growth/try', note ? { kind, note } : { kind }),
+  leaderGrowthSkip: (conn) => post(conn, '/api/leader/growth/skip', {}),
+  leaderGrowthAsk: (conn, question, answer) => post(conn, '/api/leader/growth/ask', { question, answer }),
+  // key strength | blind | style; verdict y | n | null; tell: what is wrong with it
+  leaderGrowthVerdict: (conn, body) => post(conn, '/api/leader/growth/verdict', body),
+  leaderGrowthKnown: (conn, text) => post(conn, '/api/leader/growth/known', { text }),
+  leaderGrowthGuideSeen: (conn) => post(conn, '/api/leader/growth/guide-seen', {}),
+  // action sorted | wrong
+  leaderGrowthWork: (conn, id, action) => post(conn, '/api/leader/growth/work', { id, action }),
   // PRACTICE — a skill he is rehearsing (server/lib/practice.js). Prepare and
   // rehearse both return at once: the model work runs on the server as a job
   // (prepare: poll `practice()` until `preparing` empties; rehearse: poll
@@ -650,6 +666,10 @@ export const api = {
   practice: (conn) => call(conn, '/api/practice'),
   practicePrepare: (conn, body) => post(conn, '/api/practice/prepare', body),
   practiceRehearse: (conn, body) => post(conn, '/api/practice/rehearse', body),
+  // A SCENE WITH NO PAGE (the Leader's Rehearse it first, mockup 124): the
+  // set-up travels as `adhoc` {who, want, pressure 0|1|2, moves[], focusId};
+  // its turns and its end go by sessionId like any other scene
+  practiceRehearseAdhoc: (conn, adhoc) => post(conn, '/api/practice/rehearse', { adhoc }),
   practiceStatus: (conn, slug, status) => post(conn, `/api/practice/skills/${encodeURIComponent(slug)}/status`, { status }),
   // THE DAILY REVIEW — the forgetting-curve queue (server/lib/conceptReview.js).
   // The pick lives on the server alone now; this is the only read.

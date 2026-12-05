@@ -1,0 +1,165 @@
+// THE LEADER'S DATA, READ AND WRITTEN (mockup 124; design/LEADER-124-BUILD.md).
+//
+// One read, GET /api/leader/growth, on open, on a long beat, and on his
+// return (iOS suspends timers in the background). Every write rides the
+// inbox rails and returns a receiptId; Undo is the existing inbox undo.
+// A write may show its result at once (the try's block lands while the
+// request is on the wire); a failure puts the record back as it was and
+// says why. The invented fixture (fixture.js) stands in for the server only
+// when asked for, and its writes never leave memory.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { api, getConnection } from '../api.js';
+import { plainCause } from '../../server/lib/plainCause.js';
+import { depthOf } from '../edgeBack.js';
+import { fixtureKind, makeFixture, fixtureWrite } from './fixture.js';
+
+const CALLS = {
+  try: (c, b) => api.leaderGrowthTry(c, b.kind, b.note),
+  skip: (c) => api.leaderGrowthSkip(c),
+  focus: (c, b) => api.leaderGrowthFocus(c, b.catalogueId),
+  ask: (c, b) => api.leaderGrowthAsk(c, b.question, b.answer),
+  verdict: (c, b) => api.leaderGrowthVerdict(c, b),
+  known: (c, b) => api.leaderGrowthKnown(c, b.text),
+  'guide-seen': (c) => api.leaderGrowthGuideSeen(c),
+  work: (c, b) => api.leaderGrowthWork(c, b.id, b.action),
+};
+
+export function useGrowth({ seed = null, onLanded = null } = {}) {
+  const fx = useMemo(fixtureKind, []);
+  const [st, setSt] = useState(() => (fx
+    ? { g: makeFixture(fx), error: null, ready: true }
+    : { g: seed || null, error: null, ready: !!seed }));
+  const gRef = useRef(st.g);
+  gRef.current = st.g;
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
+  const undos = useRef(new Map());
+  const inFlight = useRef(null);
+
+  const load = useCallback(async () => {
+    if (fx) return gRef.current;
+    const conn = getConnection();
+    if (!conn) { setSt((s) => ({ ...s, ready: true, error: s.g ? null : 'none' })); return null; }
+    if (inFlight.current) return inFlight.current;
+    const p = api.leaderGrowth(conn).then((g) => {
+      setSt({ g, error: null, ready: true });
+      landed.current?.(g);
+      return g;
+    }).catch((e) => {
+      setSt((s) => ({ ...s, ready: true, error: plainCause(e) }));
+      return null;
+    }).finally(() => { inFlight.current = null; });
+    inFlight.current = p;
+    return p;
+  }, [fx]);
+
+  useEffect(() => {
+    if (fx) return undefined;
+    load();
+    const onVis = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onVis);
+    const t = setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 60_000);
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); clearInterval(t); };
+  }, [fx, load]);
+
+  /** A write: `shown` (optional) is the record as it will be, drawn at once. */
+  const write = useCallback(async (route, body = {}, shown = null) => {
+    if (fx) {
+      const { next, receiptId, undo } = fixtureWrite(gRef.current, route, body);
+      if (undo) undos.current.set(receiptId, undo);
+      gRef.current = next;
+      setSt((s) => ({ ...s, g: next }));
+      return { ok: true, receiptId, said: next.todayTry?.reply || null };
+    }
+    const conn = getConnection();
+    if (!conn) throw new Error('Offline. Requires Mac connection.');
+    const before = gRef.current;
+    if (shown && before) { const g = shown(before); gRef.current = g; setSt((s) => ({ ...s, g })); }
+    try {
+      const r = await CALLS[route](conn, body);
+      await load();
+      return r || { ok: true };
+    } catch (e) {
+      if (shown) { gRef.current = before; setSt((s) => ({ ...s, g: before })); }
+      throw new Error(plainCause(e));
+    }
+  }, [fx, load]);
+
+  /** Undo, where it happened: the receipt's own inbox undo (the exact reversal). */
+  const undo = useCallback(async (receiptId, shown = null) => {
+    if (!receiptId) return;
+    if (fx) {
+      const u = undos.current.get(receiptId);
+      if (!u) return;
+      undos.current.delete(receiptId);
+      const g = u(gRef.current);
+      gRef.current = g;
+      setSt((s) => ({ ...s, g }));
+      return;
+    }
+    const conn = getConnection();
+    if (!conn) throw new Error('Offline. Requires Mac connection.');
+    const before = gRef.current;
+    if (shown && before) { const g = shown(before); gRef.current = g; setSt((s) => ({ ...s, g })); }
+    try {
+      await api.inboxUndo(conn, receiptId);
+      await load();
+    } catch (e) {
+      if (shown) { gRef.current = before; setSt((s) => ({ ...s, g: before })); }
+      throw new Error(plainCause(e));
+    }
+  }, [fx, load]);
+
+  return { g: st.g, error: st.error, ready: st.ready, fixture: fx, load, write, undo };
+}
+
+/* ---------------------------- the history levels ---------------------------- */
+
+// Every page and sheet over the Leader's Home is a history level of its own,
+// so the back swipe (src/edgeBack.js) and iOS's own swipe close the top one.
+// The stack rides on the entry: Back pops it, Forward brings it back.
+const KEY = 'leaderStack';
+export const PAGES = ['guide', 'rehearse', 'back', 'work'];
+const readStack = () => {
+  try { const s = window.history.state?.[KEY]; return Array.isArray(s) ? s.filter((x) => typeof x === 'string') : []; } catch { return []; }
+};
+
+export function useLeaderNav() {
+  // a reload on a sheet's entry reopens the page under it, not the sheet
+  const [stack, setStack] = useState(() => readStack().filter((x) => PAGES.includes(x)));
+  useEffect(() => {
+    const on = () => setStack(readStack());
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
+  }, []);
+  const push = useCallback((layer) => {
+    const cur = readStack();
+    if (cur[cur.length - 1] === layer) { setStack(cur); return; }
+    const next = [...cur, layer];
+    try { window.history.pushState({ novaDepth: depthOf(window.history.state) + 1, novaView: 'leader', [KEY]: next }, ''); } catch { /* sandboxed */ }
+    setStack(next);
+  }, []);
+  const back = useCallback(() => {
+    if (readStack().length) window.history.back();
+    else setStack([]);
+  }, []);
+  return useMemo(() => ({ stack, push, back }), [stack, push, back]);
+}
+
+/** A layer that plays its own exit: kept mounted until it says it is gone. */
+export function usePresence(open) {
+  const [mounted, setMounted] = useState(open);
+  const [prev, setPrev] = useState(open);
+  if (open !== prev) { setPrev(open); if (open) setMounted(true); }
+  const gone = useCallback(() => setMounted(false), []);
+  return { mounted: mounted || open, closing: !open && mounted, gone };
+}
+
+/** Overlays render at the body, so nothing under <main> can clip or transform them. */
+export function Layer({ children }) {
+  if (typeof document === 'undefined') return null;
+  return createPortal(children, document.body);
+}
