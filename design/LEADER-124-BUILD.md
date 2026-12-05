@@ -83,38 +83,96 @@ white uses the `-t` variants (#c23414, #477000, #006a9e, #806000, #b42c6c).
 
 ## API contract (server and client build against this)
 
+As built on the server branch (6 Dec 2026, after the client's seven asks).
+Everything below is what the server sends; fields marked "added" are beyond
+the first draft of this contract.
+
 `GET /api/leader/growth`
 ```
 { ok, today,
   guideSeen: bool,
-  focus: null | { id, catalogueId, strand, title, about, day, of: 14, startedAt, done },
-  proposals: [{ catalogueId, strand, title, about }],      // non-empty when focus is null or done; [0] is the suggestion
-  line: null | { date, text, moment, why,
+  focus: null | { id, catalogueId, strand, title, about,
+                  moves: [string],                         // added: the catalogue moves
+                  day, of: 14, startedAt: 'YYYY-MM-DD', done },
+  proposals: [{ catalogueId, strand, title, about }],      // non-empty when focus is null, done, or a look back
+                                                           // stands (its Pick another); [0] is the suggestion
+                                                           // (the look back's next when there is one); never
+                                                           // the running focus
+  line: null | { date, text, moment, why,                  // only the running focus's own line
                  returnOf: null | { focusId, title, strand, month },
                  rehearse: null | { who, want } },
-  todayTry: null | { id, kind, via, at, receiptId },
+  todayTry: null | { id, kind, via, at, receiptId,
+                     reply: null | string },               // added: the Leader's line back after a TAP
+                                                           // (nova and rehearsal tries get null)
   skippedToday: bool,
-  strands: { say: [try], grow: [try], steer: [try], stand: [try] },   // try = { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId }
+  strands: { say: [try], grow: [try], steer: [try], stand: [try] },   // try = { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId }, oldest first
   ask: null | { due: true, questions: [string x4] } | { askedToday: { id, question, answer, receiptId } },
-  answers: [{ id, question, answer, askedAt }],
-  lookBack: { due: false, nextOn } | { id, date, knownFor, thenNow: null | { then: {text, date}, now: {text, date} },
+  answers: [{ id, question, answer, askedAt }],            // newest first
+  lookBack: { due: bool, nextOn: null | 'YYYY-MM-DD' }
+          | { id, date, knownFor,
+              thenNow: null | { then: { text, date, from: 'note'|'rehearsal' },   // added: from
+                                now:  { text, date, from: 'note'|'rehearsal' } },
               sees: [{ key: 'strength'|'blind', text, basis, verdict: null|'y'|'n' }],
               style: null | { counts: { telling, pace, coaching, asking, vision, harmony }, text, basis, verdict },
-              next: { catalogueId, strand, title } },
+              next: { catalogueId, strand, title },
+              nextOn },                                    // added: when the next look back comes
   knownFor: null | { text, at },
   work: [{ id, text, heardAt, ageDays, fading, usedToday }],
   workHidden: n }
 ```
-Writes (each returns `{ ok, receiptId, ... }`; Undo = existing inbox undo):
-- `POST /api/leader/growth/focus {catalogueId}`
-- `POST /api/leader/growth/try {kind, note?}` (kind landed|half|flat)
-- `POST /api/leader/growth/skip {}`
-- `POST /api/leader/growth/ask {question, answer}`
-- `POST /api/leader/growth/verdict {lookBackId, key: strength|blind|style, verdict: y|n|null, tell?}`
-- `POST /api/leader/growth/known {text}`
-- `POST /api/leader/growth/guide-seen {}`
-- `POST /api/leader/growth/work {id, action: sorted|wrong}`
-- `POST /api/practice/rehearse` gains `adhoc` (decision 7).
+Writes. Each returns `{ ok, receiptId, ..., growth }`, where `growth` is the
+whole GET view after the write (added), so the screen redraws from one
+answer. A refusal is `{ ok: false, error }` with 400 (or 404 for a missing
+look back or work item). Undo is the existing inbox undo,
+`POST /api/inbox/:receiptId/undo`.
+- `POST /api/leader/growth/focus {catalogueId}`: always starts today and
+  returns `{ focusId, catalogueId, startsOn, queued: false, switched }`. A
+  running focus ends today as `switched` (no queueing). Today's line is
+  seeded at once: the catalogue's seed line, moment "whenever it fits
+  today", no rehearse, the fixed replies. Undo puts back the focus it
+  replaced and the line it replaced; it is refused once tries are counted
+  under the new focus.
+- `POST /api/leader/growth/try {kind, note?}` (kind landed|half|flat):
+  `{ tryId, strand, kind, focusId, replaced, said }`. A second try at the
+  same line the same day replaces the first; on a return day it counts
+  under the old focus's strand.
+- `POST /api/leader/growth/skip {}`: `{ skipId }`; once a day (a second
+  answers `{ unchanged: true }` with the first receipt). A skipped day's
+  line comes back word for word the next day.
+- `POST /api/leader/growth/ask {question, answer}`: only the four
+  questions; `{ answerId }`.
+- `POST /api/leader/growth/verdict {lookBackId, key: strength|blind|style, verdict: y|n|null, tell?}`: `{ verdict }`.
+- `POST /api/leader/growth/known {text}`: `{ knownFor }`.
+- `POST /api/leader/growth/guide-seen {}`: `{ ok }`, no receipt.
+- `POST /api/leader/growth/work {id, action: sorted|wrong}`: `{ id, action }`.
+- `POST /api/practice/rehearse`:
+  - `adhoc {who, want, pressure 0|1|2, moves[], focusId}` with no slug
+    starts a scene: `{ jobId, sessionId, scene: { ..., adhoc: true, focusId, pressure } }`.
+    Empty moves take the focus's catalogue moves; no focusId takes the
+    running focus.
+  - `{sessionId, retry: true, text}`: his retake of his last line. The old
+    line (and the partner's answer to it) stays in the transcript flagged
+    `taken`; the new turn is flagged `retake`; the partner answers the new
+    line. Returns `{ jobId, sessionId, scene, retake: true }`.
+  - `{sessionId, ask: true}`: `{ sessionId, hint }`, one hint of at most 20
+    words, the scene untouched (no turn, no partner line).
+  - The ad hoc debrief's job result: `{ text, sessionId, debrief: { landed,
+    missed: [{ move, instead, source: null }], best, why, held, work,
+    next: null, notes }, record: { id }, document, growth: null | { tryId,
+    strand, receiptId, said }, tryReceiptId, sceneOver }`. One
+    practice-session record carries both the debrief and the `reh` block;
+    its Undo takes both back.
+
+Also on the server, for the client and Nova:
+- Verb `leader.try {kind: landed|half|flat, note?}` (tier act): `said`
+  "Counted under Communicating, landed.", receipt destination "Counted as a
+  try: Communicating, landed.", one act receipt that the try points at.
+- The Leader chat turn result carries `reflected.receiptId`.
+- `GET /api/leader` sends `situation: null` and `question: null`.
+- The `leader.json` daily entry: `{ date, kind: 'try', focusId, catalogueId,
+  strand, title, line, moment, why, rehearse, returnOf, refs, replies:
+  { landed, half, flat }, situation: null, repeatOf?, fallback?, seeded?,
+  createdAt }`.
 
 ## Order of work
 
