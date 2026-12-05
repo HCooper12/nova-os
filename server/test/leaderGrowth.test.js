@@ -386,3 +386,10 @@ test('after a mid-day switch, the old focus\'s try and skip are not the new line
   const retLeader = { daily: [{ ...leader.daily[0], returnOf: { focusId: 'f0', title: 'Invented', strand: 'say', month: 'October' } }], profile: { struggles: [], working: [] } };
   assert.equal(G.growthView(ret, retLeader, new Date(2026, 11, 6, 15)).todayTry.id, 't3');
 });
+
+test('the answers carry the local day he asked, beside the UTC stamp', () => {
+  const s = state({ answers: [{ id: 'a1', question: F.ASK_QUESTIONS[0], answer: 'Invented.', date: '2026-12-06', askedAt: '2026-12-05T21:30:00.000Z' }] });
+  assert.deepEqual(G.answersView(s), [{ id: 'a1', question: F.ASK_QUESTIONS[0], answer: 'Invented.', askedAt: '2026-12-05T21:30:00.000Z', date: '2026-12-06' }]);
+  const old = state({ answers: [{ id: 'a2', question: F.ASK_QUESTIONS[0], answer: 'Invented.', askedAt: new Date(2026, 11, 6, 7, 30).toISOString() }] });
+  assert.equal(G.answersView(old)[0].date, '2026-12-06', 'a record with no date takes its local day');
+});

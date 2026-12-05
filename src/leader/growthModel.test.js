@@ -179,3 +179,16 @@ test('fixture writes undo exactly', () => {
   assert.equal(workModel(w.next).rows.length, 3);
   assert.equal(workModel(w.undo(w.next)).rows.length, 4);
 });
+
+test('"Asked today" is his local day: an answer before 10am AEST is today, not the UTC yesterday', () => {
+  const g = { ...month(), today: '2026-12-06' };
+  // 07:30 on 6 Dec in Brisbane is 21:30 on 5 Dec in UTC; the server sends the local date
+  g.answers = [{ id: 'a9', question: 'What is one thing I should keep doing?', answer: 'Invented answer.', askedAt: '2026-12-05T21:30:00.000Z', date: '2026-12-06' }];
+  assert.equal(lookBackModel(g).answers[0].basis, 'Asked today: “What is one thing I should keep doing?”');
+  g.answers = [{ ...g.answers[0], date: '2026-12-04' }];
+  assert.equal(lookBackModel(g).answers[0].basis, 'Asked 4 Dec: “What is one thing I should keep doing?”');
+  // an older server sent only the stamp: its local day, never its UTC date
+  const stamp = new Date(2026, 11, 6, 7, 30).toISOString();
+  g.answers = [{ id: 'a9', question: 'What is one thing I should keep doing?', answer: 'Invented answer.', askedAt: stamp }];
+  assert.equal(lookBackModel(g).answers[0].basis, 'Asked today: “What is one thing I should keep doing?”');
+});

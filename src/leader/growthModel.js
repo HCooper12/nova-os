@@ -47,6 +47,13 @@ export function daysBetween(a, b) {
   if (!x || !y) return null;
   return Math.round((y - x) / DAY);
 }
+/** The local calendar day of a date or a UTC stamp, as 'YYYY-MM-DD' (a stamp's own first ten characters are its UTC date). */
+export function localDay(s) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return String(s);
+  const d = new Date(s);
+  if (!s || !Number.isFinite(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 /** The mockup's short date: "15 Nov". */
 export function short(s) {
   const d = dayOf(s);
@@ -217,8 +224,10 @@ export function lookBackModel(g) {
   const st = lb.style || null;
   const today = g.today;
   const answers = (g.answers || []).filter((a) => a && a.answer).slice().sort((a, b) => (a.askedAt < b.askedAt ? 1 : -1)).map((a) => {
-    const d = daysBetween(a.askedAt, today);
-    return { id: a.id, quoted: `“${a.answer}”`, basis: `Asked ${d === 0 ? 'today' : short(a.askedAt)}: “${a.question}”` };
+    // the server's local day; an older server sent only the UTC stamp
+    const on = a.date || localDay(a.askedAt);
+    const d = daysBetween(on, today);
+    return { id: a.id, quoted: `“${a.answer}”`, basis: `Asked ${d === 0 ? 'today' : short(on)}: “${a.question}”` };
   });
   const nexts = [];
   if (lb.next && isStrand(lb.next.strand)) nexts.push(lb.next);

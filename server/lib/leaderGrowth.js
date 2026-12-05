@@ -336,9 +336,11 @@ export function askView(state, today) {
   return { due: true, questions: [...ASK_QUESTIONS] };
 }
 
+// `date` is the local day he asked (askedAt is a UTC stamp: before 10:00 in
+// AEST its own date is yesterday's), so the screen says "Asked today" truly.
 export const answersView = (state) => [...arr(state?.answers)]
   .sort((a, b) => String(b.askedAt).localeCompare(String(a.askedAt)))
-  .map((a) => ({ id: a.id, question: a.question, answer: a.answer, askedAt: a.askedAt }));
+  .map((a) => ({ id: a.id, question: a.question, answer: a.answer, askedAt: a.askedAt, date: a.date || (a.askedAt ? localDateISO(new Date(a.askedAt)) : null) }));
 
 /* ------------------------------- return days ------------------------------- */
 
