@@ -791,6 +791,7 @@ export async function undoPracticeSkill(vaultPath, undo = {}) {
 }
 
 export async function undoPracticeSession(vaultPath, undo = {}) {
+  if (undo.adhoc) return undoAdhocSession(vaultPath, undo);
   const full = fullFor(vaultPath, undo.relPath);
   const removed = await removeSessionLineAt(full, undo.line, { updatedLine: undo.updatedLine, addedHeading: undo.addedHeading });
   if (undo.sessionId) {
@@ -809,6 +810,28 @@ export async function undoPracticeSession(vaultPath, undo = {}) {
     } catch { doc = ' (its written debrief was already gone)'; }
   }
   return (removed ? 'took that session back off the practice page' : 'that session line was already gone from the practice page') + doc;
+}
+
+// An ad hoc rehearsal (mockup 124) has no page line: its undo takes the
+// rehearsal block off the Leader's strand, marks the scene undone and bins
+// the written debrief.
+async function undoAdhocSession(vaultPath, undo = {}) {
+  const said = [];
+  if (undo.tryId) {
+    const { undoGrowth } = await import('./leaderGrowth.js');
+    said.push(await undoGrowth(vaultPath, { route: 'leader-try', tryId: undo.tryId }));
+  }
+  if (undo.sessionId) {
+    await updatePracticeState((s) => { if (s.scenes[undo.sessionId]) s.scenes[undo.sessionId].undone = true; }).catch(() => {});
+  }
+  if (undo.artifactId) {
+    try {
+      const { trashArtifact } = await import('./artifacts.js');
+      await trashArtifact(vaultPath, undo.artifactId);
+      said.push('moved its written debrief to the Documents bin');
+    } catch { said.push('its written debrief was already gone'); }
+  }
+  return said.length ? said.join(', and ') : 'took that rehearsal back';
 }
 
 export async function undoPracticeStatus(vaultPath, undo = {}) {

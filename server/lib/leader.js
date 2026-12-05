@@ -11,6 +11,7 @@ import { NOVA_LENS } from './lens.js';
 import { boundaryArgs } from './spawnBoundary.js';
 import { modelFor, laneSkipped, laneEnabled, laneOffError, effortArgs } from './modelPrefs.js';
 import { parseEnvelope } from './modelSpend.js';
+import { TRY_REPLIES } from './leaderFocus.js';
 
 // THE LEADER — Hayden's leadership development agent. Its whole job is to
 // make the leadership knowledge he already collects (podcasts, books, notes,
@@ -85,7 +86,7 @@ export async function readLeaderState() {
   }
 }
 
-async function writeLeaderState(state) {
+export async function writeLeaderState(state) {
   await mkdir(dataRoot(), { recursive: true });
   const tmp = STATE_PATH() + '.tmp';
   await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
@@ -211,13 +212,6 @@ export const SCHEDULE = doublingSchedule(BASE_GAP_DAYS, MAX_GAP_DAYS); // pinned
 
 export const pickSpaced = (keys, spacing, nowMs, count = 4) => pickDue(keys, spacing, nowMs, count, SCHEDULE);
 
-function markSurfaced(spacing, keys, nowMs) {
-  for (const k of keys) {
-    const s = spacing[k] || { count: 0, lastAt: 0 };
-    spacing[k] = { count: s.count + 1, lastAt: nowMs };
-  }
-}
-
 /* -------------------------------- context ---------------------------------- */
 
 function ageDays(iso, now) { return Math.round((now - new Date(iso).getTime()) / 86400000); }
@@ -273,131 +267,144 @@ export function situationOf(state = {}, now = new Date()) {
   };
 }
 
-// What the model is told about the live thread. Separate from the general
-// context ON PURPOSE — they are two questions and they get two answers.
-export function buildSituationContext(situation, recentLeads = []) {
-  if (!situation) return '';
-  const parts = [`HIS OPEN SITUATION — ${situation.openCount} unresolved thing${situation.openCount === 1 ? '' : 's'} he has told the Leader about, newest first:\n`
-    + situation.open.map((s) => `- "${s.text}" (${s.days}d ago)`).join('\n')];
-  if (situation.working.length) {
-    parts.push('WHAT HE SAID IS WORKING:\n' + situation.working.map((w) => `- "${w.text}" (${w.days}d ago)`).join('\n'));
-  }
-  if (recentLeads.length) {
-    parts.push('WHAT THE LEADER HAS ALREADY TOLD HIM TO TRY about this:\n' + recentLeads.map((d) => `- ${d.date}: ${d.title}`).join('\n'));
-  }
-  parts.push(situation.daysSinceUpdate == null
-    ? 'HE HAS NOT UPDATED ANY OF THIS. You do not know what has happened since.'
-    : `HE LAST TOLD YOU ANYTHING ABOUT THIS ${situation.daysSinceUpdate} DAY${situation.daysSinceUpdate === 1 ? '' : 'S'} AGO. Anything after that, you do not know.`);
-  return parts.join('\n\n');
-}
+/* ------------------------------ the daily line ----------------------------- */
+//
+// THE DAILY LEAD IS THE FOCUS LINE (mockup 124, approved 6 Dec 2026; plan
+// decision 3). It used to be a general idea a day plus a read of "the
+// situation", and in three months he answered one of 69 daily questions about
+// work while the struggle pile ate the mornings. Now it is one sentence he
+// could say out loud at work today, for the focus he chose, with a good
+// moment for it from his own calendar.
+//
+// The model interprets (which line, which moment, who to rehearse with);
+// code checks every field (normaliseFocusLine) and writes the entry. The
+// work he has mentioned is BACKGROUND ONLY: it may pick a moment or a
+// rehearsal partner, it may never be the subject.
 
-export async function buildLeaderDailyContext(vaultPath, state, now = new Date()) {
-  const parts = [];
-  try {
-    // STANDING RULES ONLY for the day's idea. The fleet and health sections
-    // are real and useful in a conversation, but as raw material for one
-    // unprompted leadership idea they are a trap: they are almost entirely
-    // training and nutrition receipts, so the idea gets built out of gym data
-    // and arrives as a metaphor about sets. His words: that is not managing,
-    // leading, inspiring or directing a team. The chat still gets all of it.
-    const { orgContext } = await import('./orgContext.js');
-    const org = await orgContext(vaultPath, 'leader', { only: ['standing'] });
-    if (org) parts.push(org);
-  } catch { /* honest absence */ }
-  // WHO HE IS (27 Oct 2026), narrowed to what bears on leading: his work,
-  // values, people, story, aims and how he wants to be spoken to. Never his
-  // training or fuel: a single idea built from gym material is the exact
-  // failure this function was rebuilt against (his 15 Sep report).
-  try {
-    const { profileContext } = await import('./profile.js');
-    parts.push(await profileContext(vaultPath, { only: ['about', 'story', 'toward', 'values', 'work', 'mind', 'people', 'talk'] }));
-  } catch (e) { parts.push(`ABOUT HAYDEN: (his profile page could not be read: ${e.message})`); }
-  // WHAT IS WORKING stays — building on a strength is general development and
-  // is not tied to one thread. The STRUGGLE PILE does not: it is the live
-  // situation, it has its own channel below, and feeding it here is precisely
-  // what turned six consecutive mornings into case management for one dispute.
-  const working = (state.profile?.working || []).slice(-6).reverse();
-  if (working.length) parts.push('WHAT IS WORKING FOR HIM (build on these):\n' + working.map((w) => `- "${w.text}" (${ageDays(w.at, now.getTime())}d ago)`).join('\n'));
+export const MOMENT_ELSEWHERE = 'the next conversation where it fits';
+export const MOMENT_ANY = 'whenever it fits today';
+export const LINE_MAX_WORDS = 14;
+export const MOMENT_MAX_WORDS = 8;
 
-  const { concepts, sources } = await leaderCorpus(vaultPath);
-  const conceptKeys = concepts.map((c) => c.key);
-  const researchKeys = state.research.map((r) => `research:${r.id}`);
-  const picked = pickSpaced([...conceptKeys, ...researchKeys], state.spacing, now.getTime(), 5);
+const eventLabel = (e) => String(e?.label || e?.title || '').replace(/\s+/g, ' ').trim();
 
-  const pickedConcepts = concepts.filter((c) => picked.includes(c.key));
-  if (pickedConcepts.length) {
-    parts.push('FROM HIS VAULT — concepts due for a revisit (ground today\'s idea in one or two; combining two into one actionable move is encouraged):\n'
-      + pickedConcepts.map((c) => `- "${c.title}" — ${c.gist || '(read the page at ' + c.path + ' for the substance)'}`).join('\n'));
-  }
-  const pickedResearch = state.research.filter((r) => picked.includes(`research:${r.id}`));
-  if (pickedResearch.length) {
-    parts.push('FROM THE LEADER\'S RESEARCH LIBRARY (researched, not his notes — say so if quoted):\n'
-      + pickedResearch.map((r) => `- ${r.insight}${r.source ? ` [${r.source}]` : ''}`).join('\n'));
-  }
-  if (sources.length) {
-    parts.push('HIS LEADERSHIP SHELF (what he has deliberately put into his second brain — read the page, and its Raw/ transcript, when a claim in it bears on today\'s idea):\n'
-      + sources.slice(0, 12).map((s) => `- "${s.title}"${s.author ? ` (${s.author})` : ''}${s.provenance === 'researched' ? ' [researched]' : ''}${s.id ? ` · \`${s.id}.md\`` : ''}${s.raw ? ` · transcript \`${s.raw}.md\`` : ''}${s.concepts.length ? ` — concepts: ${s.concepts.join(', ')}` : ''}`).join('\n')
-      + '\nAttribute what you take from one ("the episode he saved argues…"). A source records what someone CLAIMED — weigh it against what you know, and say so when they disagree.');
-  }
-
-  // the last week of ideas — so today VARIES unless a repeat is deliberate
-  const recent = state.daily.slice(-7);
-  if (recent.length) {
-    parts.push('THE LAST DAYS\' IDEAS (vary from these; a deliberate revisit is fine if you SAY it is one):\n'
-      + recent.map((d) => `- ${d.date}: ${d.title}`).join('\n'));
-  }
-
-  // today's calendar makes "try today" concrete — a meeting is a rep
-  try {
-    const { fetchEventsForRange } = await import('./calendar.js');
-    const events = (await fetchEventsForRange(1)).filter((e) => e.date === todayISO(now));
-    if (events.length) parts.push(`TODAY'S CALENDAR (an idea he can use IN one of these lands hardest): ${events.map((e) => `${e.time || ''} ${e.title}`.trim()).join(' · ')}.`);
-  } catch { /* optional */ }
-
-  return { context: parts.join('\n\n'), picked };
-}
-
-/* -------------------------------- prompts ---------------------------------- */
-
-export function buildDailyPrompt(context, situationContext, now = new Date()) {
+export function buildDailyPrompt({ focus, day = null, returnOf = null, calendar = [], recent = [], given = [], practice = [], work = [], fixedLine = null, now = new Date() } = {}) {
   const dateLong = now.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long' });
+  const kindWords = { landed: 'landed', half: 'half landed', flat: 'fell flat', reh: 'rehearsed it' };
+  const cal = calendar.length
+    ? calendar.map((e) => `- ${e.time && e.time !== '00:00' ? e.time : 'all day'} ${eventLabel(e)}`).join('\n')
+    : '- (nothing on his calendar today)';
+  const tries = recent.length
+    ? recent.map((t) => `- ${t.date}: ${kindWords[t.kind] || t.kind}${t.line ? `, trying "${t.line}"` : ''}${t.note ? `. He said: "${t.note}"` : ''}`).join('\n')
+    : '- (no tries yet)';
+  const pages = practice.length
+    ? practice.map((p) => `- "${p.title}"${p.moves?.length ? `: moves ${p.moves.join(', ')}` : ''}${p.scenes?.length ? `; scenes ${p.scenes.join(', ')}` : ''}`).join('\n')
+    : '- (none)';
+  const news = work.length ? work.map((w) => `- [${w.id}] ${w.text}`).join('\n') : '- (nothing)';
   return `${NOVA_LENS}
 
-You are the LEADER — the leadership-development voice inside Nova. Your ONE subject is how Hayden MANAGES, LEADS, INSPIRES AND DIRECTS HIS TEAM at work: the conversations he has with his people, the decisions he hands down, the standards he sets, the way he gets the best out of the people who report to him. You may Read his vault pages for depth (paths are given below).
+You are the LEADER inside Nova. Hayden works on one leadership focus at a time, fourteen days each. Your one job this morning, ${dateLong}, is to give him ONE line to say at work today for this focus, and to name a good moment for it.
 
-You produce TWO SEPARATE THINGS today, ${dateLong}. They are different jobs and they must not blur into each other.
+THE FOCUS${returnOf ? ', AN OLD ONE BACK FOR ONE TRY TODAY' : ''}: "${focus.title}" ${focus.about}
+Its moves: ${focus.moves.join('; ')}.
+${returnOf ? `He worked on this in ${returnOf.month}. It comes back today for one try, so it stays with him.` : `Today is day ${day} of 14.`}
 
-═══ ONE: THE LEAD ═══
-His ONE leadership idea for today — general development, the craft of leading. Exactly one kind:
-- "action": a concrete behaviour to TRY TODAY, small enough to actually do ("In today's 15:30, state the decision first, then take questions").
-- "reminder": a principle he already knows, brought back at the right moment — repetition on purpose. Name where it comes from.
-- "idea": a way of SEEING a situation (a reframe) worth holding this week.
+TODAY'S CALENDAR:
+${cal}
 
-Discipline for THE LEAD:
-- **IT MUST NOT BE ABOUT THE LIVE SITUATION BELOW.** This is the failure he reported: the Leader stopped teaching him to lead and became case management for one running dispute, six mornings in a row. The situation has its own section — leave it there. If today's lead happens to be USEFUL for the situation, that is a bonus you may note in one clause, but the idea must stand on its own for a leader who had none of that going on.
-- Ground it in HIS material — his concepts, his sources, his research library, what is working for him. Combining two LEADERSHIP concepts into one move is high value. Never invent a source or a quote.
-- IT MUST BE ABOUT LEADING PEOPLE. Not his training, not his body, not his nutrition, not his personal habits. If material about his own performance, recovery or diet reaches you, it is background on his capacity — never the subject, and never a metaphor to build on. A leadership idea derived from gym data does not help him lead a team.
-- If his material supports no genuine idea today, say so and give ONE well-attributed fundamental of leading a small team instead. An honest fundamental beats a clever bridge from an unrelated domain.
-- One idea only. Small beats grand. Specific beats general. It must survive being read in ten seconds at 7am.
-- Repetition over time is expected and good — but a repeat must be deliberate and freshly angled, never a lazy rerun of this week.
+HIS LAST 14 DAYS ON THIS FOCUS (newest first, with what he said):
+${tries}
+${given.length ? `\nLINES ALREADY GIVEN FOR THIS FOCUS (vary from these):\n${given.map((l) => `- "${l}"`).join('\n')}\n` : ''}
+HIS PRACTICE PAGES (rehearsal material, context only):
+${pages}
 
-${context || '(no leadership material found in the vault yet — say so honestly and offer one universally sound, source-attributed fundamental instead)'}
+BACKGROUND ONLY, what he has mentioned about work lately. Use it ONLY to choose a good moment and a rehearsal partner. Never make the line about one of these, never advise on them, never ask about them.
+${news}
 
-═══ TWO: THE SITUATION ═══
-${situationContext || '(nothing open — return null for the situation.)'}
-
-Discipline for THE SITUATION:
-- State only what HE HAS ACTUALLY SAID. You are reading a record, not a live feed.
-- **BE EXPLICIT ABOUT THE GAP.** You know when he last told you anything. Anything after that you do not know, and pretending otherwise is the worst thing you can do here — say plainly that you are current only to that point.
-- The QUESTION is the single most useful thing you could learn to be current again. One question, answerable in a sentence, about what has actually HAPPENED — not a coaching question, not "how do you feel about it". If he answers it, the record moves forward.
-- "stands" is 1-2 sentences: where the thread is, as of what he last said.
-
+RULES:
+- "line" is ONE sentence he could say out loud at work today, in his own voice, at most ${LINE_MAX_WORDS} words. It serves the focus and its moves. It is the words themselves, not advice about them.
+- "moment" is at most ${MOMENT_MAX_WORDS} words and names a real event from TODAY'S CALENDAR, the way he would say it ("your 2pm one-to-one"). If nothing on the calendar fits, it is exactly "${MOMENT_ELSEWHERE}".
+- "why" is one sentence: why this line, for this focus, today.
+- "rehearse" is who he could rehearse it with first and what he wants from that conversation: {"who": a role such as "your manager" or "a new starter", never a full name, and a first name only when it appears above; "want": one sentence}. Or null.
+- "refs" lists the [ids] of the background items you used for the moment or the partner, else [].
+- "replies" is what the Leader says back after he taps how it went, one line each, at most ${LINE_MAX_WORDS} words, warm and specific to this line: "landed" (e.g. "Good. Next time, try it with someone senior to you."), "half", "flat".
+- Plain words, sentence case, no dashes, no markdown.
+${fixedLine ? `\nTODAY'S LINE IS FIXED. He did not get the chance yesterday, so it is "${fixedLine}" again, word for word. Choose only the moment, the why and the rehearsal for it.\n` : ''}
 Output ONLY a JSON object, no code fences, no commentary:
-{
-  "lead": {"kind":"action|reminder|idea","title":"<= 9 words","line":"the idea itself, 1-2 sentences, direct address","why":"one line: which concept/source/strength this serves","refs":["exact titles used"]},
-  "situation": {"headline":"<= 8 words naming the thread","stands":"1-2 sentences on where it is, as of what he last said","question":"the one thing you need to know to be current"} | null
-}`;
+{"line":"...","moment":"...","why":"...","rehearse":{"who":"...","want":"..."},"refs":[],"replies":{"landed":"...","half":"...","flat":"..."}}`;
 }
+
+const tidy = (v, n) => String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, n);
+const unquote = (s) => String(s).replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim();
+const countWords = (s) => (String(s).match(/\S+/g) || []).length;
+
+// Does the moment name a real event on today's calendar? A shared word from
+// the event's label, or its start time said the way he says it ("2pm").
+const MOMENT_STOP = new Set(['the', 'your', 'with', 'and', 'for', 'this', 'that', 'today', 'meeting', 'call', 'before', 'after', 'during', 'next', 'where', 'fits', 'conversation', 'from', 'into', 'one']);
+const momentTokens = (s) => String(s).toLowerCase().replace(/(\d)\s+(am|pm)\b/g, '$1$2').replace(/[^a-z0-9:]+/g, ' ').split(' ').filter((t) => t.length >= 3 && !MOMENT_STOP.has(t));
+function timeForms(time) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(time || ''));
+  if (!m) return [];
+  const h = Number(m[1]);
+  const h12 = h % 12 || 12;
+  const ap = h < 12 ? 'am' : 'pm';
+  const forms = [`${h12}:${m[2]}${ap}`, `${h}:${m[2]}`, `${String(h).padStart(2, '0')}:${m[2]}`];
+  if (m[2] === '00') forms.push(`${h12}${ap}`);
+  return forms;
+}
+export function momentFits(moment, calendar = []) {
+  const said = new Set(momentTokens(moment));
+  return calendar.some((e) => momentTokens(eventLabel(e)).some((t) => said.has(t)) || timeForms(e.time).some((f) => said.has(f)));
+}
+
+// The rehearsal partner: a role, or a name that is really in what he gave us.
+// "Dana, your manager" keeps "your manager" when Dana is nowhere in his data.
+const ROLE_WORDS = new Set(['your', 'the', 'a', 'an', 'my', 'his', 'her', 'their', 'our', 'team', 'manager', 'boss', 'lead', 'leader', 'senior', 'junior', 'new', 'starter', 'someone', 'colleague', 'peer', 'director', 'supervisor', 'head', 'member', 'staff', 'owner', 'client', 'customer', 'area', 'store', 'shift', 'duty', 'assistant', 'deputy', 'general', 'operations', 'one', 'of', 'direct', 'report']);
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function cleanRehearse(raw, context = '') {
+  if (!raw || typeof raw !== 'object') return null;
+  let who = unquote(tidy(raw.who, 60)).replace(/\.$/, '');
+  const want = unquote(tidy(raw.want, 220));
+  if (!who || !want || countWords(want) > 25) return null;
+  const unknown = (s) => (s.match(/\b[A-Z][A-Za-z'’-]+\b/g) || [])
+    .filter((w) => !ROLE_WORDS.has(w.toLowerCase()) && !new RegExp(`(^|[^A-Za-z])${escapeRe(w)}([^A-Za-z]|$)`).test(context));
+  if (unknown(who).length) {
+    const role = who.split(',').slice(1).join(',').trim();
+    if (!role || unknown(role).length) return null;
+    who = role;
+  }
+  if (countWords(who) > 6) return null;
+  return { who, want };
+}
+
+// The three replies after a tap: each a short line, else the fixed one.
+export function cleanReplies(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const k of ['landed', 'half', 'flat']) {
+    const t = unquote(tidy(r[k], 160));
+    const n = countWords(t);
+    out[k] = n >= 2 && n <= LINE_MAX_WORDS ? t : TRY_REPLIES[k];
+  }
+  return out;
+}
+
+// Code checks the model's line. Null when the line itself is unusable (the
+// caller then falls back to the catalogue's seed line); every other field is
+// mended or dropped on its own.
+export function normaliseFocusLine(raw, { calendar = [], work = [], context = '', fixedLine = null, about = '' } = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const line = fixedLine || unquote(tidy(raw.line, 200));
+  const n = countWords(line);
+  if (!fixedLine && (n < 2 || n > LINE_MAX_WORDS || /\n/.test(String(raw.line)))) return null;
+  let moment = unquote(tidy(raw.moment, 80)).replace(/\.$/, '');
+  if (!calendar.length || !moment || countWords(moment) > MOMENT_MAX_WORDS || !momentFits(moment, calendar)) moment = MOMENT_ELSEWHERE;
+  const ids = new Set(work.map((w) => w.id));
+  const refs = (Array.isArray(raw.refs) ? raw.refs : []).map((r) => String(r).replace(/^\[|\]$/g, '').trim()).filter((r) => ids.has(r)).slice(0, 4);
+  return { line, moment, why: tidy(raw.why, 240) || about, rehearse: cleanRehearse(raw.rehearse, context), refs, replies: cleanReplies(raw.replies) };
+}
+
+/* -------------------------------- research ------------------------------- */
 
 export function buildResearchPrompt(state) {
   const open = (state.profile.struggles || []).filter((s) => !s.resolvedAt).slice(-5).map((s) => s.text);
@@ -443,84 +450,173 @@ function runClaude(args, cwd, lane) {
   });
 }
 
-// The situation READ, validated. The deterministic facts (how many are open,
-// how long since he said anything) come from `facts` and are never the model's
-// to state — the same rule the capture receipt runs on. A read with no question
-// is dropped: a situation view whose whole point is getting current, that asks
-// nothing, is just the struggle list again.
-export function normalizeSituationRead(raw, facts) {
-  if (!facts) return null;
-  const clean = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const question = clean(raw?.question, 200);
-  if (!question) return null;
-  return {
-    headline: clean(raw?.headline, 70) || 'Your open situation',
-    stands: clean(raw?.stands, 400),
-    question,
-    openCount: facts.openCount,
-    daysSinceUpdate: facts.daysSinceUpdate,
-    stale: facts.stale,
-  };
-}
-
 export function todayLead(state, now = new Date()) {
   const t = todayISO(now);
   return state.daily.find((d) => d.date === t) || null;
 }
 
-export async function generateDailyLead(vaultPath, { force = false } = {}) {
-  if (laneSkipped('leader-daily', 'the daily leadership idea')) return { skipped: true, reason: 'lane switched off in Settings' };
+// THE FOCUS LINE, generated. No focus running: no line, no entry, nothing
+// sent. A skipped yesterday: the same line again, word for word. A return
+// day: the line is for the old focus, and the entry says which. The model
+// failing: the catalogue's seed line, "whenever it fits today", no rehearsal.
+// The entry keeps the old contract (title, line, why) so the brief, the
+// widget and the reminder keep reading one shape; `situation` is always null.
+export async function generateDailyLead(vaultPath, { force = false, now = new Date(), runImpl = null, calendarImpl = null, notify = null } = {}) {
+  if (laneSkipped('leader-daily', 'the daily leadership line')) return { skipped: true, reason: 'lane switched off in Settings' };
   const state = await readLeaderState();
-  const now = new Date();
   const existing = todayLead(state, now);
   if (existing && !force) return { skipped: true, lead: existing };
 
-  const { context, picked } = await buildLeaderDailyContext(vaultPath, state, now);
-  const situation = situationOf(state, now);
-  const situationContext = buildSituationContext(situation, state.daily.slice(-5));
-  const parsed = await runClaude([
-    '-p', buildDailyPrompt(context, situationContext, now),
-    '--permission-mode', 'bypassPermissions',
-    '--allowedTools', 'Read Grep Glob',
-    '--disallowedTools', DAILY_DISALLOWED,
-    '--strict-mcp-config',
-    '--output-format', 'json',
-    '--model', modelFor('leader-daily'),
-    ...effortArgs('leader-daily'),
-    '--session-id', randomUUID(),
-  ], vaultPath, 'leader-daily');
+  const G = await import('./leaderGrowth.js');
+  const { focusById, STRAND_NAMES } = await import('./leaderFocus.js');
+  const growth = await G.readGrowth();
+  const today = todayISO(now);
+  const plan = G.planDailyLine(growth, state, today);
+  if (!plan) return { skipped: true, reason: 'no focus is running, so there is no line to give' };
+  const focus = focusById(plan.catalogueId);
 
-  // TWO CHANNELS. The older single-object shape is still accepted, so a model
-  // that answers the old way degrades to a lead with no situation rather than
-  // to nothing at all.
-  const leadPart = parsed.lead && typeof parsed.lead === 'object' ? parsed.lead : parsed;
+  let calendar = [];
+  try {
+    const load = calendarImpl || (async (d) => (await import('./calendar.js')).fetchEventsForDay(d));
+    calendar = (await load(now)).filter((e) => e && eventLabel(e)).slice(0, 12);
+  } catch { /* no calendar: the moment says so */ }
+  let practice = [];
+  try {
+    const { listSkills } = await import('./practice.js');
+    practice = (await listSkills(vaultPath)).slice(0, 8).map((p) => ({
+      title: p.title, moves: (p.moves || []).map((m) => m.name).slice(0, 6), scenes: (p.scenarios || []).map((s) => s.name).slice(0, 4), others: (p.scenarios || []).map((s) => s.other || '').join(' '),
+    }));
+  } catch { /* no pages yet */ }
+  const recent = growth.tries
+    .filter((t) => t.focusId === plan.lineFocusId && t.date <= today && G.daysBetween(t.date, today) < 14)
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
+  const given = state.daily
+    .filter((d) => d.kind === 'try' && d.date < today && G.daysBetween(d.date, today) < 14 && (d.returnOf?.focusId || d.focusId) === plan.lineFocusId && d.line)
+    .map((d) => d.line).slice(-14);
+  const work = G.workList(state, { today }).work.slice(0, 8);
+  const fixedLine = plan.repeat?.line || null;
+  const context = [
+    ...calendar.map(eventLabel), ...work.map((w) => w.text), ...recent.map((t) => t.note || ''),
+    ...practice.flatMap((p) => [p.title, ...p.moves, ...p.scenes, p.others]),
+  ].join('\n');
+
+  let norm = null;
+  let failed = null;
+  try {
+    const run = runImpl || runClaude;
+    const parsed = await run([
+      '-p', buildDailyPrompt({ focus, day: G.focusDay(plan.active, today), returnOf: plan.returnOf, calendar, recent, given, practice, work, fixedLine, now }),
+      '--permission-mode', 'bypassPermissions',
+      '--allowedTools', 'Read Grep Glob',
+      '--disallowedTools', DAILY_DISALLOWED,
+      '--strict-mcp-config',
+      '--output-format', 'json',
+      '--model', modelFor('leader-daily'),
+      ...effortArgs('leader-daily'),
+      '--session-id', randomUUID(),
+    ], vaultPath, 'leader-daily');
+    norm = normaliseFocusLine(parsed, { calendar, work, context, fixedLine, about: focus.about });
+    if (!norm) failed = 'the line came back unusable';
+  } catch (e) {
+    // any failure, a usage limit included, still leaves him a line today
+    failed = e?.message || 'the model failed';
+  }
+  if (!norm) norm = { line: fixedLine || focus.seed, moment: MOMENT_ANY, why: focus.about, rehearse: null, refs: [], replies: { ...TRY_REPLIES } };
+
   const lead = {
-    date: todayISO(now),
-    kind: ['action', 'reminder', 'idea'].includes(leadPart.kind) ? leadPart.kind : 'idea',
-    title: String(leadPart.title || '').trim().slice(0, 90),
-    line: String(leadPart.line || '').trim(),
-    why: String(leadPart.why || '').trim(),
-    refs: (Array.isArray(leadPart.refs) ? leadPart.refs : []).map(String).slice(0, 4),
-    situation: normalizeSituationRead(parsed.situation, situation),
+    date: today,
+    kind: 'try',
+    focusId: plan.active.id,
+    catalogueId: focus.id,
+    strand: focus.strand,
+    title: focus.title,
+    line: norm.line,
+    moment: norm.moment,
+    why: norm.why,
+    rehearse: norm.rehearse,
+    returnOf: plan.returnOf,
+    refs: norm.refs,
+    replies: norm.replies,
+    situation: null,
+    ...(plan.repeat ? { repeatOf: plan.repeat.date } : {}),
+    ...(failed ? { fallback: true, fallbackWhy: String(failed).slice(0, 200) } : {}),
     createdAt: now.toISOString(),
   };
-  if (!lead.title || !lead.line) throw new Error('the daily idea came back empty');
 
   // re-read before writing: the generation ran for a while and another
-  // process may have landed today's idea first — last write must not clobber
+  // process may have landed today's line first; last write must not clobber
   // an existing day unless this IS a forced re-run
   const fresh = await readLeaderState();
   const already = todayLead(fresh, now);
   if (already && !force) return { skipped: true, lead: already };
   fresh.daily = [...fresh.daily.filter((d) => d.date !== lead.date), lead].slice(-90);
-  markSurfaced(fresh.spacing, picked, now.getTime());
   await writeLeaderState(fresh);
+  // a return day, kept so the next one is spaced from it
+  if (plan.newReturn) {
+    await G.updateGrowth((s) => { if (!s.returns.some((r) => r.date === today)) s.returns.push({ date: today, focusId: plan.lineFocusId }); });
+  }
 
-  // he chose Telegram as a surface — the day's idea reaches his pocket
-  import('./telegram.js').then(({ sendTelegramText }) =>
-    sendTelegramText(`Lead — try today\n\n${lead.title}\n${lead.line}${lead.why ? `\n\n(${lead.why})` : ''}`)).catch(() => {});
+  // he chose Telegram as a surface; the day's line reaches his pocket
+  const send = notify || (async (text) => (await import('./telegram.js')).sendTelegramText(text));
+  Promise.resolve().then(() => send(`Try today, ${STRAND_NAMES[focus.strand]}\n\n"${lead.line}"\n${lead.title}${lead.returnOf ? ` (back from ${lead.returnOf.month})` : ''}\nGood moment: ${lead.moment}`)).catch(() => {});
 
   return { lead };
+}
+
+/* -------------------------------- look back -------------------------------- */
+//
+// FOUR WEEKS OF YOU (mockup 124, plan decision 9). When the look back is due
+// (28 days after the first focus started, then every 28, pushed while there
+// are under 4 tries), ONE model call reads the window's tries, notes,
+// rehearsal turns and ask answers. The model only interprets: a strength, a
+// blind spot, a style per try, which two of his own lines show a change, and
+// a next focus. Code checks all of it (normaliseLookBack), counts every basis
+// itself, and writes the entry. Same lane, model and effort as the daily line.
+// A failed or empty answer writes nothing; it is tried again the next day.
+export async function runLookBack(vaultPath, { now = new Date(), runImpl = null, force = false } = {}) {
+  if (laneSkipped('leader-daily', 'the Leader look back')) return { skipped: true, reason: 'lane switched off in Settings' };
+  const G = await import('./leaderGrowth.js');
+  const today = todayISO(now);
+  const growth = await G.readGrowth();
+  const due = G.lookBackDue(growth, today);
+  if (!due.due && !force) return { skipped: true, reason: 'not due', nextOn: due.nextOn };
+  if (growth.lookBackAttempt === today && !force) return { skipped: true, reason: 'already tried today' };
+  await G.updateGrowth((s) => { s.lookBackAttempt = today; });
+
+  let practiceState = { scenes: {} };
+  try { practiceState = await (await import('./practice.js')).readPracticeState(); } catch { /* no rehearsals to read */ }
+  const inputs = G.lookBackInputs(growth, practiceState, today);
+  if (!inputs) return { skipped: true, reason: 'no focus yet' };
+  const { focusById } = await import('./leaderFocus.js');
+  const titleOf = (fid) => focusById(growth.focuses.find((f) => f.id === fid)?.catalogueId)?.title || 'a focus';
+
+  let parsed = null;
+  try {
+    const run = runImpl || runClaude;
+    parsed = await run([
+      '-p', G.buildLookBackPrompt(inputs, { lens: NOVA_LENS, knownFor: growth.knownFor?.text || null, today, focusTitle: titleOf }),
+      '--permission-mode', 'bypassPermissions',
+      '--allowedTools', 'Read Grep Glob',
+      '--disallowedTools', DAILY_DISALLOWED,
+      '--strict-mcp-config',
+      '--output-format', 'json',
+      '--model', modelFor('leader-daily'),
+      ...effortArgs('leader-daily'),
+      '--session-id', randomUUID(),
+    ], vaultPath, 'leader-daily');
+  } catch (e) {
+    return { skipped: true, reason: `the look back could not be read: ${e.message}` };
+  }
+  const entry = G.normaliseLookBack(parsed, inputs, growth, { today, now, id: randomUUID().slice(0, 8) });
+  if (!entry) return { skipped: true, reason: 'the look back came back with nothing code could keep' };
+  const strength = entry.sees.find((x) => x.key === 'strength')?.text || null;
+  const blind = entry.sees.find((x) => x.key === 'blind')?.text || null;
+  entry.logLine = G.logLines.lookBack(today, strength, blind);
+  await G.updateGrowth((s) => {
+    s.lookBacks = [...s.lookBacks.filter((l) => l.date !== today), entry].slice(-24);
+  });
+  try { await G.writeLogLine(vaultPath, entry.logLine); } catch { /* the state is the record */ }
+  return { lookBack: entry };
 }
 
 /* ------------------------------ weekly research ---------------------------- */
@@ -780,7 +876,10 @@ export async function leaderLiveLine(now = new Date()) {
   const state = await readLeaderState();
   const bits = [];
   const today = todayLead(state, now);
-  bits.push(today ? `today's idea is "${today.title}"${today.why ? ` — ${today.why}` : ''}` : 'no idea has landed yet today');
+  // a focus line (mockup 124) names the line and its focus; an older
+  // general idea keeps its old words
+  if (today?.kind === 'try') bits.push(`today's line to try is "${today.line}", for his focus "${today.title}"${today.returnOf ? ` (back from ${today.returnOf.month})` : ''}`);
+  else bits.push(today ? `today's idea is "${today.title}"${today.why ? ` — ${today.why}` : ''}` : 'no idea has landed yet today');
   const struggles = state.profile.struggles || [];
   const open = struggles.filter((s) => !s.resolvedAt);
   bits.push(open.length ? `${open.length} open struggle${open.length === 1 ? '' : 's'}, newest "${open[open.length - 1].text}"` : 'no open struggles on file');
@@ -807,7 +906,8 @@ export async function buildLeaderChatContext(vaultPath, now = new Date()) {
   } catch (e) { parts.push(`ABOUT HAYDEN: (his profile page could not be read: ${e.message})`); }
   parts.push(...profileLines(state.profile, now.getTime()));
   const today = todayLead(state, now);
-  if (today) parts.push(`TODAY'S IDEA (already on his homepage — build on it, don't repeat it at him): "${today.title}" — ${today.line}`);
+  if (today?.kind === 'try') parts.push(`HIS FOCUS AND TODAY'S LINE (on his homepage; build on it, do not repeat it at him): he is working on "${today.title}" and trying the line "${today.line}"${today.moment ? `, a good moment being ${today.moment}` : ''}.`);
+  else if (today) parts.push(`TODAY'S IDEA (already on his homepage — build on it, don't repeat it at him): "${today.title}" — ${today.line}`);
   const recent = state.daily.slice(-7);
   if (recent.length > 1) parts.push('THIS WEEK\'S IDEAS: ' + recent.map((d) => `${d.date} "${d.title}"`).join(' · '));
   const { concepts, sources } = await leaderCorpus(vaultPath);
@@ -841,34 +941,14 @@ export function researchWindowOpen(now = new Date()) {
   return RESEARCH_WEEKDAYS.includes(now.getDay()) && now.getHours() >= RESEARCH_HOUR;
 }
 
-/* ---------------------------- following up --------------------------------- */
+/* ------------------------- the answer route, kept ------------------------- */
 //
-// "Leader should also be following up with me as it currently does not know
-// where the situational context is now directly at (which is also what Nova
-// itself should be doing just like Jarvis would)." — 15 Sep.
-//
-// The situation card asks its question when he opens Home. This is the other
-// half: when he has gone quiet long enough that Nova is out of date, Nova ASKS,
-// unprompted, on the rails — which means it reaches his phone through the same
-// push and Telegram path every other pending record uses. He does not have to
-// open the app for Nova to notice it has fallen behind.
-const DAY_MS = 86_400_000;
-
-// PURE — every guard on interrupting him, testable without a clock or a store.
-export function shouldAskSituation({ situation, records = [], now = Date.now(), gapDays = SITUATION_STALE_DAYS } = {}) {
-  if (!situation) return { ask: false, why: 'nothing open to be out of date about' };
-  if (!situation.stale) return { ask: false, why: `he updated it ${situation.daysSinceUpdate} day(s) ago` };
-  const mine = records.filter((r) => r.kind === 'leader-followup');
-  // An unanswered ask is already sitting on his phone. Asking twice is nagging.
-  if (mine.some((r) => ['pending', 'classifying'].includes(r.status))) {
-    return { ask: false, why: 'already asked, and still waiting on him' };
-  }
-  // And a question he DISMISSED is an answer of a kind — leave the same gap
-  // before raising another, or dismissing it just brings it straight back.
-  const recent = mine.find((r) => now - new Date(r.createdAt).getTime() < gapDays * DAY_MS);
-  if (recent) return { ask: false, why: 'asked within the gap already' };
-  return { ask: true, why: `${situation.daysSinceUpdate} days since he said anything about it` };
-}
+// THE DAILY QUESTION ABOUT WORK IS GONE (mockup 124, plan decision 5; his
+// call, 6 Dec 2026). Counted since 26 Aug: 69 daily questions about work and
+// one answer. Nothing asks any more: the prompt no longer reads a situation,
+// the scheduler no longer raises a follow-up, GET /leader sends situation and
+// question as null. The answer route below stays callable for an old client
+// that still holds a question; his words still reach the profile on the rails.
 
 // The question, with a deterministic fallback. Today's lead carries the model's
 // question when it has run; when it has not, the newest open thing he named is
@@ -1012,63 +1092,6 @@ async function runAnswerSituation(vaultPath, { text, now = new Date(), runImpl }
   return result;
 }
 
-// THE QUESTION THE LEADER IS WAITING ON, as the Leader page orders it
-// (Blend 1, 9 Oct 2026). The follow-up record when one is pending (the
-// question that reached his phone); otherwise the question this morning's
-// read asked. Open until he answers after it was asked; `about` is the open
-// thing it names when code can tell (the follow-up quotes it), else null:
-// the bead is lit only when that is known, never guessed.
-export function openQuestion(state, records = [], now = new Date()) {
-  const pending = records
-    .filter((r) => r.kind === 'leader-followup' && r.status === 'pending' && r.text)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-  const today = todayLead(state, now);
-  const q = pending
-    ? { text: pending.text, since: pending.createdAt, source: 'followup', recordId: pending.id }
-    : (today?.situation?.question ? { text: today.situation.question, since: today.createdAt || null, source: 'situation', recordId: null } : null);
-  if (!q) return null;
-  const answeredAt = state.lastAnswer?.at || null;
-  const answered = !!(answeredAt && q.since && new Date(answeredAt).getTime() >= new Date(q.since).getTime());
-  const lower = q.text.toLowerCase();
-  const hit = (state.profile?.struggles || []).find((s) => !s.resolvedAt && s.text && lower.includes(String(s.text).slice(0, 140).toLowerCase()));
-  return { ...q, open: !answered, answeredAt: answered ? answeredAt : null, about: hit ? hit.text : null };
-}
-
-export async function raiseSituationFollowUp(vaultPath, { now = new Date() } = {}) {
-  const state = await readLeaderState();
-  const situation = situationOf(state, now);
-  const { listRecords, createRecord } = await import('./inboxStore.js');
-  const verdict = shouldAskSituation({ situation, records: await listRecords(), now: now.getTime() });
-  if (!verdict.ask) return { skipped: true, why: verdict.why };
-
-  const question = situationQuestion(state, situation, now);
-  if (!question) return { skipped: true, why: 'nothing specific enough to ask' };
-
-  const days = situation.daysSinceUpdate;
-  const record = await createRecord({
-    id: randomUUID().slice(0, 8),
-    kind: 'leader-followup',
-    text: question,
-    source: 'nova',
-    mode: 'draft',
-    status: 'pending',
-    createdAt: now.toISOString(),
-    decision: {
-      route: 'journal',
-      confidence: 'high',
-      title: 'Leader — where does it stand?',
-      reason: `You last told the Leader anything about this ${days} day${days === 1 ? '' : 's'} ago, so it is working from a picture that old. Answer in the Leader and it updates itself; approve to file the question, discard if it has gone away.`,
-      payload: {
-        text: `Nova asked: ${question}`,
-        category: 'system',
-        author: 'leader',
-        label: 'Leader follow-up',
-      },
-    },
-  });
-  return { record, question };
-}
-
 export function startLeaderScheduler(vaultPath) {
   const tick = async () => {
     const { beat } = await import('./heartbeat.js');
@@ -1086,10 +1109,9 @@ export function startLeaderScheduler(vaultPath) {
       }
     } catch (err) { console.error('leader research failed:', err.message); }
     try {
-      // it asks only when it has actually fallen behind — every guard is in
-      // shouldAskSituation, and all of them are about not nagging him
-      await raiseSituationFollowUp(vaultPath, { now });
-    } catch (err) { console.error('leader follow-up failed:', err.message); }
+      // the look back: one model call when due, nothing otherwise
+      await runLookBack(vaultPath, { now });
+    } catch (err) { console.error('leader look back failed:', err.message); }
   };
   tick();
   setInterval(tick, 30 * 60 * 1000);
@@ -1103,6 +1125,7 @@ export async function leadLineForBrief(now = new Date()) {
   const state = await readLeaderState();
   const t = todayLead(state, now);
   if (!t) return null;
+  if (t.kind === 'try') return `**Lead.** ${t.title} Try today: "${t.line}" Good moment: ${t.moment || 'whenever it fits today'}.`;
   return `**Lead.** Try today: ${t.title} — ${t.line}`;
 }
 

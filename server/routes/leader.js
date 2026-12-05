@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   readLeaderState, todayLead, generateDailyLead, runLeaderResearch,
-  buildLeaderChatContext, applyLeaderReflection, leaderLiveLine, situationOf, answerSituation, openQuestion,
+  buildLeaderChatContext, applyLeaderReflection, leaderLiveLine, answerSituation,
 } from '../lib/leader.js';
 import { readThread, appendThread, markReplySeen } from '../lib/leaderThread.js';
 import { startAskLeader } from '../lib/claudeCode.js';
@@ -17,7 +17,6 @@ export function leaderRouter(vaultPath) {
     try {
       const state = await readLeaderState();
       const today = todayLead(state);
-      const facts = situationOf(state);
       const now = Date.now();
       const struggles = state.profile.struggles;
       const open = struggles.filter((s) => !s.resolvedAt);
@@ -29,17 +28,13 @@ export function leaderRouter(vaultPath) {
         .flatMap((x) => [x.at, x.checkedAt, x.resolvedAt]).filter(Boolean)
         .map((t) => new Date(t).getTime()).filter(Number.isFinite);
       const lastToldAt = stamps.length ? new Date(Math.max(...stamps)).toISOString() : null;
-      let records = [];
-      try { records = await (await import('../lib/inboxStore.js')).listRecords(); } catch { /* the question then reads today's alone */ }
       const thread = await readThread();
       res.json({
         today,
-        // THE LIVE SITUATION, as its own channel — the second face of the Home
-        // box. The model's read of it rides on today's record; the FACTS
-        // (how many are open, how long since he said anything) are recomputed
-        // here from the state, so the card is never stale about its own
-        // staleness even if today's lead has not run.
-        situation: facts ? { ...(today?.situation || {}), ...facts } : null,
+        // THE DAILY QUESTION ABOUT WORK IS GONE (mockup 124, plan decision
+        // 5): no situation read and no question. Both keys stay, as null, so
+        // an old client reads "nothing to ask" rather than breaking.
+        situation: null,
         recent: state.daily.slice(-8).reverse(),
         profile: {
           struggles: open.slice(-8).reverse(),
@@ -58,8 +53,7 @@ export function leaderRouter(vaultPath) {
           lastToldAt,
           lastToldDays: lastToldAt ? Math.floor((now - new Date(lastToldAt).getTime()) / 86_400_000) : null,
         },
-        // the question the Leader is waiting on, and whether he has answered it
-        question: openQuestion(state, records),
+        question: null,
         // the conversation, kept across reloads, newest last; each Leader
         // reply carries seenAt (null until he has opened it on top)
         thread: thread.slice(-120),

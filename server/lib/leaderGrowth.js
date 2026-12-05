@@ -1,0 +1,1070 @@
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash, randomUUID } from 'node:crypto';
+import { backupFile } from './backup.js';
+import { localDateISO } from './localDate.js';
+import {
+  CATALOGUE, STRANDS, STRAND_NAMES, FOCUS_DAYS, DAY_ONE, ASK_QUESTIONS, STYLES, STYLE_KEYS, TRY_REPLIES, focusById,
+} from './leaderFocus.js';
+import { readLeaderState, writeLeaderState, MOMENT_ANY } from './leader.js';
+
+// THE LEADER, BUILT AROUND HIS GROWTH (mockup 124, approved 6 Dec 2026;
+// design/LEADER-124-BUILD.md).
+//
+// The loop: one focus at a time (14 days, one strand), one line to try each
+// day, one tap for how it went, and each try lands as a block under its
+// strand. A rehearsal counts as practice. Every 28 days a look back. Once a
+// month he asks one person one question. Now and then an old focus returns.
+//
+// TWO STORES, the Repertoire's split (plan decision 1):
+//   - server/data/leader-growth.json is the operational state (this file
+//     reads and writes it, atomically, under one lock);
+//   - Wiki/Leader/Growth Log.md is the record he can read: one dated plain
+//     line per event, newest first, written by code after the state.
+//
+// Everything below the store is PURE: state and date in, a view out, so the
+// rules (day N of 14, the proposals, the return days, the look back, the ask,
+// the fading work list) are tested without a clock or a disk.
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataRoot = () => process.env.NOVA_DATA_DIR || path.join(__dirname, '..', 'data');
+const STATE_PATH = () => path.join(dataRoot(), 'leader-growth.json');
+
+export const GROWTH_LOG_REL = 'Wiki/Leader/Growth Log.md';
+const LOG_HEADER = `# Growth Log
+
+Every focus you started, every try and rehearsal, and what you heard back.
+Nova writes one line per event here; newest first.
+`;
+
+/* --------------------------------- dates ---------------------------------- */
+
+// Local calendar dates as YYYY-MM-DD strings. The arithmetic runs on the date
+// parts in UTC so a daylight-saving change can never make a day 23 hours long.
+const parts = (iso) => String(iso).split('-').map(Number);
+const utcOf = (iso) => { const [y, m, d] = parts(iso); return Date.UTC(y, m - 1, d); };
+const pad = (n) => String(n).padStart(2, '0');
+
+export function addDays(iso, n) {
+  const t = new Date(utcOf(iso) + n * 86_400_000);
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+// b minus a, in whole days
+export function daysBetween(a, b) {
+  return Math.round((utcOf(b) - utcOf(a)) / 86_400_000);
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const monthName = (iso) => MONTHS[parts(iso)[1] - 1] || null;
+
+/* --------------------------------- store ---------------------------------- */
+
+export const EMPTY_GROWTH = () => ({
+  guideSeen: false,
+  guideSeenAt: null,
+  // { id, catalogueId, strand, startedOn, at, receiptId, logLine,
+  //   endedOn?, endedHow?: 'switched' }
+  focuses: [],
+  // { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId,
+  //   strand, line, note, at, receiptId, logLine, who? }
+  tries: [],
+  // { id, date, focusId, line, at, receiptId, logLine }
+  skips: [],
+  // { date, focusId }: the days an old focus came back for one try
+  returns: [],
+  // { id, question, answer, date, askedAt, receiptId, logLine }
+  answers: [],
+  // { id, date, createdAt, from, sees, style, thenNow, next, counts }
+  lookBacks: [],
+  lookBackAttempt: null,
+  // only ever what he set himself (POST known); never inferred
+  knownFor: null,
+});
+
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+export async function readGrowth() {
+  if (!existsSync(STATE_PATH())) return EMPTY_GROWTH();
+  try {
+    const raw = JSON.parse(await readFile(STATE_PATH(), 'utf8'));
+    const base = EMPTY_GROWTH();
+    return {
+      ...base,
+      guideSeen: raw.guideSeen === true,
+      guideSeenAt: raw.guideSeenAt || null,
+      focuses: arr(raw.focuses),
+      tries: arr(raw.tries),
+      skips: arr(raw.skips),
+      returns: arr(raw.returns),
+      answers: arr(raw.answers),
+      lookBacks: arr(raw.lookBacks),
+      lookBackAttempt: raw.lookBackAttempt || null,
+      knownFor: raw.knownFor && typeof raw.knownFor === 'object' && raw.knownFor.text ? raw.knownFor : null,
+    };
+  } catch {
+    return EMPTY_GROWTH();
+  }
+}
+
+async function writeGrowth(state) {
+  await mkdir(dataRoot(), { recursive: true });
+  const tmp = `${STATE_PATH()}.tmp`;
+  await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
+  await rename(tmp, STATE_PATH());
+}
+
+// Read, change, write, under one lock: two taps landing together cannot
+// clobber each other. `fn` may return a value, which is handed back.
+let lock = Promise.resolve();
+export function updateGrowth(fn) {
+  const run = lock.catch(() => {}).then(async () => {
+    const state = await readGrowth();
+    const out = await fn(state);
+    await writeGrowth(state);
+    return out;
+  });
+  lock = run.catch(() => {});
+  return run;
+}
+
+/* ------------------------------- the vault log ----------------------------- */
+
+// One dated plain line per event, newest first under the heading, the page
+// created with its heading when missing (the Repertoire Log's shape).
+// `replaces`: the exact line this event supersedes (a re-marked try), taken
+// out in the same write so the page never holds two contradicting lines.
+export async function writeLogLine(vaultPath, line, { replaces = null } = {}) {
+  if (!vaultPath || !line) return false;
+  const full = path.join(vaultPath, GROWTH_LOG_REL);
+  await mkdir(path.dirname(full), { recursive: true });
+  const had = existsSync(full);
+  const raw = had ? await readFile(full, 'utf8') : LOG_HEADER;
+  if (had) await backupFile(full);
+  const lines = raw.split('\n');
+  if (replaces) { const i = lines.indexOf(replaces); if (i !== -1) lines.splice(i, 1); }
+  const first = lines.findIndex((l) => l.startsWith('- '));
+  lines.splice(first === -1 ? lines.length : first, 0, line);
+  await writeFile(full, `${lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s*$/, '')}\n`, 'utf8');
+  return true;
+}
+
+// The exact reverse: the line out (its first exact match), and the line it
+// replaced back in, if there was one.
+export async function removeLogLine(vaultPath, line, { restore = null } = {}) {
+  if (!vaultPath || !line) return false;
+  const full = path.join(vaultPath, GROWTH_LOG_REL);
+  if (!existsSync(full)) return false;
+  const raw = await readFile(full, 'utf8');
+  const lines = raw.split('\n');
+  const i = lines.indexOf(line);
+  if (i === -1 && !restore) return false;
+  if (i !== -1) lines.splice(i, 1);
+  if (restore && !lines.includes(restore)) {
+    const first = lines.findIndex((l) => l.startsWith('- '));
+    lines.splice(first === -1 ? lines.length : first, 0, restore);
+  }
+  await backupFile(full);
+  await writeFile(full, `${lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s*$/, '')}\n`, 'utf8');
+  return i !== -1;
+}
+
+const flat = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+export const KIND_WORDS = { landed: 'landed', half: 'half landed', flat: 'fell flat', reh: 'rehearsed' };
+
+// The log's wording, one place. Plain, dated, no model in it.
+export const logLines = {
+  focus: (date, f, from = null) => `- ${date} · Started a focus: ${f.title} (${STRAND_NAMES[f.strand]}, ${FOCUS_DAYS} days)${from ? `, in place of ${from}` : ''}`,
+  try: (date, strand, kind, line, via, note) => {
+    const what = line ? `tried "${flat(line, 200)}"` : 'tried the focus';
+    const how = KIND_WORDS[kind] || kind;
+    const told = via === 'nova' ? ' (told Nova)' : '';
+    return `- ${date} · ${STRAND_NAMES[strand]} · ${what} · ${how}${told}${flat(note) ? ` · ${flat(note)}` : ''}`;
+  },
+  rehearsal: (date, strand, who) => `- ${date} · ${STRAND_NAMES[strand]} · rehearsed${flat(who, 80) ? ` with ${flat(who, 80)}` : ''}`,
+  skip: (date, strand, line) => `- ${date} · ${STRAND_NAMES[strand]} · did not get the chance${line ? ` to try "${flat(line, 200)}"` : ''}`,
+  ask: (date, question, answer) => `- ${date} · Asked someone "${question}" · ${flat(answer, 600)}`,
+  verdict: (date, text, verdict, tell) => `- ${date} · Look back: "${flat(text, 240)}" · ${verdict === 'y' ? 'that is right' : 'that is wrong'}${flat(tell) ? ` · ${flat(tell)}` : ''}`,
+  known: (date, text) => `- ${date} · Wants to be known for: "${flat(text, 240)}"`,
+  work: (date, text, action) => `- ${date} · Work: "${flat(text, 200)}" · ${action === 'sorted' ? 'sorted, off the list' : 'taken off as wrong'}`,
+  lookBack: (date, strength, blind) => `- ${date} · Look back${strength ? ` · a strength: ${flat(strength, 240)}` : ''}${blind ? ` · a blind spot: ${flat(blind, 240)}` : ''}`,
+};
+
+/* --------------------------------- focuses --------------------------------- */
+
+const byStart = (a, b) => (a.startedOn === b.startedOn ? String(a.at || '').localeCompare(String(b.at || '')) : a.startedOn.localeCompare(b.startedOn));
+export const sortedFocuses = (state) => arr(state?.focuses).filter((f) => f && f.startedOn && focusById(f.catalogueId)).sort(byStart);
+
+// The focus he is in today: the latest one that has started. Null before any.
+export function currentFocusOf(state, today) {
+  const started = sortedFocuses(state).filter((f) => f.startedOn <= today);
+  return started.length ? started[started.length - 1] : null;
+}
+
+export const focusDay = (f, today) => daysBetween(f.startedOn, today) + 1;
+// The day it stopped: the first day after its 14, or the day he switched
+// away from it (a switch ends the old focus at once, never queues the new).
+export const focusEndsOn = (f) => f.endedOn || addDays(f.startedOn, FOCUS_DAYS);
+export const focusDone = (f, today) => focusDay(f, today) > FOCUS_DAYS || (!!f.endedOn && f.endedOn <= today);
+const switchedAway = (f) => f.endedHow === 'switched';
+
+export function activeFocusOf(state, today) {
+  const f = currentFocusOf(state, today);
+  return f && !focusDone(f, today) ? f : null;
+}
+
+export function focusView(state, today) {
+  const f = currentFocusOf(state, today);
+  if (!f) return null;
+  const c = focusById(f.catalogueId);
+  const done = focusDone(f, today);
+  return {
+    id: f.id,
+    catalogueId: c.id,
+    strand: c.strand,
+    title: c.title,
+    about: c.about,
+    moves: [...c.moves],
+    day: Math.min(FOCUS_DAYS, Math.max(1, focusDay(f, today))),
+    of: FOCUS_DAYS,
+    startedAt: f.startedOn,
+    done,
+  };
+}
+
+/* -------------------------------- proposals -------------------------------- */
+
+// How much each strand has been practised: every try and rehearsal counts.
+export function practisedByStrand(state) {
+  const n = Object.fromEntries(STRANDS.map((s) => [s, 0]));
+  for (const t of arr(state?.tries)) if (n[t.strand] != null) n[t.strand] += 1;
+  return n;
+}
+
+// Catalogue ids of the focuses that have run their 14 days, with the day each
+// last ended. One he switched away from was not finished.
+export function finishedFocuses(state, today) {
+  const out = new Map();
+  for (const f of sortedFocuses(state)) {
+    if (switchedAway(f)) continue;
+    const ends = focusEndsOn(f);
+    if (ends <= today) out.set(f.catalogueId, ends);
+  }
+  return out;
+}
+
+const proposalOf = (c) => ({ catalogueId: c.id, strand: c.strand, title: c.title, about: c.about });
+
+// Day one: the four in DAY_ONE, in that order. After a focus is done: one per
+// strand, least-practised strand first, each strand's next focus in catalogue
+// order skipping the ones he has finished; once a strand's four are all
+// finished, the one he finished longest ago comes round again. `exclude`
+// keeps the running or queued focus out of the list.
+export function proposalsFor(state, today, { exclude = [] } = {}) {
+  if (!sortedFocuses(state).length) return DAY_ONE.map((id) => proposalOf(focusById(id)));
+  const counts = practisedByStrand(state);
+  const finished = finishedFocuses(state, today);
+  const skip = new Set(exclude);
+  const order = [...STRANDS].sort((a, b) => counts[a] - counts[b] || STRANDS.indexOf(a) - STRANDS.indexOf(b));
+  const out = [];
+  for (const s of order) {
+    const pool = CATALOGUE.filter((c) => c.strand === s && !skip.has(c.id));
+    const fresh = pool.find((c) => !finished.has(c.id));
+    const again = fresh || [...pool].sort((a, b) => String(finished.get(a.id)).localeCompare(String(finished.get(b.id))))[0];
+    if (again) out.push(proposalOf(again));
+  }
+  return out;
+}
+
+/* --------------------------------- strands --------------------------------- */
+
+const tryView = (t) => ({ id: t.id, date: t.date, kind: t.kind, via: t.via, focusId: t.focusId });
+
+// Every block under its strand, oldest first (the row reads left to right).
+export function strandsView(state) {
+  const out = Object.fromEntries(STRANDS.map((s) => [s, []]));
+  const all = [...arr(state?.tries)].sort((a, b) => (a.date === b.date ? String(a.at).localeCompare(String(b.at)) : a.date.localeCompare(b.date)));
+  for (const t of all) if (out[t.strand]) out[t.strand].push(tryView(t));
+  return out;
+}
+
+/* ----------------------------------- ask ----------------------------------- */
+
+export const ASK_AFTER_DAYS = 7;
+export const ASK_EVERY_DAYS = 28;
+
+// Due once he has had a focus for a week, and he has not asked anyone in the
+// last 28 days. Asked today: the answer, with its receipt.
+export function askView(state, today) {
+  const answers = arr(state?.answers);
+  const todays = answers.filter((a) => a.date === today).pop();
+  if (todays) return { askedToday: { id: todays.id, question: todays.question, answer: todays.answer, receiptId: todays.receiptId || null } };
+  const first = sortedFocuses(state)[0];
+  if (!first || first.startedOn > today || daysBetween(first.startedOn, today) < ASK_AFTER_DAYS) return null;
+  if (answers.some((a) => a.date <= today && daysBetween(a.date, today) < ASK_EVERY_DAYS)) return null;
+  return { due: true, questions: [...ASK_QUESTIONS] };
+}
+
+export const answersView = (state) => [...arr(state?.answers)]
+  .sort((a, b) => String(b.askedAt).localeCompare(String(a.askedAt)))
+  .map((a) => ({ id: a.id, question: a.question, answer: a.answer, askedAt: a.askedAt }));
+
+/* ------------------------------- return days ------------------------------- */
+
+// An ended focus comes back for one try 7, then 21, then 49 days after it
+// ended or last returned. Never two return days within 7 days of each other,
+// never in the first 3 days of a new focus, and only while a focus is running.
+export const RETURN_GAPS = Object.freeze([7, 21, 49]);
+export const RETURN_SPACING_DAYS = 7;
+export const RETURN_QUIET_START_DAYS = 3;
+
+export function pickReturn(state, today) {
+  const active = activeFocusOf(state, today);
+  if (!active) return null;
+  const focuses = sortedFocuses(state);
+  const returns = arr(state?.returns);
+  const view = (f) => {
+    const c = focusById(f.catalogueId);
+    return { focusId: f.id, catalogueId: c.id, title: c.title, strand: c.strand, month: monthName(f.startedOn), focus: f };
+  };
+  // a return already chosen for today stands (a forced re-run keeps it)
+  const chosen = returns.find((r) => r.date === today);
+  if (chosen) {
+    const f = focuses.find((x) => x.id === chosen.focusId);
+    return f ? view(f) : null;
+  }
+  if (focusDay(active, today) <= RETURN_QUIET_START_DAYS) return null;
+  if (returns.some((r) => r.date < today && daysBetween(r.date, today) < RETURN_SPACING_DAYS)) return null;
+  let best = null;
+  for (const f of focuses) {
+    if (f.id === active.id || f.catalogueId === active.catalogueId || switchedAway(f)) continue;
+    const ends = focusEndsOn(f);
+    if (ends > today) continue;
+    const mine = returns.filter((r) => r.focusId === f.id && r.date < today).map((r) => r.date).sort();
+    if (mine.length >= RETURN_GAPS.length) continue;
+    const base = mine.length ? mine[mine.length - 1] : ends;
+    const due = addDays(base, RETURN_GAPS[mine.length]);
+    if (due > today) continue;
+    if (!best || due < best.due || (due === best.due && f.startedOn < best.f.startedOn)) best = { f, due };
+  }
+  return best ? view(best.f) : null;
+}
+
+/* ------------------------------ today's line -------------------------------- */
+
+// What today's daily line is FOR (leader.js generateDailyLead writes it).
+// Null when no focus is running: then there is no line at all. A skipped
+// yesterday (a skip and no try) repeats yesterday's line, word for word, when
+// it belonged to the same focus. Otherwise a return day, when one is due, or
+// the focus itself. `lineFocusId` is the focus a try at today's line counts
+// under; `newReturn` says a return day must be recorded.
+export function planDailyLine(state, leaderState, today) {
+  const active = activeFocusOf(state, today);
+  if (!active) return null;
+  const focuses = arr(state?.focuses);
+  const yesterday = addDays(today, -1);
+  const prev = arr(leaderState?.daily).find((d) => d && d.date === yesterday && d.kind === 'try');
+  const skipped = arr(state?.skips).some((k) => k.date === yesterday) && !arr(state?.tries).some((t) => t.date === yesterday && t.kind !== 'reh');
+  if (prev && skipped && prev.focusId === active.id && prev.line) {
+    const back = prev.returnOf ? focuses.find((f) => f.id === prev.returnOf.focusId) : null;
+    if (!prev.returnOf || back) {
+      return { active, repeat: prev, returnOf: prev.returnOf || null, lineFocusId: back ? back.id : active.id, catalogueId: back ? back.catalogueId : active.catalogueId, newReturn: false };
+    }
+  }
+  const pick = pickReturn(state, today);
+  if (pick) {
+    return {
+      active, repeat: null,
+      returnOf: { focusId: pick.focusId, title: pick.title, strand: pick.strand, month: pick.month },
+      lineFocusId: pick.focusId, catalogueId: pick.catalogueId,
+      newReturn: !arr(state?.returns).some((r) => r.date === today),
+    };
+  }
+  return { active, repeat: null, returnOf: null, lineFocusId: active.id, catalogueId: active.catalogueId, newReturn: false };
+}
+
+/* -------------------------------- look back -------------------------------- */
+
+export const LOOK_BACK_DAYS = 28;
+export const LOOK_BACK_MIN_TRIES = 4;
+export const LOOK_BACK_PUSH_DAYS = 7;
+
+// The window the next look back covers: from the first focus's start, or from
+// the moment the previous look back was written.
+export function lookBackWindow(state) {
+  const first = sortedFocuses(state)[0];
+  if (!first) return null;
+  const prev = arr(state?.lookBacks).filter((l) => l && l.date).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  return prev
+    ? { fromDate: prev.date, fromAt: prev.createdAt || null, base: addDays(prev.date, LOOK_BACK_DAYS) }
+    : { fromDate: first.startedOn, fromAt: null, base: addDays(first.startedOn, LOOK_BACK_DAYS) };
+}
+
+export function inWindow(t, w, today) {
+  if (!t?.date || t.date > today) return false;
+  if (w.fromAt) return String(t.at || '') > w.fromAt;
+  return t.date >= w.fromDate;
+}
+
+// Due 28 days after the first focus started, then 28 after the previous look
+// back. Fewer than 4 tries in the window pushes the date on by 7 days at a
+// time, so the screen can say when it will come.
+export function lookBackDue(state, today) {
+  const w = lookBackWindow(state);
+  if (!w) return { due: false, nextOn: null, count: 0 };
+  const count = arr(state?.tries).filter((t) => inWindow(t, w, today)).length;
+  let nextOn = w.base;
+  if (count < LOOK_BACK_MIN_TRIES) while (nextOn <= today) nextOn = addDays(nextOn, LOOK_BACK_PUSH_DAYS);
+  return { due: nextOn <= today && count >= LOOK_BACK_MIN_TRIES, nextOn, count, window: w };
+}
+
+// WHAT THE LOOK BACK READS (plan decision 9): the window's tries and their
+// notes, his own turns in the rehearsals he finished, and the ask answers.
+// Every quotable line carries an id, so the model can only point at one;
+// code takes the words from the record, verbatim.
+export function lookBackInputs(state, practiceState, today) {
+  const due = lookBackDue(state, today);
+  const w = due.window;
+  if (!w) return null;
+  const tries = arr(state?.tries).filter((t) => inWindow(t, w, today))
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const quotes = [];
+  for (const t of tries) if (t.note) quotes.push({ id: t.id, text: t.note, date: t.date, from: 'note' });
+  const turns = [];
+  for (const [sid, sc] of Object.entries(practiceState?.scenes || {})) {
+    if (!sc || !sc.ended || sc.undone) continue;
+    const who = sc.adhoc?.who || sc.scenario || 'a rehearsal';
+    arr(sc.turns).forEach((turn, i) => {
+      if (turn?.who !== 'you' || !turn.text || !turn.at) return;
+      const date = localDateISO(new Date(turn.at));
+      if (!inWindow({ date, at: turn.at }, w, today)) return;
+      const q = { id: `turn:${sid}:${i}`, text: flat(turn.text, 400), date, from: 'rehearsal', with: who };
+      turns.push(q);
+      quotes.push(q);
+    });
+  }
+  const answers = arr(state?.answers).filter((a) => inWindow({ date: a.date, at: a.askedAt }, w, today));
+  quotes.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    window: w,
+    tries,
+    turns,
+    answers,
+    quotes,
+    counts: { tries: tries.filter((t) => t.kind !== 'reh').length, rehearsals: tries.filter((t) => t.kind === 'reh').length },
+  };
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export function basisLine({ tries = 0, rehearsals = 0 } = {}) {
+  const bits = [];
+  if (tries) bits.push(plural(tries, 'try', 'tries'));
+  if (rehearsals) bits.push(plural(rehearsals, 'rehearsal', 'rehearsals'));
+  return bits.length ? `From ${bits.join(' and ')}` : null;
+}
+
+export function buildLookBackPrompt(inputs, { lens = '', knownFor = null, today, focusTitle = (id) => id } = {}) {
+  const tryLines = inputs.tries.map((t) => `- [${t.id}] ${t.date} · ${STRAND_NAMES[t.strand]} · ${focusTitle(t.focusId)} · ${KIND_WORDS[t.kind]}${t.via === 'nova' ? ' (told Nova)' : ''}${t.line ? ` · line "${t.line}"` : ''}${t.note ? ` · he said "${t.note}"` : ''}`);
+  const turnLines = inputs.turns.map((q) => `- [${q.id}] ${q.date} · rehearsing with ${q.with} · he said "${q.text}"`);
+  const answerLines = inputs.answers.map((a) => `- ${a.date} · he asked someone "${a.question}" · they said "${flat(a.answer, 400)}"`);
+  const catalogue = CATALOGUE.map((c) => `- ${c.id}: ${c.title} (${STRAND_NAMES[c.strand]})`).join('\n');
+  const styles = STYLE_KEYS.map((k) => `${k} (${STYLES[k]})`).join(', ');
+  return `${lens}
+
+You are the LEADER inside Nova, writing Hayden's look back: what four weeks of practice at leading show. Today is ${today}; the window began ${inputs.window.fromDate}. You only interpret. Code writes every count and checks every id you give.
+
+HIS TRIES AND REHEARSALS IN THE WINDOW (oldest first):
+${tryLines.join('\n') || '- (none)'}
+
+HIS OWN WORDS IN THE REHEARSALS HE FINISHED:
+${turnLines.join('\n') || '- (none)'}
+
+WHAT PEOPLE TOLD HIM WHEN HE ASKED:
+${answerLines.join('\n') || '- (none)'}
+${knownFor ? `\nHE WANTS TO BE KNOWN FOR: "${knownFor}"\n` : ''}
+THE FOCUS CATALOGUE:
+${catalogue}
+
+RULES:
+- "strength": one sentence to him, second person, about something he now does well, grounded in the tries and his words above. Null if the evidence shows none.
+- "blind": one sentence to him about a pattern that costs him, grounded the same way. Null if none shows.
+- "styleTags": for each try id above whose note or line shows how he led, one style key from: ${styles}. Leave out any you cannot tell.
+- "styleText": one sentence on how he leads, from those tags. Null if there are none.
+- "thenId" and "nowId": the [ids] of two of HIS OWN lines above (a note or a rehearsal turn), an earlier one and a later one, that show a change. Null when there is no such pair.
+- "nextCatalogueId": the id of the catalogue focus that would help him most next.
+- Plain words, sentence case, no dashes, no markdown. Never invent a quote, a count or a person.
+
+Output ONLY a JSON object, no code fences, no commentary:
+{"strength":"...","blind":"...","styleTags":{"<try id>":"<style key>"},"styleText":"...","thenId":"...","nowId":"...","nextCatalogueId":"..."}`;
+}
+
+// Code checks the model's look back and writes everything it can count
+// itself: the basis lines, the style counts, the then and now words (taken
+// verbatim from the records the ids point at), and the next focus (checked
+// against the catalogue, else the least-practised strand's next focus).
+export function normaliseLookBack(raw, inputs, state, { today, now = new Date(), id }) {
+  if (!raw || typeof raw !== 'object' || !inputs) return null;
+  const one = (v) => {
+    const t = flat(String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', '), 240);
+    return t && !/^null$/i.test(t) ? t : null;
+  };
+  const basis = basisLine(inputs.counts);
+  const sees = [];
+  const strength = one(raw.strength);
+  const blind = one(raw.blind);
+  if (strength) sees.push({ key: 'strength', text: strength, basis, verdict: null });
+  if (blind) sees.push({ key: 'blind', text: blind, basis, verdict: null });
+
+  const ids = new Set(inputs.tries.map((t) => t.id));
+  const counts = Object.fromEntries(STYLE_KEYS.map((k) => [k, 0]));
+  let tagged = 0;
+  const tags = raw.styleTags && typeof raw.styleTags === 'object' && !Array.isArray(raw.styleTags) ? raw.styleTags : {};
+  for (const [tid, key] of Object.entries(tags)) {
+    const k = String(key || '').toLowerCase().trim();
+    if (!ids.has(tid) || counts[k] == null) continue;
+    counts[k] += 1;
+    tagged += 1;
+  }
+  let style = null;
+  if (tagged) {
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    style = { counts, text: one(raw.styleText) || `Mostly ${STYLES[top].toLowerCase()}.`, basis: `From ${plural(tagged, 'try', 'tries')}`, verdict: null };
+  }
+
+  const quote = (qid) => inputs.quotes.find((q) => q.id === String(qid || '')) || null;
+  const then = quote(raw.thenId);
+  const nowQ = quote(raw.nowId);
+  const thenNow = then && nowQ && then.id !== nowQ.id && then.date <= nowQ.date
+    ? { then: { text: then.text, date: then.date, from: then.from }, now: { text: nowQ.text, date: nowQ.date, from: nowQ.from } }
+    : null;
+
+  const running = currentFocusOf(state, today);
+  const exclude = running && !focusDone(running, today) ? [running.catalogueId] : [];
+  const pick = focusById(raw.nextCatalogueId);
+  const nextC = pick && !exclude.includes(pick.id) ? pick : focusById(proposalsFor(state, today, { exclude })[0]?.catalogueId);
+  const next = nextC ? { catalogueId: nextC.id, strand: nextC.strand, title: nextC.title } : null;
+
+  if (!sees.length && !style && !thenNow) return null;
+  return { id, date: today, createdAt: now.toISOString(), from: inputs.window.fromDate, sees, style, thenNow, next, counts: { ...inputs.counts } };
+}
+
+export function lookBackView(state, today) {
+  const due = lookBackDue(state, today);
+  const latest = arr(state?.lookBacks).filter((l) => l && l.date).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  if (!latest) return { due: false, nextOn: due.nextOn };
+  return {
+    id: latest.id,
+    date: latest.date,
+    knownFor: state?.knownFor?.text || null,
+    thenNow: latest.thenNow || null,
+    sees: arr(latest.sees).map((s) => ({ key: s.key, text: s.text, basis: s.basis, verdict: s.verdict ?? null })),
+    style: latest.style ? { counts: { ...latest.style.counts }, text: latest.style.text, basis: latest.style.basis, verdict: latest.style.verdict ?? null } : null,
+    next: latest.next || null,
+    nextOn: due.nextOn,
+  };
+}
+
+/* -------------------------------- work news -------------------------------- */
+
+// What the Leader has heard about work: leader.json's open struggles and what
+// is working, heard = the latest of `at` and `checkedAt`. 15 to 21 quiet days
+// is fading; over 21 it is hidden (kept in the data, counted as workHidden).
+export const WORK_FADE_DAYS = 15;
+export const WORK_HIDE_DAYS = 21;
+
+export function workItemId(list, item) {
+  const h = createHash('sha1').update(`${item?.text || ''}|${item?.at || ''}`).digest('hex').slice(0, 8);
+  return `${list === 'working' ? 'w' : 's'}-${h}`;
+}
+
+const heardOf = (x) => [x.at, x.checkedAt].filter(Boolean).map((t) => new Date(t)).filter((d) => Number.isFinite(d.getTime())).sort((a, b) => b - a)[0] || null;
+
+export function workList(leaderState, { today, refs = [] } = {}) {
+  const used = new Set(arr(refs).map((r) => String(r)));
+  const items = [];
+  for (const list of ['struggles', 'working']) {
+    for (const x of arr(leaderState?.profile?.[list])) {
+      if (!x || !x.text || x.resolvedAt) continue;
+      const heard = heardOf(x);
+      if (!heard) continue;
+      const id = workItemId(list, x);
+      const ageDays = Math.max(0, daysBetween(localDateISO(heard), today));
+      items.push({ id, text: x.text, heardAt: heard.toISOString(), ageDays, fading: ageDays >= WORK_FADE_DAYS && ageDays <= WORK_HIDE_DAYS, hidden: ageDays > WORK_HIDE_DAYS, usedToday: used.has(id) || used.has(x.text) });
+    }
+  }
+  items.sort((a, b) => b.heardAt.localeCompare(a.heardAt));
+  return {
+    work: items.filter((i) => !i.hidden).map(({ hidden: _h, ...i }) => i),
+    workHidden: items.filter((i) => i.hidden).length,
+  };
+}
+
+/* --------------------------------- the view -------------------------------- */
+
+// Today's daily entry from leader.json, when it is a focus line.
+export function todayLine(leaderState, today) {
+  return arr(leaderState?.daily).find((d) => d && d.date === today && d.kind === 'try') || null;
+}
+
+// GET /api/leader/growth, whole. Pure: both stores and the clock handed in.
+export function growthView(state, leaderState, now = new Date()) {
+  const today = localDateISO(now);
+  const focus = focusView(state, today);
+  // today's line is the running focus's own; a line left from a focus he
+  // has since switched away from is not shown
+  const raw = todayLine(leaderState, today);
+  const entry = raw && focus && !focus.done && raw.focusId === focus.id ? raw : null;
+  const tries = arr(state?.tries);
+  const todayTry = tries.filter((t) => t.date === today && t.kind !== 'reh').pop() || null;
+  const { work, workHidden } = workList(leaderState, { today, refs: entry?.refs || [] });
+  const exclude = focus && !focus.done ? [focus.catalogueId] : [];
+  const lookBack = lookBackView(state, today);
+  // proposals: on Day one, when the focus is done, and while a look back
+  // stands (its "Pick another"), with the look back's own pick first
+  let proposals = [];
+  if (!focus || focus.done || lookBack.id) {
+    proposals = proposalsFor(state, today, { exclude });
+    const first = lookBack.next && !exclude.includes(lookBack.next.catalogueId) ? focusById(lookBack.next.catalogueId) : null;
+    if (first) proposals = [proposalOf(first), ...proposals.filter((p) => p.catalogueId !== first.id)];
+  }
+  return {
+    ok: true,
+    today,
+    guideSeen: !!state?.guideSeen,
+    focus,
+    proposals,
+    line: entry ? {
+      date: entry.date,
+      text: entry.line,
+      moment: entry.moment || null,
+      why: entry.why || null,
+      returnOf: entry.returnOf || null,
+      rehearse: entry.rehearse || null,
+    } : null,
+    todayTry: todayTry ? {
+      id: todayTry.id, kind: todayTry.kind, via: todayTry.via, at: todayTry.at, receiptId: todayTry.receiptId || null,
+      // the Leader's line back after a tap; a try told to Nova gets Nova's own answer
+      reply: todayTry.via === 'tap' ? (entry?.replies?.[todayTry.kind] || TRY_REPLIES[todayTry.kind] || null) : null,
+    } : null,
+    skippedToday: !todayTry && arr(state?.skips).some((s) => s.date === today),
+    strands: strandsView(state),
+    ask: askView(state, today),
+    answers: answersView(state),
+    lookBack,
+    knownFor: state?.knownFor ? { text: state.knownFor.text, at: state.knownFor.at } : null,
+    work,
+    workHidden,
+  };
+}
+
+/* --------------------------------- writes ---------------------------------- */
+//
+// EVERY WRITE RIDES THE RAILS (Method law 2; plan decision 4). The state is
+// written first, then the vault line, then the Inbox record with its undoData,
+// and the record's id comes back as `receiptId`: the Undo on his screen is the
+// Inbox's own undo route (POST /api/inbox/:id/undo), never a second path.
+// Filed, not pending: these are his own taps, and a tap he has to approve is
+// friction pretending to be a gate (the REFLECT receipt's reasoning).
+
+// The routes the Inbox hands back here. Twin of the list in inbox.js
+// undoRoute; a test pins them together.
+export const GROWTH_UNDO_ROUTES = Object.freeze(['leader-focus', 'leader-try', 'leader-skip', 'leader-ask', 'leader-verdict', 'leader-known', 'leader-work']);
+
+export const TRY_KINDS = Object.freeze(['landed', 'half', 'flat']);
+const newId = () => randomUUID().slice(0, 8);
+
+const refuse = (message, status = 400) => Object.assign(new Error(message), { status });
+
+async function safeLog(vaultPath, line, opts) {
+  try { return await writeLogLine(vaultPath, line, opts); } catch { return false; } // the state is the record; the page is a nicety
+}
+async function safeUnlog(vaultPath, line, opts) {
+  try { return await removeLogLine(vaultPath, line, opts); } catch { return false; }
+}
+
+async function fileReceipt({ id, kind, text, destination = GROWTH_LOG_REL, undoData, at }) {
+  try {
+    const { createRecord } = await import('./inboxStore.js');
+    await createRecord({ id, kind, text, source: 'leader', mode: 'auto', status: 'filed', auto: true, createdAt: at, filedAt: at, destination, undoData });
+    return id;
+  } catch {
+    return null; // the write already happened; a missing receipt must not undo it
+  }
+}
+
+// THE FOCUS. It starts today, always. With one running, that one ends today
+// as 'switched' (his call, 6 Dec: no queueing). Today's line is seeded at
+// once from the catalogue (the seed line, "whenever it fits today", the
+// fixed replies), so Home has a line the moment he starts; the daily lane
+// writes tomorrow's.
+export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Date() } = {}) {
+  const c = focusById(catalogueId);
+  if (!c) throw refuse('that is not a focus in the catalogue');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const { rec, switched } = await updateGrowth((s) => {
+    const active = activeFocusOf(s, today);
+    if (active && active.catalogueId === c.id) throw refuse(`${c.title} is the focus you are in`);
+    let sw = null;
+    if (active) {
+      sw = { id: active.id, title: focusById(active.catalogueId).title, endedOn: active.endedOn ?? null, endedHow: active.endedHow ?? null };
+      active.endedOn = today;
+      active.endedHow = 'switched';
+    }
+    const r = { id: newId(), catalogueId: c.id, strand: c.strand, startedOn: today, at, receiptId, logLine: logLines.focus(today, c, sw?.title || null) };
+    s.focuses.push(r);
+    return { rec: r, switched: sw };
+  });
+  const priorEntry = await seedTodayLine(rec, c, today, now);
+  await safeLog(vaultPath, rec.logLine);
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-focus', at,
+    text: `Your focus for the next ${FOCUS_DAYS} days: ${c.title} (${STRAND_NAMES[c.strand]})${switched ? `, in place of ${switched.title}` : ''}`,
+    undoData: { route: 'leader-focus', focusId: rec.id, switched, priorEntry },
+  });
+  return { ok: true, receiptId: filed, focusId: rec.id, catalogueId: c.id, startsOn: today, queued: false, switched: !!switched };
+}
+
+// Today's line for a focus just started, written by code. Returns the entry
+// it replaced (a switch mid-day), so the undo can put it back.
+async function seedTodayLine(rec, c, today, now) {
+  try {
+    const state = await readLeaderState();
+    const prior = state.daily.find((d) => d.date === today) || null;
+    const entry = {
+      date: today, kind: 'try', focusId: rec.id, catalogueId: c.id, strand: c.strand, title: c.title,
+      line: c.seed, moment: MOMENT_ANY, why: c.about, rehearse: null, returnOf: null, refs: [],
+      replies: { ...TRY_REPLIES }, situation: null, seeded: true, createdAt: now.toISOString(),
+    };
+    state.daily = [...state.daily.filter((d) => d.date !== today), entry].slice(-90);
+    await writeLeaderState(state);
+    return prior;
+  } catch {
+    return null; // no line today; the daily lane writes one on its next pass
+  }
+}
+
+async function undoFocus(vaultPath, u) {
+  let gone = null;
+  const title = await updateGrowth((s) => {
+    const f = s.focuses.find((x) => x.id === u.focusId);
+    if (!f) return null;
+    const counted = s.tries.filter((t) => t.focusId === f.id).length;
+    if (counted) throw refuse(`that focus has ${counted} ${counted === 1 ? 'try' : 'tries'} counted under it, so it stays`);
+    s.focuses = s.focuses.filter((x) => x.id !== f.id);
+    const back = u.switched?.id ? s.focuses.find((x) => x.id === u.switched.id) : null;
+    if (back) {
+      if (u.switched.endedOn) back.endedOn = u.switched.endedOn; else delete back.endedOn;
+      if (u.switched.endedHow) back.endedHow = u.switched.endedHow; else delete back.endedHow;
+    }
+    gone = f;
+    return focusById(f.catalogueId)?.title || 'that focus';
+  });
+  if (!gone) return 'that focus was already gone';
+  // the seeded line goes too, and the one it replaced comes back
+  try {
+    const state = await readLeaderState();
+    const day = localDateISO(new Date(gone.at));
+    const seeded = state.daily.find((d) => d.date === day && d.focusId === gone.id);
+    if (seeded) {
+      state.daily = state.daily.filter((d) => d !== seeded);
+      if (u.priorEntry && u.priorEntry.date === day) state.daily.push(u.priorEntry);
+      state.daily.sort((a, b) => a.date.localeCompare(b.date));
+      await writeLeaderState(state);
+    }
+  } catch { /* the focus is back as it was; a stale line is replaced tomorrow */ }
+  await safeUnlog(vaultPath, gone.logLine);
+  return `took ${title} back off${u.switched ? `, and ${u.switched.title} is your focus again` : ''}`;
+}
+
+// Where a try or a skip belongs: today's line names it (its own focus, or the
+// old focus on a return day); with no line yet, the focus running.
+function targetOf(s, entry, today) {
+  const active = activeFocusOf(s, today);
+  if (entry && active && entry.focusId === active.id) {
+    const id = entry.returnOf?.focusId || entry.focusId;
+    const f = s.focuses.find((x) => x.id === id);
+    if (f) return { focus: f, line: entry.line || null };
+  }
+  return active ? { focus: active, line: null } : null;
+}
+
+// A TRY. kind landed | half | flat, from a tap (via 'tap') or from telling
+// Nova (via 'nova'); a rehearsal is kind 'reh' (via 'rehearsal'). A second
+// try at the same line on the same day REPLACES the first (a re-mark, like
+// the Repertoire's), so nothing is counted twice; rehearsals always add.
+// `receipt: false` is for a caller that files its own record (the verb, the
+// rehearsal debrief) and hands its id in as `receiptId`.
+export async function recordTry(vaultPath, { kind, note = '', via = 'tap', focusId = null, who = null, sessionId = null } = {}, { now = new Date(), receipt = true, receiptId = null } = {}) {
+  const reh = kind === 'reh';
+  if (!reh && !TRY_KINDS.includes(kind)) throw refuse('a try is landed, half or flat');
+  if (!['tap', 'nova', 'rehearsal'].includes(via)) throw refuse('a try comes from a tap, from Nova or from a rehearsal');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const rid = receipt ? newId() : receiptId || null;
+  const entry = reh ? null : todayLine(await readLeaderState(), today);
+  const { rec, replaced } = await updateGrowth((s) => {
+    const named = reh && focusId ? s.focuses.find((x) => x.id === focusId) : null;
+    const target = named ? { focus: named, line: null } : targetOf(s, entry, today);
+    if (!target) throw refuse('there is no focus running, so there is nothing to count it under; start one first');
+    const strand = focusById(target.focus.catalogueId).strand;
+    const old = reh ? null : s.tries.find((t) => t.date === today && t.kind !== 'reh' && t.focusId === target.focus.id) || null;
+    if (old) s.tries = s.tries.filter((t) => t.id !== old.id);
+    const cleanNote = flat(note, 600);
+    const r = {
+      id: newId(), date: today, kind, via, focusId: target.focus.id, strand, line: target.line,
+      note: cleanNote || null, at, receiptId: rid,
+      logLine: reh ? logLines.rehearsal(today, strand, who) : logLines.try(today, strand, kind, target.line, via, cleanNote),
+      ...(reh && who ? { who: flat(who, 80) } : {}),
+      ...(sessionId ? { sessionId } : {}),
+    };
+    s.tries.push(r);
+    return { rec: r, replaced: old };
+  });
+  await safeLog(vaultPath, rec.logLine, { replaces: replaced?.logLine || null });
+  const undoData = { route: 'leader-try', tryId: rec.id, replaced };
+  const said = `${STRAND_NAMES[rec.strand]}, ${KIND_WORDS[rec.kind]}`;
+  const filed = receipt
+    ? await fileReceipt({ id: rid, kind: 'leader-try', at, text: `Counted under ${said}${rec.note ? `: "${rec.note}"` : ''}`, undoData })
+    : rid;
+  return { ok: true, receiptId: filed, tryId: rec.id, strand: rec.strand, kind: rec.kind, focusId: rec.focusId, replaced: !!replaced, said, undoData };
+}
+
+async function undoTry(vaultPath, u) {
+  let gone = null;
+  await updateGrowth((s) => {
+    const t = s.tries.find((x) => x.id === u.tryId);
+    if (!t) return;
+    s.tries = s.tries.filter((x) => x.id !== t.id);
+    if (u.replaced?.id && !s.tries.some((x) => x.id === u.replaced.id)) s.tries.push(u.replaced);
+    gone = t;
+  });
+  if (!gone) return 'that try was already off your row';
+  await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
+  return `took that ${gone.kind === 'reh' ? 'rehearsal' : 'try'} off your ${STRAND_NAMES[gone.strand]} row${u.replaced ? ', and put back the one it replaced' : ''}`;
+}
+
+// "Didn't get the chance". Once a day; the line keeps for tomorrow (the daily
+// lane repeats a skipped line, see leader.js).
+export async function recordSkip(vaultPath, _body = {}, { now = new Date() } = {}) {
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const entry = todayLine(await readLeaderState(), today);
+  const out = await updateGrowth((s) => {
+    const had = s.skips.find((k) => k.date === today);
+    if (had) return { had };
+    const target = targetOf(s, entry, today);
+    if (!target) throw refuse('there is no focus running, so there is nothing to skip');
+    const strand = focusById(target.focus.catalogueId).strand;
+    const r = { id: newId(), date: today, focusId: target.focus.id, strand, line: target.line, at, receiptId, logLine: logLines.skip(today, strand, target.line) };
+    s.skips.push(r);
+    return { rec: r };
+  });
+  if (out.had) return { ok: true, receiptId: out.had.receiptId || null, unchanged: true };
+  await safeLog(vaultPath, out.rec.logLine);
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-skip', at,
+    text: `Did not get the chance today${out.rec.line ? `: "${out.rec.line}"` : ''}. It keeps for tomorrow.`,
+    undoData: { route: 'leader-skip', skipId: out.rec.id },
+  });
+  return { ok: true, receiptId: filed, skipId: out.rec.id };
+}
+
+async function undoSkip(vaultPath, u) {
+  let gone = null;
+  await updateGrowth((s) => {
+    gone = s.skips.find((k) => k.id === u.skipId) || null;
+    if (gone) s.skips = s.skips.filter((k) => k.id !== gone.id);
+  });
+  if (!gone) return 'that skip was already gone';
+  await safeUnlog(vaultPath, gone.logLine);
+  return 'took back "did not get the chance"';
+}
+
+// ONE PERSON, ONE QUESTION. Only the four questions, word for word; a second
+// answer the same day replaces the first.
+export async function recordAsk(vaultPath, { question, answer } = {}, { now = new Date() } = {}) {
+  const q = ASK_QUESTIONS.find((x) => x.toLowerCase() === flat(question, 300).toLowerCase());
+  if (!q) throw refuse('that is not one of the four questions');
+  const a = flat(answer, 1000);
+  if (!a) throw refuse('what did they say?');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const { rec, replaced } = await updateGrowth((s) => {
+    const old = s.answers.find((x) => x.date === today) || null;
+    if (old) s.answers = s.answers.filter((x) => x.id !== old.id);
+    const r = { id: newId(), question: q, answer: a, date: today, askedAt: at, receiptId, logLine: logLines.ask(today, q, a) };
+    s.answers.push(r);
+    return { rec: r, replaced: old };
+  });
+  await safeLog(vaultPath, rec.logLine, { replaces: replaced?.logLine || null });
+  const filed = await fileReceipt({ id: receiptId, kind: 'leader-ask', at, text: `You asked someone "${q}" and they said: "${a}"`, undoData: { route: 'leader-ask', answerId: rec.id, replaced } });
+  return { ok: true, receiptId: filed, answerId: rec.id };
+}
+
+async function undoAsk(vaultPath, u) {
+  let gone = null;
+  await updateGrowth((s) => {
+    gone = s.answers.find((x) => x.id === u.answerId) || null;
+    if (!gone) return;
+    s.answers = s.answers.filter((x) => x.id !== gone.id);
+    if (u.replaced?.id && !s.answers.some((x) => x.id === u.replaced.id)) s.answers.push(u.replaced);
+  });
+  if (!gone) return 'that answer was already gone';
+  await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
+  return 'took that answer back out';
+}
+
+// HIS VERDICT on what the look back says: y, n, or null to clear it, with
+// what is wrong with it in his words (`tell`).
+export async function setVerdict(vaultPath, { lookBackId, key, verdict = null, tell = '' } = {}, { now = new Date() } = {}) {
+  if (!['strength', 'blind', 'style'].includes(key)) throw refuse('a verdict is on the strength, the blind spot or the style');
+  if (![null, 'y', 'n'].includes(verdict ?? null)) throw refuse('a verdict is y, n or null');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const out = await updateGrowth((s) => {
+    const lb = s.lookBacks.find((l) => l.id === lookBackId);
+    if (!lb) throw refuse('there is no look back with that id', 404);
+    const item = key === 'style' ? lb.style : (lb.sees || []).find((x) => x.key === key);
+    if (!item) throw refuse(`that look back has no ${key === 'blind' ? 'blind spot' : key}`);
+    const prior = { verdict: item.verdict ?? null, tell: item.tell ?? null, logLine: item.logLine ?? null };
+    item.verdict = verdict ?? null;
+    item.tell = flat(tell, 600) || null;
+    item.logLine = item.verdict ? logLines.verdict(today, item.text, item.verdict, item.tell) : null;
+    return { prior, item: { ...item }, lbId: lb.id };
+  });
+  if (out.item.logLine) await safeLog(vaultPath, out.item.logLine, { replaces: out.prior.logLine });
+  else if (out.prior.logLine) await safeUnlog(vaultPath, out.prior.logLine);
+  const words = out.item.verdict === 'y' ? 'is right' : out.item.verdict === 'n' ? 'is wrong' : 'has no verdict now';
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-verdict', at,
+    text: `Look back: you said "${out.item.text}" ${words}${out.item.tell ? `: "${out.item.tell}"` : ''}`,
+    undoData: { route: 'leader-verdict', lookBackId: out.lbId, key, prior: out.prior },
+  });
+  return { ok: true, receiptId: filed, verdict: out.item.verdict };
+}
+
+async function undoVerdict(vaultPath, u) {
+  const out = await updateGrowth((s) => {
+    const lb = s.lookBacks.find((l) => l.id === u.lookBackId);
+    const item = lb ? (u.key === 'style' ? lb.style : (lb.sees || []).find((x) => x.key === u.key)) : null;
+    if (!item) return null;
+    const was = item.logLine ?? null;
+    item.verdict = u.prior?.verdict ?? null;
+    item.tell = u.prior?.tell ?? null;
+    item.logLine = u.prior?.logLine ?? null;
+    return { was };
+  });
+  if (!out) return 'that look back is gone';
+  if (out.was) await safeUnlog(vaultPath, out.was, { restore: u.prior?.logLine || null });
+  else if (u.prior?.logLine) await safeLog(vaultPath, u.prior.logLine);
+  return 'put your verdict back as it was';
+}
+
+// WHAT HE WANTS TO BE KNOWN FOR. Only ever his own sentence.
+export async function setKnownFor(vaultPath, { text } = {}, { now = new Date() } = {}) {
+  const t = flat(text, 240);
+  if (!t) throw refuse('say what you want to be known for');
+  const today = localDateISO(now);
+  const at = now.toISOString();
+  const receiptId = newId();
+  const logLine = logLines.known(today, t);
+  const prior = await updateGrowth((s) => {
+    const p = s.knownFor || null;
+    s.knownFor = { text: t, at, logLine };
+    return p;
+  });
+  await safeLog(vaultPath, logLine, { replaces: prior?.logLine || null });
+  const filed = await fileReceipt({ id: receiptId, kind: 'leader-known', at, text: `You want to be known for "${t}"`, undoData: { route: 'leader-known', prior, setAt: at } });
+  return { ok: true, receiptId: filed, knownFor: { text: t, at } };
+}
+
+async function undoKnown(vaultPath, u) {
+  let was = null;
+  await updateGrowth((s) => {
+    if (!s.knownFor || s.knownFor.at !== u.setAt) return;
+    was = s.knownFor;
+    s.knownFor = u.prior || null;
+  });
+  if (!was) return 'that has changed since, so it was left as it is';
+  await safeUnlog(vaultPath, was.logLine, { restore: u.prior?.logLine || null });
+  return u.prior ? 'put back what you said before' : 'took that back out';
+}
+
+// The guide, seen once. A receipt, not a decision: nothing to undo.
+export async function markGuideSeen({ now = new Date() } = {}) {
+  await updateGrowth((s) => {
+    if (s.guideSeen) return;
+    s.guideSeen = true;
+    s.guideSeenAt = now.toISOString();
+  });
+  return { ok: true };
+}
+
+// WORK NEWS, SORTED. leader.json is the store (the REFLECT pipe feeds it);
+// Sorted resolves the item, Wrong removes it, both with an exact undo.
+export async function sortWork(vaultPath, { id, action } = {}, { now = new Date() } = {}) {
+  if (!['sorted', 'wrong'].includes(action)) throw refuse('a work item is sorted or wrong');
+  const state = await readLeaderState();
+  let hit = null;
+  for (const list of ['struggles', 'working']) {
+    const i = state.profile[list].findIndex((x) => x && !x.resolvedAt && workItemId(list, x) === id);
+    if (i !== -1) { hit = { list, index: i, item: { ...state.profile[list][i] } }; break; }
+  }
+  if (!hit) throw refuse('the Leader is not holding that any more', 404);
+  const at = now.toISOString();
+  if (action === 'sorted') state.profile[hit.list][hit.index].resolvedAt = at;
+  else state.profile[hit.list].splice(hit.index, 1);
+  await writeLeaderState(state);
+  const logLine = logLines.work(localDateISO(now), hit.item.text, action);
+  await safeLog(vaultPath, logLine);
+  const receiptId = newId();
+  const filed = await fileReceipt({
+    id: receiptId, kind: 'leader-work', at, destination: 'your leadership profile',
+    text: action === 'sorted' ? `"${hit.item.text}" is sorted, off the Leader's list` : `"${hit.item.text}" taken off the Leader's list as wrong`,
+    undoData: { route: 'leader-work', action, list: hit.list, index: hit.index, item: hit.item, logLine },
+  });
+  return { ok: true, receiptId: filed, id, action };
+}
+
+async function undoWork(vaultPath, u) {
+  const state = await readLeaderState();
+  const list = state.profile[u.list === 'working' ? 'working' : 'struggles'];
+  const same = (x) => x && x.text === u.item?.text && x.at === u.item?.at;
+  if (u.action === 'sorted') {
+    const x = list.find(same);
+    if (!x) return 'that item is no longer on the Leader\'s list';
+    delete x.resolvedAt;
+  } else {
+    if (list.some(same)) return 'that item is already back';
+    list.splice(Math.min(Math.max(0, Number(u.index) || 0), list.length), 0, u.item);
+  }
+  await writeLeaderState(state);
+  await safeUnlog(vaultPath, u.logLine);
+  return `put "${u.item?.text}" back on the Leader's list`;
+}
+
+// The Inbox's undo, for every growth record (inbox.js undoRoute).
+export async function undoGrowth(vaultPath, undo = {}) {
+  switch (undo.route) {
+    case 'leader-focus': return undoFocus(vaultPath, undo);
+    case 'leader-try': return undoTry(vaultPath, undo);
+    case 'leader-skip': return undoSkip(vaultPath, undo);
+    case 'leader-ask': return undoAsk(vaultPath, undo);
+    case 'leader-verdict': return undoVerdict(vaultPath, undo);
+    case 'leader-known': return undoKnown(vaultPath, undo);
+    case 'leader-work': return undoWork(vaultPath, undo);
+    default: throw new Error(`"${undo.route}" is not a growth record`);
+  }
+}
+
+// GET /api/leader/growth, off the two stores.
+export async function readGrowthView(now = new Date()) {
+  return growthView(await readGrowth(), await readLeaderState(), now);
+}

@@ -1275,6 +1275,8 @@ async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
 
 // Best-effort, honest revert of one filing. Returns a human summary; throws
 // with a clear message when the target changed since filing.
+export const LEADER_GROWTH_UNDO = ['leader-focus', 'leader-try', 'leader-skip', 'leader-ask', 'leader-verdict', 'leader-known', 'leader-work'];
+
 export async function undoFiling(vaultPath, undo) {
   const said = await undoRoute(vaultPath, undo);
   if (!undo?.reopensInjuries?.ids?.length) return said;
@@ -1481,6 +1483,13 @@ async function undoRoute(vaultPath, undo) {
   if (undo.route === 'leader-reflect') {
     const { undoLeaderReflection } = await import('./leader.js');
     return undoLeaderReflection(undo.added);
+  }
+  // THE LEADER'S GROWTH LOOP (mockup 124): a focus, a try, a skip, an ask
+  // answer, a look-back verdict, what he wants to be known for, a work item
+  // sorted. Twin of GROWTH_UNDO_ROUTES in lib/leaderGrowth.js.
+  if (LEADER_GROWTH_UNDO.includes(undo.route)) {
+    const { undoGrowth } = await import('./leaderGrowth.js');
+    return undoGrowth(vaultPath, undo);
   }
   // PRACTICE: a prepared page comes back out only if untouched since (or goes
   // back to the version it extended); a session line comes out exactly; a

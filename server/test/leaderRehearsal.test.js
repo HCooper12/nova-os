@@ -1,0 +1,185 @@
+// THE AD HOC REHEARSAL (mockup 124, plan decision 7): "Rehearse it first"
+// with no practice page. The scene is checked by code, played by the same
+// lane, and a finished one counts a rehearsal under the focus's strand on the
+// practice-session record, whose Undo takes both back. The model is stubbed;
+// temp data dir and temp vault BEFORE any import; every word is invented.
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const dataDir = await mkdtemp(path.join(tmpdir(), 'nova-adhoc-data-'));
+const vault = await mkdtemp(path.join(tmpdir(), 'nova-adhoc-vault-'));
+process.env.NOVA_DATA_DIR = dataDir;
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const P = await import('../lib/practiceLane.js');
+const { readPracticeState } = await import('../lib/practice.js');
+const G = await import('../lib/leaderGrowth.js');
+const { undoRecord } = await import('../lib/inbox.js');
+const { getRecord } = await import('../lib/inboxStore.js');
+
+test.after(async () => {
+  await rm(dataDir, { recursive: true, force: true });
+  await rm(vault, { recursive: true, force: true });
+});
+
+function stubAsk() {
+  const calls = [];
+  const ask = (cwd, opts) => { calls.push({ cwd, ...opts }); return `job${calls.length}`; };
+  return { ask, calls };
+}
+const reset = () => rm(path.join(dataDir, 'leader-growth.json'), { force: true });
+
+test('code checks the scene: who, want, pressure 0 to 2, at most six moves', () => {
+  assert.throws(() => P.validateAdhoc(null), /who and what you want/);
+  assert.throws(() => P.validateAdhoc({ want: 'x' }), /who are you rehearsing with/);
+  assert.throws(() => P.validateAdhoc({ who: 'your manager' }), /what do you want/);
+  assert.throws(() => P.validateAdhoc({ who: 'a', want: 'b', pressure: 3 }), /0, 1 or 2/);
+  const ok = P.validateAdhoc({ who: '  your   manager ', want: 'To say no and have it hold.', moves: ['A', 'B', 'A', '', 'C', 'D', 'E', 'F', 'G'] });
+  assert.deepEqual(ok, { who: 'your manager', want: 'To say no and have it hold.', pressure: 1, moves: ['A', 'B', 'C', 'D', 'E', 'F'], focusId: null });
+  assert.equal(P.validateAdhoc({ who: 'a', want: 'b', pressure: 0 }).pressure, 0);
+});
+
+test('the partner prompt reads the ad hoc scene in place of a page scenario, at each pressure', () => {
+  const scene = { who: 'your manager', want: 'To say no to extra cover tonight, and have it hold.', pressure: 2, moves: ['Name it in one sentence', 'Say why it matters'], focusTitle: 'Say the hard thing early.', focusAbout: 'Raise a problem while it is still small.' };
+  const skill = P.adhocSkill(scene);
+  const p = P.buildPartnerPrompt({ skill, scenario: skill.scenarios[0], adhoc: scene });
+  assert.match(p, /You play your manager\./);
+  assert.match(p, /WHAT HE WANTS FROM THE CONVERSATION: To say no to extra cover tonight/);
+  assert.match(p, /HIS LEADERSHIP FOCUS: "Say the hard thing early\." Raise a problem/);
+  assert.match(p, /THE MOVES HE IS TRYING[^\n]*Name it in one sentence; Say why it matters/);
+  assert.match(p, /How hard: tough: interrupt, hold the line/);
+  assert.ok(!/EVERY MOVE ON HIS PAGE/.test(p), 'no page in an ad hoc scene');
+  assert.match(p, /NOTE \{/);
+  for (const [i, word] of [[0, /gentle/], [1, /realistic/]]) {
+    const sk = P.adhocSkill({ ...scene, pressure: i });
+    assert.match(P.buildPartnerPrompt({ skill: sk, scenario: sk.scenarios[0], adhoc: { ...scene, pressure: i } }), word);
+  }
+  const d = P.buildDebriefInstruction(skill);
+  assert.match(d, /"why":/);
+  assert.match(d, /"held":/);
+  assert.match(d, /Move names are exactly these: Name it in one sentence, Say why it matters/);
+});
+
+test('a scene starts with the focus running, takes its moves when none were sent, and plays on', async () => {
+  await reset();
+  const f = await G.startFocus(vault, { catalogueId: 'say-early' });
+  const { ask, calls } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'your manager', want: 'To raise the invented roster early.', pressure: 1 } }, { ask });
+  assert.equal(out.scene.adhoc, true);
+  assert.equal(out.scene.focusId, f.focusId);
+  assert.equal(out.scene.pressure, 1);
+  assert.deepEqual(out.scene.moves.map((m) => m.name), ['Name it in one sentence', 'Say why it matters', 'Ask what they see']);
+  assert.match(calls[0].text, /You play your manager/);
+  const sc = (await readPracticeState()).scenes[out.sessionId];
+  assert.equal(sc.slug, null);
+  assert.equal(sc.adhoc.focusTitle, 'Say the hard thing early.');
+
+  await P.startRehearsal(vault, { sessionId: out.sessionId, text: 'I want to raise something early.' }, { ask });
+  assert.equal(calls[1].resume, true);
+  const turn = await P.finishPracticeTurn('Go on, then.\nNOTE {"moves":[{"name":"Name it in one sentence","hit":true,"quote":"I want to raise something early."}],"stage":"mid","sceneOver":false}', { vaultPath: vault, sessionId: out.sessionId, mode: 'scene' });
+  assert.equal(turn.text, 'Go on, then.');
+  assert.deepEqual(turn.notes.moves.map((m) => m.name), ['Name it in one sentence']);
+  await P.startRehearsal(vault, { sessionId: out.sessionId, end: true }, { ask });
+  assert.equal(calls[2].mode, 'debrief');
+  assert.match(calls[2].text, /"held":/);
+});
+
+test('a finished ad hoc scene counts a rehearsal under the strand, on one record whose Undo takes it back', async () => {
+  await reset();
+  await G.startFocus(vault, { catalogueId: 'grow-ask' });
+  const { ask } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'a new starter', want: 'To let them find the answer.', pressure: 0, moves: ['Ask what they think', 'Wait'] } }, { ask });
+  const reply = 'That went well. You waited.\nDEBRIEF {"landed":[{"move":"Ask what they think","quote":"What would you try first?"}],"missed":[{"move":"Wait","instead":"Take your time."}],"best":"What would you try first?","why":"You asked before you answered.","held":"They had already tried twice and were embarrassed.","work":"Count to three before you speak.","next":""}';
+  const now = new Date(2026, 11, 6, 10);
+  const res = await P.finishPracticeTurn(reply, { vaultPath: vault, sessionId: out.sessionId, mode: 'debrief', now });
+  assert.equal(res.sceneOver, true);
+  assert.equal(res.text, 'That went well. You waited.');
+  assert.equal(res.debrief.why, 'You asked before you answered.');
+  assert.equal(res.debrief.held, 'They had already tried twice and were embarrassed.');
+  assert.deepEqual(res.debrief.missed, [{ move: 'Wait', instead: 'Take your time.', source: null }]);
+  assert.equal(res.debrief.next, null);
+  assert.ok(res.document?.id, 'the written debrief is filed');
+  assert.equal(res.growth.strand, 'grow');
+  assert.equal(res.growth.receiptId, res.record.id);
+  assert.equal(res.tryReceiptId, res.record.id, 'the receipt of the rehearsal block');
+
+  const rec = await getRecord(res.record.id);
+  assert.equal(rec.kind, 'practice-session');
+  assert.equal(rec.undoData.route, 'practice-session');
+  assert.equal(rec.undoData.adhoc, true);
+  assert.equal(rec.undoData.tryId, res.growth.tryId);
+  const s = await G.readGrowth();
+  const reh = s.tries.find((t) => t.id === res.growth.tryId);
+  assert.equal(reh.kind, 'reh');
+  assert.equal(reh.via, 'rehearsal');
+  assert.equal(reh.strand, 'grow');
+  assert.equal(reh.receiptId, res.record.id);
+  assert.equal((await readPracticeState()).scenes[out.sessionId].ended, true);
+  const view = await G.readGrowthView(now);
+  assert.equal(view.strands.grow.length, 1);
+  assert.equal(view.todayTry, null, 'a rehearsal is not the try of the day');
+
+  await undoRecord(vault, res.record.id);
+  assert.equal((await G.readGrowth()).tries.length, 0);
+  assert.equal((await readPracticeState()).scenes[out.sessionId].undone, true);
+});
+
+test('with no focus running the scene still plays and files, and counts nothing', async () => {
+  await reset();
+  const { ask } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'your manager', want: 'To ask for a day off.' } }, { ask });
+  assert.equal(out.scene.focusId, null);
+  const res = await P.finishPracticeTurn('Fine.\nDEBRIEF {"landed":[],"missed":[],"best":"Can I have Friday?","work":"Ask earlier.","next":""}', { vaultPath: vault, sessionId: out.sessionId, mode: 'debrief' });
+  assert.equal(res.growth, null);
+  assert.equal(res.tryReceiptId, null);
+  assert.ok(res.record.id);
+  assert.equal((await G.readGrowth()).tries.length, 0);
+});
+
+test('Try again: his last line is taken back, kept and flagged, and the partner answers the new one', async () => {
+  await reset();
+  await G.startFocus(vault, { catalogueId: 'say-early' });
+  const { ask, calls } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'your manager', want: 'To say no and have it hold.' } }, { ask });
+  await assert.rejects(P.startRehearsal(vault, { sessionId: out.sessionId, retry: true, text: 'Again.' }, { ask }), /no line of yours/);
+  await P.startRehearsal(vault, { sessionId: out.sessionId, text: 'I am sorry, maybe we could split it.' }, { ask });
+  await P.finishPracticeTurn('So you can do it, then?\nNOTE {"moves":[],"stage":"mid","sceneOver":false}', { vaultPath: vault, sessionId: out.sessionId, mode: 'scene' });
+  await assert.rejects(P.startRehearsal(vault, { sessionId: out.sessionId, retry: true }, { ask }), /say the line again/);
+  const r = await P.startRehearsal(vault, { sessionId: out.sessionId, retry: true, text: 'If we split, neither gets finished.' }, { ask });
+  assert.equal(r.retake, true);
+  const last = calls.at(-1);
+  assert.equal(last.resume, true);
+  assert.equal(last.mode, 'scene');
+  assert.match(last.text, /takes back his last line, "I am sorry, maybe we could split it\."/);
+  assert.ok(last.text.endsWith('If we split, neither gets finished.'));
+  const turns = (await readPracticeState()).scenes[out.sessionId].turns;
+  assert.deepEqual(turns.map((t) => [t.who, !!t.taken, !!t.retake]), [['you', true, false], ['partner', true, false], ['you', false, true]]);
+  // the written debrief reads the scene as it finally went
+  const doc = P.debriefDocument({ skill: P.adhocSkill({ who: 'your manager', want: 'x', moves: [] }), scenario: 'With your manager', debrief: { best: '', work: 'x', landed: [], missed: [], next: null }, turns, date: '2026-12-06', partner: 'your manager' });
+  assert.ok(!doc.includes('maybe we could split it'));
+  assert.ok(doc.includes('If we split, neither gets finished.'));
+});
+
+test('Ask the Leader: one short hint, the scene untouched', async () => {
+  await reset();
+  await G.startFocus(vault, { catalogueId: 'say-early' });
+  const { ask, calls } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'your manager', want: 'To say no and have it hold.' } }, { ask });
+  await P.startRehearsal(vault, { sessionId: out.sessionId, text: 'I get it, and I am sorry.' }, { ask });
+  const before = JSON.stringify((await readPracticeState()).scenes[out.sessionId]);
+  const n = calls.length;
+  let prompt = null;
+  const good = await P.startRehearsal(vault, { sessionId: out.sessionId, ask: true, text: 'how am I doing' }, { ask, hintImpl: async (p) => { prompt = p; return { hint: "You're apologising. Say what you can do, with a time on it." }; } });
+  assert.deepEqual(good, { sessionId: out.sessionId, hint: "You're apologising. Say what you can do, with a time on it." });
+  assert.match(prompt, /Hayden: I get it, and I am sorry\./);
+  assert.match(prompt, /at most 20 words/);
+  assert.equal(calls.length, n, 'the scene partner is never asked');
+  assert.equal(JSON.stringify((await readPracticeState()).scenes[out.sessionId]), before, 'no turn is added');
+  const long = await P.startRehearsal(vault, { sessionId: out.sessionId, ask: true }, { ask, hintImpl: async () => ({ hint: 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone' }) });
+  assert.equal(long.hint, 'Try this next: Name it in one sentence.');
+  const broken = await P.startRehearsal(vault, { sessionId: out.sessionId, ask: true }, { ask, hintImpl: async () => { throw new Error('invented outage'); } });
+  assert.equal(broken.hint, 'Try this next: Name it in one sentence.');
+});

@@ -1967,11 +1967,15 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
       let reflected = null;
       if (reflect) {
         try {
-          await applyLeaderReflection(reflect);
+          const applied = await applyLeaderReflection(reflect);
           reflected = {
             struggles: reflect.struggles.length,
             working: reflect.working.length,
             resolved: reflect.resolved.length,
+            // the receipt that takes it back, so the screen can put Undo
+            // where it happened (it was filed and then dropped here until
+            // mockup 124)
+            receiptId: applied?.receiptId || null,
           };
         } catch (e) {
           text += `\n\n(I heard that, but saving it to your profile failed: ${e.message})`;

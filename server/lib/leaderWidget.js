@@ -1,4 +1,4 @@
-import { readLeaderState, situationOf } from './leader.js';
+import { readLeaderState } from './leader.js';
 import { laneEnabled } from './modelPrefs.js';
 import { localDateISO } from './localDate.js';
 
@@ -10,11 +10,13 @@ import { localDateISO } from './localDate.js';
 // One payload feeds both, read-only, and no model runs on this path: it reads
 // the receipts the daily lane already wrote to leader.json.
 //
-// THE TWO CHANNELS NEVER MIX. `lead` carries only the general idea's own
-// fields; the situation read that lives on the same daily entry is never
-// copied into it. `situation` is its own object, and its two numbers (how
-// long since he last told Nova anything, how many things are open) are
-// counted here by code from the record, never taken from the model's copy.
+// THE SITUATION HALF IS GONE (mockup 124, plan decision 5): the daily
+// question about work was removed, so `situation` is always null. The key
+// stays so the Swift widget, which is not touched, reads an honest absence.
+//
+// THE LEAD CARRIES ITS OWN FIELDS ONLY. An older daily entry still holds a
+// situation read; it is never copied into `lead`. Since mockup 124 the
+// entry's title is the focus and its line is the line to try.
 
 const clean = (v) => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -50,25 +52,6 @@ export function leadOf(entry) {
   };
 }
 
-// The situation: the newest daily read that has one, with the counts redone
-// live. Null when nothing is open on the record, whatever an old read says.
-export function situationFor(state, now = new Date()) {
-  const facts = situationOf(state, now);
-  if (!facts) return null;
-  const read = [...(state.daily || [])]
-    .filter((d) => d && typeof d.date === 'string' && d.situation && typeof d.situation === 'object'
-      && (clean(d.situation.headline) || clean(d.situation.question)))
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .pop()?.situation || null;
-  return {
-    headline: clean(read?.headline),
-    question: clean(read?.question),
-    stands: firstSentence(read?.stands),
-    days: Number.isFinite(facts.daysSinceUpdate) ? facts.daysSinceUpdate : null,
-    openCount: facts.openCount,
-  };
-}
-
 const offOf = (lane) => {
   try { return !laneEnabled(lane); } catch { return false; }
 };
@@ -85,7 +68,7 @@ export function composeLeaderWidget(state, now = new Date(), off = {}) {
     date,
     lead: leadOf(today),
     previous: earlier,
-    situation: situationFor(state || {}, now),
+    situation: null,
     off: { lead: !!off.lead, situation: !!off.situation },
   };
 }

@@ -72,6 +72,9 @@ export const KIND_AGENT = {
   repertoire: 'Repertoire',
   // the Leader noticing it has fallen behind, and asking
   'leader-followup': 'Leader',
+  // the growth loop (mockup 124)
+  'leader-focus': 'Leader', 'leader-try': 'Leader', 'leader-skip': 'Leader', 'leader-ask': 'Leader',
+  'leader-verdict': 'Leader', 'leader-known': 'Leader', 'leader-work': 'Leader',
   // Practice (27 Sep): a skill prepared into a page, a rehearsed scene's
   // debrief, and a skill paused or landed
   'practice-skill': 'Practice', 'practice-session': 'Practice', 'practice-status': 'Practice',

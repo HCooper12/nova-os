@@ -102,6 +102,66 @@ function runPrepareModel(prompt, { vaultPath }) {
   });
 }
 
+// ASK THE LEADER, MID-SCENE (mockup 124). One short hint, out of the scene:
+// a one-shot call on the scene lane's model, no tools, no session, so the
+// scene itself does not move and the partner never hears it.
+export const HINT_MAX_WORDS = 20;
+
+export function buildHintPrompt({ skill, sc }) {
+  const lines = (sc.turns || []).filter((t) => t && t.text && !t.taken)
+    .map((t) => `${t.who === 'you' ? 'Hayden' : (sc.adhoc?.who || 'Them')}: ${String(t.text).replace(/\s+/g, ' ').trim()}`);
+  const moves = skill.moves.map((m) => m.name);
+  return `${NOVA_LENS}
+
+You are the LEADER inside Nova, stepping out of a rehearsal for one moment. Hayden asked how he is doing. Give him ONE hint for his next line: at most ${HINT_MAX_WORDS} words, second person, plain and specific to what he just said. Not praise, not a summary.
+
+${sc.adhoc ? `He wants: ${sc.adhoc.want}\n` : ''}${moves.length ? `The moves he is practising: ${moves.join('; ')}.\n` : ''}
+THE SCENE SO FAR:
+${lines.join('\n') || '(nothing said yet)'}
+
+Output ONLY a JSON object, no code fences: {"hint":"..."}`;
+}
+
+function runHintModel(prompt, { vaultPath }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(CLAUDE_BIN, [
+      '-p', prompt,
+      '--permission-mode', 'bypassPermissions',
+      ...boundaryArgs(''),
+      '--output-format', 'json',
+      '--model', modelFor('practice-chat'),
+      ...effortArgs('practice-chat'),
+      '--no-session-persistence',
+    ], { cwd: vaultPath, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try {
+        const outer = parseEnvelope(stdout, { lane: 'practice-chat', code, stderr });
+        const m = firstBalancedObjectMatch(outer.result || '');
+        if (!m) return reject(new Error('the hint did not come back as JSON'));
+        resolve(parseModelJson(m[0]));
+      } catch (e) { reject(e); }
+    });
+  });
+}
+
+// Code's own hint when the model's is missing or too long: the first move he
+// has not landed yet, else the plainest advice there is.
+export function fallbackHint(skill, sc) {
+  const hit = new Set((sc.notes || []).map((n) => String(n.move).toLowerCase()));
+  const next = skill.moves.find((m) => !hit.has(m.name.toLowerCase()));
+  return next ? `Try this next: ${next.name}.` : 'Say what you want first, in one sentence.';
+}
+
+export function cleanHint(raw, skill, sc) {
+  const t = String(raw?.hint ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\s+/g, ' ').trim().replace(/^["\u201c]+|["\u201d]+$/g, '');
+  const n = (t.match(/\S+/g) || []).length;
+  return n >= 2 && n <= HINT_MAX_WORDS ? t : fallbackHint(skill, sc);
+}
+
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function prepareReceipt({ skill, notes = [], created = true }) {
@@ -221,7 +281,49 @@ function movesBlock(skill, names) {
   return moves.map((m) => `- ${m.name}: he says "${m.line.replace(/^"|"$/g, '')}"${m.when ? `. When: ${m.when}` : ''}${m.tell ? `. The tell it landed: ${m.tell}` : ''}`).join('\n');
 }
 
-export function buildPartnerPrompt({ skill, scenario, context = '' }) {
+// AN AD HOC SCENE (mockup 124, plan decision 7). From the Leader's "Rehearse
+// it first": no practice page, just who he is talking to, what he wants, how
+// hard they push, and the moves of his focus. It plays exactly like a page's
+// scene, and a finished one counts as a rehearsal under the focus's strand.
+export const ADHOC_PRESSURE = Object.freeze([
+  'gentle: push back once, mildly, and let a good line land',
+  'realistic: push back, and repeat the ask once when he does not hold his ground',
+  'tough: interrupt, hold the line, and make him earn every inch',
+]);
+
+const adhocText = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+// Code checks what the screen sent: a who, a want, a pressure of 0, 1 or 2,
+// and up to six move names. Anything else is refused in words.
+export function validateAdhoc(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('an ad hoc scene needs who and what you want');
+  const who = adhocText(raw.who, 80);
+  const want = adhocText(raw.want, 300);
+  if (!who) throw new Error('who are you rehearsing with?');
+  if (!want) throw new Error('what do you want from the conversation?');
+  const pressure = raw.pressure == null ? 1 : Number(raw.pressure);
+  if (![0, 1, 2].includes(pressure)) throw new Error('how hard is 0, 1 or 2');
+  const moves = [...new Set((Array.isArray(raw.moves) ? raw.moves : []).map((m) => adhocText(m, 60)).filter(Boolean))].slice(0, 6);
+  const focusId = typeof raw.focusId === 'string' && raw.focusId.trim() ? raw.focusId.trim().slice(0, 40) : null;
+  return { who, want, pressure, moves, focusId };
+}
+
+// The scene as a skill the rest of the lane already knows how to play.
+export function adhocSkill(adhoc) {
+  const moves = (adhoc.moves || []).map((name) => ({ name, summary: '', line: '', when: '', tell: '', source: null }));
+  return {
+    slug: null,
+    adhoc: true,
+    title: adhoc.focusTitle || 'A conversation he is about to have',
+    summary: adhoc.focusAbout || '',
+    status: 'active',
+    moves,
+    scenarios: [{ name: `With ${adhoc.who}`, setting: adhoc.want, other: adhoc.who, pressure: ADHOC_PRESSURE[adhoc.pressure ?? 1], moves: moves.map((m) => m.name) }],
+  };
+}
+
+export function buildPartnerPrompt({ skill, scenario, context = '', adhoc = null }) {
+  if (adhoc) return buildAdhocPartnerPrompt({ skill, scenario, adhoc, context });
   return `${NOVA_LENS}
 
 You are the SCENE PARTNER in Hayden's practice room inside Nova. He is rehearsing a skill out loud: "${skill.title}"${skill.summary ? `, ${skill.summary.replace(/\.$/, '')}` : ''}. You play ${scenario.other || 'the other person'} in this scene: ${scenario.setting || scenario.name}.
@@ -248,7 +350,32 @@ ${context ? `\n${context}\n` : ''}
 Begin the scene now with your opening turn.`;
 }
 
+function buildAdhocPartnerPrompt({ skill, scenario, adhoc, context = '' }) {
+  const names = skill.moves.map((m) => m.name);
+  return `${NOVA_LENS}
+
+You are the SCENE PARTNER in Hayden's practice room inside Nova. He is about to have a real conversation at work and is rehearsing it out loud first. You play ${adhoc.who}.
+
+WHAT HE WANTS FROM THE CONVERSATION: ${adhoc.want}
+${adhoc.focusTitle ? `HIS LEADERSHIP FOCUS: "${adhoc.focusTitle}"${adhoc.focusAbout ? ` ${adhoc.focusAbout}` : ''}\n` : ''}${names.length ? `THE MOVES HE IS TRYING (credit any of these when he makes one): ${names.join('; ')}.\n` : ''}
+HOW TO PLAY IT:
+- Play ${adhoc.who} as a real person in that seat would be. One human turn at a time: one to three sentences, in character. Never narrate, never coach mid-scene.
+- How hard: ${scenario.pressure}.
+- When he lands a move, let it change your stance the way a real person's would. Do not reward a move he did not make.
+- If he says "pause", "time out" or "how am I doing", step out of character for ONE exchange, as Nova: brief and specific. Then step back in.
+- End the scene when it has resolved naturally, or after about eight exchanges, with a closing line in character and "sceneOver": true.
+- OPENING TURN: one sentence that sets the scene in second person, then your first in-character line.
+
+${NOTE_CONTRACT}
+
+${SPOKEN_REGISTER}
+No stage directions in brackets or asterisks. He hears only the words a person in the scene would say.
+${context ? `\n${context}\n` : ''}
+Begin the scene now with your opening turn.`;
+}
+
 export function buildDebriefInstruction(skill) {
+  if (skill.adhoc) return buildAdhocDebriefInstruction(skill);
   const names = skill.moves.map((m) => m.name).join(', ');
   const scenes = skill.scenarios.map((s) => s.name).join(', ');
   return `[The scene is over. Step out of it for good and speak to Hayden as Nova.
@@ -261,6 +388,22 @@ DEBRIEF {"landed":[{"move":"<exact move name>","quote":"<his exact words>"}],"mi
 - "instead" is a Line from his page, or a sentence you can attribute to a source page you actually Read. Never invent a quote from the book.
 - "next" is one of: ${scenes}; or "" if none fits.
 Prose after DEBRIEF does not work; only the JSON object is machine-readable. Nova's code checks every name against his page and writes the session down.]`;
+}
+
+// The ad hoc debrief: the same DEBRIEF line, with no page to take lines from
+// and no next scene, plus why his best line worked and what the person he
+// spoke to was holding back (the mockup's debrief).
+function buildAdhocDebriefInstruction(skill) {
+  const names = skill.moves.map((m) => m.name).join(', ');
+  return `[The scene is over. Step out of it for good and speak to Hayden as Nova.
+
+Say three to five spoken sentences to him: what landed, with his own words; what he missed, and a line he could have said instead; and the ONE thing to try next time. Plain and specific; no markdown, no lists.
+
+Then end with ONE line, exactly this JSON form, on its own final line:
+DEBRIEF {"landed":[{"move":"<exact move name>","quote":"<his exact words>"}],"missed":[{"move":"<exact move name>","instead":"<a line he could have said, in his own voice>"}],"best":"<his best line, his exact words>","why":"<one sentence: why that line worked>","held":"<one sentence: what the person you played was holding back>","work":"<the one thing to try next time, one sentence>","next":""}
+- Move names are exactly these: ${names || '(none were named; leave landed and missed empty)'}.
+- "best" is his own words, verbatim, from the scene. Never invent a quote.
+Prose after DEBRIEF does not work; only the JSON object is machine-readable.]`;
 }
 
 /* ------------------------------- the parsers ------------------------------- */
@@ -340,6 +483,7 @@ const squash = (s) => String(s || '').toLowerCase().replace(/[“”"'’.,!?]/g
 // line or one attributed to a page that exists — else the page's line stands
 // in, and the swap is said.
 export function validateDebrief(raw, skill, { existingPaths = null } = {}) {
+  const adhoc = !!skill.adhoc;
   const notes = [];
   const canon = new Map(skill.moves.map((m) => [m.name.toLowerCase(), m]));
   const clean = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -360,6 +504,9 @@ export function validateDebrief(raw, skill, { existingPaths = null } = {}) {
     seen.add(m.name);
     let instead = clean(x?.instead);
     let source = clean(x?.source, 200);
+    // an ad hoc scene has no page: the line is a suggestion in his voice,
+    // attributed to nothing
+    if (adhoc) { missed.push({ move: m.name, instead, source: null }); continue; }
     const pageLine = skill.moves.find((mv) => squash(mv.line) === squash(instead));
     const link = wikilinkTarget(source);
     if (pageLine) source = pageLine.source;
@@ -372,7 +519,9 @@ export function validateDebrief(raw, skill, { existingPaths = null } = {}) {
   }
   const scene = skill.scenarios.find((s) => s.name.toLowerCase() === clean(raw?.next).toLowerCase());
   const work = clean(raw?.work, 240) || 'keep rehearsing this scene';
-  return { landed, missed, best: clean(raw?.best), work, next: scene ? scene.name : null, notes };
+  const out = { landed, missed, best: clean(raw?.best), work, next: scene && !adhoc ? scene.name : null, notes };
+  if (adhoc) { out.why = clean(raw?.why, 240) || null; out.held = clean(raw?.held, 240) || null; }
+  return out;
 }
 
 /* ------------------------------- the scenes -------------------------------- */
@@ -390,8 +539,37 @@ function sceneView(skill, scenario) {
   };
 }
 
-export async function startRehearsal(vaultPath, { slug, scenario = null, sessionId = null, text = null, end = false } = {}, { ask = null } = {}) {
+// The ad hoc scene's focus: the one he named, else the focus running. Its
+// title and about give the partner the context; no focus is fine (the scene
+// still plays, and no rehearsal is counted).
+async function adhocWithFocus(adhoc) {
+  try {
+    const G = await import('./leaderGrowth.js');
+    const { focusById } = await import('./leaderFocus.js');
+    const growth = await G.readGrowth();
+    const f = (adhoc.focusId && growth.focuses.find((x) => x.id === adhoc.focusId)) || G.activeFocusOf(growth, localDateISO(new Date()));
+    const c = f ? focusById(f.catalogueId) : null;
+    return { ...adhoc, focusId: f ? f.id : null, focusTitle: c?.title || null, focusAbout: c?.about || null, moves: adhoc.moves.length ? adhoc.moves : [...(c?.moves || [])] };
+  } catch {
+    return { ...adhoc, focusId: null, focusTitle: null, focusAbout: null };
+  }
+}
+
+export async function startRehearsal(vaultPath, { slug, scenario = null, sessionId = null, text = null, end = false, adhoc = null, retry = false, ask: askHint = false } = {}, { ask = null, hintImpl = null } = {}) {
   const startAsk = ask || (await import('./claudeCode.js')).startAskPractice;
+
+  if (!sessionId && adhoc) {
+    assertLaneOn('practice-chat');
+    const scene = await adhocWithFocus(validateAdhoc(adhoc));
+    const skill = adhocSkill(scene);
+    const sc = skill.scenarios[0];
+    const sid = randomUUID();
+    await updatePracticeState((s) => {
+      s.scenes[sid] = { slug: null, adhoc: scene, scenario: sc.name, startedAt: new Date().toISOString(), turns: [], notes: [], ended: false };
+    });
+    const jobId = startAsk(vaultPath, { text: buildPartnerPrompt({ skill, scenario: sc, adhoc: scene }), sessionId: sid, resume: false, mode: 'scene' });
+    return { jobId, sessionId: sid, scene: { ...sceneView(skill, sc), adhoc: true, focusId: scene.focusId, pressure: scene.pressure } };
+  }
 
   if (!sessionId) {
     assertLaneOn('practice-chat');
@@ -416,7 +594,7 @@ export async function startRehearsal(vaultPath, { slug, scenario = null, session
   const sc = state.scenes[sessionId];
   if (!sc) throw new Error('that scene is not one Nova knows; start a new one');
   if (sc.ended) throw new Error('that scene has already been debriefed; start a new one');
-  const skill = await readSkill(vaultPath, sc.slug);
+  const skill = sc.adhoc ? adhocSkill(sc.adhoc) : await readSkill(vaultPath, sc.slug);
   if (!skill) throw new Error('the practice page for that scene is gone');
   const scene = skill.scenarios.find((s) => s.name.toLowerCase() === sc.scenario.toLowerCase())
     || { name: sc.scenario, setting: '', other: '', pressure: '', moves: [] };
@@ -424,6 +602,38 @@ export async function startRehearsal(vaultPath, { slug, scenario = null, session
   if (end) {
     const jobId = startAsk(vaultPath, { text: buildDebriefInstruction(skill), sessionId, resume: true, mode: 'debrief' });
     return { jobId, sessionId, scene: sceneView(skill, scene) };
+  }
+  // "Ask the Leader": one hint, the scene untouched (no turn, no partner line)
+  if (askHint) {
+    let hint;
+    try {
+      hint = cleanHint(await (hintImpl || runHintModel)(buildHintPrompt({ skill, sc }), { vaultPath }), skill, sc);
+    } catch {
+      hint = fallbackHint(skill, sc);
+    }
+    return { sessionId, hint };
+  }
+  // "Try again": his retake of his last line. The old line stays in the
+  // transcript, flagged taken (and the partner's answer to it with it); the
+  // partner answers the new line as if the old one was never said.
+  if (retry) {
+    const again = String(text || '').trim();
+    if (!again) throw new Error('say the line again');
+    let was = null;
+    await updatePracticeState((s) => {
+      const turns = s.scenes[sessionId]?.turns || [];
+      let i = turns.length - 1;
+      while (i >= 0 && !(turns[i].who === 'you' && !turns[i].taken)) i -= 1;
+      if (i < 0) throw new Error('there is no line of yours to take back yet');
+      was = turns[i].text;
+      for (let j = i; j < turns.length; j += 1) turns[j].taken = true;
+      turns.push({ who: 'you', text: again.slice(0, 2000), at: new Date().toISOString(), retake: true });
+    });
+    const jobId = startAsk(vaultPath, {
+      text: `${PRACTICE_TURN_REMINDER}\n\n[He takes back his last line, "${String(was).slice(0, 400)}", and says it again differently. Answer this new line as if the old one was never said.]\n\n${again}`,
+      sessionId, resume: true, mode: 'scene',
+    });
+    return { jobId, sessionId, scene: sceneView(skill, scene), retake: true };
   }
   const said = String(text || '').trim();
   if (!said) throw new Error('say your line to the scene');
@@ -444,7 +654,7 @@ export async function startRehearsal(vaultPath, { slug, scenario = null, session
 export function debriefDocument({ skill, scenario, debrief, turns = [], date, partner = 'Them' }) {
   const out = [];
   out.push(`# ${skill.title}`, '', `**Scene:** ${scenario} · ${date}`, '');
-  if (debrief.best) out.push(`> ${String(debrief.best).replace(/^["“]|["”]$/g, '')}`, '', '*Your best moment.*', '');
+  if (debrief.best) out.push(`> ${String(debrief.best).replace(/^["“]|["”]$/g, '')}`, '', `*Your best moment.${debrief.why ? ` ${debrief.why}` : ''}*`, '');
   out.push('## Work on next', '', debrief.work, '');
   out.push('## What landed', '');
   if (debrief.landed.length) for (const l of debrief.landed) out.push(`- **${l.move}** — you said "${String(l.quote || '').replace(/^["“]|["”]$/g, '')}"`);
@@ -453,19 +663,69 @@ export function debriefDocument({ skill, scenario, debrief, turns = [], date, pa
   if (debrief.missed.length) for (const m of debrief.missed) out.push(`- **${m.move}**${m.instead ? ` — you could have said "${String(m.instead).replace(/^["“]|["”]$/g, '')}"` : ''}${m.source ? ` (${m.source})` : ''}`);
   else out.push('- Nothing missed.');
   if (debrief.next) out.push('', `**Next scene:** ${debrief.next}`);
-  const lines = turns.filter((t) => t && t.text);
+  if (debrief.held) out.push('', '## What they were holding back', '', debrief.held);
+  const lines = turns.filter((t) => t && t.text && !t.taken);
   if (lines.length) {
     out.push('', '## The scene', '');
     for (const t of lines) out.push(`**${t.who === 'you' ? 'You' : partner}:** ${String(t.text).trim()}`, '');
   }
-  out.push('', `*From your practice page: [[${skill.title}]]*`);
+  out.push('', skill.adhoc ? `*Rehearsed for your focus: ${skill.title}*` : `*From your practice page: [[${skill.title}]]*`);
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+// THE AD HOC DEBRIEF, FILED. No page to write a session line to: the scene is
+// marked ended, the written debrief is filed as a document, one
+// practice-session record carries the undo, and a rehearsal block is counted
+// under the focus's strand on that same record (its Undo takes both back).
+async function finishAdhocDebrief({ vaultPath, sessionId, sc, skill, debrief, cleanText, now }) {
+  await updatePracticeState((s) => {
+    const scene = s.scenes[sessionId];
+    if (scene) { scene.ended = true; scene.endedAt = now.toISOString(); scene.debrief = debrief; }
+  });
+  let document = null;
+  try {
+    const { writeArtifactFile } = await import('./artifacts.js');
+    const turns = (await readPracticeState()).scenes[sessionId]?.turns || [];
+    const meta = await writeArtifactFile(vaultPath, {
+      title: `Rehearsal: ${sc.scenario}`,
+      kind: 'doc', summary: debrief.work, tags: ['practice', 'debrief', 'leader'],
+      agent: 'practice', question: null, revises: null,
+      body: debriefDocument({ skill, scenario: sc.scenario, debrief, turns, date: localDateISO(now), partner: sc.adhoc.who }),
+    });
+    document = { id: meta.id, title: meta.title, path: meta.path };
+  } catch (e) {
+    debrief.notes.push(`the written debrief could not be saved (${e.message})`);
+  }
+  const id = randomUUID().slice(0, 8);
+  let growth = null;
+  if (sc.adhoc.focusId) {
+    try {
+      const { recordTry } = await import('./leaderGrowth.js');
+      const t = await recordTry(vaultPath, { kind: 'reh', via: 'rehearsal', focusId: sc.adhoc.focusId, who: sc.adhoc.who, sessionId }, { now, receipt: false, receiptId: id });
+      growth = { tryId: t.tryId, strand: t.strand, receiptId: id, said: t.said };
+    } catch (e) {
+      debrief.notes.push(`the rehearsal could not be counted under your focus (${e.message})`);
+    }
+  }
+  const { createRecord } = await import('./inboxStore.js');
+  const names = (a) => a.map((x) => x.move).join(', ');
+  const at = now.toISOString();
+  await createRecord({
+    id, kind: 'practice-session',
+    text: `Rehearsal: ${sc.scenario}${sc.adhoc.focusTitle ? ` · for ${sc.adhoc.focusTitle}` : ''} · landed ${names(debrief.landed) || 'nothing yet'} · missed ${names(debrief.missed) || 'nothing'} · try next: ${debrief.work}${debrief.notes.length ? ` (${debrief.notes.join('; ')})` : ''}`,
+    source: 'practice', mode: 'auto', status: 'filed', auto: true,
+    createdAt: at, filedAt: at,
+    destination: growth ? 'your Leader rehearsals' : 'your practice debriefs',
+    decision: { route: 'practice-session', title: `Rehearsal · ${sc.scenario}`, payload: { adhoc: true } },
+    undoData: { route: 'practice-session', adhoc: true, sessionId, artifactId: document?.id || null, tryId: growth?.tryId || null },
+  });
+  return { text: cleanText, sessionId, debrief, record: { id }, document, growth, tryReceiptId: growth?.receiptId || null, sceneOver: true };
 }
 
 export async function finishPracticeTurn(replyText, { vaultPath, sessionId, mode = 'scene', now = new Date() } = {}) {
   const state = await readPracticeState();
   const sc = state.scenes[sessionId];
-  const skill = sc ? await readSkill(vaultPath, sc.slug) : null;
+  const skill = sc?.adhoc ? adhocSkill(sc.adhoc) : sc ? await readSkill(vaultPath, sc.slug) : null;
   const known = skill ? skill.moves.map((m) => m.name) : [];
 
   if (mode !== 'debrief') {
@@ -507,6 +767,7 @@ export async function finishPracticeTurn(replyText, { vaultPath, sessionId, mode
   }
   const existingPaths = await vaultPageNames(vaultPath).catch(() => null);
   const debrief = validateDebrief(raw, skill, { existingPaths });
+  if (sc.adhoc) return finishAdhocDebrief({ vaultPath, sessionId, sc, skill, debrief, cleanText, now });
   let appended;
   try {
     appended = await appendSession(vaultPath, skill.slug, {
