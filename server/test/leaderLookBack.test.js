@@ -30,7 +30,7 @@ const GROWTH = () => ({
     tri('t1', '2026-11-03', 'flat', 'I apologised and it got argued.'),
     tri('t2', '2026-11-06', 'half', 'Said it, then softened it.'),
     tri('t3', '2026-11-10', 'landed', 'Put the point first this time.'),
-    tri('t4', '2026-11-12', 'reh'),
+    { ...tri('t4', '2026-11-12', 'reh'), sessionId: 's1' },
     tri('t5', '2026-11-20', 'landed', 'Asked before I answered.', 'grow', 'f2'),
     tri('t6', '2026-11-24', 'landed', null, 'grow', 'f2'),
   ],
@@ -60,6 +60,12 @@ test('the inputs: the window\'s tries, his own words with ids, and the ask answe
   assert.match(p, /HE WANTS TO BE KNOWN FOR: "An invented aim\."/);
   assert.match(p, /telling \(Telling\), pace \(Setting the pace\)/);
   assert.match(p, /- say-early: Say the hard thing early\. \(Communicating\)/);
+  // short, unquoted observations, each with the ids that show it; the mockup's lines set the length
+  assert.match(p, /"strength": \{"text": one short sentence to him, second person, at most 16 words[^\n]*"tryIds": the \[ids\] above that show it/);
+  assert.match(p, /Never quote him in these, and use no quotation marks/);
+  assert.match(p, /a strength "You put the point first now, before the reasons\." A blind spot "When someone pushes, you add an apology and the point gets argued\."/);
+  assert.match(p, /"styleText": at most 22 words, no quotation marks[^\n]*"You mostly set the pace yourself\. With the newest person, coaching may land better\."/);
+  assert.match(p, /\{"strength":\{"text":"\.\.\.","tryIds":\["<id>"\]\}/);
 });
 
 test('basis lines are code\'s own counts', () => {
@@ -73,17 +79,18 @@ test('code keeps what checks out: valid tags only, quotes verbatim, a real next 
   const st = GROWTH();
   const inp = G.lookBackInputs(st, PRACTICE, TODAY);
   const raw = {
-    strength: 'You put the point first now.',
-    blind: 'When someone pushes, you apologise \u2014 and the point gets argued.',
+    strength: { text: 'You put the point first now.', tryIds: ['t3', 't5', 't6', 't3', 'nope'] },
+    blind: { text: 'When someone pushes, you apologise \u2014 and the point gets argued.', tryIds: ['t1', 't2', 'turn:s1:1'] },
     styleTags: { t1: 'harmony', t2: 'harmony', t3: 'telling', t5: 'asking', nope: 'telling', t6: 'shouting' },
     styleText: 'You keep the peace first.',
     thenId: 't1', nowId: 'turn:s1:1',
     nextCatalogueId: 'stand-silence',
   };
   const e = G.normaliseLookBack(raw, inp, st, { today: TODAY, now: new Date(2026, 10, 29, 6), id: 'lb1' });
+  // each basis is counted by kind from the tries that show it (a rehearsal line counts its rehearsal)
   assert.deepEqual(e.sees, [
-    { key: 'strength', text: 'You put the point first now.', basis: 'From 5 tries and 1 rehearsal', verdict: null },
-    { key: 'blind', text: 'When someone pushes, you apologise, and the point gets argued.', basis: 'From 5 tries and 1 rehearsal', verdict: null },
+    { key: 'strength', text: 'You put the point first now.', basis: 'From 3 tries that landed', verdict: null, tryIds: ['t3', 't5', 't6'] },
+    { key: 'blind', text: 'When someone pushes, you apologise, and the point gets argued.', basis: 'From 2 tries that half landed or fell flat and 1 rehearsal', verdict: null, tryIds: ['t1', 't2', 't4'] },
   ]);
   assert.deepEqual(e.style.counts, { telling: 1, pace: 0, coaching: 0, asking: 1, vision: 0, harmony: 2 });
   assert.equal(e.style.basis, 'From 4 tries');
@@ -100,12 +107,12 @@ test('anything that does not check out is dropped, and the next focus falls back
   const inp = G.lookBackInputs(st, PRACTICE, TODAY);
   const e = G.normaliseLookBack({ strength: 'null', blind: '', styleTags: [], thenId: 't9', nowId: 't1', nextCatalogueId: 'grow-ask' }, inp, st, { today: TODAY, id: 'x' });
   assert.equal(e, null, 'nothing to see is no look back');
-  const e2 = G.normaliseLookBack({ strength: 'An invented strength.', thenId: 't3', nowId: 't1', nextCatalogueId: 'grow-ask', styleTags: { t1: 'telling' }, styleText: '' }, inp, st, { today: TODAY, id: 'x' });
+  const e2 = G.normaliseLookBack({ strength: { text: 'An invented strength.', tryIds: ['t3'] }, thenId: 't3', nowId: 't1', nextCatalogueId: 'grow-ask', styleTags: { t1: 'telling' }, styleText: '' }, inp, st, { today: TODAY, id: 'x' });
   assert.equal(e2.thenNow, null, 'a "then" after its "now" is not a change');
   assert.equal(e2.style.text, 'Mostly telling.', 'code says it plainly when the model did not');
   // grow-ask is the focus running, so the least-practised strand's next focus
   assert.equal(e2.next.catalogueId, 'steer-heading');
-  const e3 = G.normaliseLookBack({ strength: 'An invented strength.', thenId: 't1', nowId: 't1', nextCatalogueId: 'made-up' }, inp, st, { today: TODAY, id: 'x' });
+  const e3 = G.normaliseLookBack({ strength: { text: 'An invented strength.', tryIds: ['t1'] }, thenId: 't1', nowId: 't1', nextCatalogueId: 'made-up' }, inp, st, { today: TODAY, id: 'x' });
   assert.equal(e3.thenNow, null);
   assert.equal(e3.next.catalogueId, 'steer-heading');
   assert.equal(e3.style, null);
@@ -132,13 +139,16 @@ test('the scheduler step: nothing when not due, one call when due, then not agai
   assert.equal(notYet.nextOn, '2026-11-29');
   assert.equal(early.calls.length, 0);
 
-  const r = stub({ strength: 'You put the point first now.', blind: 'You soften it when pushed.', styleTags: { t3: 'telling' }, styleText: 'You tell more than you ask.', thenId: 't1', nowId: 't3', nextCatalogueId: 'stand-silence' });
+  const r = stub({ strength: { text: 'You put the point first now.', tryIds: ['t3'] }, blind: { text: 'You soften it when pushed.', tryIds: ['t2'] }, styleTags: { t3: 'telling' }, styleText: 'You tell more than you ask.', thenId: 't1', nowId: 't3', nextCatalogueId: 'stand-silence' });
   const out = await L.runLookBack(vault, { now: new Date(2026, 10, 29, 7), runImpl: r });
   assert.equal(r.calls.length, 1);
   assert.ok(out.lookBack.id);
   const view = G.lookBackView(await G.readGrowth(), TODAY);
   assert.equal(view.id, out.lookBack.id);
   assert.equal(view.sees[0].text, 'You put the point first now.');
+  assert.equal(view.sees[0].basis, 'From 1 try that landed');
+  assert.equal(view.sees[1].basis, 'From 1 try that half landed');
+  assert.equal(view.style.basis, 'From 1 try');
   assert.equal(view.style.counts.telling, 1);
   assert.equal(view.thenNow.now.text, 'Put the point first this time.');
   assert.equal(view.next.catalogueId, 'stand-silence');
@@ -192,8 +202,45 @@ test('the look back never quotes a line he took back, and quotes a long line who
   const p = G.buildLookBackPrompt(inp, { lens: 'LENS', today: TODAY });
   assert.ok(!p.includes('Sorry, I suppose I could stay.'));
   assert.ok(!p.includes(long), 'the model sees a capped line');
-  const e = G.normaliseLookBack({ strength: 'An invented strength.', thenId: 't1', nowId: 'turn:s1:3' }, inp, st, { today: TODAY, id: 'x' });
+  const e = G.normaliseLookBack({ strength: { text: 'An invented strength.', tryIds: ['t1'] }, thenId: 't1', nowId: 'turn:s1:3' }, inp, st, { today: TODAY, id: 'x' });
   assert.equal(e.thenNow.now.text, long, 'the then and now quote is his words whole');
-  const e2 = G.normaliseLookBack({ strength: 'An invented strength.', thenId: 't1', nowId: 'turn:s1:1' }, inp, st, { today: TODAY, id: 'x' });
+  const e2 = G.normaliseLookBack({ strength: { text: 'An invented strength.', tryIds: ['t1'] }, thenId: 't1', nowId: 'turn:s1:1' }, inp, st, { today: TODAY, id: 'x' });
   assert.equal(e2.thenNow, null, 'a taken line cannot be pointed at');
+});
+
+test('each observation is one short sentence with no quotation: over its cap or quoting him, it is dropped, never cut', () => {
+  const st = GROWTH();
+  const inp = G.lookBackInputs(st, PRACTICE, TODAY);
+  const w = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+  const see = (strength, blind, extra = {}) => G.normaliseLookBack({ strength, blind, styleTags: { t3: 'pace' }, ...extra }, inp, st, { today: TODAY, id: 'x' });
+  // the mockup's own lines fit
+  const ok = see({ text: 'You put the point first now, before the reasons.', tryIds: ['t3'] }, { text: 'When someone pushes, you add an apology and the point gets argued.', tryIds: ['t1'] }, { styleText: 'You mostly set the pace yourself. With the newest person, coaching may land better.' });
+  assert.deepEqual(ok.sees.map((x) => x.key), ['strength', 'blind']);
+  assert.equal(ok.style.text, 'You mostly set the pace yourself. With the newest person, coaching may land better.');
+  // 16 words is the cap for a strength or a blind spot
+  assert.equal(see({ text: w(16), tryIds: ['t3'] }, null).sees[0].text, w(16));
+  assert.equal(see({ text: w(17), tryIds: ['t3'] }, { text: 'An invented blind spot.', tryIds: ['t1'] }).sees.map((x) => x.key).join(), 'blind', 'seventeen words: dropped whole');
+  // quoting him, in any quotation mark, is dropped
+  for (const q of ['You said "no" first.', 'As in \u201cNo, we can\u2019t\u201d, you held it.', 'You said \u2018no\u2019 first.']) {
+    assert.deepEqual(see({ text: q, tryIds: ['t3'] }, { text: 'An invented blind spot.', tryIds: ['t1'] }).sees.map((x) => x.key), ['blind'], q);
+  }
+  assert.equal(see({ text: "You don't apologise first now.", tryIds: ['t3'] }, null).sees[0].text, "You don't apologise first now.", 'an apostrophe is not a quotation');
+  // no evidence named, or only ids that are not his: dropped
+  assert.equal(see({ text: 'An invented strength.', tryIds: [] }, { text: 'An invented blind spot.', tryIds: ['nope'] }).sees.length, 0);
+  assert.equal(see('An invented strength with no ids.', null).sees.length, 0);
+  // the style sentence: 22 words is the cap; over it, or quoting, code says it plainly
+  assert.equal(see(null, null, { styleText: w(22) }).style.text, w(22));
+  assert.equal(see(null, null, { styleText: w(23) }).style.text, 'Mostly setting the pace.');
+  assert.equal(see(null, null, { styleText: 'You tell, as in "do it now".' }).style.text, 'Mostly setting the pace.');
+});
+
+test('the basis by kind: tries that landed, half landed or fell flat, and the rehearsals', () => {
+  const k = (...kinds) => kinds.map((kind, i) => ({ id: `x${i}`, kind }));
+  assert.equal(G.basisByKind(k('landed', 'landed', 'landed')), 'From 3 tries that landed');
+  assert.equal(G.basisByKind(k('half', 'flat')), 'From 2 tries that half landed or fell flat');
+  assert.equal(G.basisByKind(k('half', 'flat', 'reh')), 'From 2 tries that half landed or fell flat and 1 rehearsal');
+  assert.equal(G.basisByKind(k('flat')), 'From 1 try that fell flat');
+  assert.equal(G.basisByKind(k('landed', 'half', 'flat')), 'From 3 tries that landed, half landed or fell flat');
+  assert.equal(G.basisByKind(k('reh', 'reh')), 'From 2 rehearsals');
+  assert.equal(G.basisByKind([]), null);
 });

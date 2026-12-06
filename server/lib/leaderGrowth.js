@@ -520,6 +520,34 @@ export function basisLine({ tries = 0, rehearsals = 0 } = {}) {
   return bits.length ? `From ${bits.join(' and ')}` : null;
 }
 
+// AN OBSERVATION'S OWN BASIS (mockup 124: "From 3 tries that landed", "From
+// 2 tries that half landed or fell flat"): code counts, by kind, the tries
+// the model said show it, and adds the rehearsals ("and 1 rehearsal").
+const KIND_ORDER = Object.freeze(['landed', 'half', 'flat']);
+const orList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}` : xs[0]);
+export function basisByKind(tries = []) {
+  const kinds = KIND_ORDER.filter((k) => tries.some((t) => t.kind === k));
+  const n = tries.filter((t) => KIND_ORDER.includes(t.kind)).length;
+  const reh = tries.filter((t) => t.kind === 'reh').length;
+  const bits = [];
+  if (n) bits.push(`${plural(n, 'try', 'tries')} that ${orList(kinds.map((k) => KIND_WORDS[k]))}`);
+  if (reh) bits.push(plural(reh, 'rehearsal', 'rehearsals'));
+  return bits.length ? `From ${bits.join(' and ')}` : null;
+}
+
+// The look back's sentences, as short as the mockup's: a strength or a blind
+// spot is one sentence of at most 16 words, the style at most 22, and none
+// quotes him (his words belong in Then and now, verbatim, where code checks
+// them). One over its cap or holding a quotation mark is dropped, never cut.
+export const SEE_MAX_WORDS = 16;
+export const STYLE_MAX_WORDS = 22;
+const QUOTE_MARKS = /["\u201c\u201d\u2018\u00ab\u00bb]/;
+export function shortSentence(v, maxWords) {
+  const t = String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\s+/g, ' ').trim();
+  if (!t || /^null$/i.test(t) || QUOTE_MARKS.test(t)) return null;
+  return (t.match(/\S+/g) || []).length <= maxWords ? t : null;
+}
+
 export function buildLookBackPrompt(inputs, { lens = '', knownFor = null, today, focusTitle = (id) => id } = {}) {
   const tryLines = inputs.tries.map((t) => `- [${t.id}] ${t.date} · ${STRAND_NAMES[t.strand]} · ${focusTitle(t.focusId)} · ${KIND_WORDS[t.kind]}${t.via === 'nova' ? ' (told Nova)' : ''}${t.line ? ` · line "${t.line}"` : ''}${t.note ? ` · he said "${t.note}"` : ''}`);
   const turnLines = inputs.turns.map((q) => `- [${q.id}] ${q.date} · rehearsing with ${q.with} · he said "${flat(q.text, 400)}"`);
@@ -543,16 +571,18 @@ THE FOCUS CATALOGUE:
 ${catalogue}
 
 RULES:
-- "strength": one sentence to him, second person, about something he now does well, grounded in the tries and his words above. Null if the evidence shows none.
-- "blind": one sentence to him about a pattern that costs him, grounded the same way. Null if none shows.
+- "strength": {"text": one short sentence to him, second person, at most ${SEE_MAX_WORDS} words, about something he now does well, "tryIds": the [ids] above that show it (tries, or rehearsal lines)}. Null if the evidence shows none.
+- "blind": {"text": one short sentence to him, at most ${SEE_MAX_WORDS} words, about a pattern that costs him, "tryIds": the [ids] that show it}. Null if none shows.
+- Never quote him in these, and use no quotation marks: say what he does, in your own words. His own words appear elsewhere, picked by "thenId" and "nowId".
+- The length and tone to match, as examples only: a strength "You put the point first now, before the reasons." A blind spot "When someone pushes, you add an apology and the point gets argued."
 - "styleTags": for each try id above whose note or line shows how he led, one style key from: ${styles}. Leave out any you cannot tell.
-- "styleText": one sentence on how he leads, from those tags. Null if there are none.
+- "styleText": at most ${STYLE_MAX_WORDS} words, no quotation marks, on how he leads from those tags, shaped like this example: "You mostly set the pace yourself. With the newest person, coaching may land better." Null if there are no tags.
 - "thenId" and "nowId": the [ids] of two of HIS OWN lines above (a note or a rehearsal turn), an earlier one and a later one, that show a change. Null when there is no such pair.
 - "nextCatalogueId": the id of the catalogue focus that would help him most next.
 - Plain words, sentence case, no dashes, no markdown. Never invent a quote, a count or a person.
 
 Output ONLY a JSON object, no code fences, no commentary:
-{"strength":"...","blind":"...","styleTags":{"<try id>":"<style key>"},"styleText":"...","thenId":"...","nowId":"...","nextCatalogueId":"..."}`;
+{"strength":{"text":"...","tryIds":["<id>"]},"blind":{"text":"...","tryIds":["<id>"]},"styleTags":{"<try id>":"<style key>"},"styleText":"...","thenId":"...","nowId":"...","nextCatalogueId":"..."}`;
 }
 
 // Code checks the model's look back and writes everything it can count
@@ -561,16 +591,29 @@ Output ONLY a JSON object, no code fences, no commentary:
 // against the catalogue, else the least-practised strand's next focus).
 export function normaliseLookBack(raw, inputs, state, { today, now = new Date(), id }) {
   if (!raw || typeof raw !== 'object' || !inputs) return null;
-  const one = (v) => {
-    const t = flat(String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', '), 240);
-    return t && !/^null$/i.test(t) ? t : null;
+  // the tries an observation stands on: try ids, and rehearsal lines counted
+  // as the rehearsal they were said in
+  const byId = new Map(inputs.tries.map((t) => [t.id, t]));
+  const rehOf = (qid) => {
+    const m = /^turn:([^:]+):\d+$/.exec(String(qid));
+    return m ? inputs.tries.find((t) => t.kind === 'reh' && t.sessionId === m[1]) || null : null;
   };
-  const basis = basisLine(inputs.counts);
+  const support = (ids) => {
+    const out = new Map();
+    for (const qid of Array.isArray(ids) ? ids : []) {
+      const t = byId.get(String(qid)) || rehOf(qid);
+      if (t) out.set(t.id, t);
+    }
+    return [...out.values()];
+  };
   const sees = [];
-  const strength = one(raw.strength);
-  const blind = one(raw.blind);
-  if (strength) sees.push({ key: 'strength', text: strength, basis, verdict: null });
-  if (blind) sees.push({ key: 'blind', text: blind, basis, verdict: null });
+  for (const key of ['strength', 'blind']) {
+    const o = raw[key];
+    const text = shortSentence(o && typeof o === 'object' ? o.text : o, SEE_MAX_WORDS);
+    const backing = support(o && typeof o === 'object' ? o.tryIds : null);
+    // no evidence named, no observation: code cannot say what it is from
+    if (text && backing.length) sees.push({ key, text, basis: basisByKind(backing), verdict: null, tryIds: backing.map((t) => t.id) });
+  }
 
   const ids = new Set(inputs.tries.map((t) => t.id));
   const counts = Object.fromEntries(STYLE_KEYS.map((k) => [k, 0]));
@@ -585,7 +628,8 @@ export function normaliseLookBack(raw, inputs, state, { today, now = new Date(),
   let style = null;
   if (tagged) {
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-    style = { counts, text: one(raw.styleText) || `Mostly ${STYLES[top].toLowerCase()}.`, basis: `From ${plural(tagged, 'try', 'tries')}`, verdict: null };
+    const taggedReh = Object.keys(tags).filter((tid) => byId.get(tid)?.kind === 'reh' && counts[String(tags[tid] || '').toLowerCase().trim()] != null).length;
+    style = { counts, text: shortSentence(raw.styleText, STYLE_MAX_WORDS) || `Mostly ${STYLES[top].toLowerCase()}.`, basis: basisLine({ tries: tagged - taggedReh, rehearsals: taggedReh }), verdict: null };
   }
 
   const quote = (qid) => inputs.quotes.find((q) => q.id === String(qid || '')) || null;
