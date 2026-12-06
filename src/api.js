@@ -651,7 +651,7 @@ export const api = {
   leaderGrowthFocus: (conn, catalogueId) => post(conn, '/api/leader/growth/focus', { catalogueId }),
   // kind landed | half | flat; note: what he said happened, in his words
   leaderGrowthTry: (conn, kind, note) => post(conn, '/api/leader/growth/try', note ? { kind, note } : { kind }),
-  leaderGrowthSkip: (conn) => post(conn, '/api/leader/growth/skip', {}),
+  leaderGrowthSkip: (conn, note) => post(conn, '/api/leader/growth/skip', note ? { note } : {}),
   leaderGrowthAsk: (conn, question, answer) => post(conn, '/api/leader/growth/ask', { question, answer }),
   // key strength | blind | style; verdict y | n | null; tell: what is wrong with it
   leaderGrowthVerdict: (conn, body) => post(conn, '/api/leader/growth/verdict', body),

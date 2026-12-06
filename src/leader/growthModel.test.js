@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   words, wordsText, fanLine, strandRows, capModel, tryModel, askModel, feetModel, grewMost, styleChips,
-  lookBackModel, workModel, goneLine, rehearseModel, boxFace, monthWord, short,
+  lookBackModel, workModel, goneLine, rehearseModel, boxFace, monthWord, short, forToday, readGate,
 } from './growthModel.js';
 import { makeFixture, fixtureWrite } from './fixture.js';
 
@@ -159,15 +159,44 @@ test('the rehearsal set-up comes from today’s line and the focus, and is absen
 });
 
 test('the Home box: the focus strand, its title and today’s line; the proposal before a focus', () => {
-  const f = boxFace(month());
+  const f = boxFace(month(), null, NOW);
   assert.equal(f.strand, 'say');
   assert.equal(f.title, 'Say the hard thing early.');
   assert.equal(f.line, '“I\'d rather raise this now while it is still small.”');
-  assert.equal(boxFace(makeFixture('dayone', NOW)).label, 'The Leader suggests starting here');
-  assert.equal(boxFace(makeFixture('return', NOW)).title, 'Point first, then the reasons');
-  assert.equal(boxFace(null, { kind: 'try', title: 'T', line: 'L', strand: 'grow' }).strand, 'grow');
-  assert.equal(boxFace(null, { kind: 'idea', title: 'T' }), null);
-  assert.equal(boxFace(null, null), null);
+  assert.equal(boxFace(makeFixture('dayone', NOW), null, NOW).label, 'The Leader suggests starting here');
+  assert.equal(boxFace(makeFixture('return', NOW), null, NOW).title, 'Point first, then the reasons');
+  assert.equal(boxFace(null, { kind: 'try', date: '2026-12-06', title: 'T', line: 'L', strand: 'grow' }, NOW).strand, 'grow');
+  assert.equal(boxFace(null, { kind: 'idea', title: 'T' }, NOW), null);
+  assert.equal(boxFace(null, null, NOW), null);
+});
+
+test('a growth record cached yesterday never shows yesterday\'s line, tap or answer as today\'s', () => {
+  const g = month(); // read on 6 Dec
+  const tapped = { ...g, todayTry: { id: 'x', kind: 'landed', via: 'tap', reply: 'Invented reply.' }, skippedToday: true, ask: { askedToday: { id: 'a', question: 'Q?', answer: 'Invented answer.' } } };
+  const MORNING = new Date(2026, 11, 7, 7, 30); // next morning, offline
+  const next = forToday(tapped, MORNING);
+  assert.equal(next.line, null);
+  assert.equal(next.todayTry, null);
+  assert.equal(next.skippedToday, false);
+  assert.equal(next.ask, null);
+  assert.equal(next.focus, tapped.focus, 'the focus, rows and look back stay');
+  assert.equal(next.strands, tapped.strands);
+  assert.equal(tryModel(next), null, 'no line to try is drawn from yesterday');
+  assert.equal(askModel(next), null);
+  const box = boxFace(tapped, null, MORNING);
+  assert.equal(box.title, 'Say the hard thing early.');
+  assert.equal(box.line, null, 'the Home box drops yesterday\'s line');
+  assert.equal(box.foot, null);
+  // a due ask keeps its questions; only the answer of that day goes
+  const due = forToday({ ...g, ask: { due: true, questions: ['Q1?'], askedToday: { id: 'a', answer: 'x' } } }, MORNING);
+  assert.deepEqual(due.ask, { due: true, questions: ['Q1?'] });
+  // today's own copy is untouched; the day can be handed in as a date string
+  assert.equal(forToday(tapped, NOW), tapped);
+  assert.equal(forToday(tapped, '2026-12-06'), tapped);
+  assert.equal(forToday(tapped, '2026-12-07').line, null);
+  // and a cached daily lead from yesterday does not stand in either
+  assert.equal(boxFace(null, { kind: 'try', date: '2026-12-06', title: 'T', line: 'L', strand: 'grow' }, MORNING), null);
+  assert.equal(forToday(null, MORNING), null);
 });
 
 test('fixture writes undo exactly', () => {
@@ -178,4 +207,54 @@ test('fixture writes undo exactly', () => {
   const w = fixtureWrite(g, 'work', { id: 'w2' });
   assert.equal(workModel(w.next).rows.length, 3);
   assert.equal(workModel(w.undo(w.next)).rows.length, 4);
+});
+
+test('"Asked today" is his local day: an answer before 10am AEST is today, not the UTC yesterday', () => {
+  const g = { ...month(), today: '2026-12-06' };
+  // 07:30 on 6 Dec in Brisbane is 21:30 on 5 Dec in UTC; the server sends the local date
+  g.answers = [{ id: 'a9', question: 'What is one thing I should keep doing?', answer: 'Invented answer.', askedAt: '2026-12-05T21:30:00.000Z', date: '2026-12-06' }];
+  assert.equal(lookBackModel(g).answers[0].basis, 'Asked today: “What is one thing I should keep doing?”');
+  g.answers = [{ ...g.answers[0], date: '2026-12-04' }];
+  assert.equal(lookBackModel(g).answers[0].basis, 'Asked 4 Dec: “What is one thing I should keep doing?”');
+  // an older server sent only the stamp: its local day, never its UTC date
+  const stamp = new Date(2026, 11, 6, 7, 30).toISOString();
+  g.answers = [{ id: 'a9', question: 'What is one thing I should keep doing?', answer: 'Invented answer.', askedAt: stamp }];
+  assert.equal(lookBackModel(g).answers[0].basis, 'Asked today: “What is one thing I should keep doing?”');
+});
+
+test('the hook hands every screen the record as it stands today', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('./useGrowth.js', import.meta.url), 'utf8');
+  assert.match(src, /const g = useMemo\(\(\) => forToday\(st\.g, day\), \[st\.g, day\]\);/);
+  assert.match(src, /return \{ g, error: st\.error/);
+});
+
+test('a read that left before a write never draws over the write\'s answer', () => {
+  const gate = readGate();
+  // the minute beat's read leaves, then he taps Landed
+  const beat = gate.issue();
+  assert.equal(gate.fresh(beat), true);
+  const n = gate.writeStart();
+  const during = gate.issue(); // a read on his return, while the tap is on the wire
+  gate.writeEnd();
+  assert.equal(gate.take(n), true, 'the write\'s own answer draws');
+  assert.equal(gate.fresh(beat), false, 'the read from before the tap is dropped when it lands');
+  assert.equal(gate.fresh(during), false, 'so is one that left while the tap was on the wire');
+  assert.equal(gate.fresh(gate.issue()), true, 'a read after the write draws');
+  // two taps: the later answer is never overwritten by the earlier one
+  const a = gate.writeStart();
+  const b = gate.writeStart();
+  gate.writeEnd(); gate.writeEnd();
+  assert.equal(gate.take(b), true);
+  assert.equal(gate.take(a), false);
+  assert.equal(gate.fresh(null), false);
+});
+
+test('the hook draws a write from its own answer and drops reads older than a write', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('./useGrowth.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(r\?\.growth && typeof r\.growth === 'object'\) \{ if \(gate\.current\.take\(n\)\) draw\(r\.growth\); \} else await load\(\);/);
+  assert.match(src, /if \(!gate\.current\.fresh\(ticket\)\) return gRef\.current;/);
+  assert.match(src, /if \(cur && gate\.current\.fresh\(cur\.ticket\)\) return cur\.p;/);
+  assert.doesNotMatch(src, /if \(inFlight\.current\) return inFlight\.current;/, 'no read from before a write is reused');
 });

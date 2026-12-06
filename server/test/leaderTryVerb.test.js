@@ -39,7 +39,7 @@ import assert from 'node:assert/strict';
 
 const { runVerb, describeForModel, verbFor } = await import('../lib/verbs.js');
 const G = await import('../lib/leaderGrowth.js');
-const { undoRecord } = await import('../lib/inbox.js');
+const { undoRecord, approveRecord } = await import('../lib/inbox.js');
 const { getRecord } = await import('../lib/inboxStore.js');
 const { startAskLeader, getMessageJob, _dropAllWarm } = await import('../lib/claudeCode.js');
 
@@ -116,4 +116,17 @@ test('the Leader chat\'s REFLECT receipt reaches the turn result', async () => {
   const rec = await getRecord(done.result.reflected.receiptId);
   assert.equal(rec.kind, 'leader-reflect');
   assert.ok(!/REFLECT/.test(done.result.text), 'the directive never reaches his screen');
+});
+
+test('driving: the try waits for his yes, and the yes gives it the card\'s own receipt', async () => {
+  const out = await runVerb(vault, 'it landed', { verb: 'leader.try', args: { kind: 'landed' } }, { forceConfirm: true });
+  assert.ok(out.proposal?.recordId, 'it lands pending');
+  assert.equal((await G.readGrowth()).tries.length, 0, 'nothing counted before his yes');
+  await approveRecord(vault, out.proposal.recordId);
+  const s = await G.readGrowth();
+  assert.equal(s.tries.length, 1);
+  assert.equal(s.tries[0].receiptId, out.proposal.recordId, 'the try points at the card his yes filed');
+  assert.equal((await G.readGrowthView()).todayTry.receiptId, out.proposal.recordId, 'so the screen\'s Undo is that card\'s');
+  await undoRecord(vault, out.proposal.recordId);
+  assert.equal((await G.readGrowth()).tries.length, 0);
 });

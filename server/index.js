@@ -377,6 +377,11 @@ async function main() {
   import('./lib/codeChanges.js').then(({ migrateCommitsFile }) => migrateCommitsFile())
     .then(({ migrated }) => { if (migrated) console.log(`code commits: moved ${migrated} undo record(s) onto the inbox rails`); })
     .catch((e) => console.error('code commits migration failed:', e.message));
+  // THE LEADER'S OLD FOLLOW-UP CARDS (mockup 124): pending ones asked him to
+  // answer in the Leader, where there is no answer place now; set down once
+  import('./lib/inbox.js').then(({ retireLeaderFollowups }) => retireLeaderFollowups())
+    .then(({ retired }) => { if (retired) console.log(`leader: set down ${retired} old follow-up card(s) that had nowhere to be answered`); })
+    .catch((e) => console.error('leader follow-up retire failed:', e.message));
   // HIS V-TAPER (16 Oct 2026): one Coach card proposing his goal muscles and
   // goal line, filed once ever (lib/vTaperGoal.js); his yes writes the page
   import('./lib/vTaperGoal.js').then(({ fileVTaperGoalCard }) => fileVTaperGoalCard(process.env.VAULT_PATH))

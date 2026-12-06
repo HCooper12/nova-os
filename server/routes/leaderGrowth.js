@@ -12,7 +12,7 @@ import {
 //   GET  /leader/growth
 //   POST /leader/growth/focus      {catalogueId}
 //   POST /leader/growth/try        {kind: landed|half|flat, note?}
-//   POST /leader/growth/skip       {}
+//   POST /leader/growth/skip       {note?}
 //   POST /leader/growth/ask        {question, answer}
 //   POST /leader/growth/verdict    {lookBackId, key: strength|blind|style, verdict: y|n|null, tell?}
 //   POST /leader/growth/known      {text}
@@ -35,13 +35,13 @@ export function leaderGrowthRouter(vaultPath) {
   router.get('/leader/growth', async (req, res) => {
     try {
       res.json(await readGrowthView());
-    } catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+    } catch (err) { res.status(err.status || 500).json({ ok: false, error: err.message }); }
   });
 
   router.post('/leader/growth/focus', write((b) => startFocus(vaultPath, { catalogueId: b.catalogueId })));
   router.post('/leader/growth/try', write((b) => recordTry(vaultPath, { kind: b.kind, note: typeof b.note === 'string' ? b.note : '', via: 'tap' })
     .then(({ undoData: _u, ...out }) => out)));
-  router.post('/leader/growth/skip', write(() => recordSkip(vaultPath)));
+  router.post('/leader/growth/skip', write((b) => recordSkip(vaultPath, { note: typeof b.note === 'string' ? b.note : '' })));
   router.post('/leader/growth/ask', write((b) => recordAsk(vaultPath, { question: b.question, answer: b.answer })));
   router.post('/leader/growth/verdict', write((b) => setVerdict(vaultPath, {
     lookBackId: b.lookBackId, key: b.key, verdict: b.verdict ?? null, tell: typeof b.tell === 'string' ? b.tell : '',

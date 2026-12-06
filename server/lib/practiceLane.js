@@ -678,10 +678,21 @@ export function debriefDocument({ skill, scenario, debrief, turns = [], date, pa
 // practice-session record carries the undo, and a rehearsal block is counted
 // under the focus's strand on that same record (its Undo takes both back).
 async function finishAdhocDebrief({ vaultPath, sessionId, sc, skill, debrief, cleanText, now }) {
+  // Two end requests overlapping each read the scene open before either
+  // wrote. Only the one that marks it ended, under the lock, files: the other
+  // counts no second rehearsal and files no second record.
+  let already = false;
   await updatePracticeState((s) => {
     const scene = s.scenes[sessionId];
+    if (scene?.ended) { already = true; return; }
     if (scene) { scene.ended = true; scene.endedAt = now.toISOString(); scene.debrief = debrief; }
   });
+  if (already) {
+    return {
+      text: `${cleanText}${cleanText ? '\n\n' : ''}This scene was already debriefed, so nothing was filed a second time.`,
+      sessionId, debrief: null, record: null, document: null, growth: null, tryReceiptId: null, sceneOver: true, already: true,
+    };
+  }
   let document = null;
   try {
     const { writeArtifactFile } = await import('./artifacts.js');

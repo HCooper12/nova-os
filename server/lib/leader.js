@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, readdir, rm } from 'node:fs/promises';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { doublingSchedule, pickDue } from './spacing.js';
 import { existsSync } from 'node:fs';
@@ -63,34 +63,102 @@ const EMPTY = () => ({
   lastAnswer: null,
 });
 
-export async function readLeaderState() {
+// THE STORE, READ STRICTLY AND WRITTEN UNDER ONE LOCK. Several writers share
+// leader.json (the REFLECT pipe, the daily lane, the research run, the growth
+// screen's work and focus writes). Each used to read, change and write on its
+// own with one shared tmp name, so two landing together could lose an update
+// or leave invalid JSON; the next read then came back EMPTY and the next
+// write wiped his profile, research and daily lines. Now:
+//   - readers get EMPTY on a file that does not parse (honest absence on a
+//     card), and the cause is logged;
+//   - every write goes through updateLeaderState, which reads strictly and
+//     REFUSES when the file does not parse, so the file is kept as it is for
+//     him (or a backup) to mend, never overwritten with nothing;
+//   - each write lands through its own tmp file, renamed into place.
+const unreadable = (cause) => Object.assign(
+  new Error(`leader.json could not be read (${cause}), so nothing was written over it`),
+  { status: 503, unreadable: true },
+);
+
+function shapeLeaderState(raw) {
+  const base = EMPTY();
+  return {
+    profile: {
+      struggles: Array.isArray(raw.profile?.struggles) ? raw.profile.struggles : base.profile.struggles,
+      working: Array.isArray(raw.profile?.working) ? raw.profile.working : base.profile.working,
+    },
+    research: Array.isArray(raw.research) ? raw.research : base.research,
+    daily: Array.isArray(raw.daily) ? raw.daily : base.daily,
+    spacing: raw.spacing && typeof raw.spacing === 'object' ? raw.spacing : base.spacing,
+    lastResearchAt: raw.lastResearchAt || null,
+    // the receipt for the last answer recorded, so the same one cannot be
+    // recorded twice (see answerSituation)
+    lastAnswer: raw.lastAnswer && typeof raw.lastAnswer === 'object' ? raw.lastAnswer : null,
+  };
+}
+
+// Strict: a missing file is the empty state; one that cannot be read or
+// parsed throws `unreadable`.
+async function readLeaderFile() {
   if (!existsSync(STATE_PATH())) return EMPTY();
+  let raw;
   try {
-    const raw = JSON.parse(await readFile(STATE_PATH(), 'utf8'));
-    const base = EMPTY();
-    return {
-      profile: {
-        struggles: Array.isArray(raw.profile?.struggles) ? raw.profile.struggles : base.profile.struggles,
-        working: Array.isArray(raw.profile?.working) ? raw.profile.working : base.profile.working,
-      },
-      research: Array.isArray(raw.research) ? raw.research : base.research,
-      daily: Array.isArray(raw.daily) ? raw.daily : base.daily,
-      spacing: raw.spacing && typeof raw.spacing === 'object' ? raw.spacing : base.spacing,
-      lastResearchAt: raw.lastResearchAt || null,
-      // the receipt for the last answer recorded, so the same one cannot be
-      // recorded twice (see answerSituation)
-      lastAnswer: raw.lastAnswer && typeof raw.lastAnswer === 'object' ? raw.lastAnswer : null,
-    };
-  } catch {
+    raw = JSON.parse(await readFile(STATE_PATH(), 'utf8'));
+  } catch (e) {
+    throw unreadable(e.message);
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw unreadable('it does not hold an object');
+  return shapeLeaderState(raw);
+}
+
+let lastUnreadable = null;
+function logUnreadable(e) {
+  if (e.message === lastUnreadable) return;
+  lastUnreadable = e.message;
+  console.error(`leader: ${e.message}`);
+}
+
+export async function readLeaderState() {
+  try {
+    return await readLeaderFile();
+  } catch (e) {
+    logUnreadable(e);
     return EMPTY();
   }
 }
 
-export async function writeLeaderState(state) {
+async function writeLeaderFile(state) {
   await mkdir(dataRoot(), { recursive: true });
-  const tmp = STATE_PATH() + '.tmp';
-  await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
-  await rename(tmp, STATE_PATH());
+  const tmp = `${STATE_PATH()}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
+    await rename(tmp, STATE_PATH());
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+// Read, change, write, under one lock (updateGrowth's twin). `fn` changes the
+// state in place and may return a value, which is handed back; a throw from
+// `fn` writes nothing. A state `fn` left as it was is not written again.
+let leaderLock = Promise.resolve();
+export function updateLeaderState(fn) {
+  const run = leaderLock.catch(() => {}).then(async () => {
+    let state;
+    try {
+      state = await readLeaderFile();
+    } catch (e) {
+      if (e.unreadable) logUnreadable(e);
+      throw e;
+    }
+    const before = JSON.stringify(state);
+    const out = await fn(state);
+    if (JSON.stringify(state) !== before) await writeLeaderFile(state);
+    return out;
+  });
+  leaderLock = run.catch(() => {});
+  return run;
 }
 
 /* -------------------------------- corpus ---------------------------------- */
@@ -461,8 +529,14 @@ export function todayLead(state, now = new Date()) {
 // failing: the catalogue's seed line, "whenever it fits today", no rehearsal.
 // The entry keeps the old contract (title, line, why) so the brief, the
 // widget and the reminder keep reading one shape; `situation` is always null.
+//
+// THE LANE SWITCHED OFF stops the model, never the loop: with a focus running,
+// code writes the line itself (the catalogue's seed line, or a skipped
+// yesterday's line again, "whenever it fits today", the fixed replies), so
+// his line and its "I tried it" tap are there every day. No calendar read, no
+// model, no Telegram: the lane he switched off was the composer and its push.
 export async function generateDailyLead(vaultPath, { force = false, now = new Date(), runImpl = null, calendarImpl = null, notify = null } = {}) {
-  if (laneSkipped('leader-daily', 'the daily leadership line')) return { skipped: true, reason: 'lane switched off in Settings' };
+  const laneOff = laneSkipped('leader-daily', 'the daily leadership line; the line is written by code');
   const state = await readLeaderState();
   const existing = todayLead(state, now);
   if (existing && !force) return { skipped: true, lead: existing };
@@ -472,16 +546,16 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   const growth = await G.readGrowth();
   const today = todayISO(now);
   const plan = G.planDailyLine(growth, state, today);
-  if (!plan) return { skipped: true, reason: 'no focus is running, so there is no line to give' };
+  if (!plan) return { skipped: true, reason: laneOff ? 'lane switched off in Settings, and no focus is running' : 'no focus is running, so there is no line to give' };
   const focus = focusById(plan.catalogueId);
 
   let calendar = [];
-  try {
+  if (!laneOff) try {
     const load = calendarImpl || (async (d) => (await import('./calendar.js')).fetchEventsForDay(d));
     calendar = (await load(now)).filter((e) => e && eventLabel(e)).slice(0, 12);
   } catch { /* no calendar: the moment says so */ }
   let practice = [];
-  try {
+  if (!laneOff) try {
     const { listSkills } = await import('./practice.js');
     practice = (await listSkills(vaultPath)).slice(0, 8).map((p) => ({
       title: p.title, moves: (p.moves || []).map((m) => m.name).slice(0, 6), scenes: (p.scenarios || []).map((s) => s.name).slice(0, 4), others: (p.scenarios || []).map((s) => s.other || '').join(' '),
@@ -501,8 +575,8 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   ].join('\n');
 
   let norm = null;
-  let failed = null;
-  try {
+  let failed = laneOff ? 'the daily line lane is switched off in Settings, so code wrote the line' : null;
+  if (!laneOff) try {
     const run = runImpl || runClaude;
     const parsed = await run([
       '-p', buildDailyPrompt({ focus, day: G.focusDay(plan.active, today), returnOf: plan.returnOf, calendar, recent, given, practice, work, fixedLine, now }),
@@ -543,20 +617,24 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
     createdAt: now.toISOString(),
   };
 
-  // re-read before writing: the generation ran for a while and another
-  // process may have landed today's line first; last write must not clobber
-  // an existing day unless this IS a forced re-run
-  const fresh = await readLeaderState();
-  const already = todayLead(fresh, now);
-  if (already && !force) return { skipped: true, lead: already };
-  fresh.daily = [...fresh.daily.filter((d) => d.date !== lead.date), lead].slice(-90);
-  await writeLeaderState(fresh);
+  // re-read before writing, under the lock: the generation ran for a while
+  // and another writer may have landed today's line first; last write must
+  // not clobber an existing day unless this IS a forced re-run
+  const already = await updateLeaderState((fresh) => {
+    const had = todayLead(fresh, now);
+    if (had && !force) return had;
+    fresh.daily = [...fresh.daily.filter((d) => d.date !== lead.date), lead].slice(-90);
+    return null;
+  });
+  if (already) return { skipped: true, lead: already };
   // a return day, kept so the next one is spaced from it
   if (plan.newReturn) {
     await G.updateGrowth((s) => { if (!s.returns.some((r) => r.date === today)) s.returns.push({ date: today, focusId: plan.lineFocusId }); });
   }
 
-  // he chose Telegram as a surface; the day's line reaches his pocket
+  // he chose Telegram as a surface; the day's line reaches his pocket (not
+  // while the lane is switched off: that push was the lane's)
+  if (laneOff) return { lead };
   const send = notify || (async (text) => (await import('./telegram.js')).sendTelegramText(text));
   Promise.resolve().then(() => send(`Try today, ${STRAND_NAMES[focus.strand]}\n\n"${lead.line}"\n${lead.title}${lead.returnOf ? ` (back from ${lead.returnOf.month})` : ''}\nGood moment: ${lead.moment}`)).catch(() => {});
 
@@ -656,10 +734,10 @@ export async function runLeaderResearch(vaultPath, { force = false, fetchImpl } 
     .slice(0, 6);
   await verifyInsightUrls(insights, fetchImpl ? { fetchImpl } : {});
 
-  const fresh = await readLeaderState();
-  fresh.research = [...fresh.research, ...insights].slice(-200);
-  fresh.lastResearchAt = now.toISOString();
-  await writeLeaderState(fresh);
+  await updateLeaderState((fresh) => {
+    fresh.research = [...fresh.research, ...insights].slice(-200);
+    fresh.lastResearchAt = now.toISOString();
+  });
 
   // RESEARCH HE PAID FOR SHOULD BE FINDABLE. Until now these insights lived
   // only in leader.json, so the Library, the Galaxy, vault search and every
@@ -728,7 +806,6 @@ export async function verifyInsightUrls(insights, { fetchImpl = globalThis.fetch
 // here. A struggle he later reports as handled is resolved, not deleted —
 // the history is how progress stays visible.
 export async function applyLeaderReflection({ struggles = [], working = [], resolved = [], checked = [] }) {
-  const state = await readLeaderState();
   const now = new Date().toISOString();
   const norm = (t) => String(t || '').trim();
   const has = (list, text) => list.some((x) => x.text.toLowerCase() === text.toLowerCase());
@@ -738,30 +815,32 @@ export async function applyLeaderReflection({ struggles = [], working = [], reso
   // said last week.
   const added = { struggles: [], working: [], resolved: [] };
 
-  for (const s of struggles.map(norm).filter(Boolean)) {
-    if (!has(state.profile.struggles, s)) { state.profile.struggles.push({ text: s, at: now }); added.struggles.push(s); }
-  }
-  for (const w of working.map(norm).filter(Boolean)) {
-    if (!has(state.profile.working, w)) { state.profile.working.push({ text: w, at: now }); added.working.push(w); }
-  }
-  for (const r of resolved.map(norm).filter(Boolean)) {
-    const hit = state.profile.struggles.find((x) => !x.resolvedAt && x.text.toLowerCase().includes(r.toLowerCase()));
-    if (hit) { hit.resolvedAt = now; added.resolved.push(hit.text); }
-  }
-  // STILL OPEN (the round-up's cross, Blend 1, 9 Oct 2026): he looked at it
-  // and it is not done. That is him telling the Leader something, so it
-  // stamps `checkedAt` (which counts as word from him, see situationOf) and
-  // keeps the stamp it replaced, so the undo puts back exactly what was there.
-  for (const c of checked.map(norm).filter(Boolean)) {
-    const hit = state.profile.struggles.find((x) => !x.resolvedAt && x.text.toLowerCase() === c.toLowerCase());
-    if (hit) {
-      (added.checked ||= []).push({ text: hit.text, prev: hit.checkedAt || null });
-      hit.checkedAt = now;
+  const profile = await updateLeaderState((state) => {
+    for (const s of struggles.map(norm).filter(Boolean)) {
+      if (!has(state.profile.struggles, s)) { state.profile.struggles.push({ text: s, at: now }); added.struggles.push(s); }
     }
-  }
-  state.profile.struggles = state.profile.struggles.slice(-40);
-  state.profile.working = state.profile.working.slice(-40);
-  await writeLeaderState(state);
+    for (const w of working.map(norm).filter(Boolean)) {
+      if (!has(state.profile.working, w)) { state.profile.working.push({ text: w, at: now }); added.working.push(w); }
+    }
+    for (const r of resolved.map(norm).filter(Boolean)) {
+      const hit = state.profile.struggles.find((x) => !x.resolvedAt && x.text.toLowerCase().includes(r.toLowerCase()));
+      if (hit) { hit.resolvedAt = now; added.resolved.push(hit.text); }
+    }
+    // STILL OPEN (the round-up's cross, Blend 1, 9 Oct 2026): he looked at it
+    // and it is not done. That is him telling the Leader something, so it
+    // stamps `checkedAt` (which counts as word from him, see situationOf) and
+    // keeps the stamp it replaced, so the undo puts back exactly what was there.
+    for (const c of checked.map(norm).filter(Boolean)) {
+      const hit = state.profile.struggles.find((x) => !x.resolvedAt && x.text.toLowerCase() === c.toLowerCase());
+      if (hit) {
+        (added.checked ||= []).push({ text: hit.text, prev: hit.checkedAt || null });
+        hit.checkedAt = now;
+      }
+    }
+    state.profile.struggles = state.profile.struggles.slice(-40);
+    state.profile.working = state.profile.working.slice(-40);
+    return state.profile;
+  });
 
   // ON THE RAILS, LIKE EVERYTHING ELSE THAT WRITES.
   //
@@ -806,32 +885,32 @@ export async function applyLeaderReflection({ struggles = [], working = [], reso
   }
   // The profile as before, plus what this call did and the receipt that can
   // take it back (the Leader page puts Undo where it happened, Blend 1).
-  return { ...state.profile, added, receiptId };
+  return { ...profile, added, receiptId };
 }
 
 // The precise reversal: remove only what that reflection added, and un-resolve
 // only what it resolved.
 export async function undoLeaderReflection(added = {}) {
-  const state = await readLeaderState();
   const lower = (a) => (a || []).map((t) => String(t).toLowerCase());
   const dropS = lower(added.struggles);
   const dropW = lower(added.working);
   const unres = lower(added.resolved);
-  const before = state.profile.struggles.length + state.profile.working.length;
-  state.profile.struggles = state.profile.struggles.filter((x) => !dropS.includes(x.text.toLowerCase()));
-  state.profile.working = state.profile.working.filter((x) => !dropW.includes(x.text.toLowerCase()));
-  for (const x of state.profile.struggles) {
-    if (x.resolvedAt && unres.includes(x.text.toLowerCase())) delete x.resolvedAt;
-  }
-  // a Still open goes back to the stamp it replaced
   const checks = Array.isArray(added.checked) ? added.checked : [];
-  for (const c of checks) {
-    const hit = state.profile.struggles.find((x) => x.text.toLowerCase() === String(c?.text || '').toLowerCase());
-    if (!hit) continue;
-    if (c.prev) hit.checkedAt = c.prev; else delete hit.checkedAt;
-  }
-  await writeLeaderState(state);
-  const removed = before - (state.profile.struggles.length + state.profile.working.length);
+  const removed = await updateLeaderState((state) => {
+    const before = state.profile.struggles.length + state.profile.working.length;
+    state.profile.struggles = state.profile.struggles.filter((x) => !dropS.includes(x.text.toLowerCase()));
+    state.profile.working = state.profile.working.filter((x) => !dropW.includes(x.text.toLowerCase()));
+    for (const x of state.profile.struggles) {
+      if (x.resolvedAt && unres.includes(x.text.toLowerCase())) delete x.resolvedAt;
+    }
+    // a Still open goes back to the stamp it replaced
+    for (const c of checks) {
+      const hit = state.profile.struggles.find((x) => x.text.toLowerCase() === String(c?.text || '').toLowerCase());
+      if (!hit) continue;
+      if (c.prev) hit.checkedAt = c.prev; else delete hit.checkedAt;
+    }
+    return before - (state.profile.struggles.length + state.profile.working.length);
+  });
   return removed || unres.length || checks.length
     ? `took that back out of your leadership profile${unres.length ? ` and reopened ${unres.length} struggle${unres.length === 1 ? '' : 's'}` : ''}`
     : 'that was already gone from your leadership profile';
@@ -1085,9 +1164,7 @@ async function runAnswerSituation(vaultPath, { text, now = new Date(), runImpl }
   // applyLeaderReflection has written since this function read it — stamping
   // the copy above would silently undo the profile it just filed.
   try {
-    const fresh = await readLeaderState();
-    fresh.lastAnswer = { hash, at: now.toISOString(), result };
-    await writeLeaderState(fresh);
+    await updateLeaderState((fresh) => { fresh.lastAnswer = { hash, at: now.toISOString(), result }; });
   } catch { /* the profile write already succeeded; a missing receipt must not undo it */ }
   return result;
 }

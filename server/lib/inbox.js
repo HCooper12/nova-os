@@ -352,7 +352,7 @@ export async function fileDecision(vaultPath, decision, opts = {}) {
   };
 }
 
-async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
+async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = null } = {}) {
   const { route, payload } = decision;
   const date = todayISO();
 
@@ -975,8 +975,10 @@ async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
     // A verb from the registry (lib/verbs.js) that needed his yes — the
     // shopping-list clear, and anything the model marks confirm-first.
     // The verb runs here, on approve, and hands back its own undo.
+    // `recordId`: the card his yes files, so a verb that keeps its own
+    // record of the act (leader.try) points at that card's one Undo
     const { execute } = await import('./verbs.js');
-    const out = await execute(vaultPath, payload);
+    const out = await execute(vaultPath, payload, recordId ? { recordId } : {});
     return { destination: out.destination, undo: out.undo ? { route, ...out.undo } : null };
   }
 
@@ -2174,6 +2176,24 @@ export async function expireStaleDrafts() {
   return expired;
 }
 
+// THE LEADER'S OLD FOLLOW-UP CARDS (mockup 124, 6 Dec 2026). The Leader no
+// longer asks about work, but the leader-followup cards raised before that
+// still sat pending, each asking him to "answer it in the Leader", where
+// there is no answer place now. At boot they are set down: discarded by
+// Nova, never by him (`expired`, so no reader takes it as his no), with the
+// reason on the record. Idempotent: only pending ones are touched, so a
+// second boot finds none.
+export const FOLLOWUP_RETIRED_REASON = 'the Leader no longer asks about work, so there is no place to answer it';
+export async function retireLeaderFollowups({ now = new Date() } = {}) {
+  let retired = 0;
+  for (const r of await listRecords()) {
+    if (r.kind !== 'leader-followup' || r.status !== 'pending') continue;
+    await updateRecord(r.id, { status: 'discarded', discardedAt: now.toISOString(), expired: true, error: null, declineReason: FOLLOWUP_RETIRED_REASON, retiredBy: 'leader-124' });
+    retired += 1;
+  }
+  return { retired };
+}
+
 export async function approveRecord(vaultPath, id) {
   const record = await getRecord(id);
   if (!record) throw new Error('inbox record not found');
@@ -2332,7 +2352,7 @@ export async function approveRecord(vaultPath, id) {
   if (record.kind === 'coach-audit') {
     return updateRecord(id, { status: 'filed', destination: null, filedAt: new Date().toISOString(), auto: false, error: null });
   }
-  const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision);
+  const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision, { recordId: id });
   return updateRecord(id, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, ...(projectId ? { projectId } : {}) });
 }
 

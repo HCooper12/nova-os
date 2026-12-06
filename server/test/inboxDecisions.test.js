@@ -166,7 +166,10 @@ test('plainMeaning: every card in the fixtures, and every project kind, opens to
   }
   assert.match(plainMeaning(others[0]), /^Your "calendar soon" alerts will reach you quietly, in your Inbox only, not as a card on your screen\./);
   assert.match(plainMeaning(others[1]), /Spot Reduction/);
-  assert.match(plainMeaning(others[2]), /^The Leader is asking you a question/);
+  // a follow-up card from before mockup 124 never sends him to answer in the
+  // Leader: there is no answer place there now
+  assert.match(plainMeaning(others[2]), /^The Leader asked you a question: "Since you last told me, has the plan for the team changed\?" A yes files the question in your journal\./);
+  assert.doesNotMatch(plainMeaning(others[2]), /Answer it in the Leader/);
 });
 
 test('every pending card in both idioms carries its plain meaning, and the summary card can open it', () => {

@@ -47,6 +47,13 @@ export function daysBetween(a, b) {
   if (!x || !y) return null;
   return Math.round((y - x) / DAY);
 }
+/** The local calendar day of a date or a UTC stamp, as 'YYYY-MM-DD' (a stamp's own first ten characters are its UTC date). */
+export function localDay(s) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return String(s);
+  const d = new Date(s);
+  if (!s || !Number.isFinite(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 /** The mockup's short date: "15 Nov". */
 export function short(s) {
   const d = dayOf(s);
@@ -217,8 +224,10 @@ export function lookBackModel(g) {
   const st = lb.style || null;
   const today = g.today;
   const answers = (g.answers || []).filter((a) => a && a.answer).slice().sort((a, b) => (a.askedAt < b.askedAt ? 1 : -1)).map((a) => {
-    const d = daysBetween(a.askedAt, today);
-    return { id: a.id, quoted: `“${a.answer}”`, basis: `Asked ${d === 0 ? 'today' : short(a.askedAt)}: “${a.question}”` };
+    // the server's local day; an older server sent only the UTC stamp
+    const on = a.date || localDay(a.askedAt);
+    const d = daysBetween(on, today);
+    return { id: a.id, quoted: `“${a.answer}”`, basis: `Asked ${d === 0 ? 'today' : short(on)}: “${a.question}”` };
   });
   const nexts = [];
   if (lb.next && isStrand(lb.next.strand)) nexts.push(lb.next);
@@ -272,8 +281,54 @@ export function rehearseModel(g) {
   };
 }
 
+/**
+ * The growth record as it stands today. A copy cached on another day (the
+ * phone offline next morning, the app left open overnight) keeps the focus,
+ * the rows and the look back, but drops that day's line, its tap, its skip
+ * and the ask answered that day: they were yesterday's, and shown as today's
+ * they would be false. The screen then shows its loading or offline state
+ * for today's line instead.
+ */
+export function forToday(g, now = new Date()) { // now: a Date, or today as 'YYYY-MM-DD'
+  if (!g || typeof g !== 'object' || !g.today) return g;
+  const today = localDay(now);
+  if (!today || g.today === today) return g;
+  let ask = g.ask || null;
+  if (ask?.askedToday) {
+    const { askedToday: _gone, ...rest } = ask;
+    ask = Object.keys(rest).length ? rest : null;
+  }
+  return { ...g, line: null, todayTry: null, skippedToday: false, ask };
+}
+
+/**
+ * Which answers may draw the screen. A write's own answer carries the whole
+ * view after it (`growth`), so it draws at once. A read (GET) issued before a
+ * write, or while one was on the wire, may carry the state from before it,
+ * so its answer is dropped when it lands late. Two writes: the later one's
+ * answer is never overwritten by the earlier one's.
+ */
+export function readGate() {
+  let epoch = 0;   // bumps when a write starts
+  let pending = 0; // writes on the wire
+  let seq = 0;     // the writes, numbered as they start
+  let drawn = 0;   // the latest write whose answer drew
+  return {
+    /** A read is about to go out: its ticket. */
+    issue: () => ({ epoch, clean: pending === 0 }),
+    /** May this read's answer draw? Only if no write started since, nor was on the wire when it left. */
+    fresh: (t) => !!t && t.clean && t.epoch === epoch,
+    /** A write is going out: its number. */
+    writeStart: () => { epoch += 1; pending += 1; seq += 1; return seq; },
+    writeEnd: () => { pending = Math.max(0, pending - 1); },
+    /** May write `n`'s answer draw? Not once a later write's has. */
+    take: (n) => { if (n < drawn) return false; drawn = n; return true; },
+  };
+}
+
 /** The Home box (all three Home idioms): one face, the focus strand, its title and today's line. */
-export function boxFace(g, today = null) {
+export function boxFace(raw, today = null, now = new Date()) {
+  const g = forToday(raw, now);
   if (g) {
     const cap = capModel(g);
     if (cap?.kind === 'focus') {
@@ -283,8 +338,9 @@ export function boxFace(g, today = null) {
     }
     if (cap?.kind === 'proposal') return { strand: cap.strand, label: cap.sub, title: cap.title, line: null, foot: null, strandName: cap.strandName };
   }
-  // before the growth record has loaded: the daily lead carries the same title and line
-  if (today?.title && today.kind === 'try') {
+  // before the growth record has loaded: the daily lead carries the same
+  // title and line, when it is today's (a cached lead can be yesterday's)
+  if (today?.title && today.kind === 'try' && today.date === localDay(now)) {
     return { strand: isStrand(today.strand) ? today.strand : null, label: STRANDS[today.strand] || 'Leader', title: today.title, line: today.line ? `“${today.line}”` : null, foot: today.moment ? `Good moment: ${today.moment}` : null, strandName: STRANDS[today.strand] || null };
   }
   return null;

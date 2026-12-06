@@ -168,3 +168,32 @@ test('a failed model call writes nothing and waits for tomorrow; under four trie
   assert.equal(t.nextOn, '2026-12-06');
   assert.equal(thin.calls.length, 0);
 });
+
+test('the look back never quotes a line he took back, and quotes a long line whole', () => {
+  const long = `${'An invented long rehearsal line that keeps going, '.repeat(10)}and ends here.`;
+  assert.ok(long.length > 400);
+  const practice = {
+    scenes: {
+      s1: {
+        adhoc: { who: 'your manager' }, ended: true,
+        turns: [
+          { who: 'partner', text: 'We need cover.', at: '2026-11-12T09:00:00.000Z' },
+          { who: 'you', text: 'Sorry, I suppose I could stay.', at: '2026-11-12T09:01:00.000Z', taken: true },
+          { who: 'partner', text: 'Great.', at: '2026-11-12T09:01:30.000Z', taken: true },
+          { who: 'you', text: long, at: '2026-11-12T09:02:00.000Z', retake: true },
+        ],
+      },
+    },
+  };
+  const st = GROWTH();
+  const inp = G.lookBackInputs(st, practice, TODAY);
+  assert.deepEqual(inp.turns.map((q) => q.id), ['turn:s1:3'], 'the taken line is not his');
+  assert.equal(inp.turns[0].text, long, 'the stored quote is verbatim');
+  const p = G.buildLookBackPrompt(inp, { lens: 'LENS', today: TODAY });
+  assert.ok(!p.includes('Sorry, I suppose I could stay.'));
+  assert.ok(!p.includes(long), 'the model sees a capped line');
+  const e = G.normaliseLookBack({ strength: 'An invented strength.', thenId: 't1', nowId: 'turn:s1:3' }, inp, st, { today: TODAY, id: 'x' });
+  assert.equal(e.thenNow.now.text, long, 'the then and now quote is his words whole');
+  const e2 = G.normaliseLookBack({ strength: 'An invented strength.', thenId: 't1', nowId: 'turn:s1:1' }, inp, st, { today: TODAY, id: 'x' });
+  assert.equal(e2.thenNow, null, 'a taken line cannot be pointed at');
+});

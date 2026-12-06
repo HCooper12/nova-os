@@ -1,8 +1,7 @@
 // THE LEADER'S GROWTH LOOP (mockup 124): the catalogue, the store, the vault
 // log and every pure rule. Temp data dir and temp vault BEFORE any import, so
 // nothing here can touch his live data. All content is invented.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -250,7 +249,7 @@ test('work news: heard is the latest stamp, fading at 15 to 21 quiet days, hidde
 
 /* ------------------------------ store and log ------------------------------ */
 
-test('the store round-trips under its lock and a corrupt file reads as empty', async () => {
+test('the store round-trips under its lock; a corrupt file is never read as empty or written over', async () => {
   const out = await Promise.all([
     G.updateGrowth((s) => { s.focuses.push(focus('f1', 'say-early', '2026-12-01')); return 1; }),
     G.updateGrowth((s) => { s.tries.push(tri('a', 'say', '2026-12-01')); return 2; }),
@@ -259,11 +258,15 @@ test('the store round-trips under its lock and a corrupt file reads as empty', a
   const s = await G.readGrowth();
   assert.equal(s.focuses.length, 1);
   assert.equal(s.tries.length, 1, 'two writes together, neither lost');
-  assert.ok(!existsSync(path.join(dataDir, 'leader-growth.json.tmp')));
+  assert.ok(!(await readdir(dataDir)).some((f) => f.endsWith('.tmp')), 'no tmp file left behind');
   const keep = await readFile(path.join(dataDir, 'leader-growth.json'), 'utf8');
   await writeFile(path.join(dataDir, 'leader-growth.json'), '{ not json', 'utf8');
-  assert.deepEqual(await G.readGrowth(), G.EMPTY_GROWTH());
+  await assert.rejects(G.readGrowth(), (e) => e.unreadable && /could not be read/.test(e.message));
+  await assert.rejects(G.updateGrowth((s) => { s.focuses = []; }), /could not be read/);
+  await assert.rejects(G.markGuideSeen(), /could not be read/);
+  assert.equal(await readFile(path.join(dataDir, 'leader-growth.json'), 'utf8'), '{ not json', 'the file is kept as it was');
   await writeFile(path.join(dataDir, 'leader-growth.json'), keep, 'utf8');
+  assert.equal((await G.readGrowth()).tries.length, 1);
 });
 
 test('the vault log: created with its heading, newest first, a replaced line leaves, undo puts it back', async () => {
@@ -358,4 +361,35 @@ test('the whole view: a focus running, today\'s line, a try, and no proposals', 
   assert.equal(other.line, null);
   assert.equal(v.skippedToday, false, 'a try outranks a skip');
   assert.equal(v.strands.say.length, 2);
+});
+
+test('after a mid-day switch, the old focus\'s try and skip are not the new line\'s', () => {
+  const s = state({
+    focuses: [{ ...focus('f1', 'say-early', '2026-12-01'), endedOn: '2026-12-06', endedHow: 'switched' }, { ...focus('f2', 'grow-ask', '2026-12-06'), at: '2026-12-06T03:00:00.000Z' }],
+    tries: [tri('t1', 'say', '2026-12-06', 'landed', { focusId: 'f1', receiptId: 'r-old' })],
+    skips: [{ id: 'k1', date: '2026-12-06', focusId: 'f1' }],
+  });
+  const leader = { daily: [{ date: '2026-12-06', kind: 'try', focusId: 'f2', title: 'Ask before you answer.', line: 'Invented new line.', moment: null, why: null, returnOf: null, rehearse: null, refs: [] }], profile: { struggles: [], working: [] } };
+  const v = G.growthView(s, leader, new Date(2026, 11, 6, 15));
+  assert.equal(v.focus.id, 'f2');
+  assert.equal(v.line.text, 'Invented new line.');
+  assert.equal(v.todayTry, null, 'the new line is untried; its Undo cannot reach the old focus\'s try');
+  assert.equal(v.skippedToday, false, 'the old focus\'s skip is not the new line\'s');
+  // a try at the new line is the try of the day
+  const tried = G.growthView({ ...s, tries: [...s.tries, tri('t2', 'grow', '2026-12-06', 'half', { focusId: 'f2', at: '2026-12-06T05:00:00.000Z' })] }, leader, new Date(2026, 11, 6, 15));
+  assert.equal(tried.todayTry.id, 't2');
+  // on a return day the try counts under the old focus, and is the line's own
+  const ret = state({
+    focuses: [{ ...focus('f0', 'say-point', '2026-10-01') }, focus('f2', 'grow-ask', '2026-12-01')],
+    tries: [tri('t3', 'say', '2026-12-06', 'flat', { focusId: 'f0' })],
+  });
+  const retLeader = { daily: [{ ...leader.daily[0], returnOf: { focusId: 'f0', title: 'Invented', strand: 'say', month: 'October' } }], profile: { struggles: [], working: [] } };
+  assert.equal(G.growthView(ret, retLeader, new Date(2026, 11, 6, 15)).todayTry.id, 't3');
+});
+
+test('the answers carry the local day he asked, beside the UTC stamp', () => {
+  const s = state({ answers: [{ id: 'a1', question: F.ASK_QUESTIONS[0], answer: 'Invented.', date: '2026-12-06', askedAt: '2026-12-05T21:30:00.000Z' }] });
+  assert.deepEqual(G.answersView(s), [{ id: 'a1', question: F.ASK_QUESTIONS[0], answer: 'Invented.', askedAt: '2026-12-05T21:30:00.000Z', date: '2026-12-06' }]);
+  const old = state({ answers: [{ id: 'a2', question: F.ASK_QUESTIONS[0], answer: 'Invented.', askedAt: new Date(2026, 11, 6, 7, 30).toISOString() }] });
+  assert.equal(G.answersView(old)[0].date, '2026-12-06', 'a record with no date takes its local day');
 });
