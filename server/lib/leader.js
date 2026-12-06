@@ -582,11 +582,14 @@ export function todayLead(state, now = new Date()) {
 // model, no Telegram: the lane he switched off was the composer and its push.
 export async function generateDailyLead(vaultPath, { force = false, now = new Date(), runImpl = null, calendarImpl = null, notify = null } = {}) {
   const laneOff = laneSkipped('leader-daily', 'the daily leadership line; the line is written by code');
+  const G = await import('./leaderGrowth.js');
+  // the next focus he chose from the look back starts today when it is due
+  // (this run writes its line, so no seed)
+  try { await G.promoteNext(vaultPath, { now, seed: false }); } catch (e) { console.error(`leader: the next focus could not start: ${e.message}`); }
   const state = await readLeaderState();
   const existing = todayLead(state, now);
   if (existing && !force) return { skipped: true, lead: existing };
 
-  const G = await import('./leaderGrowth.js');
   const { focusById, STRAND_NAMES } = await import('./leaderFocus.js');
   const growth = await G.readGrowth();
   const today = todayISO(now);

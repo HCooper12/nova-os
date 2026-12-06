@@ -245,13 +245,16 @@ export function LookBackBody({ data, open }) {
     return y;
   }));
   // once started, the block keeps naming the focus he started: the
-  // proposals list is re-read after the write and no longer holds it
-  const nx = started?.nx || (m.nexts.length ? m.nexts[nextPick % m.nexts.length] : null);
+  // proposals list is re-read after the write and no longer holds it. One
+  // he chose while a focus runs waits for it to end (the server queues it,
+  // and the read says so after a reload too).
+  const shown = started || (m.queued ? { receiptId: m.queued.receiptId, queued: true, nx: m.queued } : null);
+  const nx = shown?.nx || (m.nexts.length ? m.nexts[nextPick % m.nexts.length] : null);
   const startNext = async () => {
-    const r = await run(() => write('focus', { catalogueId: nx.catalogueId }));
-    if (r) setStarted({ receiptId: r.receiptId || null, queued: r.queued ?? m.focusActive, nx });
+    const r = await run(() => write('focus', { catalogueId: nx.catalogueId, when: 'next' }));
+    if (r) setStarted({ receiptId: r.receiptId || null, queued: !!r.queued, nx });
   };
-  const unstart = () => run(async () => { if (started?.receiptId) await undo(started.receiptId); setStarted(null); });
+  const unstart = () => run(async () => { if (shown?.receiptId) await undo(shown.receiptId); setStarted(null); });
   const saveKnown = () => run(async () => { await write('known', { text: known.trim() }); setSetting(false); });
   return (
     <>
@@ -294,8 +297,8 @@ export function LookBackBody({ data, open }) {
           <div>
             <span className="lab">Next focus, proposed</span>
             <div className="nf"><Blk s={nx.strand} /><span><b>{nx.strandName}</b><span className="t">{nx.title}</span></span></div>
-            {started
-              ? <p className="foot">{started.queued ? 'Starts when this focus ends.' : 'Started. It is your focus from today.'} {started.receiptId && <button className="tlink" type="button" style={{ padding: 0 }} disabled={busy} onClick={unstart}>Undo</button>}</p>
+            {shown
+              ? <p className="foot">{shown.queued ? m.startsLine : 'Started. It is your focus from today.'} {shown.receiptId && <button className="tlink" type="button" style={{ padding: 0 }} disabled={busy} onClick={unstart}>Undo</button>}</p>
               : <div className="acts"><button className="btn pri" type="button" disabled={busy} onClick={startNext}>Start it</button><button className="btn" type="button" disabled={busy || m.nexts.length < 2} onClick={() => setNextPick((p) => p + 1)}>Pick another</button></div>}
           </div>
         )}

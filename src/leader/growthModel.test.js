@@ -128,6 +128,23 @@ test('the look back: the strand that grew most, the sees, the six styles, and wh
   assert.equal(lookBackModel(g2).thenNow.then.label, `Then, ${short(g2.lookBack.thenNow.then.date)}`);
 });
 
+test('Start it while a focus runs: the next focus waits, and the look back says it starts when this one ends', () => {
+  const g = month();
+  assert.equal(lookBackModel(g).queued, null);
+  const { next, queued, undo } = fixtureWrite(g, 'focus', { catalogueId: 'grow-ask', when: 'next' });
+  assert.equal(queued, true);
+  assert.equal(next.focus.catalogueId, g.focus.catalogueId, 'the running focus runs on');
+  const m = lookBackModel(next);
+  assert.deepEqual(m.queued, { catalogueId: 'grow-ask', strand: 'grow', strandName: 'Developing people', title: 'Ask before you answer.', receiptId: m.queued.receiptId });
+  assert.ok(m.queued.receiptId, 'its Undo has a receipt');
+  assert.equal(m.startsLine, 'Starts when this focus ends.');
+  assert.equal(lookBackModel(undo(next)).queued, null);
+  // a done focus is not waited for
+  const done = structuredClone(next);
+  done.focus.done = true;
+  assert.equal(lookBackModel(done).queued, null);
+});
+
 test('the look back before there is one: the empty line, and the day it will come once he has started', () => {
   const d1 = lookBackModel(makeFixture('dayone', NOW));
   assert.equal(d1.ready, false);

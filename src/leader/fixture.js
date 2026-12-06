@@ -134,6 +134,10 @@ export function fixtureWrite(g, route, body) {
   } else if (route === 'focus') {
     const p = [...PROPOSALS].find((x) => x.catalogueId === body.catalogueId) || PROPOSALS[0];
     const was = { focus: g.focus, line: g.line, proposals: g.proposals };
+    if (body.when === 'next' && next.focus && !next.focus.done) {
+      next.focus.next = { id: 'fq', catalogueId: p.catalogueId, strand: p.strand, title: p.title, startsOn: null, receiptId: rid };
+      return { next, receiptId: rid, undo: (x) => { const y = structuredClone(x); if (y.focus) y.focus.next = null; return y; }, queued: true };
+    }
     if (!next.focus || next.focus.done) {
       next.focus = { id: 'f2', catalogueId: p.catalogueId, strand: p.strand, title: p.title, about: p.about, day: 1, of: 14, startedAt: next.today, done: false, moves: [] };
       next.line = { date: next.today, text: LINES[p.catalogueId], moment: null, why: '', returnOf: null, rehearse: null };

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  readGrowthView, startFocus, recordTry, recordSkip, recordAsk, setVerdict, setKnownFor, markGuideSeen, sortWork,
+  readGrowthView, startFocus, recordTry, recordSkip, recordAsk, setVerdict, setKnownFor, markGuideSeen, sortWork, promoteNext,
 } from '../lib/leaderGrowth.js';
 
 // THE LEADER, BUILT AROUND HIS GROWTH (mockup 124; the contract is in
@@ -10,7 +10,10 @@ import {
 // as `growth`, so the screen redraws from one answer.
 //
 //   GET  /leader/growth
-//   POST /leader/growth/focus      {catalogueId}
+//   POST /leader/growth/focus      {catalogueId, when?: 'next'}
+//
+// A focus he chose to start "when this focus ends" starts on the day after
+// that one's 14th, at the first read or write that day (or the daily run).
 //   POST /leader/growth/try        {kind: landed|half|flat, note?}
 //   POST /leader/growth/skip       {note?}
 //   POST /leader/growth/ask        {question, answer}
@@ -21,8 +24,11 @@ import {
 export function leaderGrowthRouter(vaultPath) {
   const router = Router();
   const body = (req) => (req.body && typeof req.body === 'object' ? req.body : {});
+  // the next focus, due today, starts before anything is read or written
+  const promote = () => promoteNext(vaultPath).catch((e) => { if (e?.unreadable) throw e; console.error(`leader: the next focus could not start: ${e?.message || e}`); });
   const write = (fn) => async (req, res) => {
     try {
+      await promote();
       const out = await fn(body(req));
       let growth = null;
       try { growth = await readGrowthView(); } catch { /* the write stands; the screen reads again */ }
@@ -34,11 +40,12 @@ export function leaderGrowthRouter(vaultPath) {
 
   router.get('/leader/growth', async (req, res) => {
     try {
+      await promote();
       res.json(await readGrowthView());
     } catch (err) { res.status(err.status || 500).json({ ok: false, error: err.message }); }
   });
 
-  router.post('/leader/growth/focus', write((b) => startFocus(vaultPath, { catalogueId: b.catalogueId })));
+  router.post('/leader/growth/focus', write((b) => startFocus(vaultPath, { catalogueId: b.catalogueId, when: b.when ?? null })));
   router.post('/leader/growth/try', write((b) => recordTry(vaultPath, { kind: b.kind, note: typeof b.note === 'string' ? b.note : '', via: 'tap' })
     .then(({ undoData: _u, ...out }) => out)));
   router.post('/leader/growth/skip', write((b) => recordSkip(vaultPath, { note: typeof b.note === 'string' ? b.note : '' })));

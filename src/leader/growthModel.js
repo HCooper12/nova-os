@@ -229,6 +229,8 @@ export function lookBackModel(g) {
     const d = daysBetween(on, today);
     return { id: a.id, quoted: `“${a.answer}”`, basis: `Asked ${d === 0 ? 'today' : short(on)}: “${a.question}”` };
   });
+  // the focus he already chose to start when this one ends (it survives a reload)
+  const q = g.focus && !g.focus.done && g.focus.next && isStrand(g.focus.next.strand) ? g.focus.next : null;
   const nexts = [];
   if (lb.next && isStrand(lb.next.strand)) nexts.push(lb.next);
   for (const p of g.proposals || []) if (p && isStrand(p.strand) && !nexts.some((x) => x.catalogueId === p.catalogueId)) nexts.push(p);
@@ -246,6 +248,8 @@ export function lookBackModel(g) {
     chipsHow: st?.text ? null : 'He will see this after a few weeks of tries.',
     answers,
     nexts: nexts.map((n) => ({ catalogueId: n.catalogueId, strand: n.strand, strandName: STRANDS[n.strand], title: n.title })),
+    queued: q ? { catalogueId: q.catalogueId, strand: q.strand, strandName: STRANDS[q.strand], title: q.title, receiptId: q.receiptId || null } : null,
+    startsLine: 'Starts when this focus ends.',
     focusActive: !!(g.focus && !g.focus.done),
   };
 }

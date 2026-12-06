@@ -19,7 +19,7 @@ import { forToday, localDay, readGate } from './growthModel.js';
 const CALLS = {
   try: (c, b) => api.leaderGrowthTry(c, b.kind, b.note),
   skip: (c, b) => api.leaderGrowthSkip(c, b.note),
-  focus: (c, b) => api.leaderGrowthFocus(c, b.catalogueId),
+  focus: (c, b) => api.leaderGrowthFocus(c, b.catalogueId, b.when || null),
   ask: (c, b) => api.leaderGrowthAsk(c, b.question, b.answer),
   verdict: (c, b) => api.leaderGrowthVerdict(c, b),
   known: (c, b) => api.leaderGrowthKnown(c, b.text),
@@ -86,11 +86,11 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
   /** A write: `shown` (optional) is the record as it will be, drawn at once. */
   const write = useCallback(async (route, body = {}, shown = null) => {
     if (fx) {
-      const { next, receiptId, undo } = fixtureWrite(gRef.current, route, body);
+      const { next, receiptId, undo, queued = false } = fixtureWrite(gRef.current, route, body);
       if (undo) undos.current.set(receiptId, undo);
       gRef.current = next;
       setSt((s) => ({ ...s, g: next }));
-      return { ok: true, receiptId, said: next.todayTry?.reply || null };
+      return { ok: true, receiptId, queued, said: next.todayTry?.reply || null };
     }
     const conn = getConnection();
     if (!conn) throw new Error('Offline. Requires Mac connection.');

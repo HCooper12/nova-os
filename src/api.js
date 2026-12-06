@@ -648,7 +648,9 @@ export const api = {
   // returns a receiptId, undone with inboxUndo. The read carries the
   // server's own sentence when it fails, so the screen can say the cause.
   leaderGrowth: (conn) => callSaying(conn, '/api/leader/growth'),
-  leaderGrowthFocus: (conn, catalogueId) => post(conn, '/api/leader/growth/focus', { catalogueId }),
+  // when 'next' (the look back's Start it): with a focus running it waits and
+  // starts when that one ends (the answer says `queued`); with none it starts now
+  leaderGrowthFocus: (conn, catalogueId, when = null) => post(conn, '/api/leader/growth/focus', when ? { catalogueId, when } : { catalogueId }),
   // kind landed | half | flat; note: what he said happened, in his words
   leaderGrowthTry: (conn, kind, note) => post(conn, '/api/leader/growth/try', note ? { kind, note } : { kind }),
   leaderGrowthSkip: (conn, note) => post(conn, '/api/leader/growth/skip', note ? { note } : {}),
