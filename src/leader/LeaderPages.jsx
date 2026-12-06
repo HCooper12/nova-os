@@ -207,6 +207,7 @@ export function LookBackBody({ data, open }) {
   const { g, write, undo } = data;
   const m = lookBackModel(g);
   const [busy, setBusy] = useState(false);
+  const [vbusy, setVbusy] = useState(false);
   const [err, setErr] = useState(null);
   const [nextPick, setNextPick] = useState(0);
   const [started, setStarted] = useState(null); // { receiptId }
@@ -229,7 +230,14 @@ export function LookBackBody({ data, open }) {
       </>
     );
   }
-  const verdict = (key, v, tell) => run(() => write('verdict', tell ? { lookBackId: m.id, key, verdict: v, tell } : { lookBackId: m.id, key, verdict: v }, (x) => {
+  // a tick or a cross is its own small write: it never greys out Start it
+  // and Pick another while it is on the wire (the mockup's buttons stay put)
+  const runVerdict = async (fn) => {
+    if (vbusy) return null;
+    setVbusy(true); setErr(null);
+    try { return await fn(); } catch (e) { setErr(e?.message || String(e)); return null; } finally { setVbusy(false); }
+  };
+  const verdict = (key, v, tell) => runVerdict(() => write('verdict', tell ? { lookBackId: m.id, key, verdict: v, tell } : { lookBackId: m.id, key, verdict: v }, (x) => {
     const y = structuredClone(x);
     if (key === 'style') { if (y.lookBack.style) y.lookBack.style.verdict = v; } else y.lookBack.sees = y.lookBack.sees.map((s) => (s.key === key ? { ...s, verdict: v } : s));
     return y;
@@ -264,7 +272,7 @@ export function LookBackBody({ data, open }) {
             <span className="lab">What the Leader sees</span>
             <p className="how" style={{ margin: '0 0 14px' }}>{m.seesHow[0]}<br />{m.seesHow[1]}</p>
             <div className="sees">
-              {m.sees.map((s) => <See key={s.key} k={s.k} text={s.text} basis={s.basis} verdict={s.verdict} busy={busy} onVerdict={(v) => verdict(s.key, v)} onTell={(tell) => verdict(s.key, 'n', tell)} />)}
+              {m.sees.map((s) => <See key={s.key} k={s.k} text={s.text} basis={s.basis} verdict={s.verdict} busy={vbusy} onVerdict={(v) => verdict(s.key, v)} onTell={(tell) => verdict(s.key, 'n', tell)} />)}
             </div>
           </div>
         )}
@@ -272,7 +280,7 @@ export function LookBackBody({ data, open }) {
           <span className="lab">How you lead</span>
           <div className="styles">{m.chips.map((c) => <span key={c.key} className={`sty${c.cls ? ` ${c.cls}` : ''}`}>{c.name}</span>)}</div>
           {m.style
-            ? <See text={m.style.text} basis={m.style.basis} verdict={m.style.verdict} busy={busy} onVerdict={(v) => verdict('style', v)} onTell={(tell) => verdict('style', 'n', tell)} />
+            ? <See text={m.style.text} basis={m.style.basis} verdict={m.style.verdict} busy={vbusy} onVerdict={(v) => verdict('style', v)} onTell={(tell) => verdict('style', 'n', tell)} />
             : <p className="how">{m.chipsHow}</p>}
         </div>
         {m.answers.length > 0 && (
