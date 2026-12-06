@@ -834,6 +834,32 @@ async function undoAdhocSession(vaultPath, undo = {}) {
   return said.length ? said.join(', and ') : 'took that rehearsal back';
 }
 
+// REDO (mockup 124: the rehearsal's receipt reads "Taken off your row. Redo"
+// after its Undo). What the undo took off comes back exactly: the same block
+// (its id, day and stamp, kept in the record's undoData when it was filed)
+// with its Growth Log line, the scene no longer marked undone, and the
+// written debrief out of the Documents bin. A rehearsal filed before Redo
+// existed has no block kept, so it says so rather than counting a new one.
+export async function redoPracticeSession(vaultPath, undo = {}) {
+  if (!undo.adhoc) throw new Error('only a rehearsal for your focus can be put back');
+  if (undo.tryId && !undo.tryRecord) throw new Error('this rehearsal was counted before Redo existed, so its block cannot be put back as it was');
+  const said = [];
+  if (undo.tryRecord) {
+    const { restoreTry } = await import('./leaderGrowth.js');
+    said.push(await restoreTry(vaultPath, undo.tryRecord));
+  }
+  if (undo.sessionId) {
+    await updatePracticeState((s) => { if (s.scenes[undo.sessionId]) delete s.scenes[undo.sessionId].undone; }).catch(() => {});
+  }
+  if (undo.artifactId) {
+    try {
+      const { restoreArtifact } = await import('./artifacts.js');
+      said.push((await restoreArtifact(vaultPath, undo.artifactId)) ? 'its written debrief is back in Documents' : 'its written debrief was not in the Documents bin');
+    } catch { said.push('its written debrief could not be put back'); }
+  }
+  return said.length ? said.join(', and ') : 'put that rehearsal back';
+}
+
 export async function undoPracticeStatus(vaultPath, undo = {}) {
   await setSkillStatus(vaultPath, undo.slug, undo.prior, { restore: { statusLine: undo.statusLine, updatedLine: undo.updatedLine } });
   return `set the practice skill back to ${undo.prior}`;

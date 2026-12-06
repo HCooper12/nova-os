@@ -202,3 +202,78 @@ test('two overlapping ends count one rehearsal and file one record', async () =>
   assert.match(other.text, /already debriefed, so nothing was filed a second time/);
   assert.equal((await G.readGrowth()).tries.filter((t) => t.kind === 'reh').length, 1, 'one rehearsal block');
 });
+
+/* ---------------------------- Undo, then Redo ---------------------------- */
+//
+// Mockup 124: after its Undo, the rehearsal's receipt reads "Taken off your
+// row. Redo". Redo puts back exactly what the Undo took off.
+
+test('Undo then Redo leaves exactly the original state: the block, its log line, the scene, the debrief and the record', async () => {
+  const { readFile: rf, readdir } = await import('node:fs/promises');
+  const { existsSync } = await import('node:fs');
+  const { redoRecord, REDO_ROUTES } = await import('../lib/inbox.js');
+  await reset();
+  await rm(path.join(vault, G.GROWTH_LOG_REL), { force: true });
+  await G.startFocus(vault, { catalogueId: 'say-early' }, { fillLine: null });
+  await G.recordTry(vault, { kind: 'landed', note: 'an invented earlier try' });
+  const { ask } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'your manager', want: 'To raise it early.', pressure: 1 } }, { ask });
+  await P.startRehearsal(vault, { sessionId: out.sessionId, text: 'I want to raise something early.' }, { ask });
+  await P.finishPracticeTurn('Go on, then.\nNOTE {"moves":[],"stage":"mid","sceneOver":false}', { vaultPath: vault, sessionId: out.sessionId, mode: 'scene' });
+  const res = await P.finishPracticeTurn('Good.\nDEBRIEF {"landed":[],"missed":[],"best":"I want to raise something early.","why":"You said it first.","held":"They had noticed already.","work":"Say it sooner.","next":""}', { vaultPath: vault, sessionId: out.sessionId, mode: 'debrief' });
+  const id = res.record.id;
+  // a later try the same day after the rehearsal, so the block must come back in its place
+  await G.recordTry(vault, { kind: 'half' });
+
+  const docsDir = path.join(vault, path.dirname(res.document.path));
+  const snap = async () => ({
+    growth: await G.readGrowth(),
+    log: await rf(path.join(vault, G.GROWTH_LOG_REL), 'utf8'),
+    scene: (await readPracticeState()).scenes[out.sessionId],
+    doc: existsSync(path.join(vault, res.document.path)) ? await rf(path.join(vault, res.document.path), 'utf8') : null,
+    docs: (await readdir(docsDir)).sort(),
+  });
+  const before = await snap();
+  const rec0 = await getRecord(id);
+  assert.ok(rec0.undoData.tryRecord, 'the block as counted is kept on the record');
+  assert.equal(rec0.undoData.tryRecord.id, res.growth.tryId);
+  assert.deepEqual(REDO_ROUTES, ['practice-session']);
+
+  await assert.rejects(redoRecord(vault, id), /only something you undid can be put back/);
+  await undoRecord(vault, id);
+  const off = await snap();
+  assert.equal(off.growth.tries.some((t) => t.id === res.growth.tryId), false, 'the Undo took the block off');
+  assert.equal(off.scene.undone, true);
+  assert.equal(off.doc, null, 'the debrief went to the bin');
+  assert.ok(!off.log.includes(rec0.undoData.tryRecord.logLine));
+
+  const redone = await redoRecord(vault, id);
+  assert.equal(redone.status, 'filed');
+  assert.match(redone.redoSummary, /put that rehearsal back on your Communicating row/);
+  assert.deepEqual(await snap(), before, 'exactly the original state');
+  assert.deepEqual(redone.undoData, rec0.undoData, 'the same undo, so Undo works again');
+  assert.equal(redone.destination, rec0.destination);
+
+  // and round again: Undo, Redo
+  await undoRecord(vault, id);
+  await redoRecord(vault, id);
+  assert.deepEqual(await snap(), before);
+  await assert.rejects(redoRecord(vault, id), /only something you undid/);
+});
+
+test('Redo is refused in words where it cannot put things back as they were', async () => {
+  const { redoRecord } = await import('../lib/inbox.js');
+  const { createRecord } = await import('../lib/inboxStore.js');
+  // a try tapped on Home has Undo only
+  await reset();
+  await G.startFocus(vault, { catalogueId: 'say-early' }, { fillLine: null });
+  const t = await G.recordTry(vault, { kind: 'landed' });
+  await undoRecord(vault, t.receiptId);
+  await assert.rejects(redoRecord(vault, t.receiptId), /cannot be put back; undo is its only way back/);
+  // a rehearsal counted before Redo existed kept no block
+  const at = new Date().toISOString();
+  await createRecord({ id: 'oldreh1', kind: 'practice-session', text: 'An invented old rehearsal', source: 'practice', mode: 'auto', status: 'undone', auto: true, createdAt: at, filedAt: at, undoData: { route: 'practice-session', adhoc: true, sessionId: null, artifactId: null, tryId: 'gone1' } });
+  await assert.rejects(redoRecord(vault, 'oldreh1'), /counted before Redo existed/);
+  // the focus it counted under is gone since: it stays off
+  await assert.rejects(G.restoreTry(vault, { id: 'x1', focusId: 'no-such-focus', kind: 'reh', strand: 'say', at, logLine: '- 2026-12-06 · Communicating · rehearsed' }), /the focus it counted under is gone/);
+});

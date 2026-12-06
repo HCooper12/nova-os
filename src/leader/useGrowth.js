@@ -145,13 +145,29 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
     await load();
   }, [fx, load]);
 
+  /** Redo, after an Undo: the receipt's own inbox redo puts back exactly what the undo took off. */
+  const redo = useCallback(async (receiptId) => {
+    if (!receiptId || fx) return;
+    const conn = getConnection();
+    if (!conn) throw new Error('Offline. Requires Mac connection.');
+    gate.current.writeStart();
+    try {
+      await api.inboxRedo(conn, receiptId);
+    } catch (e) {
+      gate.current.writeEnd();
+      throw new Error(plainCause(e));
+    }
+    gate.current.writeEnd();
+    await load();
+  }, [fx, load]);
+
   // a copy from another day (the seed cached by the app, or this screen left
   // open overnight with no Mac) never shows that day's line, tap or answer
   // as today's; the date is read each render, so midnight is enough
   const day = localDay(new Date());
   const g = useMemo(() => forToday(st.g, day), [st.g, day]);
 
-  return { g, error: st.error, ready: st.ready, fixture: fx, load, write, undo };
+  return { g, error: st.error, ready: st.ready, fixture: fx, load, write, undo, redo };
 }
 
 /* ---------------------------- the history levels ---------------------------- */

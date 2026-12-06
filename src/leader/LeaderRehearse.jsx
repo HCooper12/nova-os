@@ -179,7 +179,7 @@ function Compose({ onSend, busy, placeholder }) {
 const HOW = ['Say it how you would at work.', 'Tap Ask the Leader if you get stuck.'];
 
 export function RehearseBody({ data, onDone, onPage, mob, wide }) {
-  const { g, undo, fixture, load } = data;
+  const { g, undo, redo, fixture, load } = data;
   const m = rehearseModel(g);
   const face = useRef(null);
   if (!face.current) face.current = newFace();
@@ -411,12 +411,16 @@ export function RehearseBody({ data, onDone, onPage, mob, wide }) {
     });
   }, [step]);
 
+  // the receipt's Undo, and after it Redo (the mockup's toggle): Redo puts
+  // back exactly the block the Undo took off
+  const [rcptBusy, setRcptBusy] = useState(false);
   const toggleRcpt = async () => {
-    if (!rcpt || rcpt.off) return;
+    if (!rcpt || rcptBusy) return;
+    setRcptBusy(true); setErr(null);
     try {
-      await undo(rcpt.receiptId);
-      setRcpt({ ...rcpt, off: true });
-    } catch (e) { setErr(plainCause(e)); }
+      if (rcpt.off) await redo(rcpt.receiptId); else await undo(rcpt.receiptId);
+      setRcpt((r) => (r ? { ...r, off: !r.off } : r));
+    } catch (e) { setErr(plainCause(e)); } finally { setRcptBusy(false); }
   };
 
   if (!m) {
@@ -497,7 +501,7 @@ export function RehearseBody({ data, onDone, onPage, mob, wide }) {
           )}
           {B.work && <div><span className="lab">Try next time</span><p className="nextl">{B.work}</p></div>}
           {rcpt && (
-            <div className="rcpt"><Blk s={m.strand} k="reh" /><p>{rcpt.off ? 'Taken off your row. ' : `Added to ${m.strandName} as a rehearsal. `}{!rcpt.off && <button className="tlink" type="button" onClick={toggleRcpt}>Undo</button>}</p></div>
+            <div className="rcpt"><Blk s={m.strand} k="reh" /><p>{rcpt.off ? 'Taken off your row. ' : `Added to ${m.strandName} as a rehearsal. `}<button className="tlink" type="button" disabled={rcptBusy} onClick={toggleRcpt}>{rcpt.off ? 'Redo' : 'Undo'}</button></p></div>
           )}
           {errLine}
           <div className="acts" style={{ marginTop: 'auto' }}>

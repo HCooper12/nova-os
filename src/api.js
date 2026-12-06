@@ -891,6 +891,8 @@ export const api = {
   // the scheduled-lane half of the model-choice gate (Pattern Scout, Distill)
   inboxModelChoice: (conn, id, model) => post(conn, `/api/inbox/${encodeURIComponent(id)}/model-choice`, { model }),
   inboxUndo: (conn, id) => post(conn, `/api/inbox/${encodeURIComponent(id)}/undo`),
+  // what an Undo took off, put back exactly (only records whose undo keeps it)
+  inboxRedo: (conn, id) => post(conn, `/api/inbox/${encodeURIComponent(id)}/redo`),
   // WHAT NOVA BELIEVES (server/lib/beliefs.js): the read, a tick, a cross (a receipt on the inbox rails), the Home card's quiet week
   beliefs: (conn) => call(conn, '/api/beliefs'),
   beliefsHome: (conn) => call(conn, '/api/beliefs/home'),

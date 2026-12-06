@@ -170,7 +170,10 @@ export function updateGrowth(fn) {
 // created with its heading when missing (the Repertoire Log's shape).
 // `replaces`: the exact line this event supersedes (a re-marked try), taken
 // out in the same write so the page never holds two contradicting lines.
-export async function writeLogLine(vaultPath, line, { replaces = null } = {}) {
+// A line put back by a Redo goes where it stood: right above `above` (the
+// line of the event just before it), else at the top of its own day, never
+// above newer days.
+export async function writeLogLine(vaultPath, line, { replaces = null, above = null, atDay = false } = {}) {
   if (!vaultPath || !line) return false;
   const full = path.join(vaultPath, GROWTH_LOG_REL);
   await mkdir(path.dirname(full), { recursive: true });
@@ -179,7 +182,9 @@ export async function writeLogLine(vaultPath, line, { replaces = null } = {}) {
   if (had) await backupFile(full);
   const lines = raw.split('\n');
   if (replaces) { const i = lines.indexOf(replaces); if (i !== -1) lines.splice(i, 1); }
-  const first = lines.findIndex((l) => l.startsWith('- '));
+  const day = atDay || above ? /^- (\d{4}-\d{2}-\d{2})/.exec(line)?.[1] : null;
+  const anchor = above ? lines.indexOf(above) : -1;
+  const first = anchor !== -1 ? anchor : lines.findIndex((l) => l.startsWith('- ') && (!day || (/^- (\d{4}-\d{2}-\d{2})/.exec(l)?.[1] || '') <= day));
   lines.splice(first === -1 ? lines.length : first, 0, line);
   await writeFile(full, `${lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s*$/, '')}\n`, 'utf8');
   return true;
@@ -1026,6 +1031,29 @@ async function undoTry(vaultPath, u) {
   if (!gone) return 'that try was already off your row';
   await safeUnlog(vaultPath, gone.logLine, { restore: u.replaced?.logLine || null });
   return `took that ${gone.kind === 'reh' ? 'rehearsal' : 'try'} off your ${STRAND_NAMES[gone.strand]} row${u.replaced ? ', and put back the one it replaced' : ''}`;
+}
+
+// REDO of a try he took back (mockup 124's rehearsal receipt: Undo, then
+// Redo). The exact record comes back: same id, day, stamp and receipt, in its
+// place by time, with its log line at the top of its day. Refused when the
+// focus it counted under is gone (undone since), so a block never points at
+// nothing.
+export async function restoreTry(vaultPath, rec) {
+  if (!rec?.id || !rec.focusId) throw refuse('there is nothing to put back');
+  const out = await updateGrowth((s) => {
+    if (s.tries.some((t) => t.id === rec.id)) return 'there';
+    if (!s.focuses.some((f) => f.id === rec.focusId)) throw refuse('the focus it counted under is gone, so it stays off');
+    const i = s.tries.findIndex((t) => String(t.at || '') > String(rec.at || ''));
+    s.tries.splice(i === -1 ? s.tries.length : i, 0, { ...rec });
+    // its log line goes back above the line of the event just before it
+    const earlier = [...s.tries, ...s.skips, ...s.focuses, ...s.answers]
+      .filter((x) => x && x.id !== rec.id && x.logLine && x.at && String(x.at) < String(rec.at || ''))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+    return { above: earlier?.logLine || null };
+  });
+  if (out === 'there') return `that ${rec.kind === 'reh' ? 'rehearsal' : 'try'} is already on your row`;
+  await safeLog(vaultPath, rec.logLine, { above: out.above, atDay: true });
+  return `put that ${rec.kind === 'reh' ? 'rehearsal' : 'try'} back on your ${STRAND_NAMES[rec.strand] || ''} row`.replace(/ {2}/g, ' ');
 }
 
 // "Didn't get the chance". Once a day for the line's focus (a focus started

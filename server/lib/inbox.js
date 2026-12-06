@@ -2474,6 +2474,23 @@ export async function rerouteRecord(vaultPath, id, { route = null, detail = '' }
   return updateRecord(id, { text, status: 'filed', decision, destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, movedAt: new Date().toISOString() });
 }
 
+// REDO (6 Dec 2026, mockup 124: the rehearsal's receipt reads "Taken off
+// your row. Redo" after its Undo). Only a record whose route keeps what its
+// undo removed can be put back, and it comes back exactly: the record is
+// filed again with the same undoData, so its Undo works again. The routes:
+// an ad hoc rehearsal for his focus (practice-session with adhoc).
+export const REDO_ROUTES = Object.freeze(['practice-session']);
+export async function redoRecord(vaultPath, id) {
+  const record = await getRecord(id);
+  if (!record) throw new Error('inbox record not found');
+  if (record.status !== 'undone' || !record.undoData) throw new Error('only something you undid can be put back');
+  const u = record.undoData;
+  if (!REDO_ROUTES.includes(u.route) || !u.adhoc) throw new Error('that one cannot be put back; undo is its only way back');
+  const { redoPracticeSession } = await import('./practice.js');
+  const summary = await redoPracticeSession(vaultPath, u);
+  return updateRecord(id, { status: 'filed', undoneAt: null, undoSummary: null, redoneAt: new Date().toISOString(), redoSummary: summary });
+}
+
 // REOPEN (25 Sep 2026). A "no" had no way back: the deck's ✕, or a
 // mis-tap, closed a Coach question for good. The first time it mattered it
 // was a test of the deck itself declining one of his real cards. Everything

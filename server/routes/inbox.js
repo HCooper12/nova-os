@@ -2,7 +2,7 @@ import express from 'express';
 import { sendJson } from '../lib/compressJson.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { setSeen, startCapture, approveRecord, discardRecord, undoRecord, reopenRecord, retryRecord, rerouteRecord, MODES } from '../lib/inbox.js';
+import { setSeen, startCapture, approveRecord, discardRecord, undoRecord, redoRecord, reopenRecord, retryRecord, rerouteRecord, MODES } from '../lib/inbox.js';
 import { listRecords, getRecord, recentInbox } from '../lib/inboxStore.js';
 import { hearClosure } from '../lib/concernClose.js';
 
@@ -342,6 +342,17 @@ export function inboxRouter(vaultPath) {
   router.post('/inbox/:id/undo', async (req, res) => {
     try {
       const record = await undoRecord(vaultPath, req.params.id);
+      res.json({ record });
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  // what an Undo took off, put back exactly (lib/inbox.js redoRecord says
+  // which records can be)
+  router.post('/inbox/:id/redo', async (req, res) => {
+    try {
+      const record = await redoRecord(vaultPath, req.params.id);
       res.json({ record });
     } catch (e) {
       res.status(400).json({ error: e.message });

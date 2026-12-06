@@ -709,11 +709,15 @@ async function finishAdhocDebrief({ vaultPath, sessionId, sc, skill, debrief, cl
   }
   const id = randomUUID().slice(0, 8);
   let growth = null;
+  let tryRecord = null;
   if (sc.adhoc.focusId) {
     try {
-      const { recordTry } = await import('./leaderGrowth.js');
+      const { recordTry, readGrowth } = await import('./leaderGrowth.js');
       const t = await recordTry(vaultPath, { kind: 'reh', via: 'rehearsal', focusId: sc.adhoc.focusId, who: sc.adhoc.who, sessionId }, { now, receipt: false, receiptId: id });
       growth = { tryId: t.tryId, strand: t.strand, receiptId: id, said: t.said };
+      // the block exactly as it was counted, kept so a Redo after the Undo
+      // puts back the same block, not a new one
+      tryRecord = (await readGrowth()).tries.find((x) => x.id === t.tryId) || null;
     } catch (e) {
       debrief.notes.push(`the rehearsal could not be counted under your focus (${e.message})`);
     }
@@ -728,7 +732,7 @@ async function finishAdhocDebrief({ vaultPath, sessionId, sc, skill, debrief, cl
     createdAt: at, filedAt: at,
     destination: growth ? 'your Leader rehearsals' : 'your practice debriefs',
     decision: { route: 'practice-session', title: `Rehearsal · ${sc.scenario}`, payload: { adhoc: true } },
-    undoData: { route: 'practice-session', adhoc: true, sessionId, artifactId: document?.id || null, tryId: growth?.tryId || null },
+    undoData: { route: 'practice-session', adhoc: true, sessionId, artifactId: document?.id || null, tryId: growth?.tryId || null, ...(tryRecord ? { tryRecord } : {}) },
   });
   return { text: cleanText, sessionId, debrief, record: { id }, document, growth, tryReceiptId: growth?.receiptId || null, sceneOver: true };
 }
