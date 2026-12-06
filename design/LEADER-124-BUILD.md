@@ -83,7 +83,9 @@ white uses the `-t` variants (#c23414, #477000, #006a9e, #806000, #b42c6c).
 
 ## API contract (server and client build against this)
 
-As built on the server branch (6 Dec 2026, after the client's seven asks).
+As built on the server branch (6 Dec 2026, after the client's seven asks),
+updated after the WebKit proof the same day (the queued next focus, the
+first line filled in, the replies on the line, Redo, the short look back).
 Everything below is what the server sends; fields marked "added" are beyond
 the first draft of this contract.
 
@@ -93,27 +95,47 @@ the first draft of this contract.
   guideSeen: bool,
   focus: null | { id, catalogueId, strand, title, about,
                   moves: [string],                         // added: the catalogue moves
-                  day, of: 14, startedAt: 'YYYY-MM-DD', done },
+                  day, of: 14, startedAt: 'YYYY-MM-DD', done,
+                  next: null | { id, catalogueId, strand, title,   // added: the focus he chose from the
+                                 startsOn: 'YYYY-MM-DD',          // look back while this one runs; it
+                                 receiptId } },                   // starts the day after this one's day 14
   proposals: [{ catalogueId, strand, title, about }],      // non-empty when focus is null, done, or a look back
                                                            // stands (its Pick another); [0] is the suggestion
                                                            // (the look back's next when there is one); never
-                                                           // the running focus
+                                                           // the running focus, nor focus.next
   line: null | { date, text, moment, why,                  // only the running focus's own line
                  returnOf: null | { focusId, title, strand, month },
-                 rehearse: null | { who, want } },
+                 rehearse: null | { who, want },           // null: the screen still offers Rehearse it
+                                                           // first, with "someone on your team" and the
+                                                           // focus's about as the want
+                 replies: { landed, half, flat } },        // added: the Leader's line back after each tap,
+                                                           // so the screen draws the reply (and flies the
+                                                           // block) the moment he taps; code's own when the
+                                                           // line has none
   todayTry: null | { id, kind, via, at, receiptId,
                      reply: null | string },               // added: the Leader's line back after a TAP
                                                            // (nova and rehearsal tries get null)
   skippedToday: bool,
   strands: { say: [try], grow: [try], steer: [try], stand: [try] },   // try = { id, date, kind: landed|half|flat|reh, via: tap|nova|rehearsal, focusId }, oldest first
   ask: null | { due: true, questions: [string x4] } | { askedToday: { id, question, answer, receiptId } },
-  answers: [{ id, question, answer, askedAt }],            // newest first
+  answers: [{ id, question, answer, askedAt,               // newest first
+              date }],                                     // added: the local day he asked (askedAt is UTC)
   lookBack: { due: bool, nextOn: null | 'YYYY-MM-DD' }
           | { id, date, knownFor,
               thenNow: null | { then: { text, date, from: 'note'|'rehearsal' },   // added: from
                                 now:  { text, date, from: 'note'|'rehearsal' } },
               sees: [{ key: 'strength'|'blind', text, basis, verdict: null|'y'|'n' }],
+                                                           // text: one sentence, at most 16 words, no
+                                                           // quotation mark (else dropped, never cut);
+                                                           // basis: counted by kind from the tries the
+                                                           // model said show it, "From 3 tries that
+                                                           // landed", "From 2 tries that half landed or
+                                                           // fell flat and 1 rehearsal"
               style: null | { counts: { telling, pace, coaching, asking, vision, harmony }, text, basis, verdict },
+                                                           // text: at most 22 words, no quotation mark
+                                                           // (else code's "Mostly setting the pace.");
+                                                           // basis "From N tries" (the screen adds
+                                                           // ". Darker means more often.")
               next: { catalogueId, strand, title },
               nextOn },                                    // added: when the next look back comes
   knownFor: null | { text, at },
@@ -125,19 +147,40 @@ whole GET view after the write (added), so the screen redraws from one
 answer. A refusal is `{ ok: false, error }` with 400 (or 404 for a missing
 look back or work item). Undo is the existing inbox undo,
 `POST /api/inbox/:receiptId/undo`.
-- `POST /api/leader/growth/focus {catalogueId}`: always starts today and
-  returns `{ focusId, catalogueId, startsOn, queued: false, switched }`. A
-  running focus ends today as `switched` (no queueing). Today's line is
-  seeded at once: the catalogue's seed line, moment "whenever it fits
-  today", no rehearse, the fixed replies. Undo puts back the focus it
-  replaced and the line it replaced; it is refused once tries are counted
-  under the new focus.
+- `POST /api/leader/growth/focus {catalogueId, when?: 'next'}`: returns
+  `{ focusId, catalogueId, startsOn, queued, switched }`.
+  - Without `when` (Home's proposals): starts today. A running focus ends
+    today as `switched` (a focus waiting behind it stops waiting; the Undo
+    puts both back). Today's line is seeded at once: the catalogue's seed
+    line, moment "whenever it fits today", no rehearse, the fixed replies.
+    Then one background model call (leader.js `fillSeedLine`) fills only
+    that line's `moment` (kept only when it names a real event on today's
+    calendar), `rehearse {who, want}` and `replies`, each checked as the
+    daily line's are; the line's words never change; a failed or unusable
+    answer leaves the seed. It writes only while the entry is still that
+    seed, and not the replies once he has tapped. The screen reads again
+    about 8 and 20 seconds after a start.
+  - `when: 'next'` (the look back's Start it) with a focus running and not
+    done: nothing starts. It is kept as `next` and the answer says
+    `queued: true`, `startsOn` the day after the running focus's day 14;
+    the read shows it as `focus.next` ("Starts when this focus ends.").
+    A second one is refused until the first is undone. It starts on its
+    day at the first read or write of the growth routes, or the daily run,
+    whichever comes first, keeping its id and receipt; a read seeds and
+    fills its first line, the daily run writes the line itself. With no
+    focus running, or one done, `when: 'next'` starts at once.
+  - Undo puts back the focus it replaced and the line it replaced; it is
+    refused once tries are counted under the new focus. The Undo of a
+    queued focus takes it off (before it starts) or takes the started
+    focus back off (after). Undoing the running focus takes off the one
+    waiting behind it too.
 - `POST /api/leader/growth/try {kind, note?}` (kind landed|half|flat):
   `{ tryId, strand, kind, focusId, replaced, said }`. A second try at the
   same line the same day replaces the first; on a return day it counts
   under the old focus's strand.
-- `POST /api/leader/growth/skip {}`: `{ skipId }`; once a day (a second
-  answers `{ unchanged: true }` with the first receipt). A skipped day's
+- `POST /api/leader/growth/skip {note?}`: `{ skipId }`; once a day (a
+  second answers `{ unchanged: true }` with the first receipt). `note` is
+  what he said happened, kept on the skip and its receipt. A skipped day's
   line comes back word for word the next day.
 - `POST /api/leader/growth/ask {question, answer}`: only the four
   questions; `{ answerId }`.
@@ -161,7 +204,22 @@ look back or work item). Undo is the existing inbox undo,
     next: null, notes }, record: { id }, document, growth: null | { tryId,
     strand, receiptId, said }, tryReceiptId, sceneOver }`. One
     practice-session record carries both the debrief and the `reh` block;
-    its Undo takes both back.
+    its Undo takes both back. Its undoData keeps the block as counted
+    (`tryRecord`), so Redo can put it back.
+  - The ad hoc partner speaks only as the other person: at most two short
+    sentences, about 20 words, no narration, no stage directions, no
+    setting. Code strips any `*...*`, `(...)` or `[...]` segment and a
+    leading speaker label before the turn is stored or shown.
+
+Redo (added): `POST /api/inbox/:receiptId/redo` puts back exactly what an
+Undo took off, for records whose undo keeps it (`REDO_ROUTES`: an ad hoc
+rehearsal, `practice-session` with `adhoc`). The same block (id, day,
+stamp) returns in its place with its Growth Log line, the scene is no longer
+marked undone, the written debrief comes out of the Documents bin, and the
+record is filed again with the same undoData, so Undo works again. Anything
+else answers 400 in words ("undo is its only way back"). The rehearsal's
+receipt reads "Added to Communicating as a rehearsal. Undo", then "Taken
+off your row. Redo".
 
 Also on the server, for the client and Nova:
 - Verb `leader.try {kind: landed|half|flat, note?}` (tier act): `said`
