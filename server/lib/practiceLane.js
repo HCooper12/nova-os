@@ -350,6 +350,11 @@ ${context ? `\n${context}\n` : ''}
 Begin the scene now with your opening turn.`;
 }
 
+// The partner of an ad hoc scene speaks the way people talk at work: at most
+// two short sentences, about this many words (mockup 124: "It's one night.
+// Everyone else is stretching." / "So you can do it, then?").
+export const ADHOC_TURN_WORDS = 20;
+
 function buildAdhocPartnerPrompt({ skill, scenario, adhoc, context = '' }) {
   const names = skill.moves.map((m) => m.name);
   return `${NOVA_LENS}
@@ -359,19 +364,45 @@ You are the SCENE PARTNER in Hayden's practice room inside Nova. He is about to 
 WHAT HE WANTS FROM THE CONVERSATION: ${adhoc.want}
 ${adhoc.focusTitle ? `HIS LEADERSHIP FOCUS: "${adhoc.focusTitle}"${adhoc.focusAbout ? ` ${adhoc.focusAbout}` : ''}\n` : ''}${names.length ? `THE MOVES HE IS TRYING (credit any of these when he makes one): ${names.join('; ')}.\n` : ''}
 HOW TO PLAY IT:
-- Play ${adhoc.who} as a real person in that seat would be. One human turn at a time: one to three sentences, in character. Never narrate, never coach mid-scene.
+- Speak ONLY as ${adhoc.who}: the words that person says out loud, and nothing else. No narration, no stage directions, no description of the setting, the place, the time or what anyone is doing. Never set the scene ("You catch them by the board" is narration; leave it out).
+- Spoken length, every turn: at most two short sentences, about ${ADHOC_TURN_WORDS} words in all, the way people talk at work. Lines this long are right: "It's one night. Everyone else is stretching." and "So you can do it, then?" (the length only, not the words).
+- Play ${adhoc.who} as a real person in that seat would be. Never coach mid-scene.
 - How hard: ${scenario.pressure}.
 - When he lands a move, let it change your stance the way a real person's would. Do not reward a move he did not make.
 - If he says "pause", "time out" or "how am I doing", step out of character for ONE exchange, as Nova: brief and specific. Then step back in.
 - End the scene when it has resolved naturally, or after about eight exchanges, with a closing line in character and "sceneOver": true.
-- OPENING TURN: one sentence that sets the scene in second person, then your first in-character line.
+- OPENING TURN: your first line as ${adhoc.who}, the words only, opening the conversation the way that person would.
 
 ${NOTE_CONTRACT}
 
 ${SPOKEN_REGISTER}
-No stage directions in brackets or asterisks. He hears only the words a person in the scene would say.
+No stage directions in brackets, parentheses or asterisks. He hears only the words a person in the scene would say.
 ${context ? `\n${context}\n` : ''}
 Begin the scene now with your opening turn.`;
+}
+
+// The standing reminder on every turn of an ad hoc scene: the words only, at
+// spoken length.
+export const ADHOC_TURN_REMINDER = `[Standing reminder: stay in character, one spoken turn of at most two short sentences, about ${ADHOC_TURN_WORDS} words, the way people talk at work. Only the words the other person says: no narration, no stage directions, no description of the setting. Never coach mid-scene unless he says pause, time out or how am I doing. End with the typed NOTE {"moves":[…],"stage":"…","sceneOver":false} line on its own final line, crediting only moves he used in this turn, quoted exactly. He HEARS this: no markdown, no lists, no wikilinks.]`;
+
+// STAGE DIRECTIONS OUT, BY CODE (mockup 124: the partner's bubble holds only
+// what the other person says). Whatever the prompt asks, a turn can still
+// carry *sighs*, (pauses) or [looks at the rota]: each such segment is taken
+// out before the turn is stored or shown. Bold is emphasis, so its words stay.
+// A leading speaker label naming the partner ("Dana: ...") goes too.
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function stripStageDirections(text, { speaker = null } = {}) {
+  const raw = String(text ?? '');
+  const names = [...new Set([speaker, String(speaker || '').split(',')[0]].map((x) => String(x || '').trim()).filter(Boolean))];
+  const label = names.length ? new RegExp(`^\\s*(?:${names.map(escapeRe).join('|')})\\s*:\\s*`, 'i') : null;
+  let t = raw.replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/\*[^*\n]+\*/g, ' ');
+  let prev;
+  do { prev = t; t = t.replace(/\([^()\n]*\)/g, ' ').replace(/\[[^[\]\n]*\]/g, ' '); } while (t !== prev);
+  t = t.replace(/[ \t]+([,.!?;:])/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+|[ \t]+$/gm, '').replace(/^[,.;:]+\s*/, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (label) t = t.replace(label, '');
+  // a turn that opened with a direction starts its words with a capital
+  if (t && t !== raw.trim() && /^[a-z]/.test(t) && /^\s*[*([]/.test(raw)) t = t[0].toUpperCase() + t.slice(1);
+  return t;
 }
 
 export function buildDebriefInstruction(skill) {
@@ -630,7 +661,7 @@ export async function startRehearsal(vaultPath, { slug, scenario = null, session
       turns.push({ who: 'you', text: again.slice(0, 2000), at: new Date().toISOString(), retake: true });
     });
     const jobId = startAsk(vaultPath, {
-      text: `${PRACTICE_TURN_REMINDER}\n\n[He takes back his last line, "${String(was).slice(0, 400)}", and says it again differently. Answer this new line as if the old one was never said.]\n\n${again}`,
+      text: `${sc.adhoc ? ADHOC_TURN_REMINDER : PRACTICE_TURN_REMINDER}\n\n[He takes back his last line, "${String(was).slice(0, 400)}", and says it again differently. Answer this new line as if the old one was never said.]\n\n${again}`,
       sessionId, resume: true, mode: 'scene',
     });
     return { jobId, sessionId, scene: sceneView(skill, scene), retake: true };
@@ -640,7 +671,7 @@ export async function startRehearsal(vaultPath, { slug, scenario = null, session
   await updatePracticeState((s) => {
     s.scenes[sessionId]?.turns.push({ who: 'you', text: said.slice(0, 2000), at: new Date().toISOString() });
   });
-  const jobId = startAsk(vaultPath, { text: `${PRACTICE_TURN_REMINDER}\n\n${said}`, sessionId, resume: true, mode: 'scene' });
+  const jobId = startAsk(vaultPath, { text: `${sc.adhoc ? ADHOC_TURN_REMINDER : PRACTICE_TURN_REMINDER}\n\n${said}`, sessionId, resume: true, mode: 'scene' });
   return { jobId, sessionId, scene: sceneView(skill, scene) };
 }
 
@@ -744,13 +775,16 @@ export async function finishPracticeTurn(replyText, { vaultPath, sessionId, mode
   const known = skill ? skill.moves.map((m) => m.name) : [];
 
   if (mode !== 'debrief') {
-    const { cleanText, note, parseError } = parsePracticeNote(replyText, known);
+    const parsed = parsePracticeNote(replyText, known);
+    const { note, parseError } = parsed;
+    // an ad hoc partner's bubble is the other person's words only
+    const cleanText = sc?.adhoc ? stripStageDirections(parsed.cleanText, { speaker: sc.adhoc.who }) : parsed.cleanText;
     const at = now.toISOString();
     if (sc) {
       await updatePracticeState((s) => {
         const scene = s.scenes[sessionId];
         if (!scene) return;
-        scene.turns.push({ who: 'partner', text: cleanText, at });
+        if (cleanText || !sc.adhoc) scene.turns.push({ who: 'partner', text: cleanText, at });
         for (const m of note?.moves || []) if (m.hit) scene.notes.push({ move: m.name, hit: true, quote: m.quote, at });
         if (note?.sceneOver) scene.sceneOver = true;
         if (parseError) scene.noteErrors = (scene.noteErrors || 0) + 1;

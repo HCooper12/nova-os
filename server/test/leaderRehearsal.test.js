@@ -277,3 +277,55 @@ test('Redo is refused in words where it cannot put things back as they were', as
   // the focus it counted under is gone since: it stays off
   await assert.rejects(G.restoreTry(vault, { id: 'x1', focusId: 'no-such-focus', kind: 'reh', strand: 'say', at, logLine: '- 2026-12-06 · Communicating · rehearsed' }), /the focus it counted under is gone/);
 });
+
+/* --------------------- the partner speaks, nothing more --------------------- */
+//
+// Mockup 124: the partner's bubble holds only what the other person says,
+// at spoken length ("It's one night. Everyone else is stretching.").
+
+test('the ad hoc partner prompt asks for the other person\'s words only, at spoken length', () => {
+  const scene = { who: 'Dana, your manager', want: 'To say no to extra cover tonight.', pressure: 1, moves: ['Say the no first'], focusTitle: 'Say the hard thing early.', focusAbout: 'Raise a problem while it is still small.' };
+  const skill = P.adhocSkill(scene);
+  const p = P.buildPartnerPrompt({ skill, scenario: skill.scenarios[0], adhoc: scene });
+  assert.match(p, /Speak ONLY as Dana, your manager: the words that person says out loud, and nothing else\. No narration, no stage directions, no description of the setting/);
+  assert.match(p, /at most two short sentences, about 20 words in all, the way people talk at work/);
+  assert.match(p, /"It's one night\. Everyone else is stretching\." and "So you can do it, then\?"/);
+  assert.match(p, /OPENING TURN: your first line as Dana, your manager, the words only/);
+  assert.ok(!/sets the scene in second person/.test(p), 'no scene-setting opener');
+  assert.ok(!/one to three sentences/.test(p));
+  assert.match(P.ADHOC_TURN_REMINDER, /at most two short sentences, about 20 words/);
+  assert.match(P.ADHOC_TURN_REMINDER, /no narration, no stage directions, no description of the setting/);
+  assert.ok(!/[\u2013\u2014]/.test(p.slice(p.indexOf('You are the SCENE PARTNER'), p.indexOf('THE NOTE LINE')) + P.ADHOC_TURN_REMINDER), 'no dash in the new words');
+});
+
+test('stage directions come out by code: asterisks, parentheses, brackets and a speaker label', () => {
+  const S = P.stripStageDirections;
+  assert.equal(S('*sighs* fine. (pauses) Front half by nine.'), 'Fine. Front half by nine.');
+  assert.equal(S('I need the team [looks at the rota] on the dock tonight.'), 'I need the team on the dock tonight.');
+  assert.equal(S('**Fine.** Front half by nine.'), 'Fine. Front half by nine.', 'bold is emphasis: its words stay');
+  assert.equal(S('Look (and I mean it (really)), no.'), 'Look, no.');
+  assert.equal(S('(You catch Dana by the rota board.) Dana: I need you tonight.', { speaker: 'Dana, your manager' }), 'I need you tonight.');
+  assert.equal(S('Your manager: So you can do it, then?', { speaker: 'your manager' }), 'So you can do it, then?');
+  assert.equal(S('Look: no.', { speaker: 'your manager' }), 'Look: no.', 'a colon in speech stays');
+  assert.equal(S("It's one night. Everyone else is stretching."), "It's one night. Everyone else is stretching.", 'plain speech is untouched');
+  assert.equal(S('*nods*'), '');
+});
+
+test('an ad hoc turn is stored and shown without its stage directions, and every turn carries the spoken-length reminder', async () => {
+  await reset();
+  await G.startFocus(vault, { catalogueId: 'say-early' }, { fillLine: null });
+  const { ask, calls } = stubAsk();
+  const out = await P.startRehearsal(vault, { adhoc: { who: 'Dana, your manager', want: 'To say no to extra cover tonight.', pressure: 1 } }, { ask });
+  const first = await P.finishPracticeTurn('*looks up from the rota* Dana: I need your team on the dock tonight. (folds arms)\nNOTE {"moves":[],"stage":"open","sceneOver":false}', { vaultPath: vault, sessionId: out.sessionId, mode: 'scene' });
+  assert.equal(first.text, 'I need your team on the dock tonight.');
+  assert.equal((await readPracticeState()).scenes[out.sessionId].turns.at(-1).text, 'I need your team on the dock tonight.');
+  await P.startRehearsal(vault, { sessionId: out.sessionId, text: "No, we can't do the dock tonight." }, { ask });
+  assert.ok(calls[1].text.startsWith(P.ADHOC_TURN_REMINDER), 'his turn carries the ad hoc reminder');
+  await P.startRehearsal(vault, { sessionId: out.sessionId, text: 'Front half by nine.', retry: true }, { ask });
+  assert.ok(calls[2].text.startsWith(P.ADHOC_TURN_REMINDER), 'and so does a retake');
+  // a turn that was all direction leaves no empty bubble behind
+  const before = (await readPracticeState()).scenes[out.sessionId].turns.length;
+  const blank = await P.finishPracticeTurn('*nods*\nNOTE {"moves":[],"stage":"mid","sceneOver":false}', { vaultPath: vault, sessionId: out.sessionId, mode: 'scene' });
+  assert.equal(blank.text, '');
+  assert.equal((await readPracticeState()).scenes[out.sessionId].turns.length, before);
+});
