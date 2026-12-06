@@ -60,7 +60,7 @@ test('Start it from the look back while a focus runs: it waits, the read says so
   assert.equal(rec.undoData.queued, true);
   assert.match(rec.text, /^Your next focus: Ask before you answer\. \(Developing people\)\. It starts on 2026-12-15, when Say the hard thing early\. ends$/);
   assert.deepEqual(await logLines(), ['- 2026-12-10 · Chose the next focus: Ask before you answer. (Developing people, 14 days), to start on 2026-12-15 when Say the hard thing early. ends']);
-  assert.ok(!/[–—]/.test(rec.text + (await logLines()).join('')));
+  assert.ok(!/[\u2013\u2014]/.test(rec.text + (await logLines()).join('')), 'no dash');
   // a second choice is refused in words; the first stands
   await assert.rejects(G.startFocus(vault, { catalogueId: 'steer-heading', when: 'next' }, { now, fillLine: null }), /Ask before you answer\. already starts when this focus ends; undo it first/);
   // Undo: it stops waiting, and the page holds nothing of it
