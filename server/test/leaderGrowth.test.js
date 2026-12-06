@@ -348,12 +348,16 @@ test('the whole view: a focus running, today\'s line, a try, and no proposals', 
   const v = G.growthView(s, leader, new Date(2026, 11, 6, 9));
   assert.equal(v.focus.day, 6);
   assert.deepEqual(v.proposals, []);
-  assert.deepEqual(v.line, { date: '2026-12-06', text: 'Invented line.', moment: 'the invented standup', why: 'Invented why.', returnOf: null, rehearse: { who: 'your manager', want: 'Invented want.' } });
+  assert.deepEqual(v.line, { date: '2026-12-06', text: 'Invented line.', moment: 'the invented standup', why: 'Invented why.', returnOf: null, rehearse: { who: 'your manager', want: 'Invented want.' }, replies: { ...F.TRY_REPLIES } });
   assert.equal(v.todayTry.id, 't1', 'a rehearsal is not the try of the day');
   assert.equal(v.todayTry.receiptId, 'r9');
   assert.equal(v.todayTry.reply, 'Half counts. Try it a little earlier next time.', 'the fixed reply when the line has none');
   const fitted = G.growthView(s, { ...leader, daily: [{ ...leader.daily[0], replies: { landed: 'a', half: 'Invented half reply.', flat: 'c' } }] }, new Date(2026, 11, 6, 9));
   assert.equal(fitted.todayTry.reply, 'Invented half reply.');
+  // the line carries its three replies, so the screen draws the reply the moment he taps
+  assert.deepEqual(fitted.line.replies, { landed: 'a', half: 'Invented half reply.', flat: 'c' });
+  const blank = G.growthView(s, { ...leader, daily: [{ ...leader.daily[0], replies: { landed: 'Invented landed reply.', half: '  ', flat: null } }] }, new Date(2026, 11, 6, 9));
+  assert.deepEqual(blank.line.replies, { landed: 'Invented landed reply.', half: F.TRY_REPLIES.half, flat: F.TRY_REPLIES.flat }, 'a blank reply is code\'s own');
   const told = G.growthView({ ...s, tries: [tri('t1', 'say', '2026-12-06', 'half', { via: 'nova' })] }, leader, new Date(2026, 11, 6, 9));
   assert.equal(told.todayTry.reply, null, 'a try told to Nova gets no tap reply');
   // a line left from a focus he switched away from is not shown

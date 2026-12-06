@@ -641,6 +641,13 @@ export function todayLine(leaderState, today) {
   return arr(leaderState?.daily).find((d) => d && d.date === today && d.kind === 'try') || null;
 }
 
+// The three replies after a tap, as the line carries them, else code's own
+// (an older entry written before the line carried replies).
+export function lineReplies(entry) {
+  const r = entry?.replies && typeof entry.replies === 'object' ? entry.replies : {};
+  return Object.fromEntries(TRY_KINDS.map((k) => [k, typeof r[k] === 'string' && r[k].trim() ? r[k] : TRY_REPLIES[k]]));
+}
+
 // GET /api/leader/growth, whole. Pure: both stores and the clock handed in.
 export function growthView(state, leaderState, now = new Date()) {
   const today = localDateISO(now);
@@ -680,6 +687,9 @@ export function growthView(state, leaderState, now = new Date()) {
       why: entry.why || null,
       returnOf: entry.returnOf || null,
       rehearse: entry.rehearse || null,
+      // the Leader's three replies to this line, so the screen can draw the
+      // reply (and fly the block) the moment he taps, not when the write answers
+      replies: lineReplies(entry),
     } : null,
     todayTry: todayTry ? {
       id: todayTry.id, kind: todayTry.kind, via: todayTry.via, at: todayTry.at, receiptId: todayTry.receiptId || null,
