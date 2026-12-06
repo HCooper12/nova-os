@@ -169,6 +169,8 @@ function Wipe({ strand, then, now, open }) {
   }, [open, set]);
   const down = (e) => {
     if (e.button > 0) return;
+    // a mouse drag across the wipe must not start a text selection on the page
+    if (e.pointerType === 'mouse') e.preventDefault();
     const w = ref.current;
     cancelAnimationFrame(st.current.raf);
     try { w.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
