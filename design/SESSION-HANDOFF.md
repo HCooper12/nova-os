@@ -11,6 +11,18 @@ the session log at the foot is append-only.
 
 ---
 
+## 6 Dec 2026, closed (speed and display session): MOCKUP 126 SLICES 1 AND 2, ANSWER FIRST, THE QUICKER SPOKEN LEADER, THE CLIP DEADLINE AND THE PHONE BLUR ARE PUSHED AND SERVED (19f83e70); NOT SEEN ON HIS PHONE
+
+- **GOAL:** his 22 Nov ask: Nova as quick as the Jarvis and Rose reels, and displays he drives by voice. Record: `design/SPEED-DISPLAY-STUDY.md` (4.4 build, 4.5 slow-read counts, 4.6 the first-word trace).
+- **DONE CRITERIA:** displays built to mockup 126 (slices 1 and 2) and pushed: MET. Spoken answers quicker: UNMET and UNMEASURED (changes pushed 5 and 6 Dec; no spoken turn has run on them). Seen on his iPhone or Mac: UNMET.
+- **STATE:** origin/main `19f83e70` (deploys green, bundle and stylesheet checked). Server reloaded with `node scripts/reload-server.mjs` after each server change, health 200. Local main also carries other sessions' unpushed docs commits (mockup 124, Loya OS study); not mine, not pushed from here. The dirty `ios/App/...pbxproj` and `Info.plist` belong to another session.
+- **DECISIONS (his, 30 Nov to 6 Dec):** chart panels lead with the figure and keep the sentence under the bars (forecloses the sentence-led chart); the Mac keeps mockup 114's panel placement; "It's up." on the Mac may clear when the mic reopens; spoken turns go ack, answer, then the first-thing line (replaces 29 Oct; forecloses the old order); spoken Leader turns run one effort step under his board and open with a sentence before any VIS line (typed Leader and consults unchanged); delete the stray 23 Nov copies (done 5 Dec).
+- **VERIFIED:** clean-copy gates on 6 Dec: lint 0 errors, build green, guard unchanged, server 6088 pass / 0 fail (`cd server && NOVA_DATA_DIR=<scratch> npm test`). Served: `assets/index-CHIuJxOO.js` holds the side-by-side lines; the stylesheet holds `.nv-ph-c.in.big` with `backdrop-filter: blur(26px)`. Row 6 instrument read from his 4 Dec turns (`node scripts/voice-latency.mjs --since 2026-11-30`): the wait is in Nova's reply, not the network. Disk full on 5 Dec: files that failed to save were all whole afterwards (JSON parsed); two model-spend rows lost.
+- **ASSUMED:** the look, motion and speech order on his iPhone and Mac; the blur on a real iPhone (Simulator Safari on test data only); side-by-side glass (computed style only); the Mac blur (iPad Safari).
+- **OPEN:** the one-second full `/api/snapshot` since 16 Nov (study 4.5; untraced; the 15 to 16 Nov change is unknown); why the 4 Dec Leader turn opened a NEW session (a 42k-token cold write); what sent the snapshots during two turns; the eyebrow on a follow-up panel still says "7 DAYS" (card carries no period name); the steps ring name only matches by shape; 194 GB of his phone videos sit in Downloads and the disk was at 100% on 5 Dec (40 GB free now).
+- **NEXT ACTION:** after a few spoken questions, run `node scripts/voice-latency.mjs --since 2026-12-06`: expect the new clip and snapshot tables, an `effort` of low for Leader turns, and first audio well under the 9.6 to 37 s of 4 Dec. Then trace the snapshot.
+- **DO NOT:** say any of this is on his phone until he has looked; push local main as is (it carries other sessions' commits; use a scratch worktree on origin/main); run a Simulator or copy his data without `df` showing 15 GB free; trust headless Playwright WebKit to show backdrop blur (it draws none); count today's open day in a protein week; re-add the old first-thing-before-answer order.
+
 ## 30 Nov 2026 (speed and display session): MOCKUP 126 SLICE 1 AND THE CHART PANELS PUSHED (0eb1f087, deploy 46319451925 green, served bundle checked); NOT YET SEEN ON HIS PHONE
 
 - **GOAL:** his 22 Nov ask (the Jarvis and Rose reels): displays he drives by voice. Record: `design/SPEED-DISPLAY-STUDY.md` section 4.4.
@@ -6539,6 +6551,8 @@ marked as Push make-ups), the itemised plate, the form check, the study lane,
 the Intake, wrap the day, open-it-for-real, and the surface standard.
 
 ## SESSION LOG (append-only, newest first)
+
+- **6 Dec 2026 (speed and display):** built and pushed mockup 126 slices 1 and 2, the protein open-day fix, the clip deadline and turn timings, answer-first and the quicker spoken Leader, and the phone blur. Corrected: the snapshot's one-second median is not an effect of the calendar fix (it began 16 Nov); the blur needs Simulator Safari to prove, not headless WebKit; the 5 Dec disk fill came from the proof builders' Simulator and data copy on top of 194 GB of videos.
 
 **29 to 30 Nov (Train and muscle map).** Train now leads with his rotation and a make-up of up to three lifts joins the day's session (mockup 128); the lift counter opens every lift (130 X); the "Due tomorrow" rounding fault is fixed. Twenty library lifts got body diagrams and form cues, five volume mappings and one Mobility re-file were written on his yes with undo, and an approval of a pending lift under its own group now counts. Corrected: my first drafts for the BTN press and the vertical-grip pec deck were not supported by the research and were changed before writing.
 
