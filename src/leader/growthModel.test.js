@@ -149,13 +149,24 @@ test('work: newest first, quiet rows fading, the row today used, and the gone li
   assert.equal(goneLine('The new closing roster', 'wrong'), 'The new closing roster: taken off as wrong.');
 });
 
-test('the rehearsal set-up comes from today’s line and the focus, and is absent without someone to play', () => {
+test('the rehearsal set-up comes from today’s line and the focus; with no partner yet, someone on your team', () => {
   const r = rehearseModel(month());
   assert.equal(r.name, 'Dana');
+  assert.equal(r.heading, 'Dana');
   assert.equal(r.role, 'your manager');
   assert.equal(r.from, 'From your focus, Communicating: Say the hard thing early.');
   assert.deepEqual(r.moves, ['Say the no first', 'Offer what you can do', 'Hold the silence']);
-  assert.equal(rehearseModel({ ...month(), line: { ...month().line, rehearse: null } }), null);
+  // the first day's seeded line has no partner yet: the set-up still opens
+  const seed = rehearseModel({ ...month(), line: { ...month().line, rehearse: null } });
+  assert.equal(seed.who, 'someone on your team');
+  assert.equal(seed.name, 'someone on your team');
+  assert.equal(seed.heading, 'Someone on your team');
+  assert.equal(seed.role, '');
+  assert.equal(seed.want, month().focus.about, 'the want is what the focus is about');
+  assert.deepEqual(seed.moves, r.moves);
+  // a line with no line at all still sets up from the focus; no focus, nobody to play
+  assert.equal(rehearseModel({ ...month(), line: null }).who, 'someone on your team');
+  assert.equal(rehearseModel({ ...month(), focus: null }), null);
 });
 
 test('the Home box: the focus strand, its title and today’s line; the proposal before a focus', () => {

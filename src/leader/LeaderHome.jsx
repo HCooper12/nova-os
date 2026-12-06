@@ -371,7 +371,7 @@ export function LeaderHome({ data, nav, mob, wide, onRehearse }) {
             {!t.tapped && (
               <>
                 <div className="acts">
-                  {t.rehearse && <button className="btn pri" type="button" onClick={onRehearse}>Rehearse it first</button>}
+                  <button className="btn pri" type="button" onClick={onRehearse}>Rehearse it first</button>
                   <button className="btn" type="button" data-a="tried" onClick={() => { anchorOf('tried', '[data-a="tried"]')(); nav.push('tried'); }}>I tried it</button>
                 </div>
                 <p className="how">{t.how}</p>

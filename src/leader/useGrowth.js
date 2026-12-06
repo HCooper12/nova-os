@@ -27,6 +27,9 @@ const CALLS = {
   work: (c, b) => api.leaderGrowthWork(c, b.id, b.action),
 };
 
+// when the screen reads again after a focus starts (the background fill)
+const FILL_READS = [8_000, 20_000];
+
 export function useGrowth({ seed = null, onLanded = null } = {}) {
   const fx = useMemo(fixtureKind, []);
   const [st, setSt] = useState(() => (fx
@@ -38,6 +41,8 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
   landed.current = onLanded;
   const undos = useRef(new Map());
   const inFlight = useRef(null);
+  const fillReads = useRef([]);
+  useEffect(() => () => fillReads.current.forEach(clearTimeout), []);
   // a read that left before a write must not draw over the write's answer
   const gate = useRef(null);
   if (!gate.current) gate.current = readGate();
@@ -103,6 +108,10 @@ export function useGrowth({ seed = null, onLanded = null } = {}) {
     gate.current.writeEnd();
     // the write's own answer is the view after it; a read only when it has none
     if (r?.growth && typeof r.growth === 'object') { if (gate.current.take(n)) draw(r.growth); } else await load();
+    // a focus started today: the Leader fills in its first line's moment,
+    // partner and replies in the background (a few seconds of model time),
+    // so the screen reads again shortly after, then once more
+    if (route === 'focus' && r && !r.queued) for (const ms of FILL_READS) fillReads.current.push(setTimeout(() => load(), ms));
     return r || { ok: true };
   }, [fx, load, draw]);
 

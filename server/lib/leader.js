@@ -356,7 +356,7 @@ export const MOMENT_MAX_WORDS = 8;
 
 const eventLabel = (e) => String(e?.label || e?.title || '').replace(/\s+/g, ' ').trim();
 
-export function buildDailyPrompt({ focus, day = null, returnOf = null, calendar = [], recent = [], given = [], practice = [], work = [], fixedLine = null, now = new Date() } = {}) {
+export function buildDailyPrompt({ focus, day = null, returnOf = null, calendar = [], recent = [], given = [], practice = [], work = [], fixedLine = null, seedLine = false, now = new Date() } = {}) {
   const dateLong = now.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long' });
   const kindWords = { landed: 'landed', half: 'half landed', flat: 'fell flat', reh: 'rehearsed it' };
   const cal = calendar.length
@@ -397,7 +397,9 @@ RULES:
 - "refs" lists the [ids] of the background items you used for the moment or the partner, else [].
 - "replies" is what the Leader says back after he taps how it went, one line each, at most ${LINE_MAX_WORDS} words, warm and specific to this line: "landed" (e.g. "Good. Next time, try it with someone senior to you."), "half", "flat".
 - Plain words, sentence case, no dashes, no markdown.
-${fixedLine ? `\nTODAY'S LINE IS FIXED. He did not get the chance yesterday, so it is "${fixedLine}" again, word for word. Choose only the moment, the why and the rehearsal for it.\n` : ''}
+${fixedLine ? (seedLine
+    ? `\nTODAY'S LINE IS FIXED. He has just started this focus, and its first line is "${fixedLine}", word for word. Choose only the moment, the rehearsal and the replies for it.\n`
+    : `\nTODAY'S LINE IS FIXED. He did not get the chance yesterday, so it is "${fixedLine}" again, word for word. Choose only the moment, the why and the rehearsal for it.\n`) : ''}
 Output ONLY a JSON object, no code fences, no commentary:
 {"line":"...","moment":"...","why":"...","rehearse":{"who":"...","want":"..."},"refs":[],"replies":{"landed":"...","half":"...","flat":"..."}}`;
 }
@@ -518,6 +520,49 @@ function runClaude(args, cwd, lane) {
   });
 }
 
+// What the model reads to write a line: today's calendar, his practice
+// pages, his last 14 days on the focus, the lines already given, and the
+// work he has mentioned (background only). `context` is every word a name may
+// come from (cleanRehearse keeps a name only when it is really in here).
+async function lineContext(vaultPath, { G, growth, state, lineFocusId, today, now, calendarImpl = null }) {
+  let calendar = [];
+  try {
+    const load = calendarImpl || (async (d) => (await import('./calendar.js')).fetchEventsForDay(d));
+    calendar = (await load(now)).filter((e) => e && eventLabel(e)).slice(0, 12);
+  } catch { /* no calendar: the moment says so */ }
+  let practice = [];
+  try {
+    const { listSkills } = await import('./practice.js');
+    practice = (await listSkills(vaultPath)).slice(0, 8).map((p) => ({
+      title: p.title, moves: (p.moves || []).map((m) => m.name).slice(0, 6), scenes: (p.scenarios || []).map((s) => s.name).slice(0, 4), others: (p.scenarios || []).map((s) => s.other || '').join(' '),
+    }));
+  } catch { /* no pages yet */ }
+  const recent = growth.tries
+    .filter((t) => t.focusId === lineFocusId && t.date <= today && G.daysBetween(t.date, today) < 14)
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
+  const given = state.daily
+    .filter((d) => d.kind === 'try' && d.date < today && G.daysBetween(d.date, today) < 14 && (d.returnOf?.focusId || d.focusId) === lineFocusId && d.line)
+    .map((d) => d.line).slice(-14);
+  const work = G.workList(state, { today }).work.slice(0, 8);
+  const context = [
+    ...calendar.map(eventLabel), ...work.map((w) => w.text), ...recent.map((t) => t.note || ''),
+    ...practice.flatMap((p) => [p.title, ...p.moves, ...p.scenes, p.others]),
+  ].join('\n');
+  return { calendar, practice, recent, given, work, context };
+}
+
+const runArgs = (prompt, lane = 'leader-daily') => [
+  '-p', prompt,
+  '--permission-mode', 'bypassPermissions',
+  '--allowedTools', 'Read Grep Glob',
+  '--disallowedTools', DAILY_DISALLOWED,
+  '--strict-mcp-config',
+  '--output-format', 'json',
+  '--model', modelFor(lane),
+  ...effortArgs(lane),
+  '--session-id', randomUUID(),
+];
+
 export function todayLead(state, now = new Date()) {
   const t = todayISO(now);
   return state.daily.find((d) => d.date === t) || null;
@@ -549,46 +594,16 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   if (!plan) return { skipped: true, reason: laneOff ? 'lane switched off in Settings, and no focus is running' : 'no focus is running, so there is no line to give' };
   const focus = focusById(plan.catalogueId);
 
-  let calendar = [];
-  if (!laneOff) try {
-    const load = calendarImpl || (async (d) => (await import('./calendar.js')).fetchEventsForDay(d));
-    calendar = (await load(now)).filter((e) => e && eventLabel(e)).slice(0, 12);
-  } catch { /* no calendar: the moment says so */ }
-  let practice = [];
-  if (!laneOff) try {
-    const { listSkills } = await import('./practice.js');
-    practice = (await listSkills(vaultPath)).slice(0, 8).map((p) => ({
-      title: p.title, moves: (p.moves || []).map((m) => m.name).slice(0, 6), scenes: (p.scenarios || []).map((s) => s.name).slice(0, 4), others: (p.scenarios || []).map((s) => s.other || '').join(' '),
-    }));
-  } catch { /* no pages yet */ }
-  const recent = growth.tries
-    .filter((t) => t.focusId === plan.lineFocusId && t.date <= today && G.daysBetween(t.date, today) < 14)
-    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
-  const given = state.daily
-    .filter((d) => d.kind === 'try' && d.date < today && G.daysBetween(d.date, today) < 14 && (d.returnOf?.focusId || d.focusId) === plan.lineFocusId && d.line)
-    .map((d) => d.line).slice(-14);
-  const work = G.workList(state, { today }).work.slice(0, 8);
+  const { calendar, practice, recent, given, work, context } = laneOff
+    ? { calendar: [], practice: [], recent: [], given: [], work: [], context: '' }
+    : await lineContext(vaultPath, { G, growth, state, lineFocusId: plan.lineFocusId, today, now, calendarImpl });
   const fixedLine = plan.repeat?.line || null;
-  const context = [
-    ...calendar.map(eventLabel), ...work.map((w) => w.text), ...recent.map((t) => t.note || ''),
-    ...practice.flatMap((p) => [p.title, ...p.moves, ...p.scenes, p.others]),
-  ].join('\n');
 
   let norm = null;
   let failed = laneOff ? 'the daily line lane is switched off in Settings, so code wrote the line' : null;
   if (!laneOff) try {
     const run = runImpl || runClaude;
-    const parsed = await run([
-      '-p', buildDailyPrompt({ focus, day: G.focusDay(plan.active, today), returnOf: plan.returnOf, calendar, recent, given, practice, work, fixedLine, now }),
-      '--permission-mode', 'bypassPermissions',
-      '--allowedTools', 'Read Grep Glob',
-      '--disallowedTools', DAILY_DISALLOWED,
-      '--strict-mcp-config',
-      '--output-format', 'json',
-      '--model', modelFor('leader-daily'),
-      ...effortArgs('leader-daily'),
-      '--session-id', randomUUID(),
-    ], vaultPath, 'leader-daily');
+    const parsed = await run(runArgs(buildDailyPrompt({ focus, day: G.focusDay(plan.active, today), returnOf: plan.returnOf, calendar, recent, given, practice, work, fixedLine, now })), vaultPath, 'leader-daily');
     norm = normaliseFocusLine(parsed, { calendar, work, context, fixedLine, about: focus.about });
     if (!norm) failed = 'the line came back unusable';
   } catch (e) {
@@ -641,6 +656,54 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   return { lead };
 }
 
+// THE FIRST DAY'S LINE, FILLED IN (mockup 124: Day 1 right after Start has
+// "Rehearse it first"). Starting a focus seeds today's line from the
+// catalogue at once (leaderGrowth.startFocus: the seed line, "whenever it fits
+// today", no partner, code's replies), so Home has a line the moment he taps.
+// Then ONE model call, in the background, fills only the moment, the
+// rehearsal partner and the three replies for that same line; its words never
+// change. Every field is checked the way the daily line's are, and the moment
+// is kept only when it names a real event on today's calendar. A failed or
+// unusable answer leaves the seed and code's replies as they were. It writes
+// only while today's entry is still that seeded line (a switch, an undo or
+// the daily lane since then wins), and the replies only while he has not
+// tapped the line yet (the reply he already read must not change under him).
+export async function fillSeedLine(vaultPath, { focusId, now = new Date(), runImpl = null, calendarImpl = null } = {}) {
+  if (laneSkipped('leader-daily', 'filling in the first day\'s line; the seed line stands')) return { skipped: true, reason: 'lane switched off in Settings' };
+  const same = (e) => e && e.kind === 'try' && e.focusId === focusId && e.seeded && !e.filledAt;
+  const state = await readLeaderState();
+  const entry = todayLead(state, now);
+  if (!same(entry)) return { skipped: true, reason: 'today\'s line is not that focus\'s seed line' };
+  const G = await import('./leaderGrowth.js');
+  const { focusById } = await import('./leaderFocus.js');
+  const growth = await G.readGrowth();
+  const today = todayISO(now);
+  const f = growth.focuses.find((x) => x.id === focusId);
+  const focus = f ? focusById(f.catalogueId) : null;
+  if (!focus) return { skipped: true, reason: 'that focus is gone' };
+  const { calendar, practice, work, context } = await lineContext(vaultPath, { G, growth, state, lineFocusId: focusId, today, now, calendarImpl });
+  let norm = null;
+  try {
+    const run = runImpl || runClaude;
+    const parsed = await run(runArgs(buildDailyPrompt({ focus, day: G.focusDay(f, today), calendar, practice, work, fixedLine: entry.line, seedLine: true, now })), vaultPath, 'leader-daily');
+    norm = normaliseFocusLine(parsed, { calendar, work, context, fixedLine: entry.line, about: focus.about });
+  } catch (e) {
+    return { skipped: true, reason: `the model failed: ${e?.message || e}` };
+  }
+  if (!norm) return { skipped: true, reason: 'the answer came back unusable' };
+  const tapped = (await G.readGrowth()).tries.some((t) => t.date === today && t.kind !== 'reh' && t.focusId === focusId);
+  const filled = await updateLeaderState((fresh) => {
+    const e = todayLead(fresh, now);
+    if (!same(e) || e.line !== entry.line) return null;
+    if (norm.moment !== MOMENT_ELSEWHERE) e.moment = norm.moment;
+    e.rehearse = norm.rehearse;
+    if (!tapped) e.replies = norm.replies;
+    e.filledAt = now.toISOString();
+    return { moment: e.moment, rehearse: e.rehearse, replies: e.replies };
+  });
+  return filled ? { filled } : { skipped: true, reason: 'today\'s line changed while the model was writing' };
+}
+
 /* -------------------------------- look back -------------------------------- */
 //
 // FOUR WEEKS OF YOU (mockup 124, plan decision 9). When the look back is due
@@ -671,17 +734,7 @@ export async function runLookBack(vaultPath, { now = new Date(), runImpl = null,
   let parsed = null;
   try {
     const run = runImpl || runClaude;
-    parsed = await run([
-      '-p', G.buildLookBackPrompt(inputs, { lens: NOVA_LENS, knownFor: growth.knownFor?.text || null, today, focusTitle: titleOf }),
-      '--permission-mode', 'bypassPermissions',
-      '--allowedTools', 'Read Grep Glob',
-      '--disallowedTools', DAILY_DISALLOWED,
-      '--strict-mcp-config',
-      '--output-format', 'json',
-      '--model', modelFor('leader-daily'),
-      ...effortArgs('leader-daily'),
-      '--session-id', randomUUID(),
-    ], vaultPath, 'leader-daily');
+    parsed = await run(runArgs(G.buildLookBackPrompt(inputs, { lens: NOVA_LENS, knownFor: growth.knownFor?.text || null, today, focusTitle: titleOf })), vaultPath, 'leader-daily');
   } catch (e) {
     return { skipped: true, reason: `the look back could not be read: ${e.message}` };
   }

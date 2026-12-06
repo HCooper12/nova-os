@@ -431,11 +431,11 @@ export function RehearseBody({ data, onDone, onPage, mob, wide }) {
   const capFace = <span className="fc"><Face f={F} /></span>;
   const cap = step === 'setup' ? (
     <div className="cap" style={{ '--h': 'var(--them)' }}>
-      <div className="capface">{capFace}<div><span className="strand">Rehearse with</span><h3 className="hl disp">{m.name}</h3>{m.role && <span className="role">{m.role}</span>}</div></div>
+      <div className="capface">{capFace}<div><span className="strand">Rehearse with</span><h3 className="hl disp">{m.heading}</h3>{m.role && <span className="role">{m.role}</span>}</div></div>
     </div>
   ) : (
     <div className="cap small" style={{ '--h': 'var(--them)', paddingBottom: '18px' }}>
-      <div className="capface sm">{capFace}<div><h3 className="hl disp">{step === 'debrief' ? 'How it went' : m.name}</h3>{step === 'debrief' && <span className="role">With {m.name}</span>}</div>{step !== 'debrief' && <span className="lvl">{LEVELS[level]}</span>}</div>
+      <div className="capface sm">{capFace}<div><h3 className="hl disp">{step === 'debrief' ? 'How it went' : m.heading}</h3>{step === 'debrief' && <span className="role">With {m.name}</span>}</div>{step !== 'debrief' && <span className="lvl">{LEVELS[level]}</span>}</div>
     </div>
   );
 

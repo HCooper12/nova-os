@@ -265,16 +265,25 @@ export function workModel(g) {
 }
 export const goneLine = (text, why) => `${text}: ${why === 'sorted' ? 'sorted, off the list' : 'taken off as wrong'}.`;
 
-/** The rehearsal set-up, prefilled from today's line and the focus's moves. */
+// Who the scene is with when the line has no partner yet (the first day's
+// line, seeded at Start, before the Leader has filled one in)
+export const REHEARSE_WHO = 'someone on your team';
+
+/**
+ * The rehearsal set-up, prefilled from today's line and the focus's moves.
+ * "Rehearse it first" is always there (mockup 124): a line with no partner
+ * yet sets up a scene with someone on your team, wanting what the focus is
+ * about.
+ */
 export function rehearseModel(g) {
   const L = g?.line;
   const f = g?.focus;
-  const r = L?.rehearse;
-  if (!r?.who || !f || !isStrand(f.strand)) return null;
+  if (!f || !isStrand(f.strand)) return null;
+  const r = L?.rehearse?.who ? L.rehearse : { who: REHEARSE_WHO, want: f.about || '' };
   const [who, ...role] = String(r.who).split(/,\s*/);
   const moves = (Array.isArray(f.moves) ? f.moves : []).map((m) => (typeof m === 'string' ? m : m?.name)).filter(Boolean);
   return {
-    who: r.who, name: who, role: role.join(', '), want: r.want || '',
+    who: r.who, name: who, heading: who.charAt(0).toUpperCase() + who.slice(1), role: role.join(', '), want: r.want || '',
     from: `From your focus, ${STRANDS[f.strand]}: ${f.title}`,
     moves, strand: f.strand, strandName: STRANDS[f.strand], focusId: f.id,
     how: ['Say it how you would at work.', 'Tap Ask the Leader if you get stuck.'],

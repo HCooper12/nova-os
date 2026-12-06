@@ -742,12 +742,27 @@ async function fileReceipt({ id, kind, text, destination = GROWTH_LOG_REL, undoD
   }
 }
 
+// After a start, ONE background model call fills in the seeded line's
+// moment, rehearsal partner and replies (leader.js fillSeedLine), never its
+// words. Under the test runner the default is inert (a test must never reach
+// the model); a test hands in its own `fillLine`.
+const UNDER_TEST = () => !!process.env.NODE_TEST_CONTEXT;
+function kickFill(vaultPath, fillLine, args) {
+  const fn = fillLine !== undefined
+    ? fillLine
+    : UNDER_TEST() ? null : async (a) => (await import('./leader.js')).fillSeedLine(vaultPath, a);
+  if (typeof fn !== 'function') return false;
+  Promise.resolve().then(() => fn(args)).catch((e) => console.error(`leader: filling the first line failed: ${e?.message || e}`));
+  return true;
+}
+
 // THE FOCUS. It starts today, always. With one running, that one ends today
 // as 'switched' (his call, 6 Dec: no queueing). Today's line is seeded at
 // once from the catalogue (the seed line, "whenever it fits today", the
-// fixed replies), so Home has a line the moment he starts; the daily lane
-// writes tomorrow's.
-export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Date() } = {}) {
+// fixed replies), so Home has a line the moment he starts; one background
+// call then fills in its moment, partner and replies (kickFill); the daily
+// lane writes tomorrow's.
+export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Date(), fillLine = undefined } = {}) {
   const c = focusById(catalogueId);
   if (!c) throw refuse('that is not a focus in the catalogue');
   const today = localDateISO(now);
@@ -773,6 +788,7 @@ export async function startFocus(vaultPath, { catalogueId } = {}, { now = new Da
     text: `Your focus for the next ${FOCUS_DAYS} days: ${c.title} (${STRAND_NAMES[c.strand]})${switched ? `, in place of ${switched.title}` : ''}`,
     undoData: { route: 'leader-focus', focusId: rec.id, switched, priorEntry },
   });
+  kickFill(vaultPath, fillLine, { focusId: rec.id, now });
   return { ok: true, receiptId: filed, focusId: rec.id, catalogueId: c.id, startsOn: today, queued: false, switched: !!switched };
 }
 

@@ -270,3 +270,97 @@ test('the daily lane switched off: code still writes the line, with no model, no
     await setLanePref('leader-daily', { enabled: true });
   }
 });
+
+/* -------------------- the first day's line, filled in -------------------- */
+//
+// Mockup 124, Day 1 right after Start: "Rehearse it first" is there. Start
+// seeds the line from the catalogue at once; one background call fills only
+// the moment, the partner and the replies for that same line.
+
+test('Start kicks one fill for the seeded line, and never the model under the test runner by default', async () => {
+  await seed();
+  const calls = [];
+  const out = await G.startFocus(vault, { catalogueId: 'say-early' }, { now: NOW, fillLine: async (a) => { calls.push(a); } });
+  await new Promise((res) => setTimeout(res, 5));
+  assert.equal(calls.length, 1, 'one fill');
+  assert.equal(calls[0].focusId, out.focusId);
+  const seeded = L.todayLead(await L.readLeaderState(), NOW);
+  assert.equal(seeded.line, F.focusById('say-early').seed, 'the seed line is there at once');
+  assert.equal(seeded.rehearse, null);
+  // the default filler is inert here: nothing reaches a model, the seed stands
+  await seed();
+  await G.startFocus(vault, { catalogueId: 'grow-ask' }, { now: NOW });
+  await new Promise((res) => setTimeout(res, 20));
+  const still = L.todayLead(await L.readLeaderState(), NOW);
+  assert.equal(still.filledAt, undefined);
+  assert.equal(still.rehearse, null);
+});
+
+test('the fill keeps the seed line word for word and fills the moment, the partner and the replies', async () => {
+  await seed();
+  const { focusId } = await G.startFocus(vault, { catalogueId: 'say-early' }, { now: NOW, fillLine: null });
+  const r = run({
+    line: 'A different invented line the model wanted.', moment: 'your 2pm one-to-one', why: 'An invented why that is not kept.',
+    rehearse: { who: 'your manager', want: 'To raise it while it is small.' }, refs: [],
+    replies: { landed: 'Invented landed reply here.', half: 'Invented half reply here.', flat: 'Invented flat reply here.' },
+  });
+  const out = await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: r, calendarImpl: async () => CAL });
+  assert.equal(r.calls.length, 1);
+  assert.match(r.calls[0][1], /TODAY'S LINE IS FIXED\. He has just started this focus, and its first line is "I'd rather raise this now while it is still small\.", word for word/);
+  assert.ok(out.filled);
+  const e = L.todayLead(await L.readLeaderState(), NOW);
+  assert.equal(e.line, "I'd rather raise this now while it is still small.", 'the words never change');
+  assert.equal(e.why, 'Raise a problem while it is still small.', 'the why stays the seed\'s');
+  assert.equal(e.moment, 'your 2pm one-to-one');
+  assert.deepEqual(e.rehearse, { who: 'your manager', want: 'To raise it while it is small.' });
+  assert.deepEqual(e.replies, { landed: 'Invented landed reply here.', half: 'Invented half reply here.', flat: 'Invented flat reply here.' });
+  assert.equal(e.seeded, true);
+  assert.ok(e.filledAt);
+  const view = G.growthView(await G.readGrowth(), await L.readLeaderState(), NOW);
+  assert.deepEqual(view.line.rehearse, { who: 'your manager', want: 'To raise it while it is small.' });
+  // once filled, a second fill does nothing
+  const again = run({ line: 'x', moment: 'the invented standup', rehearse: { who: 'a new starter', want: 'Invented.' } });
+  assert.equal((await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: again, calendarImpl: async () => CAL })).skipped, true);
+  assert.equal(again.calls.length, 0);
+});
+
+test('a moment that names nothing on the calendar keeps "whenever it fits today"', async () => {
+  await seed();
+  const { focusId } = await G.startFocus(vault, { catalogueId: 'stand-silence' }, { now: NOW, fillLine: null });
+  await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: run({ line: 'x', moment: 'the quarterly board review', rehearse: { who: 'a new starter', want: 'To leave a pause.' } }), calendarImpl: async () => CAL });
+  const e = L.todayLead(await L.readLeaderState(), NOW);
+  assert.equal(e.moment, 'whenever it fits today');
+  assert.deepEqual(e.rehearse, { who: 'a new starter', want: 'To leave a pause.' });
+});
+
+test('a failed or unusable fill leaves the seed and code\'s replies as they were', async () => {
+  await seed();
+  const { focusId } = await G.startFocus(vault, { catalogueId: 'say-early' }, { now: NOW, fillLine: null });
+  const before = L.todayLead(await L.readLeaderState(), NOW);
+  const failed = await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: run(new Error('invented outage')), calendarImpl: async () => CAL });
+  assert.equal(failed.skipped, true);
+  assert.match(failed.reason, /invented outage/);
+  const bad = await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: run('not an object'), calendarImpl: async () => CAL });
+  assert.equal(bad.skipped, true);
+  assert.deepEqual(L.todayLead(await L.readLeaderState(), NOW), before, 'nothing changed');
+  // an invented full name the data never mentions is not kept as the partner
+  await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: run({ moment: 'x', rehearse: { who: 'Zebedee Invented', want: 'Invented.' }, replies: { landed: 'one' } }), calendarImpl: async () => CAL });
+  const e = L.todayLead(await L.readLeaderState(), NOW);
+  assert.equal(e.rehearse, null);
+  assert.deepEqual(e.replies, { ...F.TRY_REPLIES }, 'a one-word reply is code\'s own');
+});
+
+test('the fill writes nothing over a switch, and no replies once he has tapped', async () => {
+  await seed();
+  const first = await G.startFocus(vault, { catalogueId: 'say-early' }, { now: NOW, fillLine: null });
+  await G.startFocus(vault, { catalogueId: 'grow-ask' }, { now: NOW, fillLine: null });
+  const switched = await L.fillSeedLine(vault, { focusId: first.focusId, now: NOW, runImpl: run({ moment: 'x', rehearse: { who: 'your manager', want: 'Invented.' } }), calendarImpl: async () => CAL });
+  assert.equal(switched.skipped, true, 'the line is the new focus\'s now');
+  await seed();
+  const { focusId } = await G.startFocus(vault, { catalogueId: 'say-early' }, { now: NOW, fillLine: null });
+  await G.recordTry(vault, { kind: 'landed' }, { now: NOW });
+  await L.fillSeedLine(vault, { focusId, now: NOW, runImpl: run({ moment: 'your 2pm one-to-one', rehearse: { who: 'your manager', want: 'Invented want here.' }, replies: { landed: 'Invented landed reply here.', half: 'Invented half reply here.', flat: 'Invented flat reply here.' } }), calendarImpl: async () => CAL });
+  const e = L.todayLead(await L.readLeaderState(), NOW);
+  assert.deepEqual(e.replies, { ...F.TRY_REPLIES }, 'the reply he already read stays');
+  assert.deepEqual(e.rehearse, { who: 'your manager', want: 'Invented want here.' });
+});
