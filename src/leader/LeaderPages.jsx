@@ -244,10 +244,12 @@ export function LookBackBody({ data, open }) {
     if (key === 'style') { if (y.lookBack.style) y.lookBack.style.verdict = v; } else y.lookBack.sees = y.lookBack.sees.map((s) => (s.key === key ? { ...s, verdict: v } : s));
     return y;
   }));
-  const nx = m.nexts.length ? m.nexts[nextPick % m.nexts.length] : null;
+  // once started, the block keeps naming the focus he started: the
+  // proposals list is re-read after the write and no longer holds it
+  const nx = started?.nx || (m.nexts.length ? m.nexts[nextPick % m.nexts.length] : null);
   const startNext = async () => {
     const r = await run(() => write('focus', { catalogueId: nx.catalogueId }));
-    if (r) setStarted({ receiptId: r.receiptId || null, queued: r.queued ?? m.focusActive });
+    if (r) setStarted({ receiptId: r.receiptId || null, queued: r.queued ?? m.focusActive, nx });
   };
   const unstart = () => run(async () => { if (started?.receiptId) await undo(started.receiptId); setStarted(null); });
   const saveKnown = () => run(async () => { await write('known', { text: known.trim() }); setSetting(false); });
