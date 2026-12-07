@@ -93,6 +93,7 @@ import { FloatingCore } from './FloatingCore.jsx';
 import { DynamicIsland } from './DynamicIsland.jsx';
 import { notify, dismissIsland } from './island.js';
 import { tickReceipt } from './receipt.js';
+import { moveDays, demotesOn, makeupBody, makeupTitle } from './makeupMenu.js';
 import { makeupsToday, dayLine } from './makeupJoin.js';
 import { PROFILE_SECTIONS, normaliseSections, knowsOf, sectionTitle, isProfileTalkVoice, isProfileResumeVoice, isProfileStopVoice, profilePauseLine } from './profileSections.js';
 import { profileCoverage } from '../server/lib/profileCoverage.js';
@@ -6560,6 +6561,75 @@ export default class App extends Component {
     if (!conn) return;
     api.removeCarryover(conn, id).then(() => { this.loadCarryovers(); })
       .catch((e) => this.toastMsg('Could not clear: ' + e.message));
+  }
+  // HOLD A MAKE-UP (his ask, 8 Dec 2026: "hold and select the makeup
+  // sessions to then remove or change days", with no new section). In the
+  // week, a held make-up opens the house long-press menu (spec #13, a bottom
+  // sheet on the phone): move it to a day, or remove it. Each change rides
+  // the island receipt with its one Undo. The day sheet's rules (mockup 128):
+  // a make-up DAY moved onto a day with a workout becomes the make-up that
+  // joins it, never a replacement for that workout; a day already holding
+  // this routine's make-up is not offered (the server would merge the two,
+  // and Undo could not split them again).
+  dayHolds(iso) {
+    const DAY = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const plan = (this.state.liveDayPlans || []).find((p) => p.date === iso);
+    const ids = plan ? (plan.routineIds || []) : [(this.state.liveWorkoutSchedule || {})[DAY[new Date(`${iso}T12:00:00`).getDay()]]].filter(Boolean);
+    const routines = this.state.liveWorkoutRoutines || [];
+    const names = ids.filter((id) => id !== 'active-rest').map((id) => routines.find((r) => r.id === id)?.name).filter(Boolean);
+    return { workout: names.length > 0, words: names.length ? names.join(' and ') : ids.includes('active-rest') ? 'Active rest' : 'Rest' };
+  }
+  openMakeupMenu(c, { x = 0, y = 0 } = {}) {
+    if (!c || !getConnection() || this.state.demoMode) return;
+    const days = moveDays(c, this.state.liveCarryovers || []);
+    this.openContextMenu({
+      x, y, title: makeupTitle(c),
+      items: [
+        ...days.map((d) => ({ label: `Move to ${d.word}`, hint: this.dayHolds(d.at).words, onSelect: () => this.moveMakeup(c, d.at, d.word) })),
+        { label: 'Remove this make-up', danger: true, onSelect: () => this.removeMakeup(c) },
+      ],
+    });
+  }
+  makeupRefresh(conn) {
+    this.loadCarryovers();
+    api.trainOverview(conn).then((r) => this.setState({ liveTrainOverview: r })).catch(() => {});
+  }
+  moveMakeup(c, forDate, word) {
+    const conn = getConnection();
+    if (!conn) return;
+    const name = `${c.sourceRoutineName} make-up`;
+    const demote = demotesOn(c, this.dayHolds(forDate));
+    api.rescheduleCarryover(conn, c.id, forDate)
+      .then(() => (demote ? api.setCarryoverFlags(conn, c.id, { plannedAs: null }) : null))
+      .then(() => {
+        this.makeupRefresh(conn);
+        tickReceipt({
+          key: `mk-move:${c.id}`, label: name, done: true, title: `${name} moved to ${word}`,
+          // back to its own day, and a make-up DAY again if it was one (the
+          // flags route only clears the mark; adding it back restates it)
+          undo: () => api.rescheduleCarryover(conn, c.id, c.forDate)
+            .then(() => (demote ? api.addCarryover(conn, makeupBody(c)) : null))
+            .then(() => this.makeupRefresh(conn))
+            .catch((e) => this.toastMsg('Could not put it back: ' + e.message)),
+        });
+      })
+      .catch((e) => { this.makeupRefresh(conn); this.toastMsg('Could not move it: ' + e.message); });
+  }
+  removeMakeup(c) {
+    const conn = getConnection();
+    if (!conn) return;
+    const name = `${c.sourceRoutineName} make-up`;
+    api.removeCarryover(conn, c.id)
+      .then(() => {
+        this.makeupRefresh(conn);
+        tickReceipt({
+          key: `mk-remove:${c.id}`, label: name, done: true, title: `Removed ${name}`,
+          undo: () => api.addCarryover(conn, makeupBody(c))
+            .then(() => this.makeupRefresh(conn))
+            .catch((e) => this.toastMsg('Could not bring it back: ' + e.message)),
+        });
+      })
+      .catch((e) => this.toastMsg('Could not remove it: ' + e.message));
   }
   editHistorySession(session) {
     // opening a past session in the editor must not write over live logged sets either

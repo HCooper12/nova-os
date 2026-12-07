@@ -293,7 +293,8 @@ export function valsTrainSummary(app, ctx, v) {
           const overdue = c.forDate < todayIso;
           const how = overdue ? `overdue since ${dtf('en-GB', { weekday: 'short' }).format(new Date(`${c.forDate}T12:00:00`))}`
             : workouts === 1 && joinsSession(c) ? 'at the end' : workouts ? 'its own session' : null;
-          return { key: `mk:${c.id}`, mk: true, overdue, name: `${c.sourceRoutineName} make-up`, meta: [plural(n, 'lift'), how].filter(Boolean).join(' · '), hue: hueOfDay(c.sourceRoutineName) };
+          // held, it opens the menu to move or remove it (his ask, 8 Dec)
+          return { key: `mk:${c.id}`, mk: true, overdue, name: `${c.sourceRoutineName} make-up`, meta: [plural(n, 'lift'), how].filter(Boolean).join(' · '), hue: hueOfDay(c.sourceRoutineName), hold: (pt) => app.openMakeupMenu(c, pt) };
         });
     };
     const hueOfSlot = (x) => (x.kind === 'active-rest' ? 'var(--nv-good)' : hueOfDay(x.makeup ? x.sourceName : x.name));
@@ -333,6 +334,8 @@ export function valsTrainSummary(app, ctx, v) {
             done: !!x.done,
             meta: x.kind === 'active-rest' ? null : metaOf(x.makeup ? x.sourceName : x.name),
             hue: hueOfSlot(x),
+            // a make-up DAY is held the same way: its carry-over is the date's
+            hold: x.makeup ? (() => { const c = (st.liveCarryovers || []).find((m) => m.plannedAs === 'day' && m.forDate === s?.date); return c ? (pt) => app.openMakeupMenu(c, pt) : null; })() : null,
           })),
           // A MAKE-UP ON ITS DAY (mockup 128 frame 3): beside the day's workout,
           // with its own dashed bar; today's row also holds any overdue one

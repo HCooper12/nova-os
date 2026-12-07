@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
+import { useLongPress } from '../longPress.js';
 import { TextAction, Rail } from '../Controls.jsx';
 import { CardHead } from './MissionSummary.jsx';
 import { CoachSuggestionDeck } from '../CoachSuggestions.jsx';
@@ -365,6 +366,22 @@ const WalkMark = () => (
     <circle cx="13" cy="4.5" r="1.8" /><path d="M10 21l2.2-6.2L15 17v4M12.2 14.8l.8-5.8-3 1.6-1.5 3M13 9l2.2 3 2.8.8" />
   </svg>
 );
+// ONE LINE OF A DAY. A make-up's line can be HELD (his ask, 8 Dec 2026):
+// the house long-press menu moves it to a day or removes it, with an Undo;
+// the hold swallows its own click, so the day sheet does not open under it.
+// Every other line, and a tap on this one, still opens the day sheet.
+function RowLine({ r }) {
+  const { style: holdStyle, ...hold } = useLongPress(r.hold || null);
+  const style = r.mk || holdStyle ? { ...(holdStyle || {}), ...(r.mk ? { '--h': r.hue } : {}) } : undefined;
+  return (
+    <span className="nv-ts-agn" data-rest={r.rest ? 'true' : undefined} data-mk={r.mk ? 'true' : undefined} data-overdue={r.overdue ? 'true' : undefined} data-hold={r.hold ? 'true' : undefined} style={style}
+      {...hold} aria-description={r.hold ? 'Hold to move or remove this make-up' : undefined}>
+      <span className="nm">{r.name}</span>
+      {(r.meta || r.optional) && <span className="mt">{[r.meta, r.optional && 'optional'].filter(Boolean).join(' · ')}</span>}
+    </span>
+  );
+}
+
 function WeekCard({ w }) {
   return (
     <section className="nv-sum-card nv-sum-rise nv-ts-week" style={{ '--i': 2, '--nv-sum-tint': 'var(--nv-good)', '--nv-g2': w.dots.find((d) => d.hue)?.hue || 'var(--nv-good)', '--nv-g3': [...w.dots].reverse().find((d) => d.hue)?.hue || 'var(--nv-good)' }} aria-label="This week">
@@ -385,10 +402,7 @@ function WeekCard({ w }) {
               </span>
               <span className="nv-ts-agt">
                 {d.rows.length ? d.rows.map((r) => (
-                  <span key={r.key} className="nv-ts-agn" data-rest={r.rest ? 'true' : undefined} data-mk={r.mk ? 'true' : undefined} data-overdue={r.overdue ? 'true' : undefined} style={r.mk ? { '--h': r.hue } : undefined}>
-                    <span className="nm">{r.name}</span>
-                    {(r.meta || r.optional) && <span className="mt">{[r.meta, r.optional && 'optional'].filter(Boolean).join(' · ')}</span>}
-                  </span>
+                  <RowLine key={r.key} r={r} />
                 )) : <span className="nv-ts-agn" data-rest="true"><span className="nm">Rest</span></span>}
               </span>
               {d.walk ? <WalkMark /> : d.state === 'done' ? <Ico p={P.check} size={15} cls="thick nv-ts-agck" />
