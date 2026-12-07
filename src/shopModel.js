@@ -13,7 +13,7 @@
 
 import {
   CHAINS, CHAIN_NAME, decide, lineNeed, itemNeed, keepFor, keepsWord, perishable, advice, verdict, verdictNoPrice,
-  frac, money, dollars, lineKey, productMatches, packWords, ptsWorth,
+  frac, money, dollars, lineKey, productMatches, packWords, ptsWorth, shopWords, gPerMlFor,
 } from './shopPrice.js';
 import { parseAmount } from './recipeScale.js';
 
@@ -38,7 +38,8 @@ export const PROG_PRESS = { er: 'Boost', fb: 'Activate' };
 const FAILED = new Set(['blocked', 'error', 'unreadable']);
 // a chain Nova does not read: he checks it himself from each line (Coles, 19 Oct)
 const SELF = 'self';
-export const colesUrl = (name) => `https://www.coles.com.au/search/products?q=${encodeURIComponent(lineKey(name) || String(name || ''))}`;
+// searched on what is bought, the same words Nova asks the other shops (8 Dec)
+export const colesUrl = (name) => `https://www.coles.com.au/search/products?q=${encodeURIComponent(shopWords(name).join(' ') || lineKey(name) || String(name || ''))}`;
 const r2 = (n) => Math.round(n * 100) / 100;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const up = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -144,7 +145,7 @@ export function buildShopView({
   for (const l of lines) {
     l.pin = prices?.pins?.[l.key] || null;
     l.products = productsFor(l, prices, avail);
-    l.d = l.pending ? null : decide({ need: l.open.fam === 'any' || l.open.q > 0 ? l.open : { fam: 'any', q: 1 }, products: l.products, keep: l.keep });
+    l.d = l.pending ? null : decide({ need: l.open.fam === 'any' || l.open.q > 0 ? l.open : { fam: 'any', q: 1 }, products: l.products, keep: l.keep, gPerMl: gPerMlFor(l.name) });
     l.read = anyRead(l, prices);
   }
 

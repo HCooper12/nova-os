@@ -156,13 +156,22 @@ export function packOf(text) {
 // things sold as one of themselves, whatever they weigh
 const ONE_OF = /\b(loaf|loaves|bottles?|cans?|tins?|jars?|tubs?|punnets?|cartons?|heads?|bunch(es)?|whole)\b/;
 
+// GRAMS IN A MILLILITRE, for a line measured one way and sold the other
+// (8 Dec: his recipe asks for 300 ml of egg whites, every shop sells them by
+// the gram, so the line had no price). Estimates, stored as code; a size
+// worked out through this is always "about". Only what is listed converts.
+export const DENSITY = [
+  { re: /\begg whites?\b/, gPerMl: 1.03 },
+];
+export const gPerMlFor = (name) => DENSITY.find((d) => d.re.test(String(name || '').toLowerCase()))?.gPerMl || null;
+
 // A product's size in the line's terms, or null when they cannot be compared.
 //   need 'n'  : each → 1; a counted pack → its count; a weighed bag → about
 //               weight ÷ what one weighs
 //   need 'g'  : weight; each → what one weighs (about)
 //   need 'ml' : volume
 //   need 'any': 1 (one product)
-export function sizeFor(product, need, keep) {
+export function sizeFor(product, need, keep, gPerMl = null) {
   if (!need || need.fam === 'any') return { size: 1, approx: false };
   const pk = packOf(`${product.size || ''} ${product.name || ''}`);
   if (need.fam === 'n') {
@@ -182,9 +191,14 @@ export function sizeFor(product, need, keep) {
   if (need.fam === 'g') {
     if (pk.g) return { size: pk.g, approx: pk.approx };
     if ((pk.each || pk.count) && keep?.each) return { size: (pk.count || 1) * keep.each, approx: true };
+    if (pk.ml && gPerMl) return { size: pk.ml * gPerMl, approx: true };
     return null;
   }
-  if (need.fam === 'ml') return pk.ml ? { size: pk.ml, approx: false } : null;
+  if (need.fam === 'ml') {
+    if (pk.ml) return { size: pk.ml, approx: false };
+    if (pk.g && gPerMl) return { size: pk.g / gPerMl, approx: true };
+    return null;
+  }
   return null;
 }
 
@@ -193,12 +207,48 @@ export function sizeFor(product, need, keep) {
 // one unless the line asks for it ("lime cordial" is not limes).
 // (the words added on 10 Oct came from the live check: "brown onion" found
 // a gravy pouch and shallots, "lime" a jelly, a soda and a vodka crush)
-const PREPARED = /\b(juice|cordial|powder|sauce|soup|pie|lasagne|chips|crisps|flavou?red|seasoning|paste|dip|dressing|marinade|marinated|cracker|biscuits?|cake|bar|drink|frozen|tinned|canned|dried|pickled|smoked|kit|mix|gravy|pouch|jelly|soda|vodka|crush|burger|tuna|rings|shallots?|cordial|lollies|chutney|relish|noodles|ready|yoghurt|yogurt|jam|spread|conserve|muffins?|smoothies?|custard|bites)\b/;
+// (8 Dec: "pudding", Aldi answered "banana" with a banana protein pudding;
+// "separator" and "tool", Woolworths answered "liquid egg white" with an
+// egg separator, a kitchen tool)
+const PREPARED = /\b(juice|cordial|powder|sauce|soup|pie|lasagne|chips|crisps|flavou?red|seasoning|paste|dip|dressing|marinade|marinated|cracker|biscuits?|cake|bar|drink|frozen|tinned|canned|dried|pickled|smoked|kit|mix|gravy|pouch|jelly|soda|vodka|crush|burger|tuna|rings|shallots?|cordial|lollies|chutney|relish|noodles|ready|yoghurt|yogurt|jam|spread|conserve|muffins?|smoothies?|custard|bites|pudding|separator|tool)\b/;
 const STOP = new Set(['fresh', 'free', 'range', 'large', 'small', 'the', 'a', 'of', 'and', 'raw', 'whole', 'organic']);
 const fold = (w) => w.replace(/(ies)$/, 'y').replace(/(oes|ches|shes|sses|xes)$/, (x) => x.slice(0, -2)).replace(/s$/, '');
 const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w)).map(fold);
+
+// WHAT A SHOP IS ASKED FOR (8 Dec 2026, his yes). A recipe line keeps the
+// recipe's words: "honey (15 g, about 1 tbsp), drizzled" asked Woolworths
+// for "honey 15 g about 1 tbsp drizzled" and matched nothing, and six lines
+// of his week went unpriced the same way. The shop is asked, and a product
+// is matched, on the thing that is bought: amounts, measures and what he
+// does to it in the kitchen are left out. The line's KEY (lineKey) is not
+// changed: it links the list to Reminders, pins and the stored reads.
+// a unit on its own is never what is bought ("½ tsp coconut oil")
+const UNIT = new Set(['g', 'kg', 'mg', 'ml', 'l', 'tsp', 'tbsp', 'teaspoon', 'tablespoon']);
+// a recipe's measuring words and numbers come AFTER the thing ("honey, 15 g,
+// about 1 tbsp"); before it, a number is part of the product's own name
+// ("15g YoPRO" is the protein grade, the 15 Nov test; "2 minute noodles")
+const MEASURE = new Set(['cup', 'serve', 'serving', 'portion', 'pinch', 'handful', 'about', 'approx', 'approximately', 'roughly', 'per', 'worth', 'bowl']);
+// done in his kitchen; a shop never names the thing it sells by these
+const KITCHEN = new Set(['caramelised', 'caramelized', 'cooked', 'drained', 'drizzled', 'peeled', 'melted', 'softened', 'beaten', 'rinsed', 'halved', 'quartered', 'trimmed', 'mashed', 'steamed', 'boiled']);
+// a shop does name some products by these ("sliced mushrooms", "diced
+// tomatoes", "shredded mozzarella"), so they go only when they come after
+// the thing itself ("banana, sliced"; "160g dry")
+const AFTER = new Set(['sliced', 'chopped', 'diced', 'grated', 'shredded', 'minced', 'crushed', 'roasted', 'toasted', 'dry']);
+function forShop(ws) {
+  const out = [];
+  for (const w of ws) {
+    if (UNIT.has(w) || KITCHEN.has(w) || (out.length && (/^\d/.test(w) || MEASURE.has(w) || AFTER.has(w)))) continue;
+    if (!out.includes(w)) out.push(w);
+  }
+  return out.length ? out : ws; // never ask a shop for nothing
+}
+export const shopWords = (name) => forShop(words(name));
+// the same words from a line's key (the server's queue holds keys);
+// shopTerm(lineKey(name)) === shopWords(name).join(' ')
+export const shopTerm = (key) => forShop(String(key || '').split(' ').filter(Boolean)).join(' ');
+
 export function productMatches(lineName, productName) {
-  const want = words(lineName);
+  const want = shopWords(lineName);
   if (!want.length) return false;
   const have = new Set(words(productName));
   if (!want.every((w) => have.has(w))) return false;
@@ -219,7 +269,7 @@ export const lineKey = (name) => words(name).join(' ');
 const EPS = 1e-9;
 // products: [{ chain, id, name, size, price, … }]. Returns null when nothing
 // is priced; otherwise the pick and every way to buy, sorted cheapest first.
-export function decide({ need, products, keep: keepIn }) {
+export function decide({ need, products, keep: keepIn, gPerMl = null }) {
   if (!need || !(need.q > 0)) return null;
   // what one piece weighs: code's table first, else a product's own label
   // (its serving size, "33 g (2 biscuits)", read by the server)
@@ -237,7 +287,7 @@ export function decide({ need, products, keep: keepIn }) {
       else continue;
       if (!(p.price > 0)) continue;
     }
-    const sz = p.kgSized ? { size: p.kgSized, approx: true } : sizeFor(p, need, keep);
+    const sz = p.kgSized ? { size: p.kgSized, approx: true } : sizeFor(p, need, keep, gPerMl);
     if (!sz || !(sz.size > 0)) continue;
     const count = need.fam === 'any' ? Math.max(1, Math.round(need.q)) : Math.max(1, Math.ceil(need.q / sz.size - EPS));
     const total = Math.round(count * p.price * 100) / 100;

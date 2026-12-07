@@ -2,7 +2,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { productMatches, lineKey } from '../../src/shopPrice.js';
+import { productMatches, lineKey, shopTerm } from '../../src/shopPrice.js';
 
 // THE PRICE READER (10 Oct 2026). His call, in his words: "Option A / nova
 // confirms from their websites". Nova reads Woolworths, Coles and Aldi from
@@ -290,7 +290,11 @@ export function createQueue({ fetchImpl = globalThis.fetch, delayMs = DELAY_MS, 
     const def = CHAIN_DEFS[job.chain];
     const wait = lastAt ? Math.max(0, delayMs - (Date.now() - lastAt)) : 0;
     if (wait && stats.requests > 0) await sleep(wait);
-    const { url, init } = def.request(job.term);
+    // the shop is asked for the thing bought, not the recipe's wording
+    // ("honey 15 g about 1 tbsp drizzled" asked for "honey", 8 Dec); the read
+    // stays filed under the line's key and keeps what was asked
+    const asked = shopTerm(job.term);
+    const { url, init } = def.request(asked);
     const at = now().toISOString();
     let status = 0;
     let body = '';
@@ -333,7 +337,7 @@ export function createQueue({ fetchImpl = globalThis.fetch, delayMs = DELAY_MS, 
       lastAt = Date.now();
     }
     const key = `${job.chain}|${job.term}`;
-    s.reads[key] = { chain: job.chain, term: job.term, at, day: melDay(new Date(at)), ...rec };
+    s.reads[key] = { chain: job.chain, term: job.term, q: asked, at, day: melDay(new Date(at)), ...rec };
     const ch = s.chains[job.chain] || {};
     if (rec.status === 'blocked' || rec.status === 'error' || rec.status === 'unreadable') {
       s.chains[job.chain] = { ...ch, state: rec.status, since: ch.state === rec.status && ch.since ? ch.since : at, lastAt: at, detail: rec.detail, triedDay: melDay(new Date(at)) };

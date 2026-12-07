@@ -286,3 +286,20 @@ test('Coles is his to check: never queued, Try again refused, the screen told "s
     assert.equal((await P.pricesFor([{ name: 'limes' }])).chains.c.state, 'self');
   } finally { P._readEveryChainForTests(); }
 });
+
+test('a recipe line asks the shop for the thing bought; the read stays under the line\'s key and keeps what was asked (8 Dec)', async () => {
+  P._resetForTests();
+  const net = stubNet({ 'www.woolworths.com.au': { status: 200, body: await fx('woolworths-search.json') } });
+  const q = P.createQueue({ fetchImpl: net.fetchImpl, delayMs: 0, sleep: async () => {} });
+  const items = [{ name: 'caramelised brown onion (about 5 onions worth)' }];
+  await P.readStale(items, { q, chains: ['w'] });
+  await q.idle();
+  assert.equal(net.calls.length, 1);
+  assert.match(net.calls[0].url, /searchTerm=brown%20onion&/, 'asked for "brown onion", not the recipe\'s words');
+  const prices = await P.pricesFor(items);
+  const r = prices.reads['caramelised brown onion about 5 onion worth']?.w;
+  assert.equal(r?.status, 'ok', 'filed under the line\'s unchanged key');
+  assert.deepEqual(r.products.map((x) => x.id).sort(), ['100001', '100002'], 'brown onions only: not the powder, not red onions');
+  const store = JSON.parse(await readFile(path.join(process.env.NOVA_DATA_DIR, 'shopping-prices.json'), 'utf8'));
+  assert.equal(store.reads['w|caramelised brown onion about 5 onion worth'].q, 'brown onion', 'the read keeps what was asked');
+});

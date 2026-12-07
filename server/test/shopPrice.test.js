@@ -191,3 +191,59 @@ test('blueberries are never priced as blueberry yoghurt or jam; a yoghurt line s
   assert.equal(S.productMatches('weet bix', 'Weet-Bix Bites Wild Berry Breakfast Cereal 500g'), false);
   assert.equal(S.productMatches('weet bix', 'Weet-Bix Breakfast Cereal 1.2kg'), true);
 });
+
+// HIS WEEK OF 8 DEC: seven recipe lines went unpriced. Six asked the shops in
+// the recipe's own words ("honey 15 g about 1 tbsp drizzled"); the seventh,
+// egg whites in ml, met cartons sold by the gram. The names below are his.
+test('a shop is asked for the thing bought, never the recipe\'s amounts or kitchen words (8 Dec)', () => {
+  const his = {
+    'honey (15 g, about 1 tbsp), drizzled': 'honey',
+    'small banana, sliced (about 100 g peeled)': 'banana',
+    'caramelised brown onion (about 5 onions worth)': 'brown onion',
+    'lean beef patties (5 patties, cooked, drained), 1 patty per bowl, chopped': 'lean beef patty',
+    'corn thins (Real Foods, 18 g, 1 serve)': 'corn thin real food',
+    'liquid egg whites (170g per bowl)': 'liquid egg white',
+    'cooked white rice (about 160g dry, 90g cooked per bowl)': 'white rice',
+    '½ tsp coconut oil': 'coconut oil',
+  };
+  for (const [name, want] of Object.entries(his)) {
+    assert.equal(S.shopWords(name).join(' '), want, name);
+    assert.equal(S.shopTerm(S.lineKey(name)), want, `the server, which holds only the key, asks the same: ${name}`);
+  }
+  // how a shop names some products: kept when they lead
+  assert.equal(S.shopWords('sliced mushrooms').join(' '), 'sliced mushroom');
+  assert.equal(S.shopWords('diced tomatoes').join(' '), 'diced tomato');
+  assert.equal(S.shopWords('shredded mozzarella light').join(' '), 'shredded mozzarella light');
+  assert.equal(S.shopWords('garlic clove').join(' '), 'garlic clove');
+  assert.equal(S.shopWords('egg whites').join(' '), 'egg white', 'a clean line is asked as it was');
+  assert.equal(S.shopWords('15g YoPRO Mixed Berries Yoghurt pouch').join(' '), '15g yopro mixed berry yoghurt pouch', 'a number before the thing is its name: the protein grade (15 Nov)');
+  assert.equal(S.shopWords('2 minute noodles').join(' '), '2 minute noodle');
+  assert.ok(S.shopTerm('tsp').length, 'a line of only measures is still asked for something');
+  // the key is unchanged: it links the list to Reminders, pins and reads
+  assert.equal(S.lineKey('honey (15 g, about 1 tbsp), drizzled'), 'honey 15 g about 1 tbsp drizzled');
+});
+
+test('his recipe lines now find what the shops sell, and still refuse what is not that thing (8 Dec)', () => {
+  assert.ok(S.productMatches('honey (15 g, about 1 tbsp), drizzled', 'Capilano 100% Pure Australian Honey Squeeze 500g'));
+  assert.ok(S.productMatches('small banana, sliced (about 100 g peeled)', 'Cavendish Bananas each'));
+  assert.ok(S.productMatches('caramelised brown onion (about 5 onions worth)', 'Woolworths Brown Onions Bag 1kg'));
+  assert.ok(!S.productMatches('caramelised brown onion (about 5 onions worth)', 'Gravox Brown Onion Liquid Gravy Pouch 165g'), 'gravy is still not an onion');
+  assert.ok(S.productMatches('corn thins (Real Foods, 18 g, 1 serve)', 'Real Foods Corn Thins Original 150g'));
+  assert.ok(S.productMatches('liquid egg whites (170g per bowl)', 'Puregg Free Range Liquid Egg White 500g'));
+  assert.ok(!S.productMatches('Bananas', 'WICKED SISTER FINE FOODS Banana Protein Pudding 170g'), 'Aldi answered "banana" with a pudding');
+  assert.ok(!S.productMatches('liquid egg whites (170g per bowl)', 'Egg White Yolk Separator, Pink, Egg Liquid Filter, Kitchen Tool for Baking'), 'Woolworths answered "liquid egg white" with a kitchen tool');
+});
+
+test('egg whites asked for in ml are priced from cartons sold by the gram, and say "about"; nothing else converts (8 Dec)', () => {
+  const cartons = [p('w', 'Sunny Queen 100% Egg Whites 500g', '500g', 5.5), p('a', 'Puregg Simply Egg Whites 500g', '500g', 4.99)];
+  assert.equal(S.decide({ need: { fam: 'ml', q: 300 }, products: cartons, keep: S.keepFor('egg whites') }), null, 'without the table, ml cannot meet g');
+  const g = S.gPerMlFor('egg whites');
+  assert.equal(g, 1.03);
+  const d = S.decide({ need: { fam: 'ml', q: 300 }, products: cartons, keep: S.keepFor('egg whites'), gPerMl: g });
+  assert.equal(d.pick.chain, 'a');
+  assert.equal(d.pick.count, 1, 'one 500 g carton covers 300 ml');
+  assert.equal(d.pick.approx, true, 'a size worked out through the table is always about');
+  const big = S.decide({ need: { fam: 'ml', q: 600 }, products: cartons, keep: S.keepFor('egg whites'), gPerMl: g });
+  assert.equal(big.pick.count, 2, '600 ml is about 618 g: two cartons, never one');
+  assert.equal(S.gPerMlFor('milk'), null, 'only what is listed converts');
+});
