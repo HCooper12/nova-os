@@ -12745,6 +12745,11 @@ export default class App extends Component {
   // leaves the mic open at the end so he can just answer.
   maybeMorningBrief() {
     if (!getConnection() || this.state.demoMode) return;
+    // NOT ON HIS PHONE (his instruction, 8 Dec 2026: "stop the automatic brief
+    // when I open Nova on my phone"). Opening Nova there lands where he left
+    // it and stays quiet; the brief is one tap away (BRIEF). The Mac keeps
+    // its morning brief.
+    if (!isMacDevice()) return;
     const today = new Date().toDateString();
     let last = null;
     try { last = localStorage.getItem('novaos.morningBrief'); } catch { /* private mode */ }
