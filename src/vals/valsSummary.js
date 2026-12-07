@@ -271,6 +271,9 @@ function trendsCard(st, ctx, m, demoMode) {
 // off the same field its own card / moment on the other idiom already uses.
 function buildMoments(m) {
   const list = [];
+  // A STEP ON HIS MAC (mockup 134): a job waits on his hands; first, and only
+  // while it waits (valsPortal's macStep)
+  if (m.macStep) list.push('macStep');
   if (m.macSessionsHeadline) list.push('asking');
   // WAS THAT YOUR WHOLE NIGHT? (3 Nov 2026): the day a night recorded far
   // shorter than his usual, until he answers or puts it away; it leads,

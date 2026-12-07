@@ -26,6 +26,7 @@ import { YourDay } from '../Instruments.jsx';
 import { readDaySeen, markDaySeen, DAY_KEYS } from '../dayCard.js';
 import { CountText, CountUp } from '../CountUp.jsx';
 import { ReviewMoment } from '../ReviewCard.jsx';
+import { StepMoment } from '../portal/StepCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
 
 // THE SUMMARY HOME (P2-B, 26 Sep 2026) — design/HOME-REDESIGN-PLAN.md, drawn
@@ -158,6 +159,10 @@ const MOMENT_PAD = { '--i': 2, padding: '14px 16px' };
 
 function Moment({ k, v }) {
   switch (k) {
+    case 'macStep':
+      // A STEP ON HIS MAC (mockup 134 frame 6): the live picture, the step in
+      // his words, Open; gold, like every hand that is up
+      return <StepMoment m={v.macStep} className="nv-sum-card nv-sum-rise" style={{ '--i': 2, padding: '14px 16px 16px', ...lit('var(--nv-gold)') }} />;
     case 'asking': {
       // WHO IS ASKING, on the way past (Agent World plan §3d): one serif line,
       // only while a session on the Mac genuinely has its hand up

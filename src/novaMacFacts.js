@@ -381,7 +381,36 @@ export function thumbOf(desc) {
 }
 
 /** Every panel code builds for one answer, in the order its sentences say them. */
-export function codePanels({ question = '', answer = '', week = null, inbox = null, briefIds = null, proposal = null, events = null }) {
+// A STEP ON HIS MAC (mockup 134, server/lib/macSteps.js): the panel a turn
+// raises when the job met a wall only his hands can pass (Nova's browser
+// signed out). Code's, from the step record. It shows for the turn that
+// raised it, or for a later answer that speaks of it while it still waits;
+// done, it stays on the stage with the tick. The card draws its own title
+// under the live picture, so the panel's title line stays empty.
+const STEP_WHO = {
+  watcher: ['Watcher', 'var(--nv-m-calves)'], nova: ['Nova', 'var(--nv-cy)'], commander: ['Commander', 'var(--nv-cy)'],
+  researcher: ['Researcher', 'var(--nv-m-quads)'], coach: ['Coach', 'var(--nv-m-chest)'], librarian: ['Librarian', 'var(--nv-m-back)'],
+  mealprep: ['Chef', 'var(--nv-m-shoulders)'], leader: ['Leader', 'var(--nv-mg)'], practice: ['Practice', 'var(--nv-or)'],
+  guardian: ['Guardian', 'var(--nv-vi)'], cfo: ['CFO', 'var(--nv-good)'],
+};
+const STEP_SPOKEN = /\b(sign(?:ed|ing)?[\s-]*(?:in|out)|your mac|my browser|screen sharing)\b/i;
+const stepClock = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return ''; const h = d.getHours() % 12 || 12; return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`; };
+export function stepPanel({ answer = '', steps = null, at = null }) {
+  if (!Array.isArray(steps) || !steps.length) return null;
+  const t = typeof at === 'number' ? at : Date.parse(at || '');
+  const raisedNow = (x) => { const r = Date.parse(x.raisedAt); return Number.isFinite(t) && Number.isFinite(r) && r >= t - 180_000 && r <= t + 60_000; };
+  const s = steps.find(raisedNow) || steps.find((x) => x.status === 'waiting' && STEP_SPOKEN.test(answer)) || null;
+  if (!s) return null;
+  const [who, hue] = STEP_WHO[s.agent] || STEP_WHO.nova;
+  const sentence = firstIdx(sentencesOf(answer), STEP_SPOKEN);
+  return {
+    key: `mac:step:${s.id}`, macKind: 'step', step: s, title: '',
+    head: { tag: `${who} · on your Mac`, words: `from the ${who}`, sub: s.status === 'done' && s.doneAt ? stepClock(s.doneAt) : 'now', hue },
+    sentence: sentence >= 0 ? sentence : 0,
+  };
+}
+
+export function codePanels({ question = '', answer = '', week = null, inbox = null, briefIds = null, proposal = null, events = null, steps = null, at = null }) {
   const items = inbox || [];
   const briefRec = (briefIds || []).map((id) => items.find((r) => r.id === id)).find(Boolean) || null;
   const propRec = proposal?.recordId ? items.find((r) => r.id === proposal.recordId) || null : null;
@@ -389,5 +418,6 @@ export function codePanels({ question = '', answer = '', week = null, inbox = nu
     setsPanel({ question, answer, week }),
     briefPanel({ answer, record: briefRec }),
     calendarPanel({ answer, proposal, record: propRec, events }),
+    stepPanel({ answer, steps, at }),
   ].filter(Boolean).sort((a, b) => a.sentence - b.sentence);
 }

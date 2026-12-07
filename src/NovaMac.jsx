@@ -15,6 +15,7 @@ import { clockNow } from './speechClock.js';
 import { TOKEN_RE } from './artifactBlocks.js';
 import { CountUp } from './CountUp.jsx';
 import { StageForm, Swap } from './StageForms.jsx';
+import { StepBody } from './portal/StepCard.jsx';
 import { stageForm, proposalCard, panelShape } from './stageFormFacts.js';
 import { stagePanels, panelLight, followUp, newPanels, twinScale } from './stagePanels.js';
 import { consultOf, subscribeConsult } from './motion/consultFeed.js';
@@ -236,8 +237,8 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
   const fresh = freshAt != null && lastNova?.at === freshAt ? lastNova : null;
   const code = useMemo(() => (fresh ? codePanels({
     question: ex0.you?.text || '', answer: fresh.text || '', week: T.week, inbox: T.inbox,
-    briefIds: fresh.briefIds, proposal: fresh.proposal, events: T.calendarEvents,
-  }) : []), [fresh, ex0.you?.text, T.week, T.inbox, T.calendarEvents]);
+    briefIds: fresh.briefIds, proposal: fresh.proposal, events: T.calendarEvents, steps: T.macSteps, at: fresh.at,
+  }) : []), [fresh, ex0.you?.text, T.week, T.inbox, T.calendarEvents, T.macSteps]);
   // the line keeps what code showed (kind, title, source) for the drawer
   const descSig = JSON.stringify(panelDescriptors(code));
   useEffect(() => {
@@ -1079,7 +1080,7 @@ export function NovaMac({ T, S, dict, onTalk, onSend, fieldRef, captions, histor
     const i = T.lines.findIndex((x) => x.at === m.at && x.who === 'nova');
     const q = i > 0 ? [...T.lines.slice(0, i)].reverse().find((x) => x.who === 'you')?.text || '' : '';
     const want = new Set((m.macPanels || []).map((d) => d.kind));
-    return codePanels({ question: q, answer: m.text || '', week: T.week, inbox: T.inbox, briefIds: m.briefIds, proposal: m.proposal, events: T.calendarEvents })
+    return codePanels({ question: q, answer: m.text || '', week: T.week, inbox: T.inbox, briefIds: m.briefIds, proposal: m.proposal, events: T.calendarEvents, steps: T.macSteps, at: m.at })
       .filter((c) => want.has(c.macKind));
   };
   const startReplay = (panels, proposal = null) => { const d = dockOrder(panels); if (!d.length) return; setHist(false); setGone(new Set()); setReplay({ panels: d, idx: 0, proposal }); };
@@ -1500,7 +1501,9 @@ function StageSheet({ panels, folded, heights = {}, onClose, onRecord }) {
 //   calendar  the proposal's day from his calendar, the proposal in it as the
 //             gold "your call" block with its tick and cross; opened, the
 //             whole day. Undo only where the record carries the rails' undo.
-export function CodeBody({ c, open, proposal, onRecord, onUndo }) {
+export function CodeBody({ c, open, proposal, onRecord, onUndo, still = false }) {
+  // a step on his Mac (mockup 134): its live picture, the step, Open
+  if (c.macKind === 'step') return <StepBody c={c} still={still} />;
   if (c.macKind === 'sets') {
     const rows = open ? c.detail : c.rows;
     return (

@@ -30,6 +30,7 @@ import { TabIcon } from '../TabIcon.jsx';
 import { Group, GRow, MetricTile, Pill } from '../AppleLayout.jsx';
 import { ReviewGroup } from '../ReviewCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
+import { StepMoment } from '../portal/StepCard.jsx';
 
 // Mission Control in the "Apple layout" — same view model as the classic
 // screen, rendered as a grouped stack whose ORDER follows the day:
@@ -626,6 +627,13 @@ export function MissionStructured({ v }) {
             only when a session on the Mac genuinely has its hand up.
             Nothing at all when nothing is waiting — an empty marker line
             would be the dashboard drift the Method names. */}
+        {/* A STEP ON HIS MAC (mockup 134): the same card as the summary Home's
+            moment, from the same model (valsPortal), only while it waits */}
+        {v.macStep && (
+          <div style={css(`margin-top:10px;padding:14px 16px 16px;border-radius:var(--nv-radius);border:1px solid color-mix(in srgb, var(--nv-gold) 30%, transparent);background:color-mix(in srgb, var(--nv-gold) 6%, transparent)`)}>
+            <StepMoment m={v.macStep} />
+          </div>
+        )}
         {v.macSessionsHeadline && (
           <Interactive as="div" onClick={v.macSessionsHeadline.go}
             base={css(`cursor:pointer;margin-top:10px;display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:var(--nv-radius);border:1px solid color-mix(in srgb, var(--nv-gold) 30%, transparent);background:color-mix(in srgb, var(--nv-gold) 6%, transparent)`)}

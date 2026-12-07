@@ -274,6 +274,8 @@ export function valsNovaThread(app, ctx, v) {
       // discard for that record (App.inboxAction, undoable from the Inbox)
       inboxAct: live ? (id, kind) => app.inboxAction(id, kind) : null,
       calendarEvents: st.liveCalendarRange ?? null,
+      // the steps on his Mac (lib/macSteps.js), for the stage's step panel
+      macSteps: st.macSteps || [],
       loadCalendar: () => app.loadCalendarRange(),
       undoProposal: live ? (id) => app.undoVoiceProposal(id) : null,
       openRecord: live ? (id) => app.openCapture(id) : null,

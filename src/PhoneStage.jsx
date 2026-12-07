@@ -60,8 +60,8 @@ function usePhonePanels(T, S, said, gone, faceRef) {
   const fresh = freshAt != null && lastNova?.at === freshAt ? lastNova : null;
   const code = useMemo(() => (fresh ? codePanels({
     question: askedText, answer: fresh.text || '', week: T.week, inbox: T.inbox,
-    briefIds: fresh.briefIds, proposal: fresh.proposal, events: T.calendarEvents,
-  }) : []), [fresh, askedText, T.week, T.inbox, T.calendarEvents]);
+    briefIds: fresh.briefIds, proposal: fresh.proposal, events: T.calendarEvents, steps: T.macSteps, at: fresh.at,
+  }) : []), [fresh, askedText, T.week, T.inbox, T.calendarEvents, T.macSteps]);
   const wantsCal = !!fresh?.proposal?.recordId && T.calendarEvents == null;
   useEffect(() => { if (wantsCal) T.loadCalendar?.(); }, [wantsCal]); // eslint-disable-line react-hooks/exhaustive-deps
   const sents = useMemo(() => sentencesOf(fresh?.text || ''), [fresh?.text]);
@@ -197,7 +197,7 @@ function PhonePanel({ card, still = false, open = false, decide = null, T = null
       <div className="peye"><i className="ptag" /><em>{e.tag}</em>{e.meta ? <i className="pmeta"><Swap text={e.meta} /></i> : null}</div>
       {e.title && <div className="ptitle"><Swap text={e.title} /></div>}
       <SafeVisual what="nova-phone-panel" resetKey={`${card.key || e.tag}:${open ? 1 : 0}`}>
-        {card.macKind ? <CodeBody c={card} open={open} proposal={null} onRecord={T?.openRecord} onUndo={null} />
+        {card.macKind ? <CodeBody c={card} open={open} still={still} proposal={null} onRecord={T?.openRecord} onUndo={null} />
           : form?.form ? <StageForm f={form} still={still} decide={decide} onDiscuss={onDiscuss} records={T?.inbox || null} onRecordAct={open ? T?.inboxAct : null} />
             : <div className="pbody"><StageCard card={{ ...card, label: '', compact: !open }} face="summary" /></div>}
       </SafeVisual>

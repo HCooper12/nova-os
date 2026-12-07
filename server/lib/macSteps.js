@@ -241,7 +241,7 @@ export async function raiseSignInStep(url) {
     const reel = platform === 'instagram' && /\/(reel|reels|tv)\//i.test(url);
     const video = reel || platform === 'tiktok' || (platform === 'x' && /\/video\//i.test(url));
     const step = await raiseStep({
-      kind: 'browser-sign-in', title: `Sign in to ${p.name}`, where: 'In my browser, on your Mac.',
+      kind: 'browser-sign-in', title: `Sign in to ${p.name}`, where: 'My browser is open on your Mac.',
       then: reel ? 'Then I watch the reel' : video ? 'Then I watch it' : 'Then I read it', agent: 'watcher',
       check: { type: 'browser-session', platform }, continueWith: { type: 'link', url },
       dedupeKey: `browser-sign-in:${platform}`,

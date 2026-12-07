@@ -420,7 +420,7 @@ export function stageTether(core, rim, rect, caption = null) {
 const CODE_TAG = { sets: 'Sets', brief: 'Researcher', calendar: 'Calendar' };
 const INSTRUMENT_TAG = { body: 'Train', week: 'This week', fuel: 'Fuel', day: 'Your day', vitals: 'Vitals' };
 export function stageEyebrow(card, opts = {}) {
-  if (card?.macKind) return { tag: CODE_TAG[card.macKind] || 'Nova', meta: card.head?.sub || '', title: card.title || '' };
+  if (card?.macKind) return { tag: card.head?.tag || CODE_TAG[card.macKind] || 'Nova', meta: card.head?.sub || '', title: card.title || '' };
   const e = eyebrowOf(card);
   const f = stageForm(card, opts);
   // the scope on the right is code's, from the card's own data, or blank
