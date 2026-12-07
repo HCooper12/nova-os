@@ -500,7 +500,8 @@ html.rm .portal .mac{transition:none!important}
       <div><b>Drag</b><span>Moves your view when you are zoomed in.</span></div>
       <div><b>Hold, then drag</b><span>Drags on the Mac (a window, a slider, selected text).</span></div>
       <div><b>Two fingers</b><span>Scrolls on the Mac.</span></div>
-      <div><b>Pinch, or double-tap</b><span>Zoom; double-tap again fits the whole screen.</span></div>
+      <div><b>Pinch</b><span>Zoom in and out. The fit key shows the whole screen.</span></div>
+      <div><b>Double tap</b><span>A double click, as on the Mac (never a zoom, so a single tap is never held back).</span></div>
       <div><b>⌘</b><span>Stays lit for the next key: ⌘ then W closes a window.</span></div>
     </div>
   </section>
@@ -521,7 +522,7 @@ html.rm .portal .mac{transition:none!important}
       <tr><td>Your Mac stopped sharing</td><td><q>Your Mac stopped sharing its screen.</q></td></tr>
       <tr><td>The password was wrong</td><td><q>Your Mac didn't accept that password.</q> (the password sheet comes back)</td></tr>
       <tr><td>Screen Sharing is off</td><td><q>I can't open your Mac from here yet. Screen Sharing is off, and turning it on takes someone at the Mac.</q></td></tr>
-      <tr><td>You are at the Mac while it is off</td><td><q>You're at your Mac. Turning on Screen Sharing takes a minute: System Settings, General, Sharing.</q> (once per sitting)</td></tr>
+      <tr><td>You are at the Mac while it is off</td><td><q>You're at your Mac: turn on Screen Sharing in System Settings, General, Sharing.</q> (once, when the portal was wanted)</td></tr>
     </table></div>
   </section>
 
@@ -875,7 +876,7 @@ frame('6', 'Home, while it waits', 'If he is not in the conversation, the step i
 });
 
 // 7 · "Show me my Mac": no step, the whole screen
-frame('7', '"Show me my Mac"', 'Said or typed, with no step: the portal opens fitted to the whole screen. Double-tap or pinch to go closer. No step line.', () => {
+frame('7', '"Show me my Mac"', 'Said or typed, with no step: the portal opens fitted to the whole screen. Pinch, or the fit key, to go closer. No step line.', () => {
   const ph = document.createElement('div');
   ph.className = 'ph frozen open chrome';
   ph.innerHTML = `${statusBar()}<div class="portal" style="visibility:visible;clip-path:none"><div class="pbg"></div><div class="view">${macHTML({ desk: true })}</div><div class="pedge top"></div><div class="pedge bot"></div>
