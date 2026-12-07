@@ -95,14 +95,28 @@ function baseOf(qty, unit) {
   return null; // tsp, tbsp, cups, cloves, slices: not a shop quantity
 }
 
+// THE COUNT IN A LINE'S OWN WORDS (8 Dec, his yes). "caramelised brown
+// onion (about 5 onions worth)" came with "1 1/4 cups", a cooked measure no
+// shop sells, and was priced as ONE onion. When the amount is not a shop
+// size, the line's words give the count, but only "N <thing> worth" where
+// the thing is what is bought ("about 5 serves worth" counts nothing).
+const WORTH = /\b(\d+(?:\.\d+)?)\s+([a-z]+)\s+worth\b/;
+export function nameCount(name) {
+  const m = String(name || '').toLowerCase().match(WORTH);
+  if (!m || !(Number(m[1]) > 0)) return null;
+  return shopWords(name).includes(fold(m[2])) ? { q: Number(m[1]), word: m[2] } : null;
+}
+
 // One list item's need: "1kg" × qty 1 → 1000 g; "2 x 400g" → 800 g;
-// "½" → 0.5; no amount → null (priced as written).
+// "½" → 0.5; no amount → null (priced as written), unless the line's own
+// words count it (nameCount).
 export function itemNeed(item) {
   const qty = Math.max(1, Number(item?.qty) || 1);
   const amount = item?.amount ? String(item.amount).trim() : '';
-  if (!amount) return null;
+  const counted = () => { const c = nameCount(item?.name); return c ? { fam: 'n', q: c.q * qty, from: 'name', say: amount || null, word: c.word } : null; };
+  if (!amount) return counted();
   const p = parseAmount(`${amount} x`); // the trailing word lets "500g" parse alone
-  if (p.qty == null) return null;
+  if (p.qty == null) return counted();
   if (p.times) {
     const inner = parseAmount(p.rest.replace(/\s*x$/, ''));
     const b = inner.qty != null ? baseOf(inner.qty, inner.unit) : null;
@@ -110,7 +124,7 @@ export function itemNeed(item) {
     return { fam: 'n', q: p.qty * qty };
   }
   const b = baseOf(p.qty, p.unit);
-  return b ? { fam: b.fam, q: b.q * qty } : { fam: 'any', q: qty, say: amount };
+  return b ? { fam: b.fam, q: b.q * qty } : (counted() || { fam: 'any', q: qty, say: amount });
 }
 
 // The need of a whole line: every item of that name, summed when they share
@@ -209,8 +223,9 @@ export function sizeFor(product, need, keep, gPerMl = null) {
 // a gravy pouch and shallots, "lime" a jelly, a soda and a vodka crush)
 // (8 Dec: "pudding", Aldi answered "banana" with a banana protein pudding;
 // "separator" and "tool", Woolworths answered "liquid egg white" with an
-// egg separator, a kitchen tool)
-const PREPARED = /\b(juice|cordial|powder|sauce|soup|pie|lasagne|chips|crisps|flavou?red|seasoning|paste|dip|dressing|marinade|marinated|cracker|biscuits?|cake|bar|drink|frozen|tinned|canned|dried|pickled|smoked|kit|mix|gravy|pouch|jelly|soda|vodka|crush|burger|tuna|rings|shallots?|cordial|lollies|chutney|relish|noodles|ready|yoghurt|yogurt|jam|spread|conserve|muffins?|smoothies?|custard|bites|pudding|separator|tool)\b/;
+// egg separator, a kitchen tool; "maker" and "press", both shops answered
+// "beef patties" with patty presses)
+const PREPARED = /\b(juice|cordial|powder|sauce|soup|pie|lasagne|chips|crisps|flavou?red|seasoning|paste|dip|dressing|marinade|marinated|cracker|biscuits?|cake|bar|drink|frozen|tinned|canned|dried|pickled|smoked|kit|mix|gravy|pouch|jelly|soda|vodka|crush|burger|tuna|rings|shallots?|cordial|lollies|chutney|relish|noodles|ready|yoghurt|yogurt|jam|spread|conserve|muffins?|smoothies?|custard|bites|pudding|separator|tool|maker|press)\b/;
 const STOP = new Set(['fresh', 'free', 'range', 'large', 'small', 'the', 'a', 'of', 'and', 'raw', 'whole', 'organic']);
 const fold = (w) => w.replace(/(ies)$/, 'y').replace(/(oes|ches|shes|sses|xes)$/, (x) => x.slice(0, -2)).replace(/s$/, '');
 const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w)).map(fold);
@@ -247,16 +262,25 @@ export const shopWords = (name) => forShop(words(name));
 // shopTerm(lineKey(name)) === shopWords(name).join(' ')
 export const shopTerm = (key) => forShop(String(key || '').split(' ').filter(Boolean)).join(' ');
 
+// what a shop calls a thing his recipe names another way (8 Dec: his "lean
+// beef patties" are "Extra Lean Beef Burgers" at Woolworths, "Beef Burgers"
+// at Aldi). A product's word on the left answers a line's word on the right.
+const SAME = { burger: 'patty', hamburger: 'patty' };
+// a brand name is not a description: "READY, SET…COOK!" is Aldi's fresh
+// meat range, and its "ready" refused every product in it (8 Dec)
+const BRANDS = /\bready,?\s*set\W*cook\b!?/g;
 export function productMatches(lineName, productName) {
   const want = shopWords(lineName);
   if (!want.length) return false;
-  const have = new Set(words(productName));
+  const have = new Set(words(productName).flatMap((w) => (SAME[w] ? [w, SAME[w]] : [w])));
   if (!want.every((w) => have.has(w))) return false;
   // every prepared word must be one the line asked for, not only the first
   // ("blueberries" priced as blueberry yoghurt and jam, 19 Oct)
   const line = String(lineName || '').toLowerCase();
-  for (const m of String(productName || '').toLowerCase().matchAll(new RegExp(PREPARED.source, 'g'))) {
-    if (!line.includes(m[1].replace(/s$/, ''))) return false;
+  for (const m of String(productName || '').toLowerCase().replace(BRANDS, ' ').matchAll(new RegExp(PREPARED.source, 'g'))) {
+    const w = m[1].replace(/s$/, '');
+    if (line.includes(w) || (SAME[w] && want.includes(SAME[w]))) continue;
+    return false;
   }
   return true;
 }

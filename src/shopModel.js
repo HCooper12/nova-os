@@ -464,6 +464,8 @@ export function priceSheet(view, key, now = new Date()) {
     ? [{ text: 'You typed ', b: l.items.map((i) => `${i.amount ? `${i.amount} ` : ''}${i.name}`).join(', '), rest: '; no recipe behind it, so it is priced as written.' }]
     : l.sources.map((s) => ({ b: s.amount ? `${s.amount}${s.qty > 1 ? ` × ${s.qty}` : ''}` : `${s.qty}`, text: ' for ', rest: s.from }));
   if (need.fam === 'any' && !l.typed) shares.push({ text: 'These amounts are not shop sizes, so it is priced as one of each.' });
+  const named = l.items.map((i) => itemNeed({ ...i, qty: 1 })).find((n) => n?.from === 'name');
+  if (named && need.fam === 'n') shares.push({ text: `${named.say ? `${named.say} is not a shop size; ` : ''}the line itself says about ${frac(named.q)} ${named.word}, so that is what is priced.` });
   let verdictText;
   let ways = [];
   if (view.noSource) verdictText = verdictNoPrice(need, l.keep);

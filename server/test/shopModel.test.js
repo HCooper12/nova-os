@@ -99,3 +99,17 @@ test('Coles checked by him: no red notice, a quiet legend line, and every sheet 
   const sheet = M.priceSheet(v, 'weet bix');
   assert.equal(sheet.coles, 'https://www.coles.com.au/search/products?q=weet%20bix');
 });
+
+test('a line counted by its own words: five onions priced, and the sheet says where the five came from (8 Dec)', () => {
+  const list = { items: [{ id: 'o1', name: 'caramelised brown onion (about 5 onions worth)', amount: '1 1/4 cups', source: 'Burger Bowls' }] };
+  const prices = {
+    chains: { w: { state: 'ok', lastAt: '2026-12-08T00:00:00Z' }, c: { state: 'self' }, a: { state: 'ok' } },
+    reads: { 'caramelised brown onion about 5 onion worth': { w: { status: 'ok', at: '2026-12-08T00:00:00Z', products: [{ chain: 'w', id: '1', name: 'Onion Brown each', size: 'each', price: 0.6 }] } } },
+    pins: {},
+  };
+  const v = M.buildShopView({ list, prices, now: new Date('2026-12-08T02:00:00Z') });
+  const sheet = M.priceSheet(v, 'caramelised brown onion about 5 onion worth');
+  assert.equal(v.basket.foot.split, 3, 'five onions at 60c');
+  assert.ok(sheet.shares.some((x) => /1 1\/4 cups is not a shop size; the line itself says about 5 onions, so that is what is priced\./.test(x.text || '')), JSON.stringify(sheet.shares));
+  assert.equal(sheet.coles, 'https://www.coles.com.au/search/products?q=brown%20onion');
+});

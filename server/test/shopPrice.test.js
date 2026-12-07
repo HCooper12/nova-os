@@ -247,3 +247,36 @@ test('egg whites asked for in ml are priced from cartons sold by the gram, and s
   assert.equal(big.pick.count, 2, '600 ml is about 618 g: two cartons, never one');
   assert.equal(S.gPerMlFor('milk'), null, 'only what is listed converts');
 });
+
+// the names below are what Woolworths and Aldi answered to "beef patties" on 8 Dec
+test('his lean beef patties are the shops\' extra lean beef burgers; patty presses and makers are not food (8 Dec)', () => {
+  const his = 'lean beef patties (5 patties, cooked, drained), 1 patty per bowl, chopped';
+  assert.ok(S.productMatches(his, 'Macro 4 Pack Grass Fed Extra Lean Beef Burgers 500g'));
+  assert.ok(S.productMatches(his, 'Peppercorn 6 Pack Extra Lean Beef Burgers 500g'));
+  assert.ok(!S.productMatches(his, 'READY, SET…COOK! Beef Burgers 500g'), 'not lean: Nova does not say it is');
+  assert.ok(!S.productMatches(his, 'Woolworths Frozen Beef Burger Patties 10 pack'), 'frozen was not asked for');
+  assert.ok(!S.productMatches('beef patties', 'Commercial Burger Patty Maker, 150mm Hamburger Beef Patty Maker, Heavy Duty Food-Grade Stainless Steel Bowl Burger Press Machine'));
+  assert.ok(!S.productMatches('beef patties', 'AUSTARZ Nonstick Hamburger Patty Press For Shaping Beef And Vegetable Burgers'));
+  assert.ok(!S.productMatches('beef patties', 'Burger Patty Maker Hamburger Patty Press Beef Press Mold Patty Maker Tool'));
+  // a line that asks for burgers still finds burgers; patties still find patties
+  assert.ok(S.productMatches('beef burgers', 'Woolworths 4 Pack Classic Beef Burgers 500g'));
+  assert.ok(!S.productMatches('beef mince', 'Woolworths 4 Pack Classic Beef Burgers 500g'), 'a burger is not mince');
+});
+
+test('Aldi\'s "READY, SET…COOK!" is a brand, not a ready meal: its fresh meat answers a line again (8 Dec)', () => {
+  assert.ok(S.productMatches('chicken patties', 'READY, SET…COOK! RSPCA Approved Chicken Patties 500g'));
+  assert.ok(S.productMatches('beef burgers', 'READY, SET…COOK! Beef Burgers 500g'));
+  assert.ok(!S.productMatches('beef mince', 'READY, SET…COOK! Beef Mince Meal Kit 500g'), 'a kit is still a kit');
+  assert.ok(!S.productMatches('beef mince', 'Woolworths Ready To Eat Beef Mince Bowl 300g'), 'ready outside the brand is still prepared');
+});
+
+test('a cooked measure no shop sells: the line\'s own words give the count, only when they count the thing bought (8 Dec)', () => {
+  const onion = { name: 'caramelised brown onion (about 5 onions worth)', amount: '1 1/4 cups', qty: 1 };
+  assert.deepEqual(S.itemNeed(onion), { fam: 'n', q: 5, from: 'name', say: '1 1/4 cups', word: 'onions' });
+  assert.equal(S.itemNeed({ ...onion, qty: 2 }).q, 10, 'two copies, ten onions');
+  assert.equal(S.itemNeed({ name: 'caramelised brown onion (about 5 onions worth)' }).q, 5, 'no amount at all: the words still count');
+  assert.equal(S.itemNeed({ name: 'rice (about 4 serves worth)', amount: '2 cups' }).fam, 'any', 'serves are not rice');
+  assert.deepEqual(S.itemNeed({ name: 'brown onion (about 5 onions worth)', amount: '2' }), { fam: 'n', q: 2 }, 'a shop amount wins over the words');
+  const d = S.decide({ need: S.lineNeed([onion]), products: ONIONS, keep: S.keepFor(onion.name) });
+  assert.ok(d.pick.total > 0.8, `priced as five onions, never one: ${d.pick.total}`);
+});
