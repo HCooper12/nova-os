@@ -179,7 +179,13 @@ export async function fetchVideoTranscript(url, workDir, { frames = false } = {}
         const why = [...lines].reverse().find((l) => /^ERROR:/i.test(l.trim()));
         const line = (why ? why.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/i, '') : lines.pop()) || `watch script exited with code ${code}`;
         const hint = signInHint(url, line, { lent: !!auth.env });
-        return reject(new Error(hint || line.slice(0, 300)));
+        const err = new Error(hint || line.slice(0, 300));
+        // a signed-out browser is a step only he can do, on his Mac; the id rides on the error
+        // so the caller can show the card (the message itself is unchanged)
+        if (hint && !auth.env) {
+          return import('./macSteps.js').then((m) => m.raiseSignInStep(url)).then((st) => { if (st) err.stepId = st.id; }, () => {}).then(() => reject(err));
+        }
+        return reject(err);
       }
       resolve(parseWatchReport(stdout));
     });

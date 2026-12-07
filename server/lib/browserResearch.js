@@ -258,6 +258,87 @@ export async function openSignInWindow(startUrl = 'https://www.instagram.com/acc
   });
 }
 
+/* ------------------- the managed sign-in window (a step on his Mac) -------- */
+// The same visible Chrome on Nova's profile as openSignInWindow, but kept as
+// ONE handle so the step layer (macSteps.js) can centre it, point his phone's
+// portal at it, read whether the session cookie has appeared, and close it
+// once he is signed in. Nova never types a credential and never reads a page
+// body here: the only reads are the window bounds and the cookie jar.
+let signInLaunch = null;   // tests inject; otherwise puppeteer-core
+let signInHandle = null;   // { browser, page, platform, bounds, screen }
+let signInClosedAt = 0;    // when the managed window last went away (he closed it, or Nova did)
+export function _setSignInLaunchForTests(fn) { signInLaunch = fn; }
+
+async function launchSignInBrowser() {
+  if (signInLaunch) return signInLaunch();
+  if (!browserAvailable()) throw new Error('Chrome is not installed where Nova expects it');
+  const puppeteer = await import('puppeteer-core');
+  await mkdir(PROFILE_DIR, { recursive: true });
+  return puppeteer.default.launch({
+    executablePath: CHROME,
+    headless: false,
+    userDataDir: PROFILE_DIR,
+    defaultViewport: null,
+    args: ['--no-first-run', '--no-default-browser-check'],
+  });
+}
+
+function focusOf(h) {
+  const { bounds, screen } = h;
+  return { focus: { x: bounds.left - screen.left, y: bounds.top - screen.top, w: bounds.width, h: bounds.height }, screen: { w: screen.w, h: screen.h } };
+}
+
+export async function openSignInForStep(platform, { url, width = 920, height = 640 } = {}) {
+  const { PLATFORMS } = await import('./watchAuth.js');
+  const p = PLATFORMS[platform];
+  if (!p) throw new Error(`unknown platform ${platform}`);
+  if (signInHandle && signInHandle.browser.isConnected?.() !== false) {
+    try { await signInHandle.page.bringToFront(); return focusOf(signInHandle); } catch { signInHandle = null; }
+  }
+  const browser = await launchSignInBrowser();
+  const pages = await browser.pages();
+  const page = pages[0] || await browser.newPage();
+  browser.on?.('disconnected', () => { if (signInHandle?.browser === browser) { signInHandle = null; signInClosedAt = Date.now(); } });
+  let screen = { w: 1440, h: 900, left: 0, top: 0 };
+  let bounds = { left: 0, top: 0, width, height };
+  try {
+    const s = await page.evaluate(() => ({ w: screen.availWidth, h: screen.availHeight, left: screen.availLeft || 0, top: screen.availTop || 0 }));
+    if (s && s.w > 0 && s.h > 0) screen = s;
+    bounds = {
+      left: Math.round(screen.left + Math.max(0, (screen.w - width) / 2)),
+      top: Math.round(screen.top + Math.max(0, (screen.h - height) / 2)),
+      width: Math.min(width, screen.w), height: Math.min(height, screen.h),
+    };
+    const cdp = await page.target().createCDPSession();
+    const { windowId } = await cdp.send('Browser.getWindowForTarget');
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { ...bounds, windowState: 'normal' } });
+    await cdp.detach?.().catch?.(() => {});
+  } catch { /* the window stays where Chrome put it; the focus below still says what we asked for */ }
+  await page.goto(url || p.signIn, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.bringToFront().catch(() => {});
+  signInHandle = { browser, page, platform, bounds, screen };
+  return focusOf(signInHandle);
+}
+
+export function signInWindowState() {
+  return signInHandle ? { open: true, platform: signInHandle.platform, bounds: signInHandle.bounds } : { open: false, closedAt: signInClosedAt };
+}
+
+export async function signInCookies() {
+  if (!signInHandle) return [];
+  const cdp = await signInHandle.page.target().createCDPSession();
+  try {
+    const { cookies } = await cdp.send('Network.getAllCookies');
+    return cookies || [];
+  } finally { await cdp.detach?.().catch?.(() => {}); }
+}
+
+export async function closeSignInWindow() {
+  const h = signInHandle;
+  signInHandle = null;
+  if (h) { signInClosedAt = Date.now(); try { await h.browser.close(); } catch { /* already closed */ } }
+}
+
 /* ---------------------------- the warm search browser --------------------- */
 // SPEED (8 Nov 2026, his round after Rose): launching Chrome cost about 3 s
 // of every 4.4 s search, every search. A search needs no sign-in, so it runs

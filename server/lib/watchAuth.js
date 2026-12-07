@@ -62,7 +62,7 @@ export function signedIn(cookies, platform) {
   return (cookies || []).some((c) => c && c.name === p.session && c.value && String(c.domain || '').replace(/^\./, '').endsWith(p.domain));
 }
 
-async function profileCookies() {
+export async function profileCookies() {
   const { withPage, browserAvailable, profileExists } = await import('./browserResearch.js');
   if (!browserAvailable() || !profileExists()) return [];
   return withPage(async (page) => {
