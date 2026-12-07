@@ -70,6 +70,9 @@ import { startHealthDropsScheduler } from './lib/healthDrops.js';
 import { snapshotRouter } from './routes/snapshot.js';
 import { startCalendarWatch } from './lib/calendarWatch.js';
 import { alertsRouter } from './routes/alerts.js';
+import { portalRouter } from './routes/portal.js';
+import { attachPortalSocket } from './lib/macPortal.js';
+import { macStepsRouter } from './routes/macSteps.js';
 import { startDailyReviewScheduler } from './lib/dailyReview.js';
 import { startHealthInsightScheduler } from './lib/healthInsight.js';
 import { startDispatchScheduler } from './lib/dispatch.js';
@@ -141,7 +144,8 @@ async function main() {
       req.body = repairedBody.value;
       return next();
     }
-    console.log(`malformed JSON body on ${req.method} ${req.originalUrl}: ${err.message}`);
+    // V8's parse error quotes the body's text, and a portal body can carry his Mac's password
+    console.log(`malformed JSON body on ${req.method} ${req.originalUrl}: ${req.originalUrl.startsWith('/api/portal/') ? 'the text is withheld (a portal body)' : err.message}`);
     return res.status(400).json({ error: `the request body is not valid JSON: ${err.message}`, text: 'Nova could not read that push — the body was not valid JSON.' });
   });
   // fallback for clients (iOS Shortcuts "File" bodies) that send JSON as
@@ -210,6 +214,8 @@ async function main() {
     // the Shopping screen's operational reads (a price retry, a mail scan, an
     // offer mark): server/data only, re-read when the screen opens
     /^\/shopping\//,
+    // the Mac portal: a ticket, a Keychain item, a closed session; no slice changes
+    /^\/portal\//,
   ];
   app.use('/api', (req, res, next) => {
     if (req.method === 'GET' || BROADCAST_SILENT.some((re) => re.test(req.path))) return next();
@@ -279,6 +285,8 @@ async function main() {
   app.use('/api', todosRouter(process.env.VAULT_PATH));
   app.use('/api', voiceRouter(process.env.VAULT_PATH));
   app.use('/api', alertsRouter()); // THE ALERT LAYER — the island's list and what he did with each (lib/alerts.js)
+  app.use('/api', macStepsRouter()); // STEPS ON HIS MAC: a wall only his hands can pass, watched by code (lib/macSteps.js)
+  app.use('/api', portalRouter()); // THE MAC PORTAL: his Mac's screen on his phone through Apple's Screen Sharing; the socket takes a one-use ticket (lib/macPortal.js, lib/rfb.js)
   app.use('/api', voiceTurnsRouter()); // why a spoken turn ended — the receipt behind "it cut me off"
   app.use('/api', conversationRouter()); // every spoken exchange with Nova, from every door, as one record
   app.use('/api', moneyRouter(process.env.VAULT_PATH));
@@ -560,12 +568,18 @@ async function main() {
   }
 
   const host = process.env.HOST || '127.0.0.1';
-  app.listen(port, host, () => {
+  const server = app.listen(port, host, () => {
     console.log(`Nova OS server listening on ${host}:${port}`);
     // the one slow context section, fetched while nobody is waiting on it
     import('./lib/askContext.js').then(({ warmBriefCache }) => warmBriefCache(process.env.VAULT_PATH)).catch(() => {});
     import('./lib/vaultRetrieve.js').then(({ warmRetrieval }) => warmRetrieval(process.env.VAULT_PATH)).catch(() => {});
   });
+  // the Mac portal's socket (/api/portal/socket) rides this listener, the
+  // one tailscale serve fronts; never the wrist door above, which Funnel may
+  // put on the internet
+  attachPortalSocket(server);
+  // the steps' checks run only while a step waits (a sign-in, Screen Sharing)
+  import('./lib/macSteps.js').then(({ startStepWatch }) => startStepWatch()).catch((e) => console.log(`mac steps: the watch did not start: ${e.message}`));
 
   // Local voice: boot the Kokoro sidecar now (fire-and-forget) so the first
   // spoken reply never pays its ~8s model load. Failure is honest, not
@@ -633,6 +647,7 @@ async function main() {
     if (tailnetServer) { try { tailnetServer.close(); } catch { /* already closed */ } tailnetServer = null; }
     const s = app.listen(port, ip, () => console.log(`Nova OS server also on tailnet http://${ip}:${port}`));
     s.on('error', (e) => { console.error(`tailnet bind failed: ${e.message}`); if (tailnetServer === s) { tailnetServer = null; tailnetIp = null; } });
+    attachPortalSocket(s); // the portal's socket on the tailnet address too (lib/macPortal.js)
     tailnetServer = s;
     tailnetIp = ip;
   };
