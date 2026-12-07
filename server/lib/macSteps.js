@@ -46,6 +46,8 @@ const real = {
   markActed: async (id, how) => (await import('./alerts.js')).markActed(id, how),
   // launches a whole Chrome on Nova's profile: see PROFILE_EVERY_MS
   profileCookies: async () => (await import('./watchAuth.js')).profileCookies(),
+  // tests turn this off: preparing a sign-in step launches Chrome
+  openEagerly: true,
   probeSharing: async () => {
     try {
       const { probeRfb } = await import('./rfb.js');
@@ -55,7 +57,8 @@ const real = {
   },
 };
 let deps = { ...real };
-export function _setStepDepsForTests(over = {}) { deps = { ...real, ...over }; }
+// tests never launch Chrome unless they ask to (openEagerly: true with a faked launch)
+export function _setStepDepsForTests(over = {}) { deps = { ...real, openEagerly: false, ...over }; }
 
 /* ----------------------------------------------------------------- store -- */
 let queue = Promise.resolve();
@@ -150,7 +153,8 @@ export async function raiseStep(input = {}) {
     try {
       const r = await deps.raiseAlert({
         tier: 'now', kind: 'mac-step', label: 'YOUR MAC', what: title, where: 'On your Mac', source: SOURCE[agent],
-        action: { label: 'Open your Mac', open: `#/portal?step=${step.id}` },
+        // Home with the portal over it (App.consumeDeepLink reads ?portal=)
+        action: { label: 'Open your Mac', open: `#/mission?portal=${step.id}` },
         dedupeKey: `mac-step:${step.id}`,
       });
       step.alertId = r?.id || null;
@@ -230,18 +234,38 @@ export function stopStepWatch() { if (timer) clearInterval(timer); timer = null;
 export async function raiseSignInStep(url) {
   try {
     const { platformOf, PLATFORMS } = await import('./watchAuth.js');
+    const before = listSteps({ status: 'waiting' }).length;
     const platform = platformOf(url);
     if (!platform) return null;
     const p = PLATFORMS[platform];
     const reel = platform === 'instagram' && /\/(reel|reels|tv)\//i.test(url);
     const video = reel || platform === 'tiktok' || (platform === 'x' && /\/video\//i.test(url));
-    return await raiseStep({
+    const step = await raiseStep({
       kind: 'browser-sign-in', title: `Sign in to ${p.name}`, where: 'In my browser, on your Mac.',
       then: reel ? 'Then I watch the reel' : video ? 'Then I watch it' : 'Then I read it', agent: 'watcher',
       check: { type: 'browser-session', platform }, continueWith: { type: 'link', url },
       dedupeKey: `browser-sign-in:${platform}`,
     });
+    // a NEW step opens Nova's window now, not when he taps Open, so the card's
+    // live picture shows the sign-in waiting for him (mockup 134). Never
+    // awaited: the turn that met the wall does not wait for Chrome.
+    if (step && listSteps({ status: 'waiting' }).length > before && deps.openEagerly) prepareStep(step.id).catch(() => {});
+    return step;
   } catch (e) { warnOnce('signin', `could not raise the sign-in step (${String(e.message).slice(0, 80)})`); return null; }
+}
+
+/** Keep where the step's window is (screen points), so the card's live
+ *  picture and the portal open onto it. */
+export async function setStepFocus(id, { focus = null, screen = null } = {}) {
+  return locked(async () => {
+    const steps = read();
+    const s = steps.find((x) => x.id === id);
+    if (!s) return null;
+    s.focus = focus || null;
+    s.screen = screen || null;
+    await write(steps);
+    return { ...s };
+  });
 }
 
 export async function prepareStep(id) {
@@ -252,6 +276,7 @@ export async function prepareStep(id) {
   if (!impl?.prepare) return { status: 200, step: s, focus: s.focus || null, screen: null };
   try {
     const r = await impl.prepare(s);
-    return { status: 200, step: s, focus: r?.focus || null, screen: r?.screen || null };
+    const kept = r?.focus ? await setStepFocus(s.id, { focus: r.focus, screen: r.screen || null }) : null;
+    return { status: 200, step: kept || s, focus: r?.focus || null, screen: r?.screen || null };
   } catch (e) { return { status: 500, error: String(e.message || 'The window could not be opened.').slice(0, 200) }; }
 }

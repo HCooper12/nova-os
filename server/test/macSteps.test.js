@@ -40,7 +40,8 @@ test('raise creates one step and one alert; the same dedupeKey while waiting ret
   assert.equal(a.id, b.id);
   assert.match(a.id, /^ms_[0-9a-f]{12}$/);
   assert.equal(alerts.length, 1);
-  assert.equal(alerts[0].action.open, `#/portal?step=${a.id}`);
+  // Home with the portal over it: 'mission' is a screen the alert layer accepts
+  assert.equal(alerts[0].action.open, `#/mission?portal=${a.id}`);
   assert.equal(alerts[0].kind, 'mac-step');
   assert.equal(a.alertId, 'al1');
   assert.equal(S.listSteps({ status: 'waiting' }).length, 1);
