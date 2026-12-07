@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const M = await import('../../src/makeupMenu.js');
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
-const MON = new Date(2026, 11, 8, 9, 0); // Monday 8 Dec 2026
+const MON = new Date(2026, 11, 8, 9, 0); // Tuesday 8 Dec 2026
 const pushA = { id: 'a1', forDate: '2026-12-01', sourceRoutineName: 'Push A', sourceRoutineId: 'r-pa', exercises: [{ name: 'Bench' }, { name: 'Dips' }] };
 
 test('the days on offer: today and the next six, never its own date', () => {
