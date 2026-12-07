@@ -4568,13 +4568,34 @@ export default class App extends Component {
     api.recipeProductLink(conn, ps.recipeId, ps.line, productId)
       .then((r) => {
         haptic('commit');
-        const was = r.was ? `Was ${r.was.p} g protein, ${Math.round(r.was.kcal)} kcal. ` : '';
+        // 8 Dec: a product is his for the INGREDIENT, in every recipe and
+        // version; the receipt says where it reached, as the Mac reports it
+        const was = r.was ? ` Was ${r.was.p} g protein, ${Math.round(r.was.kcal)} kcal.` : '';
+        const versions = (r.versions || []).filter((v) => v.altId && v.status === 'move').length;
+        const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+        const here = `Recalculated from your products${versions ? `, with ${plural(versions, 'version')}` : ''}.${was}`;
+        const away = r.jobId ? ` Now updating ${plural((r.others || []).length, 'other recipe')} with ${r.key}.` : '';
         this.setState((s) => ({
           productSheet: null,
-          productReceipt: { id: ps.recipeId, text: `Recalculated from your products. ${was}Saved to the recipe in your vault.`, recordId: r.recordId },
+          productReceipt: { id: ps.recipeId, text: `${here}${away}`, recordId: r.recordId },
           liveRecipes: (s.liveRecipes || []).map((x) => (x.id === ps.recipeId ? { ...x, macros: r.macros } : x)),
         }));
         this.loadRecipeLineProducts(ps.recipeId);
+        const reload = () => api.recipes(conn).then((d) => { if (d?.recipes?.length) this.setState({ liveRecipes: d.recipes }); }).catch(() => {});
+        reload();
+        if (r.jobId) {
+          this.startPoll('productApply', () => api.productApplyJob(conn, r.jobId), {
+            intervalMs: 2000,
+            onReady: (j) => {
+              const n = new Set((j.result?.updated || []).map((u) => u.id)).size;
+              const left = new Set((j.result?.skipped || []).map((x) => x.id)).size;
+              const said = j.result?.stopped ? ' Stopped: the choice was undone.' : ` ${n ? `${plural(n, 'other recipe')} updated` : 'No other recipe needed a change'}${left ? `; ${plural(left, 'recipe')} left as written` : ''}.`;
+              this.setState((s) => (s.productReceipt?.recordId === r.recordId ? { productReceipt: { ...s.productReceipt, text: `${here}${said}` } } : null));
+              reload();
+            },
+            onError: () => {},
+          });
+        }
       })
       .catch((e) => this.patchProductSheet({ busy: false, error: e.message || 'That did not save' }));
   }
@@ -4583,7 +4604,9 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) return;
     this.patchProductSheet({ busy: true, error: null });
-    api.productSave(conn, { name: product.name, per100: product.per100, servingGrams: product.servingGrams ?? null, source })
+    // the label photo it was read from is kept with it (8 Dec)
+    const labelJob = source === 'label' ? this.state.productSheet?.labelJob || null : null;
+    api.productSave(conn, { name: product.name, per100: product.per100, servingGrams: product.servingGrams ?? null, source, labelJob })
       .then((r) => this.useProduct(r.product.id))
       .catch((e) => this.patchProductSheet({ busy: false, error: e.message || 'That did not save' }));
   }
@@ -4595,6 +4618,7 @@ export default class App extends Component {
     try {
       const image = await this.downscaleImageFile(file);
       const { jobId } = await api.productLabel(conn, image);
+      this.patchProductSheet({ labelJob: jobId });
       this.startPoll('productLabel', () => api.productLabelJob(conn, jobId), {
         intervalMs: 1200,
         onReady: (j) => {

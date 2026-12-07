@@ -82,7 +82,7 @@ export function ProductSheet({ s }) {
             <p className="nv-ps-note">Per 100 g, as printed{s.read.question ? `. ${s.read.question}` : ''}. Tap a number to correct it.</p>
             {s.read.meaning && <div className="nv-ps-meaning">{s.read.meaning}</div>}
             <Interactive as="button" type="button" className="nv-ps-primary" onClick={s.busy ? undefined : s.read.use} haptic="commit">{s.busy ? 'Saving…' : 'Use this'}</Interactive>
-            <p className="nv-ps-foot">Kept in your products, so the next recipe with it offers it.</p>
+            <p className="nv-ps-foot">Kept in your products, and used for this in every recipe that has it.</p>
           </>
         )}
 

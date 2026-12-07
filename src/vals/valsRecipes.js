@@ -255,7 +255,9 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
     return {
       key: `${i}-${name}`, line, amount, item, raw: name, dropped, shop, drop,
       product: linked ? linked.product : null,
-      openProduct: live && !activeAlt ? () => app.openProductSheet(id, name) : null,
+      // every version's lines too (8 Dec: his eggs could not be seen or
+      // changed on the four-egg version)
+      openProduct: live ? () => app.openProductSheet(id, name) : null,
       hold: live ? { title: line, items: [
         { label: 'Add just this to the shopping list', run: shop },
         { label: dropped ? 'Keep it in this version' : 'Drop it from this version', run: drop },
