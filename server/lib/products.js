@@ -1,28 +1,49 @@
-// HIS PRODUCTS, IN HIS RECIPES (1 Nov 2026; mockup 109, approved).
+// HIS PRODUCTS, IN HIS RECIPES (1 Nov 2026; mockup 109, approved. 8 Dec 2026:
+// one product per INGREDIENT, across every recipe and every version).
 //
-// His ask: "add the specific product being used as the ingredient, so that
-// Nova can calculate the macronutrients, calories and everything based off
-// the actual brands that I use ... rather than it making assumptions." And
-// the failure behind it: a tweak to 500 g of mince left the numbers where a
-// model guessed them.
+// His ask, 1 Nov: "add the specific product being used as the ingredient, so
+// that Nova can calculate the macronutrients, calories and everything based
+// off the actual brands that I use ... rather than it making assumptions."
+//
+// His ask, 8 Dec: a label he photographs for eggs or sourdough "automatically
+// applies to every version of that ingredient across all of my recipes unless
+// I change it because I use a specific brand or version for a specific meal",
+// so the macros are consistent and accurate. The fault behind it: his
+// four-egg version of Bacon & Fried Eggs showed FEWER calories than the
+// two-egg one. Two causes, both closed here:
+//   - a link was kept per recipe and per line TEXT: "2 egg (90 g)" and
+//     "4 eggs (180 g)" were different lines, so his egg label reached one;
+//   - the calibration (below) scaled every unlinked line, so the eggs a
+//     version added were counted at 60% of their calories, 44% of their fat.
+// Now a product belongs to an INGREDIENT (src/productKey.js ingredientKey):
+// his usual one, used in every recipe (data/ingredient-products.json), or a
+// meal's own (that recipe's `overrides`, which every version of it shares).
 //
 // The split, kept strict (the same one labelMacros.js keeps):
 //   - a MODEL reads a label (scanFood 'label-per100'), and once per recipe
 //     says how many grams each line is ("3 eggs" → 150 g) with a plain food
 //     name a database holds;
-//   - USDA (nutritionFacts.lookupPer100g) gives the estimate for a line he
-//     has not linked, and says so;
-//   - HIS PRODUCT, when a line has one, is the truth for that line;
+//   - USDA (nutritionFacts.lookupPer100g) gives the estimate for a line with
+//     no product of his, and says so;
+//   - HIS PRODUCT, when an ingredient has one, is the truth for that line;
 //   - CODE scales, sums, divides by servings and rounds. No model adds up.
 //
 // Stores (operational, so in data/, never the vault):
-//   data/products.json            his pantry: one entry per product
-//   data/recipe-lines/<id>.json   a recipe's lines: grams, estimate, product
-// The recipe's own **Macros:** line in the vault is rewritten through
-// recipes.editRecipe (it backs up first), and the receipt carries the line it
-// replaced, so Undo puts it back.
+//   data/products.json              his pantry: one entry per product
+//   data/product-photos/<id>.<ext>  the label photo a product was read from
+//   data/ingredient-products.json   his usual product for each ingredient
+//   data/recipe-lines/<id>.json     a recipe's lines (grams, estimate), its
+//                                   calibration, its own products, and
+//                                   `counted`: which product its numbers in
+//                                   the vault count for each ingredient now.
+//                                   Every change moves a recipe from what it
+//                                   counts to what he has chosen, so a recipe
+//                                   Nova never touched still gets his labels.
+// A recipe's **Macros:** lines in the vault (its own and its versions') are
+// rewritten through recipes.editMacrosMany (one backup, one write), and the
+// receipt carries what each one moved by, so Undo puts them back.
 
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, readdir, copyFile, stat, unlink } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -32,13 +53,16 @@ import { boundaryArgs } from './spawnBoundary.js';
 import { modelFor, effortArgs, laneEnabled, laneOffError } from './modelPrefs.js';
 import { parseEnvelope } from './modelSpend.js';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
-import { lineKey, leadingCount } from '../../src/productKey.js';
+import { lineKey, leadingCount, ingredientKey } from '../../src/productKey.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataRoot = () => process.env.NOVA_DATA_DIR || path.join(__dirname, '..', 'data');
 const PANTRY = () => path.join(dataRoot(), 'products.json');
 const LINES_DIR = () => path.join(dataRoot(), 'recipe-lines');
+const LINKS = () => path.join(dataRoot(), 'ingredient-products.json');
+const PHOTOS_DIR = () => path.join(dataRoot(), 'product-photos');
 const CLAUDE_BIN = () => process.env.CLAUDE_BIN || path.join(os.homedir(), '.local/bin/claude');
+const MACROS = ['p', 'c', 'f', 'kcal'];
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const norm = (s) => String(s || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -71,7 +95,7 @@ export function gramsOnLine(line) {
 export function cleanPer100(v) {
   if (!v || typeof v !== 'object') return null;
   const out = {};
-  for (const k of ['p', 'c', 'f', 'kcal']) {
+  for (const k of MACROS) {
     const n = Number(v[k]);
     if (!Number.isFinite(n) || n < 0 || n > (k === 'kcal' ? 950 : 100)) return null;
     out[k] = k === 'kcal' ? Math.round(n) : round1(n);
@@ -86,8 +110,8 @@ export async function listProducts() {
   return Array.isArray(d.products) ? d.products : [];
 }
 
-/** Save (or update by id) a product. { name, per100, source, servingGrams? } */
-export async function saveProduct({ id = null, name, per100, source = 'typed', servingGrams = null } = {}) {
+/** Save (or update by id) a product. { name, per100, source, servingGrams?, photo? } */
+export async function saveProduct({ id = null, name, per100, source = 'typed', servingGrams = null, photo = undefined } = {}) {
   const clean = cleanPer100(per100);
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!n) throw Object.assign(new Error('a product needs a name'), { code: 'product' });
@@ -96,7 +120,8 @@ export async function saveProduct({ id = null, name, per100, source = 'typed', s
   const all = await listProducts();
   const at = new Date().toISOString();
   const i = id ? all.findIndex((p) => p.id === id) : -1;
-  const rec = { id: i >= 0 ? all[i].id : randomUUID().slice(0, 8), name: n, per100: clean, source, servingGrams: Number.isFinite(Number(servingGrams)) && Number(servingGrams) > 0 ? Number(servingGrams) : null, at };
+  const keptPhoto = photo !== undefined ? photo : i >= 0 ? all[i].photo || null : null;
+  const rec = { id: i >= 0 ? all[i].id : randomUUID().slice(0, 8), name: n, per100: clean, source, servingGrams: Number.isFinite(Number(servingGrams)) && Number(servingGrams) > 0 ? Number(servingGrams) : null, at, ...(keptPhoto ? { photo: keptPhoto } : {}) };
   if (i >= 0) all[i] = rec; else all.push(rec);
   await writeJson(PANTRY(), { products: all });
   return rec;
@@ -112,6 +137,65 @@ export function matchProducts(products, line, max = 3) {
     .sort((a, b) => b.score - a.score || (a.p.at < b.p.at ? 1 : -1))
     .slice(0, max)
     .map((x) => x.p);
+}
+
+// ---- the label photo, kept with its product (8 Dec) --------------------------
+// His ask: to see the photo and numbers he gave for an ingredient. The scan
+// deletes its own folder when it finishes, so the photo is copied aside the
+// moment it arrives, and moved to its product when he uses what was read.
+
+const PHOTO_EXT = /^(jpe?g|png|webp|gif)$/;
+const pendingPhoto = (jobId, ext) => path.join(PHOTOS_DIR(), 'pending', `${jobId}.${ext}`);
+
+/** Keep a label photo aside under its scan job id; old ones are cleared. */
+export async function holdLabelPhoto(jobId, imagePath) {
+  const ext = path.extname(imagePath).slice(1).toLowerCase();
+  if (!/^[a-z0-9-]{4,40}$/.test(String(jobId)) || !PHOTO_EXT.test(ext)) return null;
+  const dest = pendingPhoto(jobId, ext);
+  await mkdir(path.dirname(dest), { recursive: true });
+  await copyFile(imagePath, dest);
+  // a photo never used within two days was not wanted
+  const dir = path.dirname(dest);
+  for (const f of await readdir(dir).catch(() => [])) {
+    const st = await stat(path.join(dir, f)).catch(() => null);
+    if (st && Date.now() - st.mtimeMs > 2 * 86400000) await unlink(path.join(dir, f)).catch(() => {});
+  }
+  return dest;
+}
+
+/** The held photo filed under its scan's job id instead of the hold id. */
+export async function renameHeldPhoto(holdId, jobId) {
+  const dir = path.join(PHOTOS_DIR(), 'pending');
+  const held = (await readdir(dir).catch(() => [])).find((f) => f.startsWith(`${holdId}.`));
+  if (!held || !/^[a-z0-9-]{4,40}$/.test(String(jobId))) return null;
+  const dest = path.join(dir, `${jobId}${path.extname(held)}`);
+  await rename(path.join(dir, held), dest);
+  return dest;
+}
+
+/** Move a held label photo to its product, and record it there. */
+export async function attachLabelPhoto(productId, jobId) {
+  if (!/^[a-z0-9-]{4,40}$/.test(String(jobId))) return null;
+  const dir = path.join(PHOTOS_DIR(), 'pending');
+  const held = (await readdir(dir).catch(() => [])).find((f) => f.startsWith(`${jobId}.`));
+  if (!held) return null;
+  const all = await listProducts();
+  const p = all.find((x) => x.id === productId);
+  if (!p) return null;
+  const file = `${productId}${path.extname(held)}`;
+  await mkdir(PHOTOS_DIR(), { recursive: true });
+  await rename(path.join(dir, held), path.join(PHOTOS_DIR(), file));
+  p.photo = file;
+  await writeJson(PANTRY(), { products: all });
+  return p;
+}
+
+/** The file of a product's label photo, or null. */
+export async function productPhotoFile(productId) {
+  const p = (await listProducts()).find((x) => x.id === productId);
+  if (!p?.photo || !/^[a-z0-9-]+\.(jpe?g|png|webp|gif)$/i.test(p.photo)) return null;
+  const file = path.join(PHOTOS_DIR(), p.photo);
+  return (await stat(file).catch(() => null)) ? file : null;
 }
 
 // ---- search: Open Food Facts, Australian products ----------------------------
@@ -135,7 +219,22 @@ export async function searchProducts(q, { fetchImpl = fetch } = {}) {
   } catch { return []; }
 }
 
-// ---- a recipe's lines --------------------------------------------------------
+// ---- a recipe's versions and lines -------------------------------------------
+
+const GROUP = /^(?:—\s*.+?\s*—|\*\*.+:\*\*)$/;
+const textOf = (i) => (typeof i === 'string' ? i : (i?.qty ? `${i.qty} ${i.name}` : i?.name));
+const linesOf = (ingredients) => (ingredients || [])
+  .filter((i) => i && !(typeof i === 'object' && i.group))
+  .map((i) => String(textOf(i) || '').trim())
+  .filter((t) => t && !GROUP.test(t));
+
+/** The recipe and each of its versions, as ingredient line texts. Pure. */
+export function versionsOf(recipe) {
+  return [
+    { altId: null, label: recipe.versionLabel || null, macros: recipe.macros || null, texts: linesOf(recipe.ingredients) },
+    ...(recipe.alternates || []).map((a) => ({ altId: a.id, label: a.label, macros: a.macros || null, texts: linesOf(a.ingredients) })),
+  ];
+}
 
 const linesFile = (id) => {
   if (!/^[a-z0-9-]{1,120}$/.test(String(id))) throw Object.assign(new Error('not a recipe id'), { code: 'recipe' });
@@ -145,6 +244,67 @@ export async function readLines(recipeId) {
   const d = await readJson(linesFile(recipeId), { lines: {} });
   return d && typeof d.lines === 'object' ? d : { lines: {} };
 }
+
+// ---- his usual product for each ingredient -----------------------------------
+
+// The links before 8 Dec lived on one recipe's lines. Moved once: the newest
+// product he chose for an ingredient becomes his usual one, and a recipe that
+// had chosen another keeps it as its own. A copy of every file is kept first.
+let migrating = null;
+export function _resetLinksForTest() { migrating = null; }
+function migrateLegacy() {
+  if (!migrating) migrating = doMigrate().catch((e) => { migrating = null; throw e; });
+  return migrating;
+}
+async function doMigrate() {
+  const files = (await readdir(LINES_DIR()).catch(() => [])).filter((f) => f.endsWith('.json'));
+  const stores = [];
+  for (const f of files) {
+    const s = await readJson(path.join(LINES_DIR(), f), null);
+    if (s?.lines && Object.values(s.lines).some((l) => l?.productId)) stores.push({ f, s });
+  }
+  if (!stores.length) return;
+  const at = new Map((await listProducts()).map((p) => [p.id, p.at || '']));
+  const d = await readJson(LINKS(), { links: {} });
+  const links = d && typeof d.links === 'object' && d.links ? { ...d.links } : {};
+  const legacy = [];
+  for (const { s } of stores) for (const l of Object.values(s.lines)) if (l?.productId) legacy.push({ key: ingredientKey(l.text), productId: l.productId, at: at.get(l.productId) || s.at || '' });
+  legacy.sort((a, b) => (a.at < b.at ? 1 : -1));
+  for (const x of legacy) if (!links[x.key]) links[x.key] = { productId: x.productId, at: x.at || new Date().toISOString() };
+  await writeJson(path.join(dataRoot(), 'backups', `recipe-lines-before-ingredients-${Date.now()}.json`), { stores, links: d });
+  await writeJson(LINKS(), { links });
+  for (const { f, s } of stores) {
+    s.overrides = { ...(s.overrides || {}) };
+    s.counted = { ...(s.counted || {}) };
+    for (const l of Object.values(s.lines)) {
+      if (!l?.productId) continue;
+      const key = ingredientKey(l.text);
+      s.counted[key] = l.productId;
+      if (links[key]?.productId !== l.productId && !s.overrides[key]) s.overrides[key] = { productId: l.productId, at: s.at || null };
+      delete l.productId;
+    }
+    // Nova had written this recipe's numbers from its lines
+    s.wrote = true;
+    await writeJson(path.join(LINES_DIR(), f), s);
+  }
+}
+
+export async function readLinks() {
+  await migrateLegacy();
+  const d = await readJson(LINKS(), { links: {} });
+  return d && typeof d.links === 'object' && d.links ? d.links : {};
+}
+async function writeLinks(links) { await writeJson(LINKS(), { links }); }
+
+/** Which product prices an ingredient in this recipe, and why. Pure. */
+export function productFor(key, store, links) {
+  const o = store?.overrides?.[key];
+  if (o) return { productId: o.productId || null, scope: 'meal' };
+  const l = links?.[key];
+  return l?.productId ? { productId: l.productId, scope: 'all' } : null;
+}
+
+// ---- the breakdown -------------------------------------------------------------
 
 let deps = null;
 export function _setProductDepsForTest(d) { deps = d || null; }
@@ -187,13 +347,15 @@ const lookup = async (food) => {
 };
 
 /**
- * Every line of the recipe with its grams and an estimate, breaking down only
- * the lines not seen before. Returns the stored { lines } map.
+ * Every line with its grams and an estimate, breaking down only the lines not
+ * seen before. `texts` defaults to the recipe's own lines; a version passes
+ * its own with reference:false, so it never sets the recipe's calibration.
  */
-export async function ensureLines(recipe) {
+export async function ensureLines(recipe, { reference = true, texts = null } = {}) {
   const store = await readLines(recipe.id);
-  const texts = recipe.ingredients.filter((i) => !i.group).map((i) => (i.qty ? `${i.qty} ${i.name}` : i.name));
-  const missing = texts.filter((t) => !store.lines[lineKey(t)]?.estimate);
+  const all = texts || versionsOf(recipe)[0].texts;
+  const missing = [...new Set(all.filter((t) => !store.lines[lineKey(t)]?.estimate))];
+  let changed = false;
   if (missing.length) {
     const parsed = await runBreakdown(breakdownPrompt(recipe, missing));
     const got = Array.isArray(parsed?.lines) ? parsed.lines : [];
@@ -209,108 +371,391 @@ export async function ensureLines(recipe) {
       store.lines[lineKey(t)] = { ...prev, text: t, grams, count: gramsOnLine(t) == null ? leadingCount(t) : null, food: g.food || null, estimate: est };
     }
     store.at = new Date().toISOString();
+    changed = true;
   }
   // THE RECIPE'S OWN NUMBERS ARE THE REFERENCE (1 Nov 2026, the first real
   // run: linking one lean mince took the muffin from 421 to 465 kcal, because
-  // the other ten lines were re-estimated from US data). Taken once, before
-  // any product is linked: the estimates of the lines that are not his are
-  // scaled so that, with nothing linked, the recipe says exactly what it said.
-  // Linking a product then changes only its own share; all lines his = exact.
-  if (!store.calibration && recipe.macros && !Object.values(store.lines).some((l) => l.productId)) {
-    const est = computeRecipe(recipe, store, [], { calibration: null });
-    if (!est.unresolved.length) {
-      const n = Number(recipe.servings) > 0 ? Number(recipe.servings) : 1;
-      store.calibration = {};
-      for (const k of ['p', 'c', 'f', 'kcal']) {
-        const raw = est.raw[k];
-        const want = Number(recipe.macros[k]) * n;
-        store.calibration[k] = raw > 0 && Number.isFinite(want) ? want / raw : 1;
+  // the other ten lines were re-estimated from US data). Taken once, from the
+  // recipe itself, before Nova has written any of its numbers: the estimates
+  // of its lines are scaled so that, with no product of his, the recipe says
+  // exactly what it said. It applies to THOSE ingredients only (8 Dec: it had
+  // shrunk the two eggs a version added along with them).
+  if (reference) {
+    const refKeys = [...new Set(versionsOf(recipe)[0].texts.map(ingredientKey))];
+    if (!store.calibration && !store.wrote && recipe.macros) {
+      const est = computeRecipe(recipe, { ...store, overrides: {} }, [], { links: {}, calibration: null, calibratedKeys: null });
+      if (!est.unresolved.length) {
+        const n = Number(recipe.servings) > 0 ? Number(recipe.servings) : 1;
+        store.calibration = {};
+        for (const k of MACROS) {
+          const raw = est.raw[k];
+          const want = Number(recipe.macros[k]) * n;
+          store.calibration[k] = raw > 0 && Number.isFinite(want) ? want / raw : 1;
+        }
+        store.calibratedKeys = refKeys;
+        changed = true;
       }
+    } else if (store.calibration && !store.calibratedKeys) {
+      store.calibratedKeys = refKeys;
+      changed = true;
     }
   }
-  if (missing.length || store.calibration) await writeJson(linesFile(recipe.id), store);
+  if (changed) await writeJson(linesFile(recipe.id), store);
   return store;
 }
 
+/** The recipe and every version broken down; the recipe's own lines first. */
+export async function ensureAll(recipe) {
+  await ensureLines(recipe);
+  let store = null;
+  for (const v of versionsOf(recipe).slice(1)) store = await ensureLines(recipe, { reference: false, texts: v.texts });
+  return store || readLines(recipe.id);
+}
+
 /**
- * The recipe's macros per serving, from its lines: his product where linked,
- * the estimate otherwise. Pure. → { perServing, linked, total, unresolved:[] }
+ * The macros per serving, from the lines: his product where the ingredient has
+ * one, the estimate otherwise (calibrated only for the ingredients the
+ * calibration was taken from). Pure.
+ * → { perServing, exact, linked, total, unresolved:[], rows, raw }
  */
-export function computeRecipe(recipe, store, products, { calibration = store.calibration || null } = {}) {
+export function computeRecipe(recipe, store, products, { links = {}, resolve = null, calibration = store.calibration || null, calibratedKeys = store.calibratedKeys || null, texts = null } = {}) {
   const byId = new Map((products || []).map((p) => [p.id, p]));
-  const texts = recipe.ingredients.filter((i) => !i.group).map((i) => (i.qty ? `${i.qty} ${i.name}` : i.name));
+  const lines = texts || versionsOf(recipe)[0].texts;
+  const n = Number(recipe.servings) > 0 ? Number(recipe.servings) : 1;
   const sum = { p: 0, c: 0, f: 0, kcal: 0 };
   const raw = { p: 0, c: 0, f: 0, kcal: 0 };
   let linked = 0;
   const unresolved = [];
-  const rows = texts.map((t) => {
-    const s = store.lines[lineKey(t)] || {};
-    const product = s.productId ? byId.get(s.productId) : null;
+  const rows = lines.map((t) => {
+    const s = store.lines?.[lineKey(t)] || {};
+    const key = ingredientKey(t);
+    const src = resolve ? { productId: resolve(key), scope: null } : productFor(key, store, links);
+    const product = src?.productId ? byId.get(src.productId) || null : null;
+    const named = product ? { id: product.id, name: product.name } : null;
     // the weight: on the line itself, else the breakdown's, moved with the count
     const nowCount = leadingCount(t);
     const grams = gramsOnLine(t) ?? (s.grams > 0 && s.count && nowCount ? s.grams * (nowCount / s.count) : s.grams);
     const per100 = product ? product.per100 : s.estimate?.per100;
-    if (!per100 || !(grams > 0)) { unresolved.push(t); return { text: t, product: product?.name || null }; }
+    if (!per100 || !(grams > 0)) { unresolved.push(t); return { text: t, key, product: named, scope: src?.scope || null }; }
     if (product) linked += 1;
-    const k = grams / 100;
-    for (const key of ['p', 'c', 'f', 'kcal']) {
-      const v = per100[key] * k;
-      raw[key] += v;
-      sum[key] += product ? v : v * (calibration?.[key] ?? 1);
+    const calibrate = !product && calibration && (!calibratedKeys || calibratedKeys.includes(key));
+    const share = {};
+    for (const m of MACROS) {
+      const v = per100[m] * (grams / 100);
+      raw[m] += v;
+      const counted = calibrate ? v * (calibration[m] ?? 1) : v;
+      sum[m] += counted;
+      share[m] = counted / n;
     }
-    return { text: t, grams, product: product?.name || null };
+    return { text: t, key, grams, product: named, scope: src?.scope || null, per100, from: product ? 'product' : 'estimate', estimate: s.estimate?.source || null, perServing: share };
   });
-  const n = Number(recipe.servings) > 0 ? Number(recipe.servings) : 1;
-  const perServing = { p: Math.round(sum.p / n), c: Math.round(sum.c / n), f: Math.round(sum.f / n), kcal: Math.round(sum.kcal / n) };
-  return { perServing, linked, total: texts.length, unresolved, rows, raw };
+  const exact = { p: sum.p / n, c: sum.c / n, f: sum.f / n, kcal: sum.kcal / n };
+  const perServing = { p: Math.round(exact.p), c: Math.round(exact.c), f: Math.round(exact.f), kcal: Math.round(exact.kcal) };
+  return { perServing, exact, linked, total: lines.length, unresolved, rows, raw };
 }
 
-/** The line state the page draws: which lines carry his product, by line text. */
-export async function lineState(recipe) {
-  const store = await readLines(recipe.id);
-  const products = await listProducts();
-  const byId = new Map(products.map((p) => [p.id, p]));
+// ---- what a change moves ---------------------------------------------------------
+
+// A version is moved only when it is the recipe with some of its lines
+// changed (the four-egg version keeps the bread and bacon as they were). A
+// version with every line as the recipe's, or all scaled by one number, is
+// the same food portioned another way ("Portioned into 7 serves", "Original"
+// for the whole tray), and nothing written there says how many serves; its
+// numbers are left as written.
+// → null when it is a tweak Nova can move, else why its numbers stay
+function notATweak(mainRows, rows) {
+  const grams = (rs) => { const m = new Map(); for (const r of rs) if (r.grams > 0) m.set(r.key, (m.get(r.key) || 0) + r.grams); return m; };
+  const a = grams(mainRows);
+  const ratios = [...grams(rows).entries()].map(([k, g]) => (a.get(k) ? g / a.get(k) : null));
+  const kept = ratios.some((r) => r != null && Math.abs(r - 1) < 0.01);
+  const changed = ratios.some((r) => r == null || Math.abs(r - 1) >= 0.01) || a.size !== ratios.length;
+  if (kept && changed) return null;
+  if (!changed) return 'it is the recipe portioned another way, so its numbers stay as written';
+  return 'none of its lines is the recipe\'s at the same amount, so Nova cannot tell what portion its numbers are for';
+}
+// With no serves written, Nova divides by one. If the recipe's numbers are
+// then less than half, or more than double, what its lines add up to, its
+// numbers are for some portion Nova cannot see (the biscoff slice: 175 kcal
+// a serve against a whole tray of lines), and moving them would be a guess.
+const SANE = (recipe, c) => Number(recipe.servings) > 0 || !c || (c.kcal >= 0.5 && c.kcal <= 2);
+const roundLike = (was, v) => (Number.isInteger(Number(was)) ? Math.round(v) : round1(v));
+
+/** What the recipe's numbers count for each ingredient, as a resolver. */
+const countedOf = (store) => (key) => store.counted?.[key] || null;
+/** His choice now for each ingredient of the recipe (null: the estimate). */
+export function choiceOf(recipe, store, links) {
   const out = {};
-  for (const [k, v] of Object.entries(store.lines)) if (v.productId && byId.has(v.productId)) out[k] = { productId: v.productId, product: byId.get(v.productId).name };
+  for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
+    const key = ingredientKey(t);
+    out[key] = productFor(key, store, links)?.productId || null;
+  }
   return out;
 }
-export { lineKey };
 
 /**
- * Link (or unlink, productId null) his product to one line, recompute, and
- * write the recipe's macros. Returns { macros, was, linked, total, unresolved, undo }.
- * Refuses to write when a line could not be resolved: the number would be short.
+ * Each version of one recipe moved from what its numbers count (store.counted)
+ * to his choice now (links, and the recipe's own). Pure. Each version: status
+ * 'move' (with `delta`, per serving, applied to what the file says), 'same',
+ * or 'skip' with why. full: a version Nova itself computed is recomputed
+ * outright (the repair of what the old calibration got wrong), never the
+ * recipe's own numbers.
  */
-export async function linkProduct(vaultPath, recipeId, lineText, productId) {
-  const { loadRecipeData, editRecipe } = deps?.recipes || await import('./recipes.js');
+export function planRecipe(recipe, store, products, links, { full = false } = {}) {
+  const versions = versionsOf(recipe);
+  const calib = store.calibration || null;
+  const mainAfter = computeRecipe(recipe, store, products, { links, texts: versions[0].texts });
+  const out = [];
+  for (const v of versions) {
+    const base = { altId: v.altId, label: v.label, was: v.macros };
+    if (!v.macros) { out.push({ ...base, status: 'skip', why: 'its macros are not set yet' }); continue; }
+    if (!calib && !store.wrote) { out.push({ ...base, status: 'skip', why: 'Nova could not account for its numbers from its lines' }); continue; }
+    if (!SANE(recipe, calib)) { out.push({ ...base, status: 'skip', why: 'its numbers and its lines are too far apart for Nova to move them' }); continue; }
+    const a = v.altId ? computeRecipe(recipe, store, products, { links, texts: v.texts }) : mainAfter;
+    if (a.unresolved.length) { out.push({ ...base, status: 'skip', why: `Nova could not work out ${a.unresolved.slice(0, 2).join('; ')}` }); continue; }
+    const notTweak = v.altId ? notATweak(mainAfter.rows, a.rows) : null;
+    if (notTweak) { out.push({ ...base, status: 'skip', why: notTweak }); continue; }
+    let delta;
+    if (full && v.altId) {
+      delta = Object.fromEntries(MACROS.map((k) => [k, a.exact[k] - Number(v.macros[k])]));
+    } else {
+      const b = computeRecipe(recipe, store, products, { resolve: countedOf(store), texts: v.texts });
+      if (b.unresolved.length) { out.push({ ...base, status: 'skip', why: `Nova could not work out ${b.unresolved.slice(0, 2).join('; ')}` }); continue; }
+      delta = Object.fromEntries(MACROS.map((k) => [k, a.exact[k] - b.exact[k]]));
+    }
+    const now = Object.fromEntries(MACROS.map((k) => [k, roundLike(v.macros[k], Number(v.macros[k]) + delta[k])]));
+    const same = MACROS.every((k) => Number(now[k]) === Number(v.macros[k]));
+    out.push({ ...base, status: same ? 'same' : 'move', delta, now });
+  }
+  return out;
+}
+
+// the edits for the vault: a MOVE (delta), applied to what the file says when
+// it is written, so two changes close together both land; the repair sets
+// numbers outright (macros)
+const editsOf = (recipeId, plan, { full = false } = {}) => plan.filter((x) => x.status === 'move')
+  .map((x) => (full && x.altId ? { id: recipeId, altId: x.altId, macros: x.now, label: x.label } : { id: recipeId, altId: x.altId, delta: x.delta, label: x.label }));
+
+/** Write the edits in one go. → what each version was and now is. */
+async function writeVersions(vaultPath, edits) {
+  if (!edits.length) return [];
+  const { editMacrosMany } = deps?.recipes || await import('./recipes.js');
+  const r = await editMacrosMany(vaultPath, edits.map(({ id, altId, macros, delta }) => (delta ? { id, altId, delta } : { id, altId, macros })));
+  const applied = r?.applied || [];
+  return edits.map((e) => {
+    const a = applied.find((x) => x.id === e.id && (x.altId || null) === (e.altId || null)) || {};
+    return { ...e, was: a.was || null, now: a.now || e.macros || null };
+  });
+}
+// what Undo keeps of an edit: the move to take back, or the numbers to restore
+const undoOf = (e) => (e.delta ? { id: e.id, altId: e.altId, delta: e.delta, was: e.was, now: e.now } : { id: e.id, altId: e.altId, was: e.was, now: e.now });
+
+// ---- the page --------------------------------------------------------------------
+
+/** Each line of the recipe and its versions with his product on it, by line key. */
+export async function lineState(recipe) {
+  const store = await readLines(recipe.id);
+  const links = await readLinks();
+  const byId = new Map((await listProducts()).map((p) => [p.id, p]));
+  const out = {};
+  for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
+    const key = ingredientKey(t);
+    const src = productFor(key, store, links);
+    const p = src?.productId ? byId.get(src.productId) : null;
+    if (p) out[lineKey(t)] = { productId: p.id, product: p.name, scope: src.scope, ingredient: key, per100: p.per100, source: p.source, photo: !!p.photo };
+  }
+  return out;
+}
+export { lineKey, ingredientKey };
+
+// ---- choosing a product --------------------------------------------------------------
+
+// A recipe written: its numbers now count his choice, but only when the
+// recipe's own numbers moved with it (a recipe Nova could not move still
+// counts what it counted, and is tried again the next time)
+function settle(store, recipe, links, plan) {
+  const main = plan.find((x) => !x.altId);
+  if (!main || !['move', 'same'].includes(main.status)) return store;
+  return { ...store, counted: choiceOf(recipe, store, links), wrote: true };
+}
+
+/**
+ * His product for an ingredient. scope 'all' (his usual, in every recipe;
+ * productId null takes it away everywhere), 'meal' (this recipe and its
+ * versions only), or 'usual' (this recipe back to his usual one). This
+ * recipe is recomputed and written now; `others` are the recipes his usual
+ * one reaches, for applyElsewhere. Refuses, writing nothing, when this
+ * recipe's own lines cannot be worked out.
+ */
+export async function setIngredientProduct(vaultPath, { recipeId, line, productId = null, scope = 'all' }) {
+  const { loadRecipeData } = deps?.recipes || await import('./recipes.js');
   const { recipes } = await loadRecipeData(vaultPath);
   const recipe = recipes.find((r) => r.id === recipeId);
   if (!recipe) throw Object.assign(new Error('recipe not found'), { code: 'recipe' });
-  const texts = recipe.ingredients.filter((i) => !i.group).map((i) => (i.qty ? `${i.qty} ${i.name}` : i.name));
-  const text = texts.find((t) => lineKey(t) === lineKey(lineText));
+  const all = versionsOf(recipe).flatMap((v) => v.texts);
+  const text = all.find((t) => lineKey(t) === lineKey(line)) || all.find((t) => ingredientKey(t) === ingredientKey(line));
   if (!text) throw Object.assign(new Error('that line is not in the recipe'), { code: 'recipe' });
+  if (!['all', 'meal', 'usual'].includes(scope)) scope = 'all';
+  const key = ingredientKey(text);
+  const wasMacros = recipe.macros ? { ...recipe.macros } : null;
   const products = await listProducts();
   if (productId && !products.some((p) => p.id === productId)) throw Object.assign(new Error('no such product'), { code: 'product' });
-  const store = await ensureLines(recipe);
-  const before = store.lines[lineKey(text)]?.productId || null;
-  store.lines[lineKey(text)] = { ...store.lines[lineKey(text)], productId: productId || null };
-  const out = computeRecipe(recipe, store, products);
-  if (out.unresolved.length) {
-    throw Object.assign(new Error(`Nova could not work out ${out.unresolved.length === 1 ? 'a line' : `${out.unresolved.length} lines`} (${out.unresolved.slice(0, 2).join('; ')}), so the numbers were left as they are`), { code: 'unresolved' });
+
+  const linksBefore = await readLinks();
+  const store = await ensureAll(recipe);
+  const links = { ...linksBefore };
+  const chosen = { ...store, overrides: { ...(store.overrides || {}) } };
+  const at = new Date().toISOString();
+  if (scope === 'all') {
+    if (productId) links[key] = { productId, at }; else delete links[key];
+    delete chosen.overrides[key];
+  } else if (scope === 'meal') {
+    chosen.overrides[key] = { productId: productId || null, at };
+  } else {
+    delete chosen.overrides[key];
   }
-  await writeJson(linesFile(recipe.id), store);
-  const was = recipe.macros || null;
-  await editRecipe(vaultPath, recipe.id, { macros: out.perServing });
-  return { macros: out.perServing, was, linked: out.linked, total: out.total, undo: { route: 'recipe-products', recipeId: recipe.id, line: text, productId: before, macros: was } };
+  const own = computeRecipe(recipe, chosen, products, { links });
+  if (own.unresolved.length) {
+    throw Object.assign(new Error(`Nova could not work out ${own.unresolved.length === 1 ? 'a line' : `${own.unresolved.length} lines`} (${own.unresolved.slice(0, 2).join('; ')}), so the numbers were left as they are`), { code: 'unresolved' });
+  }
+  const plan = planRecipe(recipe, chosen, products, links);
+  const edits = editsOf(recipe.id, plan);
+  if (scope === 'all') await writeLinks(links);
+  await writeJson(linesFile(recipe.id), settle(chosen, recipe, links, plan));
+  const done = await writeVersions(vaultPath, edits);
+
+  const mainDone = done.find((e) => !e.altId);
+  const others = scope !== 'all' ? [] : recipes
+    .filter((r) => r.id !== recipe.id && versionsOf(r).some((v) => v.texts.some((t) => ingredientKey(t) === key)))
+    .map((r) => r.id);
+  return {
+    key, scope,
+    macros: mainDone?.now || wasMacros,
+    was: wasMacros,
+    linked: own.linked, total: own.total,
+    versions: plan.map(({ altId, label, status, was, now, why }) => ({ altId, label, status, was, now: now || null, why: why || null })),
+    others,
+    undo: {
+      route: 'recipe-products', v: 2, key,
+      links: scope === 'all' ? { [key]: linksBefore[key] || null } : null,
+      overrides: { [recipe.id]: store.overrides?.[key] || null },
+      counted: { [recipe.id]: store.counted || {} },
+      edits: done.map(undoOf),
+    },
+  };
 }
 
-/** The undo: the line's previous product back, and the macros it replaced. */
+/** The old name: his product on one line becomes his usual one for it. */
+export async function linkProduct(vaultPath, recipeId, lineText, productId) {
+  return setIngredientProduct(vaultPath, { recipeId, line: lineText, productId, scope: 'all' });
+}
+
+/**
+ * His choices carried to every recipe with one of these ingredients that does
+ * not count them yet (a meal with its own keeps it). Slow: a recipe Nova has
+ * never broken down asks the model once. Every recipe is written in ONE
+ * edit; `stillWanted` is asked just before, so an Undo meanwhile stops it.
+ * → { updated:[{id, altId, name, label, was, now}], skipped:[{id, name, why}], undo }
+ */
+export async function applyElsewhere(vaultPath, { keys, recipeIds = null, stillWanted = async () => true, onStage = () => {} }) {
+  const { loadRecipeData } = deps?.recipes || await import('./recipes.js');
+  const { recipes } = await loadRecipeData(vaultPath);
+  const products = await listProducts();
+  const links = await readLinks();
+  const want = new Set(keys || []);
+  const hasKey = (r) => versionsOf(r).some((v) => v.texts.some((t) => want.has(ingredientKey(t))));
+  const targets = recipes.filter((r) => (recipeIds ? recipeIds.includes(r.id) : true) && hasKey(r));
+  const edits = [];
+  const skipped = [];
+  const settled = [];
+  const counted = {};
+  let i = 0;
+  for (const recipe of targets) {
+    i += 1;
+    onStage(`Working out ${recipe.name} (${i} of ${targets.length})`);
+    let store;
+    try { store = await ensureAll(recipe); } catch (e) { skipped.push({ id: recipe.id, name: recipe.name, why: `Nova could not break it down (${e.message})` }); continue; }
+    const plan = planRecipe(recipe, store, products, links);
+    for (const x of plan) {
+      const v = versionsOf(recipe).find((y) => y.altId === x.altId);
+      if (x.status === 'skip' && v?.texts.some((t) => want.has(ingredientKey(t)))) skipped.push({ id: recipe.id, name: recipe.name, label: x.label, why: x.why });
+    }
+    const mine = editsOf(recipe.id, plan).map((e) => ({ ...e, name: recipe.name }));
+    const next = settle(store, recipe, links, plan);
+    if (mine.length || next !== store) { edits.push(...mine); settled.push({ id: recipe.id, store: next }); counted[recipe.id] = store.counted || {}; }
+  }
+  if (!(await stillWanted())) return { updated: [], skipped, stopped: true, undo: [] };
+  const done = await writeVersions(vaultPath, edits);
+  for (const { id, store } of settled) await writeJson(linesFile(id), store);
+  return { updated: done, skipped, undo: done.map(undoOf), counted };
+}
+
+/**
+ * The versions Nova computed with the old calibration, worked out again from
+ * their lines (8 Dec: the four-egg version at 444 kcal against the two-egg
+ * one at 471). Only recipes Nova had broken down, only tweaks, never the
+ * recipe's own numbers. One edit; `write: false` only says what would change.
+ */
+export async function repairVersions(vaultPath, { write = true } = {}) {
+  const { loadRecipeData } = deps?.recipes || await import('./recipes.js');
+  const { recipes } = await loadRecipeData(vaultPath);
+  const products = await listProducts();
+  const links = await readLinks();
+  const files = new Set((await readdir(LINES_DIR()).catch(() => [])).map((f) => f.replace(/\.json$/, '')));
+  const edits = [];
+  const skipped = [];
+  for (const recipe of recipes) {
+    if (!files.has(recipe.id) || !(recipe.alternates || []).length) continue;
+    const store = await ensureAll(recipe);
+    // the recipe's own numbers must already count his choices: the versions
+    // are worked out against the same products
+    const plan = planRecipe(recipe, { ...store, counted: choiceOf(recipe, store, links) }, products, links, { full: true });
+    for (const x of plan) if (x.altId && x.status === 'skip') skipped.push({ id: recipe.id, name: recipe.name, label: x.label, why: x.why });
+    const mine = editsOf(recipe.id, plan, { full: true }).filter((e) => e.altId);
+    for (const e of mine) { const x = plan.find((y) => y.altId === e.altId); edits.push({ ...e, name: recipe.name, was: x.was, now: x.now }); }
+  }
+  if (!write) return { edits, skipped };
+  const done = await writeVersions(vaultPath, edits);
+  return { edits: done, skipped, undo: done.map(undoOf) };
+}
+
+// ---- undo -----------------------------------------------------------------------------
+
+/** Undo: the product choice as it was, and every Macros line it moved, back. */
 export async function undoLink(vaultPath, undo) {
+  if (undo?.v === 2) {
+    if (undo.links) {
+      const links = await readLinks();
+      for (const [k, v] of Object.entries(undo.links)) { if (v) links[k] = v; else delete links[k]; }
+      await writeLinks(links);
+    }
+    const ids = new Set([...Object.keys(undo.overrides || {}), ...Object.keys(undo.counted || {})]);
+    for (const id of ids) {
+      const s = await readLines(id);
+      if (undo.key && id in (undo.overrides || {})) {
+        const o = undo.overrides[id];
+        s.overrides = { ...(s.overrides || {}) };
+        if (o) s.overrides[undo.key] = o; else delete s.overrides[undo.key];
+      }
+      if (undo.counted && id in undo.counted) s.counted = undo.counted[id] || {};
+      await writeJson(linesFile(id), s);
+    }
+    const back = (undo.edits || []).filter((e) => e.delta || e.was)
+      .map((e) => (e.delta ? { id: e.id, altId: e.altId, delta: Object.fromEntries(MACROS.map((k) => [k, -Number(e.delta[k] || 0)])) } : { id: e.id, altId: e.altId, macros: e.was }));
+    await writeVersions(vaultPath, back);
+    const first = (undo.edits || []).find((e) => !e.altId) || (undo.edits || [])[0];
+    return back.length
+      ? `${back.length === 1 ? 'the numbers are' : `${back.length} sets of numbers are`} back to what they were${first?.was ? ` (${first.was.p} g protein, ${first.was.kcal} kcal)` : ''}`
+      : 'your product choice is back to what it was';
+  }
+  // a receipt from before 8 Dec: one recipe, one line
   const { editRecipe } = deps?.recipes || await import('./recipes.js');
-  const store = await readLines(undo.recipeId);
-  const k = lineKey(undo.line);
-  if (store.lines[k]) store.lines[k] = { ...store.lines[k], productId: undo.productId || null };
-  await writeJson(linesFile(undo.recipeId), store);
+  const links = await readLinks();
+  const key = ingredientKey(undo.line);
+  const s = await readLines(undo.recipeId);
+  s.overrides = { ...(s.overrides || {}) };
+  if ((undo.productId || null) === (links[key]?.productId || null)) delete s.overrides[key];
+  else s.overrides[key] = { productId: undo.productId || null, at: new Date().toISOString() };
+  await writeJson(linesFile(undo.recipeId), s);
   if (undo.macros) await editRecipe(vaultPath, undo.recipeId, { macros: undo.macros });
   return `the recipe's numbers are back to ${undo.macros ? `${undo.macros.p} g protein, ${undo.macros.kcal} kcal` : 'what they were'}`;
 }

@@ -145,12 +145,15 @@ export function startTweak(recipe, request, prior = null, imagePaths = [], workD
 
 async function computedMacros(recipe, ingredients) {
   if (!Array.isArray(ingredients) || !ingredients.length) return null;
-  const { ensureLines, computeRecipe, listProducts } = await import('./products.js');
-  // the reference is the recipe as it stands, taken before the proposal is read
+  const { ensureLines, computeRecipe, listProducts, readLinks } = await import('./products.js');
+  // the reference is the recipe as it stands, taken before the proposal is
+  // read; the proposal never sets it (8 Dec: a version's own lines had been
+  // scaled by the recipe's calibration, so its extra eggs barely counted)
   await ensureLines(recipe);
-  const proposed = { ...recipe, ingredients: ingredients.map((name) => ({ qty: '', name })) };
-  const store = await ensureLines(proposed);
-  const out = computeRecipe(proposed, store, await listProducts());
+  const texts = ingredients.map((name) => String(name || '').trim()).filter(Boolean);
+  const store = await ensureLines(recipe, { reference: false, texts });
+  // his usual products and this meal's own, by ingredient, as everywhere else
+  const out = computeRecipe(recipe, store, await listProducts(), { links: await readLinks(), texts });
   return out.unresolved.length ? null : out.perServing;
 }
 

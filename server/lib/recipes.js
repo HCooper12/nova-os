@@ -1158,6 +1158,76 @@ export function editRecipeInRaw(raw, id, rawEdit, altId = null) {
 
 let editRecipeLock = Promise.resolve();
 
+// MANY MACRO LINES AT ONCE (8 Dec 2026). His egg label applied to every
+// recipe with eggs rewrites twenty-odd Macros lines; one editRecipe each
+// would take twenty backups, and the folder keeps only the newest twenty,
+// so his whole backup history would go in one tap. One read, every edit,
+// one backup, one write. edits: [{ id, altId|null, macros }] sets numbers;
+// [{ id, altId|null, delta }] moves what the file says NOW by that much (so
+// two changes made close together both land, whichever writes second).
+// Every edit must read back exactly, and nothing else in the collection may
+// move. → { written, applied: [{ id, altId, was, now }] }
+export async function editMacrosMany(vaultPath, edits) {
+  const run = editRecipeLock.catch(() => {}).then(() => editMacrosManyUnlocked(vaultPath, edits));
+  editRecipeLock = run.catch(() => {});
+  return run;
+}
+
+const roundAs = (was, v) => Math.max(0, Number.isInteger(Number(was)) ? Math.round(v) : Math.round(v * 10) / 10);
+
+async function editMacrosManyUnlocked(vaultPath, edits) {
+  const asked = (edits || []).filter(Boolean);
+  if (!asked.length) return { written: 0, applied: [] };
+  const full = path.join(vaultPath, RECIPES_REL_PATH);
+  const raw = await readFile(full, 'utf8');
+  const before = parseRecipeCollection(raw);
+  const list = [];
+  for (const e of asked) {
+    const target = before.find((r) => r.id === e.id);
+    if (!target) throw new Error(`recipe not found: ${e.id}`);
+    const version = e.altId ? target.alternates.find((a) => a.id === e.altId) : target;
+    if (!version) throw new Error(`no variant "${e.altId}" on ${target.name}`);
+    let macros = e.macros;
+    if (e.delta) {
+      if (!version.macros) throw new Error(`${target.name} has no numbers to move`);
+      macros = Object.fromEntries(['p', 'c', 'f', 'kcal'].map((k) => [k, roundAs(version.macros[k], Number(version.macros[k]) + Number(e.delta[k] || 0))]));
+    }
+    list.push({ id: e.id, altId: e.altId || null, macros, was: version.macros || null, name: target.name });
+  }
+  let newRaw = raw;
+  for (const e of list) {
+    validateEdit({ macros: e.macros });
+    newRaw = editRecipeInRaw(newRaw, e.id, { macros: e.macros }, e.altId);
+    if (!e.altId) newRaw = updateQuickRefRow(newRaw, e.name, e.macros);
+  }
+  const applied = list.map(({ id, altId, was, macros }) => ({ id, altId, was, now: macros }));
+  if (newRaw === raw) return { written: 0, applied };
+  const after = parseRecipeCollection(newRaw);
+  if (after.length !== before.length) throw new Error('Edit failed a sanity check — file left unchanged');
+  const key = (id, altId) => `${id}/${altId || ''}`;
+  const want = new Map(list.map((e) => [key(e.id, e.altId), e.macros]));
+  const same = (a, b) => !!a && !!b && ['p', 'c', 'f', 'kcal'].every((k) => Number(a[k]) === Number(b[k]));
+  for (const r of before) {
+    const u = after.find((x) => x.id === r.id);
+    if (!u || u.alternates.length !== r.alternates.length) throw new Error('Edit failed a sanity check — file left unchanged');
+    const pairs = [[null, r, u], ...r.alternates.map((a) => [a.id, a, u.alternates.find((b) => b.id === a.id)])];
+    for (const [altId, was, now] of pairs) {
+      if (!now) throw new Error('Edit failed a sanity check — file left unchanged');
+      const asked = want.get(key(r.id, altId));
+      // the food never moves; the numbers move only where asked, and exactly
+      if (JSON.stringify(was.ingredients) !== JSON.stringify(now.ingredients) || JSON.stringify(was.method) !== JSON.stringify(now.method)) {
+        throw new Error('Edit would have altered the recipe\'s content — file left unchanged');
+      }
+      if (asked ? !same(now.macros, asked) : JSON.stringify(was.macros) !== JSON.stringify(now.macros)) {
+        throw new Error('Edit did not round-trip through the file — left unchanged');
+      }
+    }
+  }
+  await backupFile(full);
+  await writeFile(full, newRaw, 'utf8');
+  return { written: list.length, applied };
+}
+
 export async function editRecipe(vaultPath, id, edit, altId = null) {
   const run = editRecipeLock.catch(() => {}).then(() => editRecipeUnlocked(vaultPath, id, edit, altId));
   editRecipeLock = run.catch(() => {});

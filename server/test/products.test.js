@@ -18,13 +18,31 @@ const muffin = () => ({
   ingredients: [{ qty: '', name: '400g extra lean beef mince' }, { qty: '', name: '3 eggs' }],
 });
 let written = [];
+// the vault's batch writer, on the recipe in memory: numbers set, or moved
+const round = (was, v) => (Number.isInteger(Number(was)) ? Math.round(v) : Math.round(v * 10) / 10);
+const fakeMany = (recipes) => async (v, edits) => {
+  const applied = [];
+  for (const e of edits) {
+    const r = recipes.find((x) => x.id === e.id);
+    const ver = e.altId ? r.alternates.find((a) => a.id === e.altId) : r;
+    const now = e.delta ? Object.fromEntries(['p', 'c', 'f', 'kcal'].map((k) => [k, round(ver.macros[k], ver.macros[k] + e.delta[k])])) : e.macros;
+    applied.push({ id: e.id, altId: e.altId || null, was: ver.macros, now });
+    ver.macros = now;
+    written.push(now);
+  }
+  return { written: applied.length, applied };
+};
+export function fresh() {
+  for (const f of ['recipe-lines', 'ingredient-products.json']) rmSync(path.join(process.env.NOVA_DATA_DIR, f), { recursive: true, force: true });
+  P._resetLinksForTest();
+}
 function stub(recipe = muffin()) {
   written = [];
-  rmSync(path.join(process.env.NOVA_DATA_DIR, 'recipe-lines'), { recursive: true, force: true });
+  fresh();
   P._setProductDepsForTest({
     breakdown: async () => ({ lines: [{ n: 1, grams: 999, food: 'beef', per100: { p: 20, c: 0, f: 10, kcal: 170 } }, { n: 2, grams: 150, food: 'egg', per100: { p: 13, c: 1, f: 10, kcal: 143 } }] }),
     lookup: async () => null,
-    recipes: { loadRecipeData: async () => ({ recipes: [recipe] }), editRecipe: async (v, id, e) => { written.push(e.macros); recipe.macros = e.macros; } },
+    recipes: { loadRecipeData: async () => ({ recipes: [recipe] }), editRecipe: async (v, id, e) => { written.push(e.macros); recipe.macros = e.macros; }, editMacrosMany: fakeMany([recipe]) },
   });
 }
 
@@ -78,26 +96,29 @@ test('500 g instead of 400 g: his product stays linked and the numbers go up', a
   const a = await P.linkProduct('/vault', recipe.id, '400g extra lean beef mince', mince.id);
   recipe.ingredients[0].name = '500g extra lean beef mince';
   const store = await P.ensureLines(recipe);
-  const b = P.computeRecipe(recipe, store, await P.listProducts());
+  const links = await P.readLinks();
+  const b = P.computeRecipe(recipe, store, await P.listProducts(), { links });
   assert.equal(b.linked, 1, 'the link follows the ingredient, not the amount');
   assert.ok(b.perServing.p > a.macros.p && b.perServing.kcal > a.macros.kcal);
   // a count line moves with its count: 3 eggs → 4 eggs is a third more egg
   recipe.ingredients[1].name = '4 eggs';
-  const c = P.computeRecipe(recipe, await P.ensureLines(recipe), await P.listProducts());
+  const c = P.computeRecipe(recipe, await P.ensureLines(recipe), await P.listProducts(), { links });
   assert.ok(c.perServing.p > b.perServing.p);
 });
 
 test('a line it cannot work out leaves the recipe exactly as it was', async () => {
   const recipe = { ...muffin(), id: 'pancakes', ingredients: [{ qty: '', name: '200g oats' }, { qty: '', name: 'a pinch of something' }] };
   written = [];
+  fresh();
   P._setProductDepsForTest({
     breakdown: async () => ({ lines: [{ n: 1, grams: 200, food: 'oats', per100: { p: 13, c: 60, f: 7, kcal: 380 } }, { n: 2 }] }),
     lookup: async () => null,
-    recipes: { loadRecipeData: async () => ({ recipes: [recipe] }), editRecipe: async (v, id, e) => { written.push(e.macros); } },
+    recipes: { loadRecipeData: async () => ({ recipes: [recipe] }), editRecipe: async (v, id, e) => { written.push(e.macros); }, editMacrosMany: fakeMany([recipe]) },
   });
   const oats = await P.saveProduct({ name: 'Uncle Tobys Oats', per100: { p: 12, c: 58, f: 8, kcal: 370 } });
   await assert.rejects(P.linkProduct('/vault', 'pancakes', '200g oats', oats.id), (e) => e.code === 'unresolved');
   assert.deepEqual(written, []);
+  assert.deepEqual(await P.readLinks(), {}, 'nor is the choice kept');
 });
 
 test('a tweak to 500 g is computed by code from the lines, never a guess', async () => {

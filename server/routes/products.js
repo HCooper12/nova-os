@@ -1,13 +1,17 @@
 // /api/products and a recipe's line products (1 Nov 2026; mockup 109,
-// approved). His products, read from a label, found by search or typed, and
-// linked to one line of a recipe; code recomputes the recipe from its lines
-// and the change lands as a receipt with Undo (lib/products.js).
+// approved. 8 Dec 2026: a product belongs to an INGREDIENT, in every recipe
+// and version, unless a meal has its own). His products, read from a label,
+// found by search or typed; code recomputes the recipes from their lines and
+// every change lands as ONE receipt with Undo (lib/products.js).
 import { Router } from 'express';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { listProducts, saveProduct, matchProducts, searchProducts, linkProduct, lineState } from '../lib/products.js';
+import {
+  listProducts, saveProduct, matchProducts, searchProducts, setIngredientProduct, lineState,
+  holdLabelPhoto, renameHeldPhoto, attachLabelPhoto, productPhotoFile, applyElsewhere, repairVersions, readLinks,
+} from '../lib/products.js';
 
 const IMAGE_DATA_URL = /^data:image\/(jpeg|jpg|png|webp|gif);base64,(.+)$/;
 
@@ -15,6 +19,10 @@ function fail(res, e) {
   const status = ['product', 'recipe', 'unresolved'].includes(e.code) ? 400 : e.laneOff ? 400 : 500;
   res.status(status).json({ error: e.message, code: e.code || null });
 }
+
+// the work that carries his usual product to his other recipes, by job id
+const jobs = new Map();
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function productsRouter(vaultPath) {
   const router = Router();
@@ -32,11 +40,27 @@ export function productsRouter(vaultPath) {
     try { res.json({ results: await searchProducts(req.query.q) }); } catch (e) { fail(res, e); }
   });
 
+  // a product he gave; `labelJob` keeps the label photo it was read from
   router.post('/products', async (req, res) => {
-    try { res.json({ product: await saveProduct(req.body || {}) }); } catch (e) { fail(res, e); }
+    try {
+      let product = await saveProduct(req.body || {});
+      if (req.body?.labelJob) product = (await attachLabelPhoto(product.id, String(req.body.labelJob))) || product;
+      res.json({ product });
+    } catch (e) { fail(res, e); }
   });
 
-  // a label photo: the model reads the per-100 g column, polled like any scan
+  // the label photo a product was read from
+  router.get('/products/:id/photo', async (req, res) => {
+    try {
+      const file = await productPhotoFile(String(req.params.id));
+      if (!file) return res.status(404).json({ error: 'no photo kept for that product' });
+      res.set('Cache-Control', 'private, max-age=86400');
+      res.sendFile(file);
+    } catch (e) { fail(res, e); }
+  });
+
+  // a label photo: the model reads the per-100 g column, polled like any
+  // scan; the photo is kept aside first (the scan deletes its own folder)
   router.post('/products/label', async (req, res) => {
     try {
       const m = String(req.body?.image || '').match(IMAGE_DATA_URL);
@@ -45,8 +69,12 @@ export function productsRouter(vaultPath) {
       await mkdir(workDir, { recursive: true });
       const img = path.join(workDir, `label.${m[1]}`);
       await writeFile(img, Buffer.from(m[2], 'base64'));
+      const hold = randomUUID().slice(0, 12);
+      await holdLabelPhoto(hold, img).catch(() => null);
       const { startFoodScan } = await import('../lib/scanFood.js');
-      res.json({ jobId: startFoodScan('label-per100', [img], workDir, '') });
+      const jobId = startFoodScan('label-per100', [img], workDir, '');
+      await renameHeldPhoto(hold, jobId).catch(() => null);
+      res.json({ jobId });
     } catch (e) { fail(res, e); }
   });
 
@@ -58,7 +86,7 @@ export function productsRouter(vaultPath) {
     res.json({ status: job.status, error: job.error, result: r ? { name: r.name, per100: r.per100 || null, servingGrams: r.servingGrams ?? null, confidence: r.confidence, question: r.question } : null });
   });
 
-  // which lines of a recipe carry his product
+  // which lines of a recipe and its versions carry his product, and how
   router.get('/recipes/:id/products', async (req, res) => {
     try {
       const { loadRecipeData } = await import('../lib/recipes.js');
@@ -68,21 +96,110 @@ export function productsRouter(vaultPath) {
     } catch (e) { fail(res, e); }
   });
 
-  // link one line to his product (productId null unlinks): recompute, write
-  // the recipe's macros, file the receipt with its Undo
+  // his product for one ingredient: scope 'all' (his usual, every recipe:
+  // the default, his 8 Dec ask), 'meal' (this meal only) or 'usual' (this
+  // meal back to his usual one). This recipe is written now; his other
+  // recipes follow in the background and join the SAME receipt, so one Undo
+  // takes back everything the choice moved.
   router.post('/recipes/:id/products', async (req, res) => {
     try {
-      const out = await linkProduct(vaultPath, req.params.id, String(req.body?.line || ''), req.body?.productId || null);
-      const { createRecord } = await import('../lib/inboxStore.js');
+      const scope = ['all', 'meal', 'usual'].includes(req.body?.scope) ? req.body.scope : 'all';
+      const out = await setIngredientProduct(vaultPath, { recipeId: req.params.id, line: String(req.body?.line || ''), productId: req.body?.productId || null, scope });
+      const products = await listProducts();
+      const name = products.find((p) => p.id === req.body?.productId)?.name || null;
+      const { createRecord, updateRecord, getRecord } = await import('../lib/inboxStore.js');
       const was = out.was ? ` Was ${out.was.p} g protein, ${out.was.kcal} kcal.` : '';
+      const moved = out.versions.filter((v) => v.status === 'move' && v.altId).length;
+      const where = scope === 'all' ? `in every recipe with ${out.key}` : scope === 'meal' ? 'in this meal only' : 'back to your usual one in this meal';
       const record = await createRecord({
         id: randomUUID().slice(0, 8), kind: 'recipe-products', source: 'capture', mode: 'auto', status: 'filed',
-        text: `Recalculated from your products: ${req.params.id}`, createdAt: new Date().toISOString(), filedAt: new Date().toISOString(), auto: true,
-        destination: `Recipe macros: ${out.macros.p} g protein, ${out.macros.kcal} kcal per serving`,
-        decision: { route: 'recipe-products', confidence: 'high', title: 'Recalculated from your products', reason: `${out.linked} of ${out.total} lines from your products.${was}`, payload: { recipeId: req.params.id, macros: out.macros, was: out.was } },
+        text: `${name ? `${name}, ` : ''}${where}: ${req.params.id}`, createdAt: new Date().toISOString(), filedAt: new Date().toISOString(), auto: true,
+        destination: `Recipe macros: ${out.macros?.p ?? '?'} g protein, ${out.macros?.kcal ?? '?'} kcal per serving${moved ? `, and ${plural(moved, 'version')}` : ''}`,
+        decision: { route: 'recipe-products', confidence: 'high', title: 'Recalculated from your products', reason: `${out.linked} of ${out.total} lines from your products.${was}`, payload: { recipeId: req.params.id, key: out.key, scope, macros: out.macros, was: out.was, versions: out.versions } },
         undoData: out.undo,
       });
-      res.json({ ...out, recordId: record.id });
+      let jobId = null;
+      if (out.others.length) {
+        jobId = randomUUID().slice(0, 8);
+        const job = { id: jobId, status: 'running', stage: `Carrying it to ${plural(out.others.length, 'other recipe')}`, total: out.others.length, result: null, error: null };
+        jobs.set(jobId, job);
+        const wanted = (await readLinks())[out.key]?.productId || null;
+        applyElsewhere(vaultPath, {
+          keys: [out.key], recipeIds: out.others,
+          // an Undo meanwhile, or another choice for this ingredient, stops it
+          stillWanted: async () => (await getRecord(record.id))?.status === 'filed' && ((await readLinks())[out.key]?.productId || null) === wanted,
+          onStage: (s) => { job.stage = s; },
+        }).then(async (r) => {
+          job.result = { updated: r.updated.map(({ id, name: n, label, was: w, now }) => ({ id, name: n, label, was: w, now })), skipped: r.skipped, stopped: !!r.stopped };
+          job.status = 'ready';
+          if (r.updated.length) {
+            const cur = await getRecord(record.id);
+            await updateRecord(record.id, {
+              undoData: { ...cur.undoData, edits: [...(cur.undoData?.edits || []), ...r.undo], counted: { ...(r.counted || {}), ...(cur.undoData?.counted || {}) } },
+              destination: `${cur.destination}; and ${plural(new Set(r.updated.map((u) => u.id)).size, 'other recipe')}`,
+              decision: { ...cur.decision, payload: { ...cur.decision.payload, elsewhere: job.result } },
+            });
+          }
+        }).catch((e) => { job.status = 'error'; job.error = e.message; });
+      }
+      res.json({ ...out, recordId: record.id, jobId });
+    } catch (e) { fail(res, e); }
+  });
+
+  // the background part of a choice: where it reached, and where it did not
+  router.get('/products/apply/:jobId', (req, res) => {
+    const job = jobs.get(String(req.params.jobId));
+    if (!job) return res.status(404).json({ error: 'job not found' });
+    res.json(job);
+  });
+
+  // his usual products carried to every recipe that does not count them yet
+  // (8 Dec: the labels he had already given reached one recipe each). Safe to
+  // run again: a recipe already counting them does not move.
+  router.post('/products/apply-all', async (req, res) => {
+    try {
+      const links = await readLinks();
+      const keys = Object.keys(links);
+      if (!keys.length) return res.json({ updated: [], skipped: [] });
+      const jobId = randomUUID().slice(0, 8);
+      const job = { id: jobId, status: 'running', stage: 'Finding the recipes with your products', result: null, error: null };
+      jobs.set(jobId, job);
+      applyElsewhere(vaultPath, { keys, onStage: (st) => { job.stage = st; } }).then(async (r) => {
+        job.result = { updated: r.updated.map(({ id, name, label, was, now }) => ({ id, name, label, was, now })), skipped: r.skipped };
+        if (r.updated.length) {
+          const { createRecord } = await import('../lib/inboxStore.js');
+          const names = [...new Set(r.updated.map((u) => u.name))];
+          const record = await createRecord({
+            id: randomUUID().slice(0, 8), kind: 'recipe-products', source: 'capture', mode: 'auto', status: 'filed',
+            text: `Your products carried to ${plural(names.length, 'recipe')}: ${names.join(', ')}`, createdAt: new Date().toISOString(), filedAt: new Date().toISOString(), auto: true,
+            destination: `${plural(names.length, 'recipe')} now count your products for ${keys.join(', ')}`,
+            decision: { route: 'recipe-products', confidence: 'high', title: 'Your products, in every recipe', reason: r.updated.map((u) => `${u.name}${u.label ? ` (${u.label})` : ''}: ${u.was?.kcal} to ${u.now?.kcal} kcal, ${u.was?.p} to ${u.now?.p} g protein`).join('; '), payload: job.result },
+            undoData: { route: 'recipe-products', v: 2, key: null, links: null, overrides: {}, counted: r.counted || {}, edits: r.undo },
+          });
+          job.result.recordId = record.id;
+        }
+        job.status = 'ready';
+      }).catch((e) => { job.status = 'error'; job.error = e.message; });
+      res.json({ jobId });
+    } catch (e) { fail(res, e); }
+  });
+
+  // the versions the old calibration got wrong, worked out again (run once,
+  // 8 Dec); ?dry=1 says what would change and writes nothing
+  router.post('/products/repair-versions', async (req, res) => {
+    try {
+      const dry = String(req.query.dry || '') === '1';
+      const r = await repairVersions(vaultPath, { write: !dry });
+      if (dry || !r.edits.length) return res.json({ dry, edits: r.edits, skipped: r.skipped });
+      const { createRecord } = await import('../lib/inboxStore.js');
+      const record = await createRecord({
+        id: randomUUID().slice(0, 8), kind: 'recipe-products', source: 'capture', mode: 'auto', status: 'filed',
+        text: `Versions recalculated from their lines: ${[...new Set(r.edits.map((e) => e.name))].join(', ')}`, createdAt: new Date().toISOString(), filedAt: new Date().toISOString(), auto: true,
+        destination: `${plural(r.edits.length, 'version')} recalculated from their own lines`,
+        decision: { route: 'recipe-products', confidence: 'high', title: 'Versions recalculated from their lines', reason: r.edits.map((e) => `${e.name} (${e.label}): ${e.was?.kcal} to ${e.now?.kcal} kcal, ${e.was?.p} to ${e.now?.p} g protein`).join('; '), payload: { edits: r.edits, skipped: r.skipped } },
+        undoData: { route: 'recipe-products', v: 2, key: null, links: null, overrides: {}, edits: r.undo },
+      });
+      res.json({ dry, edits: r.edits, skipped: r.skipped, recordId: record.id });
     } catch (e) { fail(res, e); }
   });
 
