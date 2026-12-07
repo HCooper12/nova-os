@@ -112,6 +112,7 @@ import { noteScreen } from './arrival.js';
 import { crossFadeLook } from './lookFade.js';
 import { newStages, jobSettled } from './jobBeats.js';
 import { bareOpen, webTarget, isMacDevice } from './macTargets.js';
+import { setPortalBridge } from './portal/portalBridge.js';
 import { previewLine } from './islandCore.js';
 import { coachSuggestions } from './coachSuggestions.js';
 import { nowPlayingSpeaking, nowPlayingIdle } from './nowPlaying.js';
@@ -226,6 +227,8 @@ const OVERLAY_LOADERS = {
   outboxView: () => import('./OutboxView.jsx'),
   verdictCard: () => import('./VerdictCard.jsx'),
   artifactViewer: () => import('./ArtifactViewer.jsx'),
+  // THE PORTAL (mockup 134): his Mac over any screen; noVNC loads with it
+  portal: () => import('./portal/PortalScreen.jsx'),
   reviewSheet: () => import('./ReviewSheet.jsx'),
   mentorPage: () => import('./mentors/MentorPage.jsx'),
   mentorNews: () => import('./mentors/NewsPage.jsx'),
@@ -239,6 +242,7 @@ const IngestReview = lazyScreen(OVERLAY_LOADERS.ingestReview, 'IngestReview');
 const OutboxView = lazyScreen(OVERLAY_LOADERS.outboxView, 'OutboxView');
 const VerdictCard = lazyScreen(OVERLAY_LOADERS.verdictCard, 'VerdictCard');
 const ArtifactViewer = lazyScreen(OVERLAY_LOADERS.artifactViewer, 'ArtifactViewer');
+const PortalScreen = lazyScreen(OVERLAY_LOADERS.portal, 'PortalScreen');
 const ReviewSheet = lazyScreen(OVERLAY_LOADERS.reviewSheet, 'ReviewSheet');
 const MentorPage = lazyScreen(OVERLAY_LOADERS.mentorPage, 'MentorPage');
 const NewsPage = lazyScreen(OVERLAY_LOADERS.mentorNews, 'NewsPage');
@@ -976,6 +980,10 @@ export default class App extends Component {
   }
 
   componentDidMount() {
+    // the step cards reach the portal through this one seam (src/portal/portalBridge.js)
+    setPortalBridge({ open: (o) => this.openPortal(o), conn: () => getConnection(), status: () => this.state.portalStatus || null });
+    this.refreshMacSteps();
+    this.macStepsTimer = setInterval(() => this.refreshMacSteps(), 20_000);
     // A SPOKEN TURN IS NEVER SHARED WITH A SYNC (22 Nov 2026, src/turnPhase.js):
     // the voice code marks the turn's phase; while it is live the whole-app
     // sync waits, and while he talks or waits the targeted ones wait too.
@@ -1344,6 +1352,10 @@ export default class App extends Component {
         if (fold?.play()) { handDiscard(handSnap); return; }
         handArrive(handSnap, { build: this.handBuilds(this.state.screen) });
       });
+      // the portal (mockup 134) closes with its history entry: its own small
+      // state change, so the pages line above stays as the tests pin it
+      const portalNow = this.portalFromHistory();
+      if (portalNow.portalOpen === null) this.setState(portalNow);
       if (dragged || changed || settingsHop || pageHop || leaderHop) apply(); else this.withTransition(apply);
       this.consumeDeepLink();
     };
@@ -1385,6 +1397,7 @@ export default class App extends Component {
     this.setState({ reviewIdx: Math.floor(Math.random() * this.reviews.length) });
   }
   componentWillUnmount() {
+    clearInterval(this.macStepsTimer);
     this.unbindTurnPhase?.();
     this.unbindTurnNet?.();
     this.stopNetWatch?.();
@@ -4873,6 +4886,53 @@ export default class App extends Component {
     if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'artifact') { window.history.back(); return; }
     this.setState({ artifactOpenId: null });
   }
+  // THE PORTAL (mockup 134, src/portal/): his Mac over whatever screen he is
+  // on, its own history level, so back (and iOS's edge swipe) closes it.
+  // `rect` is the card picture it grows out of, when it opened from one.
+  openPortal({ stepId = null, rect = null } = {}) {
+    if (this.state.demoMode) { this.toastMsg('Your Mac is not shown in demo mode.'); return; }
+    if (typeof window !== 'undefined') {
+      const st = window.history.state;
+      if (st?.novaOverlay === 'portal') window.history.replaceState({ ...st, portalStep: stepId }, '');
+      else window.history.pushState({ novaDepth: depthOf(st) + 1, novaOverlay: 'portal', portalStep: stepId }, '');
+    }
+    const r = rect ? { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom } : null;
+    this.setState({ portalOpen: { stepId, rect: r, at: Date.now() } });
+  }
+  closePortal() {
+    if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'portal') { window.history.back(); return; }
+    this.setState({ portalOpen: null });
+    this.refreshMacSteps();
+  }
+  // leaving the portal's entry closes it; coming back to it does NOT reopen
+  // a live connection to his Mac by itself
+  portalFromHistory() {
+    const st = typeof window === 'undefined' ? null : window.history.state;
+    if (st?.novaOverlay !== 'portal' && this.state.portalOpen) { setTimeout(() => this.refreshMacSteps(), 0); return { portalOpen: null }; }
+    return {};
+  }
+  // the waiting steps (lib/macSteps.js) and whether Screen Sharing is on:
+  // read now and then, never while the app is hidden; quiet on failure
+  async refreshMacSteps() {
+    const conn = getConnection();
+    if (!conn || this.state.demoMode || (typeof document !== 'undefined' && document.visibilityState !== 'visible')) return;
+    try {
+      const { steps } = await api.portalSteps(conn);
+      const recent = (steps || []).filter((s) => s.status === 'waiting' || (s.doneAt && Date.now() - Date.parse(s.doneAt) < 6 * 3600_000));
+      const waiting = recent.some((s) => s.status === 'waiting');
+      const status = waiting ? await api.portalStatus(conn).catch(() => null) : this.state.portalStatus || null;
+      this.setState({ macSteps: recent, portalStatus: status });
+    } catch { /* the next read tries again */ }
+  }
+  // "show me my Mac" (mockup 134 frame 7): the portal with no step. Not at
+  // the Mac itself, where it would only show the same screen.
+  tryPortalVoice(q) {
+    if (isMacDevice()) return false;
+    if (!/^\s*(?:nova[,\s]+)?(?:(?:can you\s+)?(?:show|open|bring up|pull up)\s+(?:me\s+)?my mac|let me see my mac)\b[\s.!?]*$/i.test(String(q || ''))) return false;
+    this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'you', text: q }, { at: Date.now() + 1, who: 'nova', text: 'Here is your Mac.' }], orbInput: '' }));
+    this.openPortal({});
+    return true;
+  }
   // popstate's half: leaving the viewer's entry closes it, returning reopens it
   documentsFromHistory() {
     const st = typeof window === 'undefined' ? null : window.history.state;
@@ -7254,7 +7314,15 @@ export default class App extends Component {
   // without him hunting for it. The query is stripped afterwards so a reload
   // or a back-tap does not re-open it forever.
   consumeDeepLink() {
-    const { open, id } = hashParams();
+    const { open, id, portal } = hashParams();
+    // "#/mission?portal=<stepId>" — a step on his Mac (lib/macSteps.js): the
+    // alert's Open lands on Home with the portal over it. The query is
+    // stripped so a reload does not reopen it.
+    if (portal && /^ms_[0-9a-f]{6,24}$/.test(portal)) {
+      if (typeof window !== 'undefined') window.history.replaceState(window.history.state, '', window.location.hash.split('?')[0] || '#/mission');
+      this.openPortal({ stepId: portal });
+      return;
+    }
     // "#/line": a tap on The Line widget (novaos://open/line). It is not a
     // screen: it lands on Home with today's line open on its page, the same
     // sheet "Open the page" raises. The widget's own route names the line, so
@@ -12570,6 +12638,7 @@ export default class App extends Component {
     // asked on the Briefing's own stage (round 2): the briefing rides along
     if (this.state.screen === 'briefing' && this.state.briefingAsk && this.askAboutBriefing(q)) return;
     if (this.tryBrowseVoice(q)) return;
+    if (this.tryPortalVoice(q)) return;
     if (this.tryWrapVoice(q)) return;
     if (this.tryNumbersPaceVoice(q)) return;
     if (this.tryProfileTalkVoice(q)) return;
@@ -15935,6 +16004,7 @@ export default class App extends Component {
         {/* a document, opened from a chat card or the Documents screen — a
             page of its own with a history entry, so the back swipe closes it */}
         {v.artifactViewer && <Suspense fallback={null}><ArtifactViewer key={v.artifactViewer.id} d={v.artifactViewer} /></Suspense>}
+        {v.portalOverlay && <Suspense fallback={null}><PortalScreen key={v.portalOverlay.key} p={v.portalOverlay} /></Suspense>}
         {/* a mentor's own page (Library › Mentors), a history level of its own */}
         {this.state.mentorOpenId && (
           <Suspense fallback={null}>

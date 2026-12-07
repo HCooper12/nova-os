@@ -111,7 +111,9 @@ test('EVERY aria-modal sheet names the element that moves (data-sheet)', () => {
   // gestures; they are named here so the exception is a decision, not a gap
   // the Leader's page layers and rehearsal (mockup 124) are full pages that
   // go back by the edge swipe; their bottom sheets carry data-sheet
-  const allowed = ['NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx'];
+  // the portal (mockup 134) is his Mac full screen: a drag there moves his
+  // view of the Mac, never the page; it closes by its own button and the edge
+  const allowed = ['NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx', 'portal/PortalScreen.jsx'];
   assert.deepEqual(missing.filter((m) => !allowed.some((a) => m.startsWith(a))), [],
     'these sheets cannot be pulled down: mark the moving element data-sheet (or data-sheet="root")');
 });

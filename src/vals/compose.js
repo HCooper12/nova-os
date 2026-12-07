@@ -53,6 +53,7 @@ import { valsWorkouts } from './valsWorkouts.js';
 import { valsNotes } from './valsNotes.js';
 import { valsLibrary } from './valsLibrary.js';
 import { valsDocuments } from './valsDocuments.js';
+import { valsPortal } from './valsPortal.js';
 import { valsWishlist } from './valsWishlist.js';
 import { valsLeader } from './valsLeader.js';
 import { valsPractice } from './valsPractice.js';
@@ -80,7 +81,7 @@ import { artifactMeta } from '../artifactClient.js';
 // counts last), so this order is load-bearing
 export const BASE = [
   ['recipes', valsRecipes], ['workouts', valsWorkouts], ['notes', valsNotes],
-  ['library', valsLibrary], ['documents', valsDocuments], ['wishlist', valsWishlist],
+  ['library', valsLibrary], ['documents', valsDocuments], ['portal', valsPortal], ['wishlist', valsWishlist],
   ['leader', valsLeader], ['practice', valsPractice], ['briefing', valsBriefing],
   ['misc', valsMisc], ['inbox', valsInbox], ['todos', valsTodos], ['money', valsMoney],
   ['mission', valsMission], ['ops', valsOps], ['chrome', valsChrome],
@@ -106,6 +107,7 @@ export function composeVals(app, ctx) {
     ...valsNotes(app, ctx),
     ...valsLibrary(app, ctx),
     ...valsDocuments(app, ctx),
+    ...valsPortal(app, ctx),
     ...valsWishlist(app, ctx),
     ...valsLeader(app, ctx),
     ...valsPractice(app, ctx),

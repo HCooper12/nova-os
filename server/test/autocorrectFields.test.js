@@ -65,6 +65,10 @@ const ALLOWED_AUTOCORRECT_OFF = new Set([
   'src/screens/StashSummary.jsx',
   // the Wishlist's add-by-link sheet: its one field is a pasted product URL
   'src/screens/Wishlist.jsx',
+  // the portal (mockup 134): the hidden field that carries his keys to his Mac
+  // and the Mac account name. iOS must never rewrite what he types into his
+  // Mac, a password above all
+  'src/portal/PortalScreen.jsx',
 ]);
 
 function listJsFiles(absDir, relDir, out) {

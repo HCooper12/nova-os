@@ -928,4 +928,19 @@ export const api = {
   // LOOK DEEPER (the summary Inbox): the Researcher after this card's own
   // question; the answer's jobId is the research record, polled via inboxItem
   inboxDeeper: (conn, id, model) => post(conn, `/api/inbox/${encodeURIComponent(id)}/deeper`, model ? { model } : undefined),
+  // THE PORTAL: his Mac's screen on his phone (mockup 134, design/PORTAL-STUDY.md).
+  // status says whether Screen Sharing is on and the Mac locked; open trades
+  // the token for a 30-second, single-use ticket the socket carries (a browser
+  // cannot put a Bearer header on a WebSocket); a 409 { needsPassword } means
+  // the Mac's own password is needed once.
+  portalStatus: (conn) => callSaying(conn, '/api/portal/status', { timeoutMs: 8000 }),
+  portalOpen: (conn, body) => post(conn, '/api/portal/open', body || {}, { timeoutMs: 12000 }),
+  portalClose: (conn) => post(conn, '/api/portal/close', {}),
+  portalForget: (conn) => post(conn, '/api/portal/forget', {}),
+  portalSteps: (conn, status) => call(conn, status ? `/api/portal/steps?status=${encodeURIComponent(status)}` : '/api/portal/steps'),
+  // opens what the step needs on the Mac (Nova's sign-in window, centred) and
+  // says where it is, so the portal can open onto it
+  portalStepOpen: (conn, id) => post(conn, `/api/portal/steps/${encodeURIComponent(id)}/open`, {}, { timeoutMs: 30000 }),
+  portalStepDismiss: (conn, id) => post(conn, `/api/portal/steps/${encodeURIComponent(id)}/dismiss`, {}),
+  portalSocketUrl: (conn, ticket, path = '/api/portal/socket') => `${baseOf(conn).replace(/^http/i, 'ws')}${path}?ticket=${encodeURIComponent(ticket)}`,
 };
