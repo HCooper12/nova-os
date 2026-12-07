@@ -141,7 +141,11 @@ test('the reminder carries the lead, and says nothing when there is no lead', ()
   assert.match(text, /Work 💰 in 45 minutes/);
   assert.match(text, /Name the decision/);
   assert.match(text, /Say which call is yours to make/);
-  assert.match(text, /Still open: Did the Tuesday conversation happen\?/);
+  // the daily question about work is gone (mockup 124): never "Still open"
+  assert.ok(!/Still open/.test(text));
+  // a focus line: the focus, the line to try, and its good moment
+  const focus = buildReminder({ kind: 'try', title: 'Say the hard thing early.', line: 'An invented line.', moment: 'your 2pm one-to-one', why: 'x' }, work);
+  assert.match(focus, /\*Say the hard thing early\.\*\nTry: "An invented line\."\nGood moment: your 2pm one-to-one$/);
   // no lead is silence, not a header with nothing under it
   assert.equal(buildReminder(null, work, null), null);
   assert.equal(buildReminder({}, work, null), null);

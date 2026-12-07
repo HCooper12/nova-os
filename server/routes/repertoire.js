@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { localDateISO } from '../lib/localDate.js';
-import { techniqueForDay, loadRepertoire, flatten, logPractice, readState, computeStreak } from '../lib/repertoire.js';
+import { todayTechnique, DAILY_PICK, loadRepertoire, flatten, logPractice, readState, computeStreak } from '../lib/repertoire.js';
 
 // THE REPERTOIRE — today's technique, and the tap that says he practised it.
 //
@@ -17,7 +17,10 @@ export function repertoireRouter(vaultPath) {
   router.get('/repertoire/today', async (req, res, next) => {
     try {
       const date = localDateISO();
-      const pick = await techniqueForDay(vaultPath, date);
+      // the daily pick is off (his call, 7 Dec): no technique and no reason,
+      // which the client reads as "no card", never as an empty Repertoire
+      if (!DAILY_PICK) return res.json({ date, technique: null, off: true });
+      const pick = await todayTechnique(vaultPath, date);
       if (!pick) {
         const state = await readState();
         return res.json({

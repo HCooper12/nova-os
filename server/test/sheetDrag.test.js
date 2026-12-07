@@ -109,7 +109,9 @@ test('EVERY aria-modal sheet names the element that moves (data-sheet)', () => {
   }
   // the full-screen Nova stage and the camera are pages with their own close
   // gestures; they are named here so the exception is a decision, not a gap
-  const allowed = ['NovaFocus.jsx', 'BarcodeScanner.jsx'];
+  // the Leader's page layers and rehearsal (mockup 124) are full pages that
+  // go back by the edge swipe; their bottom sheets carry data-sheet
+  const allowed = ['NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx'];
   assert.deepEqual(missing.filter((m) => !allowed.some((a) => m.startsWith(a))), [],
     'these sheets cannot be pulled down: mark the moving element data-sheet (or data-sheet="root")');
 });

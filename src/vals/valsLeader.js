@@ -1,4 +1,5 @@
 import { bubble } from './shared.js';
+import { getConnection } from '../api.js';
 import { parseVisualStream } from '../visualBeats.js';
 import {
   shortName, ageDays, hhmm, dateWords, sinceWords, staleLine, pictureSentence, readReply, buildThread, KIND_WORDS,
@@ -67,7 +68,9 @@ export function situationReply(app) {
 // the newest reply and whether he has opened it, the kept conversation. The
 // ORDER is not decided here: the screen runs src/leaderOrder.js over this
 // and its own clock, so the rule re-runs as the minute turns.
-function leaderPage(app, ctx) {
+// RETIRED from the route on 6 Dec 2026 (mockup 124 replaced the page); kept,
+// exported, until screens/Leader.jsx is deleted.
+export function leaderPage(app, ctx) {
   const st = app.state;
   const L = st.liveLeader;
   const demo = !!ctx?.demoMode;
@@ -146,7 +149,15 @@ export function valsLeader(app, ctx) {
   const today = L?.today || null;
   return {
     isLeader: st.screen === 'leader',
-    leaderPage: st.screen === 'leader' ? leaderPage(app, ctx) : null,
+    // THE LEADER, BUILT AROUND HIS GROWTH (mockup 124): the screen reads and
+    // writes its own record (src/leader/useGrowth.js); it starts from the
+    // cached copy and hands every fresh answer back, so Home's box agrees
+    leaderScreen: st.screen === 'leader' ? {
+      seed: st.liveLeaderGrowth || null,
+      landed: (g) => app.setState({ liveLeaderGrowth: g }),
+      connected: !ctx?.demoMode && !!getConnection(),
+    } : null,
+    leaderPage: null,
     // the page's verbs (App.jsx holds the writes; every one rides the rails)
     leaderAct: {
       setDown: (text) => app.leaderSetDown(text),

@@ -82,7 +82,8 @@ export function foldStatus(key, v = {}) {
       return text(`${f.title ?? ''}${f.accent ?? ''}`) || 'nothing suggested yet';
     }
     case 'lead':
-      return text(v.leaderToday?.title) || 'nothing to try today';
+      // the Leader box's own face (mockup 124): the focus title, as the open box shows it
+      return text(v.leaderBox?.face?.title) || text(v.leaderToday?.title) || 'nothing to try today';
     case 'practice': {
       const c = v.practiceCard;
       if (c?.next?.scenario) return `next · ${text(c.next.scenario)}`;
@@ -164,8 +165,12 @@ export function foldInstrument(key, v = {}) {
       // has not taken up is his call, so it wears gold until he does
       if (v.focusChip) return { kind: 'live', hue: 'cy' };
       return text(v.suggestedFocus?.title) ? { kind: 'aim', hue: 'gold' } : { kind: 'aim', hue: faint };
-    case 'lead':
+    case 'lead': {
+      // the focus strand's own hue when the box knows it (mockup 124), as the open box wears it
+      const strand = v.leaderBox?.face?.strand;
+      if (strand && text(v.leaderBox.face.title)) return { kind: 'dot', hue: `lead-${strand}` };
       return { kind: 'dot', hue: text(v.leaderToday?.title) ? 'gold' : faint };
+    }
     case 'practice': {
       // the lamps themselves, one per move (at most six fit the slot); a page
       // still being prepared is a live thing in the practice hue

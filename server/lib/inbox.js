@@ -352,7 +352,7 @@ export async function fileDecision(vaultPath, decision, opts = {}) {
   };
 }
 
-async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
+async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = null } = {}) {
   const { route, payload } = decision;
   const date = todayISO();
 
@@ -975,8 +975,10 @@ async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
     // A verb from the registry (lib/verbs.js) that needed his yes — the
     // shopping-list clear, and anything the model marks confirm-first.
     // The verb runs here, on approve, and hands back its own undo.
+    // `recordId`: the card his yes files, so a verb that keeps its own
+    // record of the act (leader.try) points at that card's one Undo
     const { execute } = await import('./verbs.js');
-    const out = await execute(vaultPath, payload);
+    const out = await execute(vaultPath, payload, recordId ? { recordId } : {});
     return { destination: out.destination, undo: out.undo ? { route, ...out.undo } : null };
   }
 
@@ -1275,6 +1277,8 @@ async function fileRoute(vaultPath, decision, { source = 'inbox' } = {}) {
 
 // Best-effort, honest revert of one filing. Returns a human summary; throws
 // with a clear message when the target changed since filing.
+export const LEADER_GROWTH_UNDO = ['leader-focus', 'leader-try', 'leader-skip', 'leader-ask', 'leader-verdict', 'leader-known', 'leader-work'];
+
 export async function undoFiling(vaultPath, undo) {
   const said = await undoRoute(vaultPath, undo);
   if (!undo?.reopensInjuries?.ids?.length) return said;
@@ -1481,6 +1485,13 @@ async function undoRoute(vaultPath, undo) {
   if (undo.route === 'leader-reflect') {
     const { undoLeaderReflection } = await import('./leader.js');
     return undoLeaderReflection(undo.added);
+  }
+  // THE LEADER'S GROWTH LOOP (mockup 124): a focus, a try, a skip, an ask
+  // answer, a look-back verdict, what he wants to be known for, a work item
+  // sorted. Twin of GROWTH_UNDO_ROUTES in lib/leaderGrowth.js.
+  if (LEADER_GROWTH_UNDO.includes(undo.route)) {
+    const { undoGrowth } = await import('./leaderGrowth.js');
+    return undoGrowth(vaultPath, undo);
   }
   // PRACTICE: a prepared page comes back out only if untouched since (or goes
   // back to the version it extended); a session line comes out exactly; a
@@ -2165,6 +2176,24 @@ export async function expireStaleDrafts() {
   return expired;
 }
 
+// THE LEADER'S OLD FOLLOW-UP CARDS (mockup 124, 6 Dec 2026). The Leader no
+// longer asks about work, but the leader-followup cards raised before that
+// still sat pending, each asking him to "answer it in the Leader", where
+// there is no answer place now. At boot they are set down: discarded by
+// Nova, never by him (`expired`, so no reader takes it as his no), with the
+// reason on the record. Idempotent: only pending ones are touched, so a
+// second boot finds none.
+export const FOLLOWUP_RETIRED_REASON = 'the Leader no longer asks about work, so there is no place to answer it';
+export async function retireLeaderFollowups({ now = new Date() } = {}) {
+  let retired = 0;
+  for (const r of await listRecords()) {
+    if (r.kind !== 'leader-followup' || r.status !== 'pending') continue;
+    await updateRecord(r.id, { status: 'discarded', discardedAt: now.toISOString(), expired: true, error: null, declineReason: FOLLOWUP_RETIRED_REASON, retiredBy: 'leader-124' });
+    retired += 1;
+  }
+  return { retired };
+}
+
 export async function approveRecord(vaultPath, id) {
   const record = await getRecord(id);
   if (!record) throw new Error('inbox record not found');
@@ -2323,7 +2352,7 @@ export async function approveRecord(vaultPath, id) {
   if (record.kind === 'coach-audit') {
     return updateRecord(id, { status: 'filed', destination: null, filedAt: new Date().toISOString(), auto: false, error: null });
   }
-  const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision);
+  const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision, { recordId: id });
   return updateRecord(id, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, ...(projectId ? { projectId } : {}) });
 }
 
@@ -2443,6 +2472,23 @@ export async function rerouteRecord(vaultPath, id, { route = null, detail = '' }
   }
   const { destination, undo } = await fileDecision(vaultPath, decision);
   return updateRecord(id, { text, status: 'filed', decision, destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, movedAt: new Date().toISOString() });
+}
+
+// REDO (6 Dec 2026, mockup 124: the rehearsal's receipt reads "Taken off
+// your row. Redo" after its Undo). Only a record whose route keeps what its
+// undo removed can be put back, and it comes back exactly: the record is
+// filed again with the same undoData, so its Undo works again. The routes:
+// an ad hoc rehearsal for his focus (practice-session with adhoc).
+export const REDO_ROUTES = Object.freeze(['practice-session']);
+export async function redoRecord(vaultPath, id) {
+  const record = await getRecord(id);
+  if (!record) throw new Error('inbox record not found');
+  if (record.status !== 'undone' || !record.undoData) throw new Error('only something you undid can be put back');
+  const u = record.undoData;
+  if (!REDO_ROUTES.includes(u.route) || !u.adhoc) throw new Error('that one cannot be put back; undo is its only way back');
+  const { redoPracticeSession } = await import('./practice.js');
+  const summary = await redoPracticeSession(vaultPath, u);
+  return updateRecord(id, { status: 'filed', undoneAt: null, undoSummary: null, redoneAt: new Date().toISOString(), redoSummary: summary });
 }
 
 // REOPEN (25 Sep 2026). A "no" had no way back: the deck's ✕, or a

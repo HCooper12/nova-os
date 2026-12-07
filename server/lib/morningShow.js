@@ -139,9 +139,10 @@ const defaultDeps = {
     return items.length ? briefResurfaceLine(items, now) : null;
   },
   todayTechnique: async (vaultPath, now) => {
-    const { techniqueForDay } = await import('./repertoire.js');
+    // null while the daily pick is off (his call, 7 Dec), so the beat is skipped
+    const { todayTechnique } = await import('./repertoire.js');
     const { localDateISO } = await import('./localDate.js');
-    return techniqueForDay(vaultPath, localDateISO(now));
+    return todayTechnique(vaultPath, localDateISO(now));
   },
   panel: async (vaultPath, directive) => (await import('./panels.js')).buildPanel(vaultPath, directive),
   instruments: async (vaultPath, now) => (await import('./instruments.js')).buildInstruments(vaultPath, { now }),

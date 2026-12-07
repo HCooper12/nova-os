@@ -15,6 +15,7 @@ import { notesRouter } from './routes/notes.js';
 import { intentRouter } from './routes/intent.js';
 import { briefingRouter } from './routes/briefing.js';
 import { leaderRouter } from './routes/leader.js';
+import { leaderGrowthRouter } from './routes/leaderGrowth.js';
 import { practiceRouter } from './routes/practice.js';
 import { learnRouter } from './routes/learn.js';
 import { mentorsRouter } from './routes/mentors.js';
@@ -282,6 +283,7 @@ async function main() {
   app.use('/api', conversationRouter()); // every spoken exchange with Nova, from every door, as one record
   app.use('/api', moneyRouter(process.env.VAULT_PATH));
   app.use('/api', leaderRouter(process.env.VAULT_PATH));
+  app.use('/api', leaderGrowthRouter(process.env.VAULT_PATH)); // THE LEADER'S GROWTH LOOP (mockup 124): the focus, the tries, the look back
   app.use('/api', learnRouter(process.env.VAULT_PATH)); // PLAYBOOKS: a method learned from videos and podcasts, applied once he approves it
   app.use('/api', mentorsRouter(process.env.VAULT_PATH)); // MENTORS — the people Nova studies, the register of what he has read, finding a new one (lib/mentorPeople.js)
   app.use('/api', mentorsArtRouter()); // MENTORS, the pictures: his cut-out portrait and the wall of his thumbnails (lib/mentorArt.js)
@@ -375,6 +377,11 @@ async function main() {
   import('./lib/codeChanges.js').then(({ migrateCommitsFile }) => migrateCommitsFile())
     .then(({ migrated }) => { if (migrated) console.log(`code commits: moved ${migrated} undo record(s) onto the inbox rails`); })
     .catch((e) => console.error('code commits migration failed:', e.message));
+  // THE LEADER'S OLD FOLLOW-UP CARDS (mockup 124): pending ones asked him to
+  // answer in the Leader, where there is no answer place now; set down once
+  import('./lib/inbox.js').then(({ retireLeaderFollowups }) => retireLeaderFollowups())
+    .then(({ retired }) => { if (retired) console.log(`leader: set down ${retired} old follow-up card(s) that had nowhere to be answered`); })
+    .catch((e) => console.error('leader follow-up retire failed:', e.message));
   // HIS V-TAPER (16 Oct 2026): one Coach card proposing his goal muscles and
   // goal line, filed once ever (lib/vTaperGoal.js); his yes writes the page
   import('./lib/vTaperGoal.js').then(({ fileVTaperGoalCard }) => fileVTaperGoalCard(process.env.VAULT_PATH))

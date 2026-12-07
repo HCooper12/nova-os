@@ -147,7 +147,7 @@ function filing(route, p, r) {
     case 'journal':
       if (r.kind === 'leader-followup') {
         const q = clean(r.text);
-        return `The Leader is asking you a question${q ? `: "${q}"` : ''} A yes files the question in your journal. Answer it in the Leader and it keeps its picture of you up to date.`;
+        return `The Leader asked you a question${q ? `: "${q}"` : ''} A yes files the question in your journal. The Leader no longer asks about work, so there is nowhere else to answer it.`;
       }
       return short ? `Adds this to your journal: "${short}"` : 'Adds this to your journal.';
     case 'note': return `Saves a note in your vault${p.title ? ` called "${clean(p.title)}"` : ''}.`;

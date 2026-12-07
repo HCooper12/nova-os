@@ -23,6 +23,11 @@ the session log at the foot is append-only.
 - **NEXT ACTION:** after a few spoken questions, run `node scripts/voice-latency.mjs --since 2026-12-06`: expect the new clip and snapshot tables, an `effort` of low for Leader turns, and first audio well under the 9.6 to 37 s of 4 Dec. Then trace the snapshot.
 - **DO NOT:** say any of this is on his phone until he has looked; push local main as is (it carries other sessions' commits; use a scratch worktree on origin/main); run a Simulator or copy his data without `df` showing 15 GB free; trust headless Playwright WebKit to show backdrop blur (it draws none); count today's open day in a protein week; re-add the old first-thing-before-answer order.
 
+## 7 Dec 2026 (Leader session): MOCKUP 124 (ROUND SIX) MERGED FOR RELEASE WITH HIS TWO YESES; LIVE STATE IN THE LATEST LEADER BLOCK ON MAIN
+
+- **HIS CALLS, 7 Dec:** yes to the two additions the mockup lacks (the "Four weeks of you, date" row on Home once a look back exists; the reply box with mic and a thinking bubble in a rehearsal); yes, the Repertoire stops picking a daily technique (`DAILY_PICK = false` in `server/lib/repertoire.js`, the catalogue stays).
+- **STATE:** branch `leader-124-int` merged onto origin/main in a release worktree, so other sessions' local commits on main are not pushed with it. Plan and API contract: `design/LEADER-124-BUILD.md`.
+
 ## 30 Nov 2026 (speed and display session): MOCKUP 126 SLICE 1 AND THE CHART PANELS PUSHED (0eb1f087, deploy 46319451925 green, served bundle checked); NOT YET SEEN ON HIS PHONE
 
 - **GOAL:** his 22 Nov ask (the Jarvis and Rose reels): displays he drives by voice. Record: `design/SPEED-DISPLAY-STUDY.md` section 4.4.

@@ -58,8 +58,8 @@ test('the lead object never carries situation text', () => {
     const flat = JSON.stringify(L);
     for (const s of [SIT.headline, SIT.stands, SIT.question, 'A struggle on file', 'situation']) assert.ok(!flat.includes(s), `lead leaked: ${s}`);
   }
-  // and the situation is still there, on its own
-  assert.equal(p.situation.headline, SIT.headline);
+  // and there is no situation half any more (mockup 124)
+  assert.equal(p.situation, null);
 });
 
 test('not written yet: no lead today, the newest earlier one is previous', () => {
@@ -87,46 +87,25 @@ test('a broken entry is skipped; an unknown kind reads as an idea; no refs is nu
   assert.equal(p.previous.src, null);
 });
 
-test('situation: counted by code, never the model\'s numbers; first sentence of stands', () => {
+test('the situation half is gone: always null, whatever an old read or the record says', () => {
   const now = at(2026, 11, 18, 9);
   const state = {
-    daily: [entry('2026-11-17')],
-    profile: {
-      struggles: [
-        struggle('one', at(2026, 11, 10)),
-        struggle('two', at(2026, 11, 15, 9)),
-        struggle('done', at(2026, 11, 17), { resolvedAt: at(2026, 11, 17).toISOString() }),
-      ],
-      working: [],
-    },
+    daily: [entry('2026-11-17'), entry('2026-11-18')],
+    profile: { struggles: [struggle('one', at(2026, 11, 10)), struggle('two', at(2026, 11, 15, 9))], working: [] },
   };
-  const s = W.composeLeaderWidget(state, now).situation;
-  assert.deepEqual(s, {
-    headline: SIT.headline, question: SIT.question, stands: 'The late shift is one short.', days: 3, openCount: 2,
-  });
+  const p = W.composeLeaderWidget(state, now);
+  assert.equal(p.situation, null);
+  assert.equal(W.situationFor, undefined);
+  assert.equal(p.lead.title, 'Idea for 2026-11-18', 'the lead half still reads');
 });
 
-test('situation: the newest daily read that has one, even when today has none', () => {
-  const now = at(2026, 11, 18, 9);
-  const state = {
-    daily: [entry('2026-11-15', { situation: { ...SIT, headline: 'Older' } }), entry('2026-11-16'), entry('2026-11-17', { situation: null })],
-    profile: { struggles: [struggle('x', at(2026, 11, 18, 8))], working: [] },
-  };
-  const s = W.composeLeaderWidget(state, now).situation;
-  assert.equal(s.headline, SIT.headline);
-  assert.equal(s.days, 0);
-});
-
-test('situation: nothing open is null, whatever an old read says', () => {
-  const now = at(2026, 11, 18, 9);
-  const state = { daily: [entry('2026-11-17')], profile: { struggles: [struggle('x', at(2026, 11, 1), { resolvedAt: 'z' })], working: [] } };
-  assert.equal(W.composeLeaderWidget(state, now).situation, null);
-});
-
-test('situation: open things but no read yet keeps the counts, words null', () => {
-  const now = at(2026, 11, 18, 9);
-  const state = { daily: [entry('2026-11-17', { situation: undefined })], profile: { struggles: [struggle('x', at(2026, 11, 17, 9))], working: [] } };
-  assert.deepEqual(W.composeLeaderWidget(state, now).situation, { headline: null, question: null, stands: null, days: 1, openCount: 1 });
+test('a focus line reaches the lead half as its title and line', () => {
+  const now = at(2026, 12, 6, 9);
+  const state = { daily: [entry('2026-12-06', { kind: 'try', title: 'Say the hard thing early.', line: 'An invented line.', why: 'An invented why.', refs: [], situation: null })], profile: { struggles: [], working: [] } };
+  const p = W.composeLeaderWidget(state, now);
+  assert.equal(p.lead.title, 'Say the hard thing early.');
+  assert.equal(p.lead.line, 'An invented line.');
+  assert.equal(p.lead.kind, 'idea', 'the Swift widget knows three kinds; a try reads as an idea');
 });
 
 test('firstSentence', () => {

@@ -62,10 +62,10 @@ const defaultDeps = {
   // left" cost 11.3s AND came back ELEVEN when the catalogue holds six — a
   // model guessing about Nova's own state. A lookup cannot be wrong about it.
   repertoire: async () => {
-    const { loadRepertoire, flatten, readState, techniqueForDay } = await import('./repertoire.js');
+    const { loadRepertoire, flatten, readState, todayTechnique, DAILY_PICK } = await import('./repertoire.js');
     const { localDateISO } = await import('./localDate.js');
     const all = flatten(await loadRepertoire(process.env.VAULT_PATH));
-    return { all, state: await readState(), today: await techniqueForDay(process.env.VAULT_PATH, localDateISO(), { record: false }) };
+    return { all, daily: DAILY_PICK, state: await readState(), today: await todayTechnique(process.env.VAULT_PATH, localDateISO(), { record: false }) };
   },
   // the ledger — for "what's going on with the X?" (lib/verbs.js's world)
   records: async () => (await import('./inboxStore.js')).listRecords(),
@@ -624,6 +624,15 @@ export async function tryReflex(question, deps = defaultDeps) {
           text: 'Nothing in your Repertoire yet, sir — send a clip and ask for the techniques in it.' };
       }
       const untaught = rep.all.filter((t) => !(rep.state.techniques?.[t.id]?.lastSurfacedOn)).length;
+      // The daily pick is off (his call, 7 Dec): nothing is "to come" any
+      // more, so the answer counts the catalogue and says where the daily
+      // line lives now, rather than promising a curriculum that has stopped.
+      if (rep.daily === false) {
+        const n = rep.all.length;
+        return { matched: 'repertoire',
+          text: `${n} technique${n === 1 ? '' : 's'} in your Repertoire, sir. The Leader gives you a line to try each day now.`,
+          card: await card({ label: 'Repertoire', value: n, unit: n === 1 ? 'technique' : 'techniques', caption: 'IN THE CATALOGUE', tone: 'mg' }) };
+      }
       const t = rep.today?.technique;
       return { matched: 'repertoire',
         text: t
