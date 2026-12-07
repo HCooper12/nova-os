@@ -580,6 +580,8 @@ async function main() {
   attachPortalSocket(server);
   // the steps' checks run only while a step waits (a sign-in, Screen Sharing)
   import('./lib/macSteps.js').then(({ startStepWatch }) => startStepWatch()).catch((e) => console.log(`mac steps: the watch did not start: ${e.message}`));
+  // "I'll remind you next time you're at the Mac": only while the portal was wanted with Screen Sharing off
+  import('./lib/sharingNudge.js').then(({ startSharingNudge }) => startSharingNudge()).catch(() => {});
 
   // Local voice: boot the Kokoro sidecar now (fire-and-forget) so the first
   // spoken reply never pays its ~8s model load. Failure is honest, not

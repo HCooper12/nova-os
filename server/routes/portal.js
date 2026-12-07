@@ -10,7 +10,11 @@ export function portalRouter({ portal } = {}) {
 
   router.get('/portal/status', async (req, res) => {
     try {
-      res.json(await (await lib()).portalStatus());
+      const s = await (await lib()).portalStatus();
+      // the phone asks only when a step waits or he opens his Mac: wanted while
+      // off, so Nova reminds him the next time he is at it (lib/sharingNudge.js)
+      if (s?.sharing === 'off') import('../lib/sharingNudge.js').then((n) => n.noteWanted()).catch(() => {});
+      res.json(s);
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
