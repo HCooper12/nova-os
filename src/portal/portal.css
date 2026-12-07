@@ -17,6 +17,14 @@
 .nv-pt.from-card.grown { clip-path: inset(0 0 0 0 round 0); }
 .nv-pt.from-card.leaving { clip-path: inset(var(--rt) var(--rr) var(--rb) var(--rl) round 8px); }
 .nv-pt.leaving:not(.from-card) { opacity: 0; }
+/* asking (checking, the password): the screen he came from stays, dimmed by
+   the scrim, and nothing of the portal shows yet (mockup 134 frame 9) */
+.nv-pt.bare { opacity: 1; background: transparent; clip-path: none; }
+.nv-pt.bare .nv-pt-view, .nv-pt.bare .nv-pt-edge, .nv-pt.bare .nv-pt-top { visibility: hidden; }
+.nv-pt.bare::before { content: ''; position: absolute; inset: 0; background: rgba(4, 5, 10, .62); animation: nvPtScrim .22s var(--nv-ease) both; }
+@keyframes nvPtScrim { from { opacity: 0; } }
+.nv-pt.bare .nv-pt-scrim { background: transparent; }
+.nv-pt.bare.leaving { opacity: 0; clip-path: none; transition: opacity .2s var(--nv-ease); }
 
 .nv-pt-view { position: absolute; inset: 0; overflow: hidden; }
 .nv-pt-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -143,7 +151,7 @@
 .nv-pt-offcard .path::before { content: ''; position: absolute; left: 14.5px; top: 18px; bottom: 18px; width: 1.5px; background: linear-gradient(var(--nv-cy), rgba(89, 230, 255, .25)); }
 .nv-pt-offcard .path li { position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 5px 0; }
 .nv-pt-offcard .path .n { flex: none; width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font: 600 12px var(--nv-font-ui); color: var(--nv-cy);
-  background: rgba(89, 230, 255, .12); box-shadow: inset 0 0 0 1px rgba(89, 230, 255, .45); position: relative; z-index: 1; }
+  background: color-mix(in srgb, var(--nv-cy) 14%, #0b0f1e); box-shadow: inset 0 0 0 1px rgba(89, 230, 255, .45); position: relative; z-index: 1; }
 .nv-pt-offcard .path li > span:last-child { font: 400 14px/1.4 var(--nv-font-ui); color: var(--nv-ink); padding-top: 1px; }
 .nv-pt-offcard .path em { font-style: normal; color: var(--nv-ink60); }
 .nv-pt-offcard .remind { margin-top: 12px; display: flex; align-items: center; gap: 9px; font: 500 12.5px var(--nv-font-ui); color: var(--nv-ink60); }

@@ -45,7 +45,7 @@ export function PortalScreen({ p }) {
   const [pwError, setPwError] = useState('');
   const [kbd, setKbd] = useState(0);
   const [cmd, setCmd] = useState(false);
-  const [grown, setGrown] = useState(!rect);
+  const [grown, setGrown] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [fitted, setFitted] = useState(false);
 
@@ -209,13 +209,16 @@ export function PortalScreen({ p }) {
     return () => { gone = true; byHimRef.current = true; try { rfbRef.current?.disconnect(); } catch { /* closed */ } };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the grow out of the card it came from (two frames, so the start is painted)
+  // the grow out of the card it came from (two frames, so the start is
+  // painted). Not while it asks (checking, the password): then the screen he
+  // came from stays, dimmed, under the sheet (mockup 134 frame 9)
+  const bare = phase === 'checking' || phase === 'password';
   useEffect(() => {
-    if (grown) return undefined;
+    if (grown || bare) return undefined;
     let a = 0;
     a = requestAnimationFrame(() => { a = requestAnimationFrame(() => setGrown(true)); });
     return () => cancelAnimationFrame(a);
-  }, [grown]);
+  }, [grown, bare]);
 
   /* ---------------------------------- the step, watched by the server -- */
   useEffect(() => {
@@ -473,7 +476,7 @@ export function PortalScreen({ p }) {
   const style = rect ? { '--rt': `${rect.top}px`, '--rl': `${rect.left}px`, '--rr': `${Math.max(0, window.innerWidth - rect.right)}px`, '--rb': `${Math.max(0, window.innerHeight - rect.bottom)}px` } : undefined;
 
   return (
-    <div className={`nv-pt${rect ? ' from-card' : ''}${grown && !leaving ? ' grown' : ''}${leaving ? ' leaving' : ''}${kbd ? ' kbd' : ''}`}
+    <div className={`nv-pt${bare ? ' bare' : ''}${rect ? ' from-card' : ''}${grown && !leaving ? ' grown' : ''}${leaving ? ' leaving' : ''}${kbd ? ' kbd' : ''}`}
       style={{ ...style, '--kbd': `${kbd}px` }} data-edge-page="portal" role="dialog" aria-modal="true" aria-label="Your Mac">
       <div className="nv-pt-view" ref={viewRef}>
         <div className="nv-pt-layer" ref={layerRef} />
@@ -498,12 +501,12 @@ export function PortalScreen({ p }) {
 
       {(live || phase === 'connecting') && (
         <div className="nv-pt-foot">
-          {locked && !done && (
+          {locked && !done && !(stepId && step?.status === 'done') && (
             <button type="button" className="nv-pt-step hint" onPointerDown={keep} onClick={toggleKeyboard}>
               <i className="ptag" /><span className="sw"><span className="d1"><span className="what">Your Mac is locked</span><span className="who">Type its password</span></span></span>
             </button>
           )}
-          {!locked && stepId && step && (
+          {(!locked || done) && stepId && step && (
             <div className={`nv-pt-step${done ? ' done' : ''}`} style={{ '--h': hue }} role="status">
               <i className="ptag" />
               <span className="sw">

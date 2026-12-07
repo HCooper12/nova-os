@@ -273,7 +273,7 @@ export async function prepareStep(id) {
   if (!s) return { status: 404, error: 'No such step.' };
   if (s.status !== 'waiting') return { status: 409, error: `That step is already ${s.status}.` };
   const impl = kinds.get(s.kind);
-  if (!impl?.prepare) return { status: 200, step: s, focus: s.focus || null, screen: null };
+  if (!impl?.prepare) return { status: 200, step: s, focus: s.focus || null, screen: s.screen || null };
   try {
     const r = await impl.prepare(s);
     const kept = r?.focus ? await setStepFocus(s.id, { focus: r.focus, screen: r.screen || null }) : null;

@@ -131,11 +131,20 @@ export function StepMoment({ m, className = '', style = null }) {
         <span className="lab">Your Mac</span>
         <span className="meta">{waitingFor(m.raisedAt)}</span>
       </div>
-      {m.sharing === 'off'
-        ? <div className="off"><PortalOff inline /></div>
-        : <div className="pic" ref={picRef} onClick={open} role="button" aria-label={`Open your Mac: ${m.title}`}><LiveMac focus={m.focus} screen={m.screen} /></div>}
-      <div className="t">{m.title}</div>
-      <div className="b">{m.line}</div>
+      {m.sharing === 'off' ? (
+        // Screen Sharing off: which step waits first, then the two steps at the Mac
+        <>
+          <div className="t">{m.title}</div>
+          <div className="b">{m.where} Screen Sharing is off, so it waits for you at the Mac.</div>
+          <div className="off"><PortalOff inline /></div>
+        </>
+      ) : (
+        <>
+          <div className="pic" ref={picRef} onClick={open} role="button" aria-label={`Open your Mac: ${m.title}`}><LiveMac focus={m.focus} screen={m.screen} /></div>
+          <div className="t">{m.title}</div>
+          <div className="b">{m.line}</div>
+        </>
+      )}
       {m.sharing !== 'off' && <button type="button" className="go" onClick={open}><MacGlyph size={17} />Open your Mac</button>}
     </section>
   );
