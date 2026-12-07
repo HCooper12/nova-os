@@ -84,7 +84,7 @@ export const CAPABILITIES = {
   },
   repertoire: {
     agent: 'Repertoire',
-    summary: 'Read one clip or article for the technique it demonstrates, research the family it belongs to, and build a curriculum taught one a day.',
+    summary: 'Read one clip or article for the technique it demonstrates, research the family it belongs to, and add its techniques to his Repertoire catalogue.',
     input: 'one video or article URL, plus what he wants to get out of it',
     output: 'a confirmed report and an ordered set of techniques with drills, filed as a pending record',
     produces: 'repertoire',

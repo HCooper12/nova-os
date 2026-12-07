@@ -332,6 +332,16 @@ test('the day is stable: asking twice gives the same technique', async () => {
   assert.notEqual(c.technique.id, a.technique.id);
 });
 
+test('the daily pick is off: nothing is served and nothing is recorded (his call, 7 Dec)', async () => {
+  const vault = await tempVault();
+  const { addTechniques, todayTechnique, DAILY_PICK, readState } = await import('../lib/repertoire.js');
+  assert.equal(DAILY_PICK, false, 'the Leader gives the daily line now; the Repertoire stays a catalogue');
+  await addTechniques(vault, [{ family: 'A', name: 'One', summary: 's' }]);
+  const before = JSON.stringify(await readState());
+  assert.equal(await todayTechnique(vault, '2026-12-07'), null);
+  assert.equal(JSON.stringify(await readState()), before, 'off means the state file is not touched');
+});
+
 test('marking a day that was never served is refused rather than invented', async () => {
   const vault = await tempVault();
   const { logPractice } = await import('../lib/repertoire.js');

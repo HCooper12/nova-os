@@ -72,6 +72,13 @@ test("Nova cannot be wrong about its OWN curriculum", async () => {
   assert.match(r.text, /Presupposition/);
 });
 
+test('with the daily pick off it counts the catalogue and promises nothing "to come" (his call, 7 Dec)', async () => {
+  const r = await ask("what's today's technique", { repertoire: async () => ({ ...(await base.repertoire()), daily: false, today: null }) });
+  assert.equal(r.matched, 'repertoire');
+  assert.match(r.text, /^6 techniques in your Repertoire, sir\. The Leader gives you a line to try each day now\.$/);
+  assert.doesNotMatch(r.text, /to come|Today is/);
+});
+
 test('an empty repertoire says so rather than counting nothing', async () => {
   const r = await ask('how many techniques do I have left', { repertoire: async () => ({ all: [], state: {}, today: null }) });
   assert.match(r.text, /Nothing in your Repertoire yet/);

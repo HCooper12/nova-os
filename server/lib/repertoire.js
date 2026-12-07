@@ -431,6 +431,19 @@ export async function techniqueForDay(vaultPath, dateISO, { record = true } = {}
   };
 }
 
+// THE DAILY PICK IS OFF (his call, 7 Dec 2026). The Leader now gives him one
+// line to try each day (mockup 124), and two "try this today" items a day was
+// one too many. The catalogue, its research, the reel of reports and the
+// practice log all stay; only the daily serving stops. Every reader of today's
+// technique (Home's card, the morning brief, "what's today's technique")
+// goes through todayTechnique(), so this one constant is the switch. Off means
+// nothing is recorded either: the state file is not touched.
+export const DAILY_PICK = false;
+export async function todayTechnique(vaultPath, dateISO, opts) {
+  if (!DAILY_PICK) return null;
+  return techniqueForDay(vaultPath, dateISO, opts);
+}
+
 // Consecutive days, counting back from today, on which he actually tried the
 // technique. A day he has not answered yet does not break it; a "not today"
 // does — an honest streak has to be breakable or it means nothing.
