@@ -1,0 +1,372 @@
+<title>Your Product, Every Version</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Mockup 135 · Fuel · the product a line counts, on every version.
+   Built from the product sheet's real rules (src/index.css .nv-ps-*) and the
+   default dark theme's real tokens, Summary style. New parts are marked NEW.
+   Sample content only: the names and numbers below are examples. */
+:root {
+  /* Summary style, as on his phone: the sheet is the void (index.css :root[data-nv-style="summary"] { --nv-bg2: var(--nv-void) }) */
+  --void: #06070d; --bg1: #06070d; --bg2: #06070d;
+  --ink: #e8ecf6; --ink60: rgba(232,236,246,.62); --ink50: rgba(232,236,246,.52); --ink40: rgba(232,236,246,.38);
+  --cy: #59e6ff; --good: #5fe8a8; --warn: #e08383;
+  --fs-p: var(--cy); --fs-k: var(--good);
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --font-round: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --spring-snappy: linear(0, 0.0128, 0.0464, 0.095, 0.1536, 0.2183, 0.286, 0.3543, 0.4214, 0.486, 0.5471, 0.6041, 0.6566, 0.7045, 0.7477, 0.7864, 0.8206, 0.8508, 0.8771, 0.8999, 0.9195, 0.9362, 0.9503, 0.9621, 0.9719, 0.98, 0.9865, 0.9918, 0.9959, 0.9992, 1.0016, 1.0034, 1.0047, 1.0055, 1.006, 1.0063, 1.0063, 1.0061, 1.0059, 1.0055, 1.0052, 1.0047, 1.0043, 1.0039, 1.0035, 1.0031, 1.0027, 1.0024, 1.002, 1.0017, 1.0015, 1.0013, 1.001, 1.0009, 1.0007, 1.0006, 1.0005, 1.0004, 1.0003, 1.0002, 1);
+  --spring-smooth: linear(0, 0.0126, 0.045, 0.091, 0.1455, 0.2048, 0.2662, 0.3275, 0.3874, 0.4448, 0.4991, 0.5499, 0.5969, 0.6401, 0.6796, 0.7154, 0.7478, 0.777, 0.8032, 0.8266, 0.8475, 0.8661, 0.8825, 0.8971, 0.91, 0.9213, 0.9313, 0.9401, 0.9478, 0.9545, 0.9605, 0.9656, 0.9701, 0.9741, 0.9775, 0.9805, 0.9831, 0.9854, 0.9873, 0.9891, 0.9905, 0.9918, 0.9929, 0.9939, 0.9947, 0.9955, 0.9961, 0.9966, 0.9971, 0.9975, 0.9978, 0.9981, 0.9984, 0.9986, 0.9988, 0.999, 0.9991, 0.9992, 0.9994, 0.9994, 1);
+  --page: #0b0d14; --page-ink: #e8ecf6; --page-ink2: rgba(232,236,246,.66); --rule: rgba(232,236,246,.12);
+  color-scheme: dark;
+}
+body { background: var(--page); color: var(--page-ink); font-family: var(--font-ui); -webkit-font-smoothing: antialiased;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px; }
+.intro { max-width: 1180px; margin: 0 auto 28px; display: grid; gap: 10px; }
+.intro .eyebrow { font: 600 12px/1.3 var(--font-ui); letter-spacing: .08em; color: var(--page-ink2); text-transform: uppercase; }
+.intro h1 { margin: 0; font: 700 clamp(24px, 4vw, 34px)/1.15 var(--font-ui); letter-spacing: -.02em; text-wrap: balance; }
+.intro p { margin: 0; max-width: 68ch; font: 400 15px/1.55 var(--font-ui); color: var(--page-ink2); text-wrap: pretty; }
+.intro .sample { justify-self: start; font: 600 12px/1 var(--font-ui); padding: 7px 10px; border-radius: 99px; border: 1px solid var(--rule); color: var(--page-ink2); }
+.frames { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 40px 28px; }
+figure { margin: 0; display: grid; gap: 14px; align-content: start; min-width: 0; }
+figcaption { display: grid; gap: 4px; }
+figcaption b { font: 600 15px/1.35 var(--font-ui); }
+figcaption span { font: 400 13.5px/1.5 var(--font-ui); color: var(--page-ink2); text-wrap: pretty; }
+figcaption .tag { justify-self: start; font: 600 11px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; padding: 5px 8px; border-radius: 6px; }
+.tag.new { background: rgba(89,230,255,.14); color: var(--cy); }
+.tag.built { background: rgba(95,232,168,.12); color: var(--good); }
+
+/* the phone: 390 × 844 points, scaled to its column */
+.phone { position: relative; width: 100%; max-width: 390px; aspect-ratio: 390 / 844; border-radius: 44px; overflow: hidden; background: var(--void);
+  box-shadow: 0 0 0 1px rgba(232,236,246,.1), 0 24px 60px rgba(0,0,0,.45); container-type: inline-size; }
+.phone > .screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+
+/* the recipe sheet behind (Summary style, as on his phone) */
+.rs { position: absolute; inset: 7% 0 0; border-radius: 22px 22px 0 0; background: linear-gradient(180deg, #121a2e, #0c1220); border-top: 1px solid rgba(232,236,246,.1);
+  padding: 4.6cqw 4.1cqw; display: flex; flex-direction: column; gap: 3.6cqw; }
+.rs .grab { align-self: center; width: 9.2cqw; height: 1.3cqw; border-radius: 1cqw; background: rgba(232,236,246,.25); margin-top: -2cqw; }
+.rs .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 3cqw; }
+.rs h3 { margin: 0; font: 700 6.6cqw/1.15 var(--font-ui); letter-spacing: -.015em; color: var(--ink); }
+.rs .done { color: var(--cy); font: 600 4.6cqw var(--font-ui); padding-top: 1cqw; }
+.rs .ver { font: 400 3.9cqw/1.35 var(--font-ui); color: var(--ink60); }
+.rs .figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2cqw; }
+.rs .figs b { display: block; font: 700 10cqw/1 var(--font-round); font-variant-numeric: tabular-nums; color: var(--ink); }
+.rs .figs b.p { color: var(--fs-p); } .rs .figs b.k { color: var(--fs-k); }
+.rs .figs span { font: 400 3.9cqw var(--font-ui); color: var(--ink60); }
+.rs .sec { display: flex; justify-content: space-between; font: 600 3.4cqw/1.3 var(--font-ui); letter-spacing: .08em; color: var(--ink60); text-transform: uppercase; margin-top: 2cqw; }
+.rs .sec i { font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.ing { display: grid; grid-template-columns: 8cqw minmax(9cqw, auto) 1fr 3cqw; align-items: center; gap: 2.2cqw; padding: 2.6cqw 0; border-bottom: 1px solid rgba(232,236,246,.08); }
+.ing .tick { width: 6.8cqw; height: 6.8cqw; border-radius: 50%; border: 1.5px solid rgba(232,236,246,.45); }
+.ing .amt { font: 500 4.3cqw var(--font-ui); color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ing .it { display: flex; flex-direction: column; gap: .8cqw; min-width: 0; font: 400 4.6cqw/1.25 var(--font-ui); color: var(--ink); }
+.ing .it em { font-style: normal; font-size: 3.9cqw; color: var(--cy); }
+.ing .chev { color: var(--ink40); font: 400 4.6cqw var(--font-ui); }
+.ing.pressed { background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 3cqw; box-shadow: 0 0 0 1.5px rgba(89,230,255,.55); }
+.rs .hint { font: 400 3.6cqw/1.4 var(--font-ui); color: var(--ink50); }
+
+/* the scrim and the product sheet (src/index.css .nv-ps-*, scaled) */
+.scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--void) 60%, transparent); }
+.ps { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 3.6cqw; padding: 2.6cqw 4.1cqw 7cqw;
+  border-radius: 22px 22px 0 0; background: var(--bg2); border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.ps .grabber { align-self: center; width: 9.2cqw; height: 1.3cqw; border-radius: 1cqw; background: color-mix(in srgb, var(--ink) 25%, transparent); }
+.ps .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 2.6cqw; }
+.ps .eyebrow { font: 600 3.1cqw/1.3 var(--font-ui); letter-spacing: .08em; color: var(--ink60); text-transform: uppercase; }
+.ps h2 { margin: 1cqw 0 0; font: 700 5.6cqw/1.2 var(--font-ui); letter-spacing: -.015em; color: var(--ink); }
+.ps .text { min-height: 11.3cqw; padding: 0 2cqw; background: none; border: 0; color: var(--fs-p); font: 400 3.9cqw var(--font-ui); cursor: pointer; }
+.ps .primary { min-height: 13.3cqw; border-radius: 6.7cqw; border: 0; width: 100%; display: flex; align-items: center; justify-content: center; gap: 2cqw; cursor: pointer;
+  background: var(--fs-p); color: var(--void); font: 700 4.1cqw var(--font-ui); transition: transform 140ms ease-out; }
+.ps .primary:active { transform: scale(.97); }
+.ps .alts { display: flex; justify-content: center; gap: 7cqw; }
+.ps .note { margin: 0; font: 400 3.2cqw/1.45 var(--font-ui); color: var(--ink60); text-wrap: pretty; }
+.ps .meaning { padding: 3.1cqw; border-radius: 3.6cqw; font: 400 3.6cqw/1.4 var(--font-ui); color: var(--ink);
+  background: color-mix(in srgb, var(--fs-k) 8%, transparent); border: 1px solid color-mix(in srgb, var(--fs-k) 30%, transparent); }
+.ps .meaning b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ps .meaning .p { color: var(--fs-p); } .ps .meaning .k { color: var(--fs-k); }
+
+/* NEW · the product this line counts: his label photo, its name, per 100 g */
+.card { display: grid; grid-template-columns: 22cqw 1fr; gap: 3.6cqw; padding: 3.1cqw; border-radius: 3.6cqw;
+  border: 1px solid color-mix(in srgb, var(--fs-p) 35%, transparent); background: color-mix(in srgb, var(--fs-p) 8%, transparent); }
+.card .tx { display: flex; flex-direction: column; gap: 1.6cqw; min-width: 0; }
+.card .name { font: 600 4.1cqw/1.3 var(--font-ui); color: var(--ink); overflow-wrap: anywhere; }
+.card .from { font: 400 3.2cqw/1.35 var(--font-ui); color: var(--ink60); }
+.card .from.mine { color: var(--fs-p); }
+.per { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6cqw; margin-top: .6cqw; }
+.per div { border-radius: 2.4cqw; padding: 1.8cqw 1.6cqw; background: color-mix(in srgb, var(--void) 55%, transparent); display: grid; gap: .4cqw; }
+.per b { font: 700 4.4cqw/1 var(--font-round); color: var(--ink); font-variant-numeric: tabular-nums; }
+.per b.p { color: var(--fs-p); } .per b.k { color: var(--fs-k); }
+.per span { font: 400 2.8cqw/1.2 var(--font-ui); color: var(--ink60); }
+.card .scopechip { align-self: flex-start; font: 600 2.9cqw/1 var(--font-ui); padding: 1.4cqw 2.2cqw; border-radius: 99px; color: var(--void); background: var(--fs-p); }
+
+/* NEW · the label photo, kept with the product (a sample panel, drawn) */
+.thumb { position: relative; width: 22cqw; aspect-ratio: 3 / 4; border-radius: 2.4cqw; overflow: hidden; border: 0; padding: 0; cursor: zoom-in;
+  background: #f4f1ea; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 1.6cqw 4cqw rgba(0,0,0,.35); transition: transform 140ms ease-out; }
+.thumb:active { transform: scale(.97); }
+.label { position: absolute; inset: 0; transform: rotate(-3deg) scale(1.08); transform-origin: 50% 50%; background: #fbfaf6; color: #111;
+  font-family: Arial, Helvetica, sans-serif; padding: 7% 6%; display: flex; flex-direction: column; }
+.label .lh { font-weight: 800; font-size: 11cqw; line-height: 1; letter-spacing: -.01em; border-bottom: .9cqw solid #111; padding-bottom: 3%; }
+.label .lm { font-size: 6.2cqw; padding: 3% 0; border-bottom: .5cqw solid #111; }
+.label table { width: 100%; border-collapse: collapse; font-size: 6.2cqw; }
+.label th { text-align: right; font-weight: 700; padding: 3% 0 2%; border-bottom: .5cqw solid #111; }
+.label th:first-child { text-align: left; }
+.label td { padding: 2% 0; border-bottom: .3cqw solid #111; text-align: right; font-variant-numeric: tabular-nums; }
+.label td:first-child { text-align: left; }
+.label td.hit { background: rgba(89,230,255,.35); }
+/* the thumbnail draws the same panel at a fifth of the size */
+.thumb .label .lh { font-size: 2.3cqw; } .thumb .label .lm, .thumb .label table { font-size: 1.32cqw; }
+.thumb .label .lh, .thumb .label .lm, .thumb .label th { border-bottom-width: .25cqw; }
+.thumb .label td { border-bottom-width: .12cqw; }
+.thumb .zoom { position: absolute; right: 1.2cqw; bottom: 1.2cqw; width: 5.4cqw; height: 5.4cqw; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(6,7,13,.7); color: #fff; }
+.nophoto { box-sizing: border-box; width: 22cqw; aspect-ratio: 3 / 4; border-radius: 2.4cqw; display: grid; place-content: center; justify-items: center; gap: 1.6cqw; text-align: center;
+  border: 1.5px dashed color-mix(in srgb, var(--ink) 28%, transparent); color: var(--ink60); font: 400 2.8cqw/1.3 var(--font-ui); padding: 2cqw; }
+
+/* NEW · where it counts: every recipe with it, or only this meal (one pill that slides) */
+.scope { display: grid; gap: 1.8cqw; }
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: .9cqw; border-radius: 99px; background: color-mix(in srgb, var(--void) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.seg .pill { position: absolute; top: .9cqw; bottom: .9cqw; left: .9cqw; width: calc(50% - .9cqw); border-radius: 99px; background: color-mix(in srgb, var(--fs-p) 18%, var(--bg2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fs-p) 45%, transparent); transition: transform 640ms var(--spring-snappy); }
+.seg[data-on="meal"] .pill { transform: translateX(100%); }
+.seg button { position: relative; z-index: 1; min-height: 10.8cqw; border: 0; background: none; cursor: pointer; font: 600 3.6cqw/1.2 var(--font-ui); color: var(--ink60); padding: 0 2cqw; }
+.seg button[aria-pressed="true"] { color: var(--ink); }
+.seg button small { display: block; font: 400 2.9cqw/1.2 var(--font-ui); color: var(--ink50); margin-top: .4cqw; }
+.scope .why { margin: 0; font: 400 3.2cqw/1.45 var(--font-ui); color: var(--ink60); text-wrap: pretty; }
+
+/* NEW · the label viewer, over the sheet */
+.viewer { position: absolute; inset: 0; background: color-mix(in srgb, var(--void) 86%, transparent); display: flex; flex-direction: column; gap: 4cqw; padding: 14cqw 6cqw 9cqw; }
+.viewer .vhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 3cqw; }
+.viewer .vhead b { display: block; font: 700 5cqw/1.2 var(--font-ui); color: var(--ink); }
+.viewer .vhead span { font: 400 3.4cqw/1.4 var(--font-ui); color: var(--ink60); }
+.viewer .close { width: 10.8cqw; height: 10.8cqw; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); font: 400 5.4cqw/1 var(--font-ui); flex: none; cursor: pointer; }
+.viewer .photo { position: relative; flex: 1; min-height: 0; border-radius: 4cqw; overflow: hidden; background: #d9d4c8; box-shadow: 0 3cqw 8cqw rgba(0,0,0,.5); }
+.viewer .photo .label { inset: 6% 7%; transform: rotate(-2deg); border-radius: 1cqw; box-shadow: 0 1cqw 3cqw rgba(0,0,0,.25); }
+.viewer .label .lh { font-size: 6.6cqw; border-bottom-width: .7cqw; }
+.viewer .label .lm, .viewer .label table { font-size: 3.6cqw; line-height: 1.35; }
+.viewer .label th, .viewer .label td { padding-block: 1.6cqw; }
+.viewer .read { font: 400 3.4cqw/1.45 var(--font-ui); color: var(--ink60); text-wrap: pretty; }
+.viewer .read b { color: var(--ink); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { .seg .pill { transition: none; } .ps .primary, .thumb { transition: none; } }
+.k { color: var(--fs-k); }
+</style>
+
+<header class="intro">
+  <div class="eyebrow">Mockup 135 · Fuel · his product on every version</div>
+  <h1>The eggs a line counts, opened from any version of the meal</h1>
+  <p>Tapping an ingredient on any version opens the product that line counts: the label photo you took, what Nova read from it per 100 g, and what this line comes to. One switch says where it counts: every recipe with that ingredient, which is the default, or only this meal. Frame 1 is built and live. Frames 2 to 5 are new.</p>
+  <span class="sample">Sample content: names, numbers and the label are examples</span>
+</header>
+
+<main class="frames">
+
+  <!-- 1 · BUILT: a version names his product under the line -->
+  <figure>
+    <div class="phone" aria-label="Frame 1: the four-egg version's ingredients">
+      <div class="screen">
+        <div class="rs">
+          <div class="grab"></div>
+          <div class="top"><h3>Bacon &amp; eggs on sourdough</h3><span class="done">Done</span></div>
+          <div class="ver">Version: Doubled eggs, four fried eggs · Core</div>
+          <div class="figs">
+            <div><b class="p">43</b><span>g protein</span></div><div><b class="k">600</b><span>kcal</span></div>
+            <div><b>30</b><span>g carbs</span></div><div><b>30</b><span>g fat</span></div>
+          </div>
+          <div class="sec">Ingredients <i>Tap a line for your product</i></div>
+          <div>
+            <div class="ing"><span class="tick"></span><span class="amt">2 slices</span><span class="it">sourdough bread (62 g)<em>White sourdough, sliced</em></span><span class="chev">›</span></div>
+            <div class="ing pressed"><span class="tick"></span><span class="amt">4</span><span class="it">eggs (180 g)<em>Eggs, carton (edible portion)</em></span><span class="chev">›</span></div>
+            <div class="ing"><span class="tick"></span><span class="amt">2</span><span class="it">rashers bacon (59 g)</span><span class="chev">›</span></div>
+          </div>
+          <div class="hint">Tap the circle as it goes in. Hold one to add just it to the list, or drop it.</div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag built">Built and live</span><b>1 · Any version, any line</b><span>Every version names your product under its line, and tapping the line opens it. The line glows for the moment the sheet rises.</span></figcaption>
+  </figure>
+
+  <!-- 2 · NEW: the product this line counts -->
+  <figure>
+    <div class="phone" aria-label="Frame 2: the product sheet opened on his eggs">
+      <div class="screen">
+        <div class="rs" aria-hidden="true">
+          <div class="grab"></div>
+          <div class="top"><h3>Bacon &amp; eggs on sourdough</h3><span class="done">Done</span></div>
+          <div class="ver">Version: Doubled eggs, four fried eggs · Core</div>
+          <div class="figs"><div><b class="p">43</b><span>g protein</span></div><div><b class="k">600</b><span>kcal</span></div><div><b>30</b><span>g carbs</span></div><div><b>30</b><span>g fat</span></div></div>
+        </div>
+        <div class="scrim"></div>
+        <section class="ps" aria-label="Your product for 4 eggs (180 g)">
+          <div class="grabber"></div>
+          <div class="head"><div><div class="eyebrow">4 eggs (180 g)</div><h2>Your eggs</h2></div><button class="text" type="button">Done</button></div>
+          <div class="card">
+            <button class="thumb" type="button" aria-label="See the label you photographed">
+              <div class="label" aria-hidden="true">
+                <div class="lh">NUTRITION INFORMATION</div>
+                <div class="lm">Servings per package: 12<br>Serving size: 50 g</div>
+                <table><tr><th></th><th>Per serve</th><th>Per 100 g</th></tr>
+                  <tr><td>Energy</td><td>299 kJ</td><td>598 kJ</td></tr>
+                  <tr><td>Protein</td><td>6.1 g</td><td class="hit">12.2 g</td></tr>
+                  <tr><td>Fat, total</td><td>5.0 g</td><td class="hit">9.9 g</td></tr>
+                  <tr><td>Carbohydrate</td><td>0.7 g</td><td class="hit">1.3 g</td></tr>
+                  <tr><td>Sodium</td><td>70 mg</td><td>140 mg</td></tr></table>
+              </div>
+              <span class="zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm9.5 15.5-4.6-4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span>
+            </button>
+            <div class="tx">
+              <div class="name">Eggs, carton (edible portion)</div>
+              <div class="from">From your label · read 5 Dec</div>
+              <div class="per">
+                <div><b class="p">12.2</b><span>protein</span></div><div><b>1.3</b><span>carbs</span></div>
+                <div><b>9.9</b><span>fat</span></div><div><b class="k">143</b><span>kcal</span></div>
+              </div>
+              <div class="from">grams per 100 g</div>
+            </div>
+          </div>
+          <div class="meaning">180 g in this version: <b class="p">22 g protein</b>, 2 g carbs, 18 g fat, <b class="k">257 kcal</b>.</div>
+          <div class="scope">
+            <div class="seg" data-on="all" id="seg2">
+              <span class="pill" aria-hidden="true"></span>
+              <button type="button" aria-pressed="true" data-v="all">Every recipe<small>23 with eggs</small></button>
+              <button type="button" aria-pressed="false" data-v="meal">Only this meal<small>and its versions</small></button>
+            </div>
+            <p class="why" id="why2">Counted for eggs in all 23 recipes that have them.</p>
+          </div>
+          <button class="primary" type="button">Change product</button>
+          <div class="alts"><button class="text" type="button">Photograph a new label</button></div>
+        </section>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>2 · The sheet opens on what this line counts</b><span>Your label photo, what Nova read per 100 g, and what these 180 g come to, worked out by code. The switch sets where it counts; try it. "Change product" opens today's list of your products.</span></figcaption>
+  </figure>
+
+  <!-- 3 · NEW: the label he photographed -->
+  <figure>
+    <div class="phone" aria-label="Frame 3: the label photo viewer">
+      <div class="screen">
+        <div class="viewer">
+          <div class="vhead"><div><b>Eggs, carton (edible portion)</b><span>Your photo, 5 Dec</span></div><button class="close" type="button" aria-label="Close">×</button></div>
+          <div class="photo" aria-label="The label as photographed">
+            <div class="label">
+              <div class="lh">NUTRITION INFORMATION</div>
+              <div class="lm">Servings per package: 12<br>Serving size: 50 g</div>
+              <table><tr><th></th><th>Per serve</th><th>Per 100 g</th></tr>
+                <tr><td>Energy</td><td>299 kJ</td><td>598 kJ</td></tr>
+                <tr><td>Protein</td><td>6.1 g</td><td class="hit">12.2 g</td></tr>
+                <tr><td>Fat, total</td><td>5.0 g</td><td class="hit">9.9 g</td></tr>
+                <tr><td>Carbohydrate</td><td>0.7 g</td><td class="hit">1.3 g</td></tr>
+                <tr><td>Sodium</td><td>70 mg</td><td>140 mg</td></tr></table>
+            </div>
+          </div>
+          <div class="read">Nova read the per 100 g column: <b>12.2 g protein, 1.3 g carbs, 9.9 g fat, 143 kcal</b>. The highlighted cells are where each number came from. If one is wrong, tap it on the sheet to correct it.</div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>3 · The label you photographed</b><span>Tapping the photo opens it full size over the sheet, with the cells Nova read marked. It grows out of the thumbnail and shrinks back into it.</span></figcaption>
+  </figure>
+
+  <!-- 4 · NEW: a meal with its own -->
+  <figure>
+    <div class="phone" aria-label="Frame 4: a meal that uses its own eggs">
+      <div class="screen">
+        <div class="rs" aria-hidden="true">
+          <div class="grab"></div>
+          <div class="top"><h3>Bacon egg fold</h3><span class="done">Done</span></div>
+          <div class="ver">Core · Meal 2</div>
+          <div class="figs"><div><b class="p">29</b><span>g protein</span></div><div><b class="k">541</b><span>kcal</span></div><div><b>37</b><span>g carbs</span></div><div><b>27</b><span>g fat</span></div></div>
+        </div>
+        <div class="scrim"></div>
+        <section class="ps" aria-label="Your product for 2 whole eggs">
+          <div class="grabber"></div>
+          <div class="head"><div><div class="eyebrow">2 whole eggs</div><h2>Eggs for this meal</h2></div><button class="text" type="button">Done</button></div>
+          <div class="card">
+            <button class="thumb" type="button" aria-label="See the label you photographed">
+              <div class="label" aria-hidden="true">
+                <div class="lh">NUTRITION INFORMATION</div>
+                <div class="lm">Servings per package: 6<br>Serving size: 52 g</div>
+                <table><tr><th></th><th>Per serve</th><th>Per 100 g</th></tr>
+                  <tr><td>Energy</td><td>326 kJ</td><td>627 kJ</td></tr>
+                  <tr><td>Protein</td><td>6.8 g</td><td class="hit">13.0 g</td></tr>
+                  <tr><td>Fat, total</td><td>5.2 g</td><td class="hit">10.0 g</td></tr>
+                  <tr><td>Carbohydrate</td><td>0.3 g</td><td class="hit">0.5 g</td></tr>
+                  <tr><td>Sodium</td><td>73 mg</td><td>140 mg</td></tr></table>
+              </div>
+              <span class="zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm9.5 15.5-4.6-4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span>
+            </button>
+            <div class="tx">
+              <span class="scopechip">Only this meal</span>
+              <div class="name">Free range eggs, 600 g</div>
+              <div class="from">From your label · read 9 Dec</div>
+              <div class="per">
+                <div><b class="p">13.0</b><span>protein</span></div><div><b>0.5</b><span>carbs</span></div>
+                <div><b>10.0</b><span>fat</span></div><div><b class="k">150</b><span>kcal</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="meaning">104 g in this meal: <b class="p">14 g protein</b>, 1 g carbs, 10 g fat, <b class="k">156 kcal</b>.</div>
+          <div class="scope">
+            <div class="seg" data-on="meal" id="seg4">
+              <span class="pill" aria-hidden="true"></span>
+              <button type="button" aria-pressed="false" data-v="all">Every recipe<small>23 with eggs</small></button>
+              <button type="button" aria-pressed="true" data-v="meal">Only this meal<small>and its versions</small></button>
+            </div>
+            <p class="why">Your usual eggs are Eggs, carton (edible portion). Choosing Every recipe here puts this meal back on them.</p>
+          </div>
+          <button class="primary" type="button">Change product</button>
+        </section>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>4 · A meal with its own</b><span>When a meal uses a different brand, the card says "Only this meal" and the switch shows it. Choosing Every recipe moves this meal back to your usual eggs. Every version of the meal shares its choice.</span></figcaption>
+  </figure>
+
+  <!-- 5 · NEW: no photo kept (his four labels from before today) -->
+  <figure>
+    <div class="phone" aria-label="Frame 5: a product whose photo was not kept">
+      <div class="screen">
+        <div class="rs" aria-hidden="true">
+          <div class="grab"></div>
+          <div class="top"><h3>Bacon &amp; eggs on sourdough</h3><span class="done">Done</span></div>
+          <div class="ver">Version: Doubled eggs, four fried eggs · Core</div>
+          <div class="figs"><div><b class="p">43</b><span>g protein</span></div><div><b class="k">600</b><span>kcal</span></div><div><b>30</b><span>g carbs</span></div><div><b>30</b><span>g fat</span></div></div>
+        </div>
+        <div class="scrim"></div>
+        <section class="ps" aria-label="Your product for 2 slices sourdough bread (62 g)">
+          <div class="grabber"></div>
+          <div class="head"><div><div class="eyebrow">2 slices sourdough bread (62 g)</div><h2>Your sourdough</h2></div><button class="text" type="button">Done</button></div>
+          <div class="card">
+            <div class="nophoto" role="img" aria-label="No photo kept">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              No photo kept
+            </div>
+            <div class="tx">
+              <div class="name">White sourdough, sliced</div>
+              <div class="from">From your label · read 7 Dec</div>
+              <div class="per">
+                <div><b class="p">10.3</b><span>protein</span></div><div><b>43.9</b><span>carbs</span></div>
+                <div><b>1.9</b><span>fat</span></div><div><b class="k">244</b><span>kcal</span></div>
+              </div>
+              <div class="from">grams per 100 g</div>
+            </div>
+          </div>
+          <div class="meaning">62 g in this version: <b class="p">6 g protein</b>, 27 g carbs, 1 g fat, <b class="k">151 kcal</b>.</div>
+          <p class="note">This label was read before photos were kept. Photograph it once and the photo stays with it in every recipe.</p>
+          <button class="primary" type="button"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Photograph the label</button>
+          <div class="alts"><button class="text" type="button">Change product</button></div>
+        </section>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>5 · Read before photos were kept</b><span>Your eggs, sourdough, honey and corn thins labels were read before today, so no photo exists. The numbers still show; the primary action becomes photographing the label once.</span></figcaption>
+  </figure>
+
+</main>
+
+<script>
+// frame 2's switch: one pill slides; the sentence says where it counts
+document.querySelectorAll('.seg').forEach((seg) => {
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    seg.dataset.on = b.dataset.v;
+    seg.querySelectorAll('button[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    const why = seg.parentElement.querySelector('.why');
+    if (seg.id === 'seg2' && why) why.textContent = b.dataset.v === 'all' ? 'Counted for eggs in all 23 recipes that have them.' : 'Choose the eggs this meal uses. Your other recipes keep Eggs, carton (edible portion).';
+  });
+});
+</script>
