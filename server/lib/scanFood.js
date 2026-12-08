@@ -78,11 +78,12 @@ Output ONLY a JSON object with exactly these keys: name, macros, components, con
 - name: the product name from the packaging (brand + product), or a reasonable generic description if no packaging is visible
 - per100: {p, c, f, kcal} — protein, carbohydrate (total, not "of which sugars") and fat in grams per 100 g/mL, and energy in kcal per 100 g/mL. If the panel only shows kJ (common on Australian labels), convert: kcal = kJ / 4.184, rounded to the nearest whole number. If there is genuinely no per-100 column, derive it from the per-serving column and the printed serving size in grams.
 - servingGrams: the printed serving size in grams (or mL), as a number, or null if not shown
+- cells: where each per-100 value is printed in the photo, so he can see what was read: {p, c, f, kcal}, each [left, top, right, bottom] as fractions of the photo's width and height (0 to 1), boxing just that printed number (for kcal, the energy figure you converted). null if any of the four was derived rather than read
 - confidence: "high" or "low" — low if any of the four per-100 values is blurry, cut off, or had to be derived
 - question: if confidence is low, ONE short question that would fix it (e.g. "can you retake with the whole panel in frame?"). Empty string if high.${notFoodInstruction}
 Image path(s):
 ${imageList}
-Output ONLY a JSON object with exactly these keys: name, per100, servingGrams, confidence, question. No markdown, no code fences, no commentary before or after.`;
+Output ONLY a JSON object with exactly these keys: name, per100, servingGrams, cells, confidence, question. No markdown, no code fences, no commentary before or after.`;
   }
   return `Read the nutrition label in the photo(s) at the paths below and extract its macros.
 
@@ -166,6 +167,8 @@ export function normalizeResult(parsed) {
     // label-per100 mode (the recipe editor) — absent on every other scan
     ...(parsed.per100 && typeof parsed.per100 === 'object' ? { per100: { p: Number(parsed.per100.p) || 0, c: Number(parsed.per100.c) || 0, f: Number(parsed.per100.f) || 0, kcal: Number(parsed.per100.kcal) || 0 } } : {}),
     ...(parsed.servingGrams != null && Number.isFinite(Number(parsed.servingGrams)) ? { servingGrams: Number(parsed.servingGrams) } : {}),
+    // where each per-100 value sat on the photo (label-per100 only); checked by products.cleanCells
+    ...(parsed.cells && typeof parsed.cells === 'object' ? { cells: parsed.cells } : {}),
   };
 }
 

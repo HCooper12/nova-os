@@ -527,6 +527,22 @@ export function insertRecipeIntoRaw(raw, rawInput) {
 // include the first one's insertion.
 let addRecipeLock = Promise.resolve();
 
+// WHEN A RECIPE'S FOOD CHANGES (8 Dec 2026, his yes: his products are
+// carried to a recipe as it is added). The server registers a listener at
+// start (index.js → products.onRecipeFood); this module knows nothing of
+// products. Told AFTER the write and never awaited: a listener that fails
+// never fails the save. kind: 'add' | 'alternate' | 'edit' | 'promote'.
+const foodListeners = [];
+export function onRecipeFood(fn) {
+  foodListeners.push(fn);
+  return () => { const i = foodListeners.indexOf(fn); if (i >= 0) foodListeners.splice(i, 1); };
+}
+function foodChanged(vaultPath, event) {
+  for (const fn of foodListeners) {
+    try { Promise.resolve(fn(vaultPath, event)).catch(() => {}); } catch { /* never fails the write */ }
+  }
+}
+
 export async function addRecipe(vaultPath, input) {
   const run = addRecipeLock.catch(() => {}).then(() => addRecipeUnlocked(vaultPath, input));
   addRecipeLock = run.catch(() => {});
@@ -549,7 +565,9 @@ async function addRecipeUnlocked(vaultPath, input) {
 
   await backupFile(full);
   await writeFile(full, newRaw, 'utf8');
-  return after.find((r) => r.name === input.name) || null;
+  const added = after.find((r) => r.name === input.name) || null;
+  if (added) foodChanged(vaultPath, { kind: 'add', id: added.id });
+  return added;
 }
 
 // Pure: remove a recipe's whole "## n. Name … ---" block (by slug id) plus its
@@ -670,6 +688,9 @@ async function addAlternateUnlocked(vaultPath, recipeName, alt) {
 
   await backupFile(full);
   await writeFile(full, newRaw, 'utf8');
+  const had = new Set((before?.alternates || []).map((a) => a.id));
+  const fresh = after.alternates.find((a) => !had.has(a.id));
+  foodChanged(vaultPath, { kind: 'alternate', id: after.id, altId: fresh?.id || null });
   return after;
 }
 
@@ -771,6 +792,9 @@ export async function promoteAlternate(vaultPath, recipeId, altId) {
     }
     await backupFile(full);
     await writeFile(full, newRaw, 'utf8');
+    const had = new Set(before.alternates.map((a) => a.id));
+    const demoted = after.alternates.find((a) => !had.has(a.id));
+    foodChanged(vaultPath, { kind: 'promote', id: recipeId, altId, demotedId: demoted?.id || null });
     return after;
   });
   promoteLock = run.catch(() => {});
@@ -1284,5 +1308,6 @@ async function editRecipeUnlocked(vaultPath, id, rawEdit, altId) {
 
   await backupFile(full);
   await writeFile(full, newRaw, 'utf8');
+  if (edit.ingredients) foodChanged(vaultPath, { kind: 'edit', id, altId: altId || null });
   return updated;
 }

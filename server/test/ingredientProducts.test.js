@@ -309,3 +309,151 @@ test('many Macros lines in one write, one backup; a move lands on what the file 
   await assert.rejects(R.editMacrosMany(dir, [{ id: 'nope', macros: { p: 1, c: 1, f: 1, kcal: 1 } }]), /not found/);
   assert.equal(readFileSync(full, 'utf8').includes('56g P / 18g C / 26g F / 549 kcal'), true);
 });
+
+// ---- 8 Dec, round two: his condition on mockup 135, and new recipes ----------------
+
+test('his condition: choosing "Every recipe" never touches a meal he set as "Only this meal"', async () => {
+  const om = omelette();
+  const fd = fold();
+  reset([baconEggs(), om, fd]);
+  const { eggs } = await labels();
+  const own = await P.saveProduct({ name: 'Farm Pride Free Range Eggs', per100: { p: 13, c: 0.5, f: 10, kcal: 150 }, source: 'label' });
+  const third = await P.saveProduct({ name: 'Woolworths Cage Free Eggs', per100: { p: 12.5, c: 0.6, f: 9.8, kcal: 140 }, source: 'label' });
+  // the fold and the omelette each use their own eggs
+  await P.setIngredientProduct('/vault', { recipeId: 'bacon-egg-fold', line: '2 whole eggs', productId: own.id, scope: 'meal' });
+  await P.setIngredientProduct('/vault', { recipeId: 'high-protein-baked-omelette', line: '4 eggs', productId: third.id, scope: 'meal' });
+  const foldNumbers = JSON.stringify(book[2].macros);
+  const omNumbers = JSON.stringify(book[1].macros);
+  // "Every recipe" from another meal, twice, with two different products, and a catch-up run
+  for (const productId of [eggs.id, third.id]) {
+    const out = await P.setIngredientProduct('/vault', { recipeId: 'bacon-fried-eggs-on-sourdough', line: '4 eggs (180 g)', productId, scope: 'all' });
+    await P.applyElsewhere('/vault', { keys: [out.key], recipeIds: out.others });
+  }
+  await P.applyElsewhere('/vault', { keys: ['egg'] });
+  assert.equal(JSON.stringify(book[2].macros), foldNumbers, 'the fold\'s numbers never moved');
+  assert.equal(JSON.stringify(book[1].macros), omNumbers, 'the omelette\'s numbers never moved');
+  assert.equal((await P.lineState(book[2]))['whole eggs'].product, 'Farm Pride Free Range Eggs');
+  assert.equal((await P.lineState(book[2]))['whole eggs'].scope, 'meal');
+  assert.equal((await P.lineState(book[1])).eggs.product, 'Woolworths Cage Free Eggs');
+  // the sheet says how many use their own, so "all" is never claimed
+  const sh = await P.sheetState(book[0], book);
+  assert.deepEqual(sh.ingredients.egg, { uses: 3, own: 2, usual: { id: third.id, name: 'Woolworths Cage Free Eggs' } });
+});
+
+test('a version saved from a tweak already counts his products: carrying them again moves nothing', async () => {
+  reset([baconEggs()]);
+  const { eggs } = await labels();
+  await P.setIngredientProduct('/vault', { recipeId: 'bacon-fried-eggs-on-sourdough', line: '2 egg (90 g)', productId: eggs.id, scope: 'all' });
+  // a new version, worked out with his eggs by the tweak (computedMacros), arrives
+  const store = await P.ensureLines(book[0], { reference: false, texts: ['2 slices sourdough bread (62 g)', '6 eggs (270 g)', '2 rashers bacon (59 g)'] });
+  const m = P.computeRecipe(book[0], store, await P.listProducts(), { links: await P.readLinks(), texts: ['2 slices sourdough bread (62 g)', '6 eggs (270 g)', '2 rashers bacon (59 g)'] }).perServing;
+  book[0].alternates.push({ id: 'six-eggs', label: 'Six eggs', macros: m, ingredients: ['2 slices sourdough bread (62 g)', '6 eggs (270 g)', '2 rashers bacon (59 g)'] });
+  await P.handleRecipeFood('/vault', { kind: 'alternate', id: 'bacon-fried-eggs-on-sourdough', altId: 'six-eggs' });
+  written = [];
+  await P.applyElsewhere('/vault', { keys: ['egg'] });
+  assert.deepEqual(book[0].alternates.find((a) => a.id === 'six-eggs').macros, m, 'not counted twice');
+  assert.ok(!written.some((w) => w.altId === 'six-eggs'));
+});
+
+test('a new recipe gets his products as it is added, with a receipt; an edit is taken as it is', async () => {
+  reset([baconEggs()]);
+  const { eggs } = await labels();
+  await P.setIngredientProduct('/vault', { recipeId: 'bacon-fried-eggs-on-sourdough', line: '2 egg (90 g)', productId: eggs.id, scope: 'all' });
+  const filed = [];
+  P._setProductDepsForTest({ breakdown, lookup: async () => null, recipes: { loadRecipeData: async () => ({ recipes: book }), editMacrosMany: many, editRecipe: async () => {} }, inbox: { createRecord: async (r) => { filed.push(r); return r; } } });
+  book.push(omelette());
+  const before = { ...book[1].macros };
+  const r = await P.handleRecipeFood('/vault', { kind: 'add', id: 'high-protein-baked-omelette' }, { delayMs: 0 });
+  assert.equal(r.updated.length, 1);
+  assert.notDeepEqual(book[1].macros, before);
+  assert.equal(filed.length, 1);
+  assert.equal(filed[0].kind, 'recipe-products');
+  assert.match(filed[0].text, /carried to High Protein Baked Omelette/);
+  // its Undo puts the numbers back
+  await P.undoLink('/vault', filed[0].undoData);
+  assert.deepEqual(book[1].macros, before);
+  // an edit he made is taken as counting his products as they are: nothing moves
+  book.push({ ...fold(), macros: { p: 30, c: 20, f: 20, kcal: 400 } });
+  await P.handleRecipeFood('/vault', { kind: 'edit', id: 'bacon-egg-fold' });
+  written = [];
+  await P.applyElsewhere('/vault', { keys: ['egg'], recipeIds: ['bacon-egg-fold'] });
+  assert.deepEqual(book[2].macros, { p: 30, c: 20, f: 20, kcal: 400 });
+});
+
+test('a promoted version swaps records with the recipe', async () => {
+  reset([baconEggs()]);
+  const { eggs } = await labels();
+  await P.setIngredientProduct('/vault', { recipeId: 'bacon-fried-eggs-on-sourdough', line: '2 egg (90 g)', productId: eggs.id, scope: 'all' });
+  const s0 = await P.readLines('bacon-fried-eggs-on-sourdough');
+  const altBasis = { egg: 'x1', 'sourdough bread': null };
+  const { writeFile: wf } = await import('node:fs/promises');
+  await wf(path.join(process.env.NOVA_DATA_DIR, 'recipe-lines', 'bacon-fried-eggs-on-sourdough.json'), JSON.stringify({ ...s0, countedVersions: { 'six-eggs': altBasis } }));
+  await P.handleRecipeFood('/vault', { kind: 'promote', id: 'bacon-fried-eggs-on-sourdough', altId: 'six-eggs', demotedId: 'original' });
+  const s1 = await P.readLines('bacon-fried-eggs-on-sourdough');
+  assert.deepEqual(s1.counted, altBasis);
+  assert.deepEqual(s1.countedVersions.original, s0.counted);
+  assert.equal(s1.countedVersions['six-eggs'], undefined);
+});
+
+test('the sheet: each line\'s grams, where it counts, its photo, and the ingredient\'s reach', async () => {
+  reset([baconEggs(), omelette()]);
+  const { eggs } = await labels();
+  await P.setIngredientProduct('/vault', { recipeId: 'bacon-fried-eggs-on-sourdough', line: '2 egg (90 g)', productId: eggs.id, scope: 'all' });
+  await P.ensureAll(book[1]);
+  const sh = await P.sheetState(book[0], book);
+  assert.equal(sh.lines['eggs 180 g'].grams, 180);
+  assert.equal(sh.lines['egg 90 g'].scope, 'all');
+  assert.equal(sh.lines['egg 90 g'].photo, false);
+  assert.equal(sh.lines['egg 90 g'].source, 'label');
+  assert.deepEqual(sh.ingredients.egg, { uses: 2, own: 0, usual: { id: eggs.id, name: 'Eggs (carton, edible portion)' } });
+  const om = await P.sheetState(book[1], book);
+  assert.equal(om.lines.eggs.grams, 180, 'a count line takes the breakdown\'s grams: 4 eggs');
+});
+
+test('where each number sat on the label: kept only when the four boxes make sense together', () => {
+  const good = { p: [0.62, 0.40, 0.74, 0.44], c: [0.62, 0.52, 0.74, 0.56], f: [0.62, 0.46, 0.74, 0.50], kcal: [0.62, 0.34, 0.76, 0.38] };
+  assert.deepEqual(P.cleanCells(good), good);
+  assert.equal(P.cleanCells({ ...good, kcal: [0.1, 0.34, 0.2, 0.38] }), null, 'scattered across the panel');
+  assert.equal(P.cleanCells({ ...good, p: [0.62, 0.40, 1.2, 0.44] }), null, 'outside the photo');
+  assert.equal(P.cleanCells({ ...good, c: good.p }), null, 'two numbers in one cell');
+  assert.equal(P.cleanCells({ p: good.p, c: good.c, f: good.f }), null, 'all four or none');
+  assert.equal(P.cleanCells(null), null);
+});
+
+test('photographing a label he already has keeps the product, and its recipes, unless the numbers changed', async () => {
+  reset([]);
+  const { eggs } = await labels();
+  const img = path.join(base, 'label2.jpg');
+  writeFileSync(img, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  await P.holdLabelPhoto('hold9999', img);
+  await P.renameHeldPhoto('hold9999', 'jobsame1');
+  const same = await P.keepOrSaveProduct({ replaces: eggs.id, name: 'Eggs', per100: { ...eggs.per100 }, source: 'label', labelJob: 'jobsame1' });
+  assert.equal(same.same, true);
+  assert.equal(same.product.id, eggs.id, 'the same product: every recipe keeps pointing at it');
+  assert.ok(await P.productPhotoFile(eggs.id), 'and now it has its photo');
+  // a correction is a new product that keeps the photo
+  const fixed = await P.keepOrSaveProduct({ replaces: eggs.id, photoFrom: eggs.id, name: 'Eggs (carton, edible portion)', per100: { ...eggs.per100, p: 12.6 }, source: 'label' });
+  assert.equal(fixed.same, false);
+  assert.notEqual(fixed.product.id, eggs.id);
+  assert.ok(await P.productPhotoFile(fixed.product.id));
+});
+
+test('the vault tells the products module when a recipe\'s food changes, after the write', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nova-food-'));
+  const full = path.join(dir, R.RECIPES_REL_PATH);
+  await mkdir(path.dirname(full), { recursive: true });
+  await writeFile(full, RAW, 'utf8');
+  const heard = [];
+  const off = R.onRecipeFood((v, e) => { heard.push(e); });
+  try {
+    await R.addRecipe(dir, { name: 'Egg Bowl', category: 'CORE DAILY MEALS', macros: { p: 30, c: 10, f: 12, kcal: 280 }, ingredients: ['3 eggs', '50g spinach'], method: ['Scramble.'] });
+    await R.addAlternate(dir, 'Egg Bowl', { label: 'Four eggs', macros: { p: 36, c: 10, f: 17, kcal: 350 }, ingredients: ['4 eggs', '50g spinach'], method: ['Scramble.'] });
+    await R.editRecipe(dir, 'egg-bowl', { ingredients: ['3 eggs', '60g spinach'] });
+    await R.promoteAlternate(dir, 'egg-bowl', 'four-eggs');
+    await R.editMacrosMany(dir, [{ id: 'egg-bowl', delta: { p: 1, c: 0, f: 0, kcal: 5 } }]);
+  } finally { off(); }
+  assert.deepEqual(heard.map((e) => e.kind), ['add', 'alternate', 'edit', 'promote'], 'macro moves are not food changes');
+  assert.equal(heard[0].id, 'egg-bowl');
+  assert.equal(heard[1].altId, 'four-eggs');
+  assert.ok(heard[3].demotedId, 'the demoted recipe is named');
+});

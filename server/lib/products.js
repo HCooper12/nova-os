@@ -111,7 +111,7 @@ export async function listProducts() {
 }
 
 /** Save (or update by id) a product. { name, per100, source, servingGrams?, photo? } */
-export async function saveProduct({ id = null, name, per100, source = 'typed', servingGrams = null, photo = undefined } = {}) {
+export async function saveProduct({ id = null, name, per100, source = 'typed', servingGrams = null, photo = undefined, cells = undefined } = {}) {
   const clean = cleanPer100(per100);
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!n) throw Object.assign(new Error('a product needs a name'), { code: 'product' });
@@ -121,10 +121,37 @@ export async function saveProduct({ id = null, name, per100, source = 'typed', s
   const at = new Date().toISOString();
   const i = id ? all.findIndex((p) => p.id === id) : -1;
   const keptPhoto = photo !== undefined ? photo : i >= 0 ? all[i].photo || null : null;
-  const rec = { id: i >= 0 ? all[i].id : randomUUID().slice(0, 8), name: n, per100: clean, source, servingGrams: Number.isFinite(Number(servingGrams)) && Number(servingGrams) > 0 ? Number(servingGrams) : null, at, ...(keptPhoto ? { photo: keptPhoto } : {}) };
+  const keptCells = cells !== undefined ? cleanCells(cells) : i >= 0 ? all[i].cells || null : null;
+  const rec = { id: i >= 0 ? all[i].id : randomUUID().slice(0, 8), name: n, per100: clean, source, servingGrams: Number.isFinite(Number(servingGrams)) && Number(servingGrams) > 0 ? Number(servingGrams) : null, at, ...(keptPhoto ? { photo: keptPhoto } : {}), ...(keptCells ? { cells: keptCells } : {}) };
   if (i >= 0) all[i] = rec; else all.push(rec);
   await writeJson(PANTRY(), { products: all });
   return rec;
+}
+
+/**
+ * A product he gave. `labelJob` keeps the label photo it was read from and
+ * `cells` where its numbers sat. `replaces`: the product he photographed again
+ * (mockup 135 frame 5) or corrected. The same numbers keep that product, so
+ * every recipe pointing at it keeps pointing at it and gains the photo; other
+ * numbers are a new product (same: false), which the sheet then uses, so the
+ * recipes move by code with a receipt. `photoFrom`: a corrected copy keeps
+ * the original's photo. → { product, same }
+ */
+export async function keepOrSaveProduct(body = {}) {
+  const all = await listProducts();
+  const old = body.replaces ? all.find((p) => p.id === String(body.replaces)) : null;
+  const per100 = cleanPer100(body.per100);
+  if (old && per100 && JSON.stringify(per100) === JSON.stringify(old.per100)) {
+    let product = old;
+    if (body.labelJob) product = (await attachLabelPhoto(old.id, String(body.labelJob))) || product;
+    if (body.cells && cleanCells(body.cells)) product = await saveProduct({ ...product, cells: body.cells });
+    return { product, same: true };
+  }
+  const { replaces: _r, photoFrom, labelJob, ...fields } = body;
+  let product = await saveProduct({ ...fields, id: null });
+  if (labelJob) product = (await attachLabelPhoto(product.id, String(labelJob))) || product;
+  else if (photoFrom) product = (await copyProductPhoto(String(photoFrom), product.id)) || product;
+  return { product, same: old ? false : null };
 }
 
 /** His products that fit an ingredient line, best first. Pure over the list. */
@@ -188,6 +215,50 @@ export async function attachLabelPhoto(productId, jobId) {
   p.photo = file;
   await writeJson(PANTRY(), { products: all });
   return p;
+}
+
+// WHERE EACH NUMBER SAT ON THE LABEL (8 Dec, mockup 135 frame 3): the model
+// that reads the label also says where each per-100 value is printed, as
+// [left, top, right, bottom] fractions of the photo. Kept only when the four
+// boxes make sense together (inside the photo, cell-sized, one column, four
+// different cells); otherwise the photo is shown with no marks at all.
+export function cleanCells(cells) {
+  if (!cells || typeof cells !== 'object') return null;
+  const out = {};
+  for (const k of MACROS) {
+    const b = cells[k];
+    if (!Array.isArray(b) || b.length !== 4) return null;
+    const [l, t, r, bo] = b.map(Number);
+    if (![l, t, r, bo].every((n) => Number.isFinite(n) && n >= 0 && n <= 1)) return null;
+    if (!(r > l && bo > t) || r - l > 0.5 || bo - t > 0.2 || (r - l) * (bo - t) < 0.00005) return null;
+    out[k] = [l, t, r, bo].map((n) => Math.round(n * 1000) / 1000);
+  }
+  const cx = MACROS.map((k) => (out[k][0] + out[k][2]) / 2).sort((a, b) => a - b);
+  if (cx[3] - cx[0] > 0.25) return null;
+  for (let i = 0; i < MACROS.length; i++) {
+    for (let j = i + 1; j < MACROS.length; j++) {
+      const a = out[MACROS[i]];
+      const b = out[MACROS[j]];
+      const inter = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+      const union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter;
+      if (union > 0 && inter / union > 0.5) return null;
+    }
+  }
+  return out;
+}
+
+/** A product's label photo given to another (a corrected copy keeps its photo). */
+export async function copyProductPhoto(fromId, toId) {
+  const all = await listProducts();
+  const from = all.find((x) => x.id === fromId);
+  const to = all.find((x) => x.id === toId);
+  if (!from?.photo || !to) return null;
+  const file = `${toId}${path.extname(from.photo)}`;
+  await copyFile(path.join(PHOTOS_DIR(), from.photo), path.join(PHOTOS_DIR(), file));
+  to.photo = file;
+  if (from.cells && !to.cells) to.cells = from.cells;
+  await writeJson(PANTRY(), { products: all });
+  return to;
 }
 
 /** The file of a product's label photo, or null. */
@@ -481,7 +552,14 @@ const SANE = (recipe, c) => Number(recipe.servings) > 0 || !c || (c.kcal >= 0.5 
 const roundLike = (was, v) => (Number.isInteger(Number(was)) ? Math.round(v) : round1(v));
 
 /** What the recipe's numbers count for each ingredient, as a resolver. */
-const countedOf = (store) => (key) => store.counted?.[key] || null;
+// What a version's numbers count. A version saved from a tweak or an edit
+// was worked out with his products as they were then (computedMacros), so
+// it keeps its own record (countedVersions); one without falls back to the
+// recipe's.
+export const basisOf = (store, altId = null) => (altId ? store.countedVersions?.[altId] ?? store.counted ?? {} : store.counted ?? {});
+const countedOf = (store, altId = null) => { const b = basisOf(store, altId); return (key) => b[key] || null; };
+// the part of a store Undo needs to put back what the numbers count
+const basisSnapshot = (store) => ({ counted: store.counted || {}, countedVersions: store.countedVersions || {} });
 /** His choice now for each ingredient of the recipe (null: the estimate). */
 export function choiceOf(recipe, store, links) {
   const out = {};
@@ -518,7 +596,7 @@ export function planRecipe(recipe, store, products, links, { full = false } = {}
     if (full && v.altId) {
       delta = Object.fromEntries(MACROS.map((k) => [k, a.exact[k] - Number(v.macros[k])]));
     } else {
-      const b = computeRecipe(recipe, store, products, { resolve: countedOf(store), texts: v.texts });
+      const b = computeRecipe(recipe, store, products, { resolve: countedOf(store, v.altId), texts: v.texts });
       if (b.unresolved.length) { out.push({ ...base, status: 'skip', why: `Nova could not work out ${b.unresolved.slice(0, 2).join('; ')}` }); continue; }
       delta = Object.fromEntries(MACROS.map((k) => [k, a.exact[k] - b.exact[k]]));
     }
@@ -573,9 +651,14 @@ export { lineKey, ingredientKey };
 // recipe's own numbers moved with it (a recipe Nova could not move still
 // counts what it counted, and is tried again the next time)
 function settle(store, recipe, links, plan) {
-  const main = plan.find((x) => !x.altId);
-  if (!main || !['move', 'same'].includes(main.status)) return store;
-  return { ...store, counted: choiceOf(recipe, store, links), wrote: true };
+  const now = choiceOf(recipe, store, links);
+  let next = store;
+  for (const x of plan) {
+    if (!['move', 'same'].includes(x.status)) continue;
+    if (!x.altId) next = { ...next, counted: now, wrote: true };
+    else next = { ...next, countedVersions: { ...(next.countedVersions || {}), [x.altId]: now } };
+  }
+  return next;
 }
 
 /**
@@ -638,7 +721,7 @@ export async function setIngredientProduct(vaultPath, { recipeId, line, productI
       route: 'recipe-products', v: 2, key,
       links: scope === 'all' ? { [key]: linksBefore[key] || null } : null,
       overrides: { [recipe.id]: store.overrides?.[key] || null },
-      counted: { [recipe.id]: store.counted || {} },
+      counted: { [recipe.id]: basisSnapshot(store) },
       edits: done.map(undoOf),
     },
   };
@@ -681,7 +764,7 @@ export async function applyElsewhere(vaultPath, { keys, recipeIds = null, stillW
     }
     const mine = editsOf(recipe.id, plan).map((e) => ({ ...e, name: recipe.name }));
     const next = settle(store, recipe, links, plan);
-    if (mine.length || next !== store) { edits.push(...mine); settled.push({ id: recipe.id, store: next }); counted[recipe.id] = store.counted || {}; }
+    if (mine.length || next !== store) { edits.push(...mine); settled.push({ id: recipe.id, store: next }); counted[recipe.id] = basisSnapshot(store); }
   }
   if (!(await stillWanted())) return { updated: [], skipped, stopped: true, undo: [] };
   const done = await writeVersions(vaultPath, edits);
@@ -718,6 +801,116 @@ export async function repairVersions(vaultPath, { write = true } = {}) {
   return { edits: done, skipped, undo: done.map(undoOf) };
 }
 
+// ---- the product sheet (mockup 135) ------------------------------------------------------
+
+async function overridesByKey() {
+  const out = {};
+  for (const f of (await readdir(LINES_DIR()).catch(() => [])).filter((x) => x.endsWith('.json'))) {
+    const s = await readJson(path.join(LINES_DIR(), f), null);
+    for (const [k, v] of Object.entries(s?.overrides || {})) if (v) (out[k] ||= new Set()).add(f.replace(/\.json$/, ''));
+  }
+  return out;
+}
+
+/**
+ * What the sheet shows for each line with his product: the product, where it
+ * counts, the line's grams, the photo and where its numbers sat; and for each
+ * ingredient, how many recipes have it, how many use their own, and his usual
+ * one. Lines are keyed by lineKey, across the recipe and every version.
+ */
+export async function sheetState(recipe, recipes = []) {
+  const store = await readLines(recipe.id);
+  const links = await readLinks();
+  const byId = new Map((await listProducts()).map((p) => [p.id, p]));
+  const lines = {};
+  for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
+    const key = ingredientKey(t);
+    const src = productFor(key, store, links);
+    const p = src?.productId ? byId.get(src.productId) : null;
+    if (!p) continue;
+    const s = store.lines?.[lineKey(t)] || {};
+    const nowCount = leadingCount(t);
+    const grams = gramsOnLine(t) ?? (s.grams > 0 && s.count && nowCount ? s.grams * (nowCount / s.count) : s.grams > 0 ? s.grams : null);
+    lines[lineKey(t)] = { productId: p.id, product: p.name, scope: src.scope, ingredient: key, per100: p.per100, source: p.source, at: p.at || null, photo: !!p.photo, cells: p.cells || null, grams: grams ? Math.round(grams) : null };
+  }
+  const ingredients = {};
+  const keys = new Set(Object.values(lines).map((l) => l.ingredient));
+  if (keys.size) {
+    const own = await overridesByKey();
+    for (const key of keys) {
+      const uses = recipes.filter((r) => versionsOf(r).some((v) => v.texts.some((t) => ingredientKey(t) === key))).map((r) => r.id);
+      const usual = links[key]?.productId ? byId.get(links[key].productId) : null;
+      ingredients[key] = { uses: uses.length, own: uses.filter((id) => own[key]?.has(id)).length, usual: usual ? { id: usual.id, name: usual.name } : null };
+    }
+  }
+  return { lines, ingredients };
+}
+
+// ---- a recipe's food changed (recipes.onRecipeFood, registered by index.js) -------------
+
+async function markCounted(recipe, altId) {
+  const store = await readLines(recipe.id);
+  const now = choiceOf(recipe, store, await readLinks());
+  const next = altId ? { ...store, countedVersions: { ...(store.countedVersions || {}), [altId]: now } } : { ...store, counted: now };
+  await writeJson(linesFile(recipe.id), next);
+  return next;
+}
+
+const carryTimers = new Map();
+/**
+ * What a change to a recipe's food means for his products (8 Dec, his yes).
+ * A NEW recipe counts none of them yet, so they are carried to it, with a
+ * receipt and Undo. A version saved from a tweak, or an edit, was worked out
+ * with his products as they are (computedMacros), so it is marked as counting
+ * them. A promoted version swaps records with the recipe.
+ */
+export async function handleRecipeFood(vaultPath, event, { delayMs = 4000 } = {}) {
+  if (!event?.id) return null;
+  const { loadRecipeData } = deps?.recipes || await import('./recipes.js');
+  const recipe = (await loadRecipeData(vaultPath)).recipes.find((r) => r.id === event.id);
+  if (!recipe) return null;
+  if (event.kind === 'alternate') return event.altId ? markCounted(recipe, event.altId) : null;
+  if (event.kind === 'edit') return markCounted(recipe, event.altId || null);
+  if (event.kind === 'promote') {
+    const store = await readLines(recipe.id);
+    const was = store.counted || {};
+    const versions = { ...(store.countedVersions || {}) };
+    const promoted = versions[event.altId] ?? was;
+    delete versions[event.altId];
+    if (event.demotedId) versions[event.demotedId] = was;
+    await writeJson(linesFile(recipe.id), { ...store, counted: promoted, countedVersions: versions });
+    return null;
+  }
+  if (event.kind !== 'add') return null;
+  clearTimeout(carryTimers.get(recipe.id));
+  return new Promise((resolve) => {
+    carryTimers.set(recipe.id, setTimeout(() => {
+      carryTimers.delete(recipe.id);
+      carryToRecipe(vaultPath, recipe.id).then(resolve, (e) => { console.error('carrying his products failed:', e.message); resolve(null); });
+    }, delayMs));
+  });
+}
+
+/** His products carried to one recipe; filed as a receipt with Undo when anything moved. */
+export async function carryToRecipe(vaultPath, recipeId) {
+  const keys = Object.keys(await readLinks());
+  if (!keys.length) return null;
+  const r = await applyElsewhere(vaultPath, { keys, recipeIds: [recipeId] });
+  if (!r.updated.length) return r;
+  const { createRecord } = deps?.inbox || await import('./inboxStore.js');
+  const name = r.updated[0].name;
+  const main = r.updated.find((u) => !u.altId) || r.updated[0];
+  const at = new Date().toISOString();
+  await createRecord({
+    id: randomUUID().slice(0, 8), kind: 'recipe-products', source: 'capture', mode: 'auto', status: 'filed',
+    text: `Your products carried to ${name}`, createdAt: at, filedAt: at, auto: true,
+    destination: `${name}: ${main.was?.kcal} to ${main.now?.kcal} kcal, ${main.was?.p} to ${main.now?.p} g protein`,
+    decision: { route: 'recipe-products', confidence: 'high', title: 'Your products, in a new recipe', reason: r.updated.map((u) => `${u.name}${u.label ? ` (${u.label})` : ''}: ${u.was?.kcal} to ${u.now?.kcal} kcal`).join('; '), payload: { updated: r.updated.map(({ id, altId, name: n, label, was, now }) => ({ id, altId, name: n, label, was, now })), skipped: r.skipped } },
+    undoData: { route: 'recipe-products', v: 2, key: null, links: null, overrides: {}, counted: r.counted || {}, edits: r.undo },
+  });
+  return r;
+}
+
 // ---- undo -----------------------------------------------------------------------------
 
 /** Undo: the product choice as it was, and every Macros line it moved, back. */
@@ -736,7 +929,11 @@ export async function undoLink(vaultPath, undo) {
         s.overrides = { ...(s.overrides || {}) };
         if (o) s.overrides[undo.key] = o; else delete s.overrides[undo.key];
       }
-      if (undo.counted && id in undo.counted) s.counted = undo.counted[id] || {};
+      if (undo.counted && id in undo.counted) {
+        const b = undo.counted[id] || {};
+        // a snapshot holds both records; a receipt from earlier today holds the recipe's map alone
+        if (b.counted || b.countedVersions) { s.counted = b.counted || {}; s.countedVersions = b.countedVersions || {}; } else s.counted = b;
+      }
       await writeJson(linesFile(id), s);
     }
     const back = (undo.edits || []).filter((e) => e.delta || e.was)

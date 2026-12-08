@@ -253,6 +253,10 @@ async function main() {
   app.use('/api', ingestRouter(process.env.VAULT_PATH));
   app.use('/api', recipesRouter(process.env.VAULT_PATH));
   app.use('/api', productsRouter(process.env.VAULT_PATH));
+  // his products carried to a recipe as it is added, and a version's record
+  // kept when one is saved or edited (8 Dec 2026, his yes; products.handleRecipeFood)
+  import('./lib/recipes.js').then(({ onRecipeFood }) => onRecipeFood((vaultPath, event) => import('./lib/products.js').then((m) => m.handleRecipeFood(vaultPath, event))))
+    .catch((e) => console.error('recipe food listener not registered:', e.message));
   app.use('/api', shoppingListRouter(process.env.VAULT_PATH));
   app.use('/api', shoppingRouter(process.env.VAULT_PATH)); // prices read politely from the chains, rewards offers from his saved emails, logos (mockup 92)
   app.use('/api', stashRouter(process.env.VAULT_PATH));

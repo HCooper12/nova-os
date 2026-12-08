@@ -73,7 +73,7 @@ export const KIND_BEING = {
   dispatch: 'commander', 'plan-today': 'commander', followup: 'commander',
   coach: 'coach', 'coach-program': 'coach', 'coach-audit': 'coach', 'pain-check': 'coach', 'coach-review': 'coach', 'exercise-research': 'coach',
   program: 'coach', 'weekly-debrief': 'coach', 'week-plan': 'coach', 'training-check': 'coach',
-  'food-suggestion': 'mealprep', 'meal-prep': 'mealprep', 'fuel-cross': 'mealprep',
+  'food-suggestion': 'mealprep', 'meal-prep': 'mealprep', 'fuel-cross': 'mealprep', 'recipe-products': 'mealprep',
   cfo: 'cfo', money: 'cfo', 'money-import': 'cfo', 'money-write': 'cfo',
   guardian: 'guardian', compost: 'guardian', pattern: 'guardian', autonomy: 'guardian',
   'model-choice': 'guardian', 'forge-job': 'guardian',
