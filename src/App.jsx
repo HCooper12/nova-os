@@ -140,6 +140,7 @@ import { CoachApplySheet } from './CoachApplySheet.jsx';
 import { PortionSheet } from './PortionSheet.jsx';
 import { Boot } from './Boot.jsx';
 import { haptic, isNativeShell } from './haptics.js';
+import { lineKey } from './productKey.js';
 import { leaveMs, prefersReducedMotion } from './inboxLeave.js';
 import { parseInSession, parseStart, applyInSession, matchRoutine } from './gymVoice.js';
 import { parseSettings } from './settingsVoice.js';
@@ -4562,24 +4563,70 @@ export default class App extends Component {
   loadRecipeLineProducts(id) {
     const conn = getConnection();
     if (!conn || !id) return;
-    api.recipeProducts(conn, id).then((r) => { if (this.state.openRecipeId === id) this.setState({ recipeLineProducts: { id, lines: r.lines || {} } }); }).catch(() => {});
+    api.recipeProducts(conn, id).then((r) => { if (this.state.openRecipeId === id) this.setState({ recipeLineProducts: { id, lines: r.lines || {}, ingredients: r.ingredients || {} } }); }).catch(() => {});
+  }
+  // the line's product as the Mac last said (mockup 135): what it counts, where
+  lineProductOf(recipeId, line) {
+    const lp = this.state.recipeLineProducts;
+    return lp?.id === recipeId ? lp.lines?.[lineKey(line)] || null : null;
+  }
+  loadProductPhoto(productId, { fresh = false } = {}) {
+    const conn = getConnection();
+    if (!conn || !productId || (!fresh && this.state.productPhotoUrls?.[productId])) return;
+    api.productPhotoBlobUrl(conn, productId)
+      .then((url) => { if (url) this.setState((s) => ({ productPhotoUrls: { ...(s.productPhotoUrls || {}), [productId]: url } })); })
+      .catch(() => {});
   }
   openProductSheet(recipeId, line) {
     const conn = getConnection();
     if (!conn) return;
-    this.setState({ productSheet: { recipeId, line, stage: 'pick', matches: null, busy: false, error: null, results: [], query: '', read: null, form: { name: '', p: '', c: '', f: '', kcal: '' } } });
+    // a line that counts his product opens ON it (mockup 135); a bare line asks which one
+    const info = this.lineProductOf(recipeId, line);
+    this.setState({ productSheet: { recipeId, line, stage: info ? 'current' : 'pick', scope: info?.scope === 'meal' ? 'meal' : 'all', viewer: null, matches: null, busy: false, error: null, results: [], query: '', read: null, form: { name: '', p: '', c: '', f: '', kcal: '' } } });
+    if (info?.photo) this.loadProductPhoto(info.productId);
     api.products(conn, line).then((r) => this.setState((s) => (s.productSheet?.line === line ? { productSheet: { ...s.productSheet, matches: r.matches || [] } } : null))).catch(() => this.setState((s) => (s.productSheet ? { productSheet: { ...s.productSheet, matches: [] } } : null)));
   }
   closeProductSheet() { this.stopPoll('productLabel'); this.setState({ productSheet: null }); }
   productStage(stage) { this.setState((s) => (s.productSheet ? { productSheet: { ...s.productSheet, stage, error: null } } : null)); }
   patchProductSheet(patch) { this.setState((s) => (s.productSheet ? { productSheet: { ...s.productSheet, ...patch } } : null)); }
+  // WHERE IT COUNTS (mockup 135's switch). On a meal with its own product,
+  // Every recipe puts this meal back on his usual one at once (or, with no
+  // usual yet, makes this one his usual: a meal with its own keeps its own
+  // either way, his condition of 8 Dec). Otherwise the switch only says how
+  // the next product chosen applies.
+  productScope(v) {
+    const ps = this.state.productSheet;
+    if (!ps || ps.busy) return;
+    const info = this.lineProductOf(ps.recipeId, ps.line);
+    if (info?.scope === 'meal' && v === 'all') {
+      const usual = this.state.recipeLineProducts?.ingredients?.[info.ingredient]?.usual || null;
+      this.patchProductSheet({ scope: 'all' });
+      this.linkProductTo(usual ? usual.id : info.productId, usual ? 'usual' : 'all', { keepSheet: true });
+      if (usual) this.loadProductPhoto(usual.id);
+      return;
+    }
+    this.patchProductSheet({ scope: v === 'meal' ? 'meal' : 'all', error: null });
+  }
+  // a number on the card was wrong: the read form, filled with what is kept;
+  // saving makes a corrected product that keeps the photo
+  productCorrect() {
+    const ps = this.state.productSheet;
+    const info = ps && this.lineProductOf(ps.recipeId, ps.line);
+    if (!info) return;
+    this.patchProductSheet({ stage: 'label', labelJob: null, replaces: info.productId, photoFrom: info.photo ? info.productId : null, read: { name: info.product, per100: { ...info.per100 }, servingGrams: null, question: '', cells: info.cells || null }, error: null });
+  }
   // a product chosen (his, or just read, found or typed): link it, recompute
   useProduct(productId) {
+    const ps = this.state.productSheet;
+    if (!ps) return;
+    this.linkProductTo(productId, ps.scope === 'meal' ? 'meal' : 'all');
+  }
+  linkProductTo(productId, scope, { keepSheet = false } = {}) {
     const conn = getConnection();
     const ps = this.state.productSheet;
     if (!conn || !ps || !productId) return;
     this.patchProductSheet({ busy: true, error: null });
-    api.recipeProductLink(conn, ps.recipeId, ps.line, productId)
+    api.recipeProductLink(conn, ps.recipeId, ps.line, productId, scope)
       .then((r) => {
         haptic('commit');
         // 8 Dec: a product is his for the INGREDIENT, in every recipe and
@@ -4590,7 +4637,7 @@ export default class App extends Component {
         const here = `Recalculated from your products${versions ? `, with ${plural(versions, 'version')}` : ''}.${was}`;
         const away = r.jobId ? ` Now updating ${plural((r.others || []).length, 'other recipe')} with ${r.key}.` : '';
         this.setState((s) => ({
-          productSheet: null,
+          productSheet: keepSheet && s.productSheet ? { ...s.productSheet, busy: false, stage: 'current', viewer: null } : null,
           productReceipt: { id: ps.recipeId, text: `${here}${away}`, recordId: r.recordId },
           liveRecipes: (s.liveRecipes || []).map((x) => (x.id === ps.recipeId ? { ...x, macros: r.macros } : x)),
         }));
@@ -4611,17 +4658,30 @@ export default class App extends Component {
           });
         }
       })
-      .catch((e) => this.patchProductSheet({ busy: false, error: e.message || 'That did not save' }));
+      .catch((e) => this.patchProductSheet({ busy: false, error: e.message || 'That did not save', ...(keepSheet ? { scope: 'meal' } : {}) }));
   }
   // a new product from what he gave (read off a label, found, or typed), then used
   saveAndUseProduct(product, source) {
     const conn = getConnection();
-    if (!conn) return;
+    const ps = this.state.productSheet;
+    if (!conn || !ps) return;
     this.patchProductSheet({ busy: true, error: null });
-    // the label photo it was read from is kept with it (8 Dec)
-    const labelJob = source === 'label' ? this.state.productSheet?.labelJob || null : null;
-    api.productSave(conn, { name: product.name, per100: product.per100, servingGrams: product.servingGrams ?? null, source, labelJob })
-      .then((r) => this.useProduct(r.product.id))
+    // the label photo it was read from is kept with it, and where its numbers
+    // sat (8 Dec); `replaces` is the product he photographed again or corrected
+    const labelJob = source === 'label' ? ps.labelJob || null : null;
+    api.productSave(conn, { name: product.name, per100: product.per100, servingGrams: product.servingGrams ?? null, source, labelJob, cells: product.cells || null, replaces: ps.replaces || null, photoFrom: ps.photoFrom || null })
+      .then((r) => {
+        if (r.same) {
+          // the product he already had: every recipe keeps it, and it gains the photo
+          haptic('commit');
+          this.patchProductSheet({ busy: false, stage: 'current', read: null, replaces: null, photoFrom: null, labelJob: null });
+          this.loadRecipeLineProducts(ps.recipeId);
+          this.loadProductPhoto(r.product.id, { fresh: true });
+          return;
+        }
+        this.patchProductSheet({ replaces: null, photoFrom: null });
+        this.useProduct(r.product.id);
+      })
       .catch((e) => this.patchProductSheet({ busy: false, error: e.message || 'That did not save' }));
   }
   async readProductLabel(files) {
@@ -4638,7 +4698,7 @@ export default class App extends Component {
         onReady: (j) => {
           const r = j.result;
           if (!r?.per100) { this.patchProductSheet({ busy: false, error: j.error || 'The label could not be read. Try again with the whole panel in frame.' }); return; }
-          this.patchProductSheet({ busy: false, read: { name: r.name || '', per100: r.per100, servingGrams: r.servingGrams ?? null, question: r.confidence === 'low' ? r.question : '' } });
+          this.patchProductSheet({ busy: false, read: { name: r.name || '', per100: r.per100, servingGrams: r.servingGrams ?? null, cells: r.cells || null, question: r.confidence === 'low' ? r.question : '' } });
         },
         onError: (msg) => this.patchProductSheet({ busy: false, error: msg }),
       });

@@ -349,6 +349,12 @@ export const api = {
   recipeProducts: (conn, id) => call(conn, `/api/recipes/${encodeURIComponent(id)}/products`),
   recipeProductLink: (conn, id, line, productId, scope = 'all') => post(conn, `/api/recipes/${encodeURIComponent(id)}/products`, { line, productId, scope }),
   productApplyJob: (conn, jobId) => call(conn, `/api/products/apply/${encodeURIComponent(jobId)}`),
+  // the label photo kept with a product (mockup 135): fetched with his token, shown as a blob
+  productPhotoBlobUrl: async (conn, id) => {
+    const res = await fetch(baseOf(conn) + `/api/products/${encodeURIComponent(id)}/photo`, { headers: { Authorization: `Bearer ${conn.token}` } });
+    if (!res.ok) return null;
+    return URL.createObjectURL(await res.blob());
+  },
   stash: (conn) => call(conn, '/api/stash'),
   stashAdd: (conn, item) => post(conn, '/api/stash/items', item),
   stashRemove: (conn, raw) => post(conn, '/api/stash/items/remove', { raw }),

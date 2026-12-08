@@ -165,7 +165,80 @@ export function cardMeta(r) {
 // a label read, or a search found, is shown with what it means for this
 // recipe before he uses it. Pure over the sheet's state.
 const NUM = (x) => { const n = Number(String(x ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
-export function productSheetOf(app, ps, id, live) {
+// the ingredient a line names, as he would say it: "4 eggs (180 g)" → "eggs"
+export function ingredientNoun(line) {
+  const { item } = splitAmount(line);
+  return String(item || line || '').replace(/\([^)]*\)/g, ' ').split(',')[0].replace(/\s+/g, ' ').trim().toLowerCase()
+    .replace(/^(?:serves?|servings?|slices?|rashers?|cloves?|scoops?|pieces?|cups?|tbsp|tsp|cans?|tins?|packs?|sachets?|handfuls?|pinch(?:es)?)\s+(?:of\s+)?/, '') || 'this';
+}
+const sheetDay = (at) => { const d = at ? new Date(at) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Melbourne' }) : null; };
+const plural = (noun) => /s$/.test(noun);
+
+// THE PRODUCT A LINE COUNTS (mockup 135, approved 8 Dec 2026). The sheet
+// opens on it: his label photo, what was read per 100 g, what this line comes
+// to (code: the line's grams × the label), and where it counts. Every word
+// and number here is code's, from the Mac's /recipes/:id/products.
+function currentOf(app, ps, info, ing, { activeAlt, photoUrl }) {
+  const noun = ingredientNoun(ps.line);
+  const are = plural(noun) ? 'are' : 'is';
+  const them = plural(noun) ? 'them' : 'it';
+  const meal = info.scope === 'meal';
+  const day = sheetDay(info.at);
+  const from = info.source === 'label' ? `From your label${day ? ` · read ${day}` : ''}`
+    : info.source === 'search' ? `From search${day ? ` · saved ${day}` : ''}` : `Typed by you${day ? ` · ${day}` : ''}`;
+  const g = Number(info.grams) > 0 ? Number(info.grams) : null;
+  const of = (k) => Math.round((info.per100[k] * g) / 100);
+  const uses = ing?.uses || 0;
+  const own = ing?.own || 0;
+  const usual = ing?.usual || null;
+  let why;
+  if (meal) {
+    why = usual
+      ? `Your usual ${noun} ${are} ${usual.name}. Choosing Every recipe here puts this meal back on ${them}.`
+      : `You have no usual ${noun} yet. Choosing Every recipe makes this one your usual, in every recipe without its own.`;
+  } else if (ps.scope === 'meal') {
+    why = `Choose the ${noun} this meal uses. Your other recipes keep ${info.product}.`;
+  } else if (uses <= 1) {
+    why = `Counted for ${noun} here, the only recipe that has ${them}.`;
+  } else if (own > 0) {
+    why = `Counted for ${noun} in ${uses - own} of the ${uses} recipes that have ${them}. ${own} use${own === 1 ? 's' : ''} ${own === 1 ? 'its' : 'their'} own.`;
+  } else {
+    why = `Counted for ${noun} in all ${uses} recipes that have ${them}.`;
+  }
+  const photo = (e) => app.readProductLabel(e.target.files);
+  // photographing the label of the product already used keeps that product
+  const photoKeep = (e) => { app.patchProductSheet({ replaces: info.productId }); app.readProductLabel(e.target.files); };
+  const change = () => app.productStage('pick');
+  return {
+    title: meal ? `${noun[0].toUpperCase()}${noun.slice(1)} for this meal` : `Your ${noun}`,
+    chip: meal ? 'Only this meal' : null,
+    name: info.product,
+    from,
+    // grams to one decimal as a label prints them (13.0, 0.5), kcal whole
+    per: [
+      { k: 'p', v: Number(info.per100.p).toFixed(1), label: 'protein', tone: 'p' },
+      { k: 'c', v: Number(info.per100.c).toFixed(1), label: 'carbs', tone: '' },
+      { k: 'f', v: Number(info.per100.f).toFixed(1), label: 'fat', tone: '' },
+      { k: 'kcal', v: String(Math.round(info.per100.kcal)), label: 'kcal', tone: 'k' },
+    ],
+    caption: meal ? null : 'grams per 100 g',
+    correct: () => app.productCorrect(),
+    thumb: { has: !!info.photo, url: photoUrl, open: (from) => app.patchProductSheet({ viewer: { from } }) },
+    meaning: g ? { lead: `${g} g in this ${activeAlt ? 'version' : 'meal'}: `, p: of('p'), c: of('c'), f: of('f'), kcal: of('kcal') } : null,
+    seg: info.photo ? { on: ps.scope === 'meal' || meal ? 'meal' : 'all', allSub: `${uses} with ${noun}`, set: (v) => app.productScope(v), why } : null,
+    note: info.photo ? null : info.source === 'label'
+      ? 'This label was read before photos were kept. Photograph it once and the photo stays with it in every recipe.'
+      : 'There is no label photo for this one. Photograph the label once and the photo stays with it in every recipe.',
+    primary: info.photo ? { label: 'Change product', run: change } : { label: 'Photograph the label', photo: photoKeep },
+    alt: info.photo ? (meal ? null : { label: 'Photograph a new label', photo }) : { label: 'Change product', run: change },
+  };
+}
+
+export function productSheetOf(app, ps, id, live, { st = null, activeAlt = null } = {}) {
+  const lp = st?.recipeLineProducts?.id === id ? st.recipeLineProducts : null;
+  const info = lp?.lines?.[lineKey(ps.line)] || null;
+  const ing = info ? lp.ingredients?.[info.ingredient] || null : null;
+  const photoUrl = info ? st?.productPhotoUrls?.[info.productId] || null : null;
   const grams = (() => { const m = /(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/i.exec(ps.line); if (!m) return null; const n = Number(m[1]); return /^(kg|l)$/i.test(m[2]) ? n * 1000 : n; })();
   const servings = Number(live?.servings) > 0 ? Number(live.servings) : 1;
   const unit = scaleNoun(live?.makes, servings);
@@ -181,7 +254,18 @@ export function productSheetOf(app, ps, id, live) {
     busy: !!ps.busy,
     error: ps.error || null,
     close: () => app.closeProductSheet(),
-    back: ps.stage === 'pick' ? null : () => app.productStage('pick'),
+    // from the list, back to the product the line counts; from a read or a search, back to the list
+    back: ps.stage === 'current' ? null : ps.stage === 'pick' ? (info ? () => app.productStage('current') : null) : () => app.productStage(info && ps.replaces ? 'current' : 'pick'),
+    current: ps.stage === 'current' && info ? currentOf(app, ps, info, ing, { activeAlt, photoUrl }) : null,
+    viewer: ps.viewer && info?.photo ? {
+      from: ps.viewer.from || null,
+      url: photoUrl,
+      name: info.product,
+      when: sheetDay(info.at) ? `Your photo, ${sheetDay(info.at)}` : 'Your photo',
+      per100: info.per100,
+      cells: info.cells || null,
+      close: () => app.patchProductSheet({ viewer: null }),
+    } : null,
     matches: ps.matches == null ? null : ps.matches.map((p) => ({ id: p.id, name: p.name, sub: `Per 100 g: ${p.per100.p} g protein · ${p.per100.kcal} kcal · ${p.source === 'label' ? 'from your label' : p.source === 'search' ? 'from search' : 'typed by you'}`, use: () => app.useProduct(p.id) })),
     photo: (e) => app.readProductLabel(e.target.files),
     toSearch: () => app.productStage('search'),
@@ -324,7 +408,7 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
       const unit = scaleNoun(scalable.makes, 1) || 'serving';
       return { line: `Per ${unit} · ${n} of ${lns.length} ${lns.length === 1 ? 'line' : 'lines'} from your products${n < lns.length ? `, ${lns.length - n} estimated` : ''}`, linked: n, total: lns.length };
     })() : null,
-    productSheet: live && st.productSheet?.recipeId === id ? productSheetOf(app, st.productSheet, id, live) : null,
+    productSheet: live && st.productSheet?.recipeId === id ? productSheetOf(app, st.productSheet, id, live, { st, activeAlt }) : null,
     productReceipt: live && st.productReceipt?.id === id ? { ...st.productReceipt, undo: st.productReceipt.recordId ? () => app.undoProductLink(id) : null } : null,
     method,
     shopping: live ? {
