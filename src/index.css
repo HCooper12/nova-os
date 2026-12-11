@@ -1006,6 +1006,34 @@ body:has(.nv-fx[data-settled]:not(.leaving)) .nv-sky::after { animation-play-sta
   --nv-sky-a-c:rgba(89,230,255,.18); --nv-sky-b-c:rgba(143,123,255,.22); --nv-sky-c-c:rgba(217,181,111,.14);
 }
 
+/* EACH AREA IN ITS OWN COLOUR (mockup 133, his pick 11 Dec 2026: Soft).
+   src/areaHue.js stamps data-nv-area on the root in Train, Fuel, the Leader
+   and Practice; Home and every other screen carry none. The values are the
+   mockup's Soft block exactly, and they apply only under the look it was
+   approved in: Summary, Command (no data-nv-theme), Glass, not Calm. Every
+   other look is untouched. The sky re-tints over the .nv-sky transition above;
+   the cards, the title and the lit tab change with the page under the hand-off.
+   Six selectors deep, so the hour bands above never win over it. */
+:root[data-nv-area="train"] { --nv-area: var(--nv-cy); }
+:root[data-nv-area="fuel"] { --nv-area: var(--nv-good); }
+:root[data-nv-area="lead"] { --nv-area: var(--nv-mg); }
+:root[data-nv-area="practice"] { --nv-area: var(--nv-or); }
+:root[data-nv-style="summary"][data-nv-material="glass"]:not([data-nv-theme]):not([data-nv-calm="1"])[data-nv-area] .nv-sky {
+  /* the top glow widens across the page and both glows take the area's hue; the gold glow below is left alone */
+  --nv-sky-a-c: color-mix(in srgb, var(--nv-area) 16%, transparent);
+  --nv-sky-a-w: 120%; --nv-sky-a-h: 55%; --nv-sky-a-x: 40%; --nv-sky-a-y: 0%; --nv-sky-a-f: 75%;
+  --nv-sky-b-c: color-mix(in srgb, var(--nv-area) 10%, transparent);
+}
+:root[data-nv-style="summary"][data-nv-material="glass"]:not([data-nv-theme]):not([data-nv-calm="1"])[data-nv-area] {
+  --nv-sum-card: color-mix(in srgb, var(--nv-area) 8%, rgba(255,255,255,.09));
+  --nv-sum-card-hi: color-mix(in srgb, var(--nv-area) 30%, rgba(255,255,255,.22));
+  --nv-sum-tab-on: color-mix(in srgb, var(--nv-area) 85%, white);
+  --nv-sum-tab-on-bg: color-mix(in srgb, var(--nv-area) 14%, transparent);
+}
+:root[data-nv-style="summary"][data-nv-material="glass"]:not([data-nv-theme]):not([data-nv-calm="1"])[data-nv-area] :is(.nv-ts-title, .nv-fs-title, h1) {
+  color: color-mix(in srgb, var(--nv-area) 12%, var(--nv-ink));
+}
+
 /* observatory: the midnight radial, constant — no hour variants, no blobs.
    Equally specific as the hour rules above and declared after them, so it
    wins at every hour. */

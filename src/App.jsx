@@ -158,6 +158,7 @@ import { attachSpeechElement, resumeAudioGraph, releaseAudioGraph, decodeSpeech,
 import { noteSpokenSentence, cutSpeech, beginReply, onSpeech, stanceNow } from './speechClock.js';
 import { watchForUpdate, applyUpdate, attemptsFor } from './buildCheck.js';
 import { kcalFromMacros } from './fuelRead.js';
+import { stampArea } from './areaHue.js';
 
 // Code-split: ZXing (barcode decoding) is a sizeable dependency that only
 // the food-log barcode flow needs — no reason to ship it in everyone's
@@ -994,6 +995,8 @@ export default class App extends Component {
   }
 
   componentDidMount() {
+    // each area in its own colour (mockup 133): the root names the area he opened on
+    stampArea(this.state.screen);
     // the step cards reach the portal through this one seam (src/portal/portalBridge.js)
     setPortalBridge({ open: (o) => this.openPortal(o), conn: () => getConnection(), status: () => this.state.portalStatus || null });
     this.refreshMacSteps();
@@ -2185,6 +2188,8 @@ export default class App extends Component {
     }
   }
   componentDidUpdate(prevProps, prevState, motion) {
+    // each area in its own colour (mockup 133, src/areaHue.js): re-stamped only when the screen changes
+    if (prevState.screen !== this.state.screen) stampArea(this.state.screen);
     // the Monday check-in: read as Fuel or Home comes up (at most every 10 minutes)
     if (prevState.screen !== this.state.screen && (this.state.screen === 'recipes' || this.state.screen === 'mission')) this.loadFuelCheckin();
     // the read signal (src/readSignal.js): quiet, and only ever a stamp
