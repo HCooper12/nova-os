@@ -546,11 +546,16 @@ export async function checkinView(vaultPath, { now = new Date() } = {}) {
   // EARLIER CHECK-INS: every kept Monday, and every card a Monday filed
   const kept = (state.history || []).filter((h) => h && h.week !== last.week);
   const seen = new Set([last.recordId].filter(Boolean));
-  const earlier = kept.map((h) => {
+  // a kept week run before the build has its lines and no figures: it is
+  // replayed like the latest, or the week before last would draw as lines
+  // while the weeks behind it drew in full (found rehearsing 14 Dec, 13 Dec)
+  const earlier = [];
+  for (const h of kept) {
     const r = h.recordId ? records.find((x) => x.id === h.recordId) : null;
     if (r) seen.add(r.id);
-    return { on: h.on, verdict: h.verdict, figures: h.figures || null, record: r ? cardOf(r, localDateISO) : null };
-  });
+    const figures = h.figures ? { ...h.figures, verified: 'kept' } : h.lines?.length ? await replayVerified(vaultPath, h.on, h.lines) : null;
+    earlier.push({ on: h.on, verdict: h.verdict, figures, record: r ? cardOf(r, localDateISO) : null });
+  }
   for (const r of records) {
     if (seen.has(r.id)) continue;
     const c = cardOf(r, localDateISO);

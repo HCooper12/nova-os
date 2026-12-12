@@ -274,3 +274,28 @@ test('the page: the day he answered, and Monday names itself before its run', as
   const after = await checkinView(vaultDir, { now: new Date('2026-12-14T09:00:00+11:00') });
   assert.equal(after.nextOn, '2026-12-21');
 });
+
+test('a kept week with lines and no figures is replayed on the page, like the latest', async () => {
+  const { writeFile: wf, mkdtemp: mk, mkdir: md, readFile: rf } = await import('node:fs/promises');
+  const { _resetInboxStore } = await import('../lib/inboxStore.js');
+  const { runFuelReview, checkinView } = await import('../lib/fuelReview.js');
+  const saved = process.env.NOVA_DATA_DIR;
+  process.env.NOVA_DATA_DIR = await mk(path.join(os.tmpdir(), 'nova-fuelreview-replaydata-'));
+  try {
+    _resetInboxStore();
+    const vaultDir = await mk(path.join(os.tmpdir(), 'nova-fuelreview-replay-'));
+    await md(path.join(vaultDir, 'Wiki'), { recursive: true });
+    await wf(path.join(vaultDir, 'Wiki', 'Profile.md'), `---\nintake: ${JSON.stringify(intake())}\n---\n# Profile\n`);
+    // the 7 Dec run, then its figures taken away: a week kept before the build
+    await runFuelReview(vaultDir, { now: new Date('2026-12-07T07:30:00+11:00') });
+    const STATE = path.join(process.env.NOVA_DATA_DIR, 'fuel-review.json');
+    const dec7 = JSON.parse(await rf(STATE, 'utf8')).last;
+    assert.ok(dec7.figures, 'the run itself stores figures');
+    const latest = { on: '2026-12-14', week: '2026-W51', verdict: 'checked', lines: ['Calibration: no change.'], recordId: null, figures: { kcal: 1 } };
+    await wf(STATE, JSON.stringify({ week: '2026-W51', last: latest, history: [latest, { ...dec7, figures: null }] }));
+    const v = await checkinView(vaultDir, { now: new Date('2026-12-14T09:00:00+11:00') });
+    const e = v.earlier.find((x) => x.on === '2026-12-07');
+    assert.ok(e, 'the week before last is listed');
+    assert.equal(e.figures?.verified, 'replay', 'replayed from the same records, and it matched its lines');
+  } finally { process.env.NOVA_DATA_DIR = saved; }
+});
