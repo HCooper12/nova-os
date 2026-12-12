@@ -14,6 +14,14 @@ process.env.NOVA_DATA_DIR = dataDir;
 // no transcription key, ever: a clip that is not short-circuited must fail
 // here in words, never reach Groq on his real key
 process.env.NOVA_WHISPER_ENV = path.join(dataDir, 'no-such.env');
+// and no local ears either. With the real model installed on his Mac, a
+// keyless clip fell back to it: the test started the 1.5 GB transcriber as
+// its own child and never stopped it, so this file never exited (found
+// 13 Dec; the full suite had been run without it). The kill switch keeps the
+// route from reaching for the ears at all; the empty folder means a path
+// that skipped the switch would find nothing installed to start.
+process.env.NOVA_STT_LOCAL = '0';
+process.env.NOVA_STT_DIR = path.join(dataDir, 'no-ears');
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -179,6 +187,10 @@ test('the server answers an empty capture 200 with no words, and never calls the
     assert.notEqual((await real.json()).empty, true);
   } finally {
     server.close();
+    // stopEars says whether it had a child to stop: true means this test
+    // started the real transcriber on his Mac (and it is stopped here)
+    const { stopEars } = await import('../lib/sttLocal.js');
+    assert.equal(stopEars(), false, 'the test started the local transcriber');
   }
 });
 
