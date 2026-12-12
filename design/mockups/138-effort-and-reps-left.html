@@ -1,0 +1,126 @@
+<meta charset="utf-8">
+<title>Effort and Reps left</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  138 · EFFORT AND REPS LEFT, IN HIS WORDS, ON EVERY SET
+  From the Arrow study (design/ARROW-STUDY.md, take-away 1). His answers,
+  12-13 Dec 2026: RPE and RIR are two different things to him. RPE is
+  effort; RIR is roughly how many more reps he could do before failure
+  ("Reps"). Keep both, label each in his words.
+
+  WHY A MOCKUP FOR TWO WORDS. Measured in WebKit on his Summary set row at
+  390 px: each stepper is 155-161 px wide and its number column already sits
+  at its 36 px minimum. "RPE" takes 29 px; "Reps left" needs about 60. The
+  words cannot go where the letters are without changing the row, so the row
+  is his to see first.
+
+  These are not drawings. Each picture is his real app on a scratch copy of
+  his data (Pull B, set 1 at effort 9 with nothing left), photographed in
+  WebKit at 390 x 844 on 13 Dec 2026, style Summary, theme Command, glass,
+  with one small block of CSS added at the moment of the shot. Nothing in
+  the repo was changed for the shots. The CSS for each option:
+
+  A, names above:
+    .nv-ss-mini { grid-template-columns: 44px minmax(36px,1fr) 44px; row-gap: 2px }
+    .nv-ss-mini .k { grid-column: 1 / -1; padding: 0; text-align: center;
+      font: 600 12px var(--nv-font-ui); color: var(--nv-ink60) }
+
+  B, names under the number (the pick):
+    .nv-ss-mini { grid-template-columns: 44px minmax(36px,1fr) 44px; grid-template-rows: 1fr auto }
+    .nv-ss-mini > button:first-of-type { grid-column: 1; grid-row: 1 / span 2 }
+    .nv-ss-mini > b { grid-column: 2; grid-row: 1; align-self: end; line-height: 1.05 }
+    .nv-ss-mini > button:last-of-type { grid-column: 3; grid-row: 1 / span 2 }
+    .nv-ss-mini .k { grid-column: 2; grid-row: 2; align-self: start; padding: 1px 0 0;
+      text-align: center; font: 600 11px var(--nv-font-ui); letter-spacing: .01em;
+      color: var(--nv-ink60); white-space: nowrap }
+
+  Cupertino header: EFFORT, and REPS over LEFT on two lines (line-height
+  1.15). Its empty fields lose the "RPE" / "RIR" placeholder, which the
+  field already clips to "RF" and "R".
+
+  REAL: every screen. CAVEAT: the workout banner at the top is the live
+  session the shots started; it is not part of the change.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b0e22; --bg2:#22254f;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink60:rgba(232,236,246,.62);
+  --sep:rgba(232,236,246,.12); --cy:#59e6ff; --gold:#e0b26a;
+  --font:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2),var(--bg));color:var(--ink);font:15px/1.4 var(--font);padding:32px max(16px,env(safe-area-inset-right,0px)) 72px max(16px,env(safe-area-inset-left,0px))}
+header.page,section,.notes,.ask{max-width:1100px;margin-inline:auto}
+header.page{margin-bottom:26px}
+header.page h1{font:700 26px/1.2 var(--font);letter-spacing:-.02em;text-wrap:balance}
+header.page p{color:var(--ink60);margin-top:8px;max-width:72ch;text-wrap:pretty}
+section{margin-top:30px}
+section h2{font:700 19px/1.2 var(--font);letter-spacing:-.01em}
+section > p{color:var(--ink60);margin-top:4px;font-size:14px;max-width:72ch;text-wrap:pretty}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:26px;margin-top:16px}
+figure{margin:0}
+figcaption{margin-bottom:10px}
+figcaption b{display:block;font:650 16px/1.25 var(--font)}
+figcaption span{color:var(--ink60);font-size:13px;text-wrap:pretty}
+figure.pick figcaption b::after{content:'my pick';margin-left:8px;padding:2px 8px;border-radius:9px;font:600 11px/1.4 var(--font);letter-spacing:.02em;color:var(--bg);background:var(--cy);vertical-align:2px}
+.shot{position:relative;aspect-ratio:390/844;border-radius:40px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:#0c0f24;box-shadow:0 30px 60px -36px rgba(0,0,0,.8)}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.notes{margin-top:34px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 28px}
+.notes div{border-top:1px solid var(--sep);padding-top:12px;color:var(--ink2);font-size:14px;text-wrap:pretty}
+.notes b{display:block;color:var(--ink);font-weight:600;margin-bottom:3px}
+.ask{margin-top:30px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);border-radius:18px;padding:16px 18px;background:color-mix(in srgb,var(--gold) 7%,transparent)}
+.ask b{color:var(--gold);display:block;margin-bottom:4px}
+.ask p{color:var(--ink2);font-size:14px;max-width:72ch;text-wrap:pretty}
+</style>
+
+<header class="page">
+  <h1>Effort and Reps left, in your words, on every set</h1>
+  <p>You said they are two different answers: effort is how hard the set felt, reps left is roughly how many more reps you had before failure. Both stay on the set row. The row only changes so your words fit: "Reps left" is twice as wide as "RIR", and at 390 px the steppers have no room to spare.</p>
+</header>
+
+<section>
+  <h2>Summary, your phone</h2>
+  <p>Pull B, set 1, logged at effort 9 with nothing left. The pictures are your app; only the label CSS differs.</p>
+  <div class="grid">
+    <figure>
+      <figcaption><b>Now</b><span>RPE and RIR as letters, to the left of each stepper.</span></figcaption>
+      <div class="shot"><img src="shots/138-summary-now.jpg" alt="The set row today: RPE minus 9 plus, RIR minus 0 plus"></div>
+    </figure>
+    <figure>
+      <figcaption><b>A · Names above</b><span>Each stepper gets a caption above it. Every set row grows 17 px.</span></figcaption>
+      <div class="shot"><img src="shots/138-summary-above.jpg" alt="Effort and Reps left as captions above the two steppers"></div>
+    </figure>
+    <figure class="pick">
+      <figcaption><b>B · Names under the number</b><span>The same height as now, and the same pattern as 10 over +kg and 10 over reps on the tiles above it.</span></figcaption>
+      <div class="shot"><img src="shots/138-summary-under.jpg" alt="9 over Effort and 0 over Reps left, inside each stepper"></div>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2>The other style (cupertino)</h2>
+  <p>The table's columns are 37 to 44 px wide, so the header takes two lines where it must.</p>
+  <div class="grid">
+    <figure>
+      <figcaption><b>Now</b><span>RPE and RIR over the columns; empty fields show a clipped "RF" and "R".</span></figcaption>
+      <div class="shot"><img src="shots/138-cupertino-now.jpg" alt="The cupertino set table today, headed RPE and RIR"></div>
+    </figure>
+    <figure class="pick">
+      <figcaption><b>EFFORT, and REPS LEFT on two lines</b><span>The header grows 13 px once per exercise; the clipped placeholders go.</span></figcaption>
+      <div class="shot"><img src="shots/138-cupertino-header.jpg" alt="The cupertino set table headed EFFORT and REPS LEFT"></div>
+    </figure>
+  </div>
+</section>
+
+<div class="notes">
+  <div><b>Already done, needing no picture</b>Coach reads both since 13 Dec. Reps left counts as reps to failure in the check on whether a lift is moving, and no reason claims headroom you did not log. The glossary defines each in your words.</div>
+  <div><b>What stays</b>Both steppers, half steps, the 44 px buttons, the order (effort first), and the empty dash until you log one.</div>
+  <div><b>For VoiceOver</b>The buttons say "Effort down half a point" and "Reps left down half a rep".</div>
+</div>
+
+<div class="ask">
+  <b>Your call</b>
+  <p>B for your phone (names under the number, no taller rows) or A (names above, 17 px taller per set)? The cupertino header goes with either.</p>
+</div>
