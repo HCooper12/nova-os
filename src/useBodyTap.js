@@ -6,6 +6,7 @@ import { prefersReducedMotion } from './inboxLeave.js';
  * A tap on the figure: a muscle with a sheet opens it; one with nothing this
  * week points at its line in Last worked, which lights for a moment.
  */
+const LIT_MS = 1600; // nvBwLit's duration (index.css)
 export function useBodyTap(b) {
   const lwRef = useRef(null);
   const onTap = (g) => {
@@ -17,6 +18,10 @@ export function useBodyTap(b) {
     row.classList.remove('lit');
     void row.offsetWidth;
     row.classList.add('lit');
+    // the highlight is a moment, not a state: it leaves after its own time,
+    // and under reduced motion (a plain tint) it would otherwise stay for good
+    clearTimeout(row._litTimer);
+    row._litTimer = setTimeout(() => row.classList.remove('lit'), LIT_MS);
   };
   return { lwRef, onTap };
 }

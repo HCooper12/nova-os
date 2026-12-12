@@ -13,6 +13,7 @@ import {
   bodyWeekView, weekSessions, restLine, stateAt, lastWorkedView, legsFact, setsSentence, plannedSentence,
   chestSplit, splitReason, partSheetView, plainLift, pathBBox, inBodyOrder, agoOf, weekRange,
 } from '../../src/bodyWeek.js';
+import { bodyWeekModel } from '../../src/vals/bodyWeekModel.js';
 
 // coach.js resolves its stores at import: its own folder first, so a plain
 // `npm test` can never reach his live server/data
@@ -153,6 +154,8 @@ test('small rules: the outline box, ages, ranges and the body order', () => {
   assert.equal(agoOf('2026-12-11T00:48:00Z', now), '20 h');
   assert.equal(agoOf('2026-11-11T02:46:00Z', now), '31 days');
   assert.equal(agoOf('2026-10-14T03:10:00Z', now), '8 weeks');
+  // calendar days past two days, as the server counts them (lastWorked.js)
+  assert.equal(agoOf('2026-12-09T06:00:00+11:00', new Date('2026-12-12T22:00:00+11:00')), '3 days');
   assert.equal(weekRange('2026-12-28', '2027-01-03'), '28 Dec to 3 Jan');
   assert.deepEqual(inBodyOrder(['Lower Back', 'Abductors', 'Abs']), ['Abs', 'Lower Back', 'Abductors']);
 });
@@ -164,4 +167,65 @@ test("the recovery advice has a plain sentence, with no dash in it", () => {
   assert.match(sig.plain, /^HRV is \d+% under your baseline across the last \d+ logged days, so today's advice is a lighter session: loads down 15%, stop 2 to 3 reps short\.$/);
   assert.doesNotMatch(sig.plain, /[—–]/);
   assert.match(sig.reason, /—/, 'the old sentence stays for the readers that quote it');
+});
+
+// ---- review fixes, 13 Dec ----
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+test('after his yes, UPPER and MID fill with the chest progress to its target, never a fixed full', () => {
+  // his week: the chest at 6 of 6, so both chips full, as mockup 137 draws them
+  const yes = partSheetView('Chest', { overview: o, parts: { Chest: { answer: 'yes', recordId: 'r1' } }, now });
+  assert.deepEqual(yes.chips.map((c) => [c.chip, c.frac, c.small]), [['UPPER', 1, '4 sets'], ['MID', 1, '2 sets']]);
+  // half the target done: half full, whatever each part's share
+  const half = clone(o);
+  Object.assign(half.muscleWeek.muscles.find((m) => m.muscle === 'Chest'), { done: 3 });
+  assert.deepEqual(partSheetView('Chest', { overview: half, parts: { Chest: { answer: 'yes' } }, now }).chips.map((c) => c.frac), [0.5, 0.5]);
+  // a week with no chest sets: empty chips, never full
+  const none = clone(o);
+  Object.assign(none.muscleWeek.muscles.find((m) => m.muscle === 'Chest'), { done: 0, lines: [] });
+  const empty = partSheetView('Chest', { overview: none, parts: { Chest: { answer: 'yes' } }, now });
+  assert.deepEqual(empty.chips.map((c) => [c.frac, c.small]), [[0, '0 sets'], [0, '0 sets']]);
+});
+
+test('a head with no sets and no goal reads against the default range, not 0 of 0', () => {
+  const x = clone(o);
+  x.muscleWeek.muscles = x.muscleWeek.muscles.filter((m) => m.muscle !== 'Rear Delts');
+  const s = partSheetView('Rear Delts', { overview: x, parts: {}, now });
+  const rear = s.chips.find((c) => c.chip === 'REAR');
+  assert.equal(rear.small, '0 of 10');
+  assert.equal(s.heads[2].range, 'range 10–20');
+});
+
+test('a history the server could not build is said so, never "no hard sets"', () => {
+  const x = clone(o);
+  x.lastWorked = null;
+  assert.equal(partSheetView('Rear Delts', { overview: x, parts: {}, now }).heads[2].when, 'Last worked could not be read');
+  assert.equal(partSheetView('Abs', { overview: o, parts: {}, now }).heads[0].when, 'No hard sets on record', 'a real history with nothing for it still says so');
+});
+
+test('one set each is singular, and a chest with no incline lift counts its real lifts', () => {
+  const line = (exercise) => ({ status: 'done', sets: 1, credit: 1, exercise, date: '2026-12-08', short: 'Tue' });
+  assert.equal(setsSentence([line('Cable Lateral Raise'), line('Dumbbell Lateral Raise')]), 'Lateral raises on cable and dumbbell, 1 set each: Tue 2.');
+  const none = { sets: 0, lifts: [] };
+  assert.equal(splitReason({ upper: none, mid: { sets: 4, lifts: ['Machine Chest Press', 'Barbell Bench Press'] } }).first, 'Your two chest lifts would count for the mid chest.');
+  assert.equal(splitReason({ upper: none, mid: { sets: 2, lifts: ['Machine Chest Press'] } }).first, 'Your machine press would count for the mid chest.');
+});
+
+test("the sheet model moves with the clock, and each idiom keeps its own action", () => {
+  const app = { state: { guidesSeen: [], bodyPart: 'Rear Delts' }, openBodyPart() {}, closeBodyPart() {}, dismissGuide() {}, bodyPartsAnswer() {} };
+  const real = Date.now;
+  try {
+    const t0 = Date.parse('2026-12-12T08:05:00+11:00');
+    Date.now = () => t0;
+    const askA = (q) => `cupertino ${q}`;
+    const askB = (q) => `summary ${q}`;
+    const a1 = bodyWeekModel(app, o, { askCoach: askA, idiom: 'cupertino' });
+    const b1 = bodyWeekModel(app, o, { askCoach: askB, idiom: 'summary' });
+    assert.notEqual(a1, b1, 'one slot per idiom');
+    assert.equal(bodyWeekModel(app, o, { askCoach: askA, idiom: 'cupertino' }), a1, 'same minute: cached');
+    assert.equal(bodyWeekModel(app, o, { askCoach: askB, idiom: 'summary' }), b1);
+    assert.equal(b1.ask, askB);
+    Date.now = () => t0 + 61000;
+    assert.notEqual(bodyWeekModel(app, o, { askCoach: askA, idiom: 'cupertino' }), a1, 'the next minute reads the clock again');
+  } finally { Date.now = real; }
 });

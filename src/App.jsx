@@ -98,6 +98,7 @@ import { moveDays, demotesOn, makeupBody, makeupTitle } from './makeupMenu.js';
 import { makeupsToday, dayLine } from './makeupJoin.js';
 import { PROFILE_SECTIONS, normaliseSections, knowsOf, sectionTitle, isProfileTalkVoice, isProfileResumeVoice, isProfileStopVoice, profilePauseLine } from './profileSections.js';
 import { profileCoverage } from '../server/lib/profileCoverage.js';
+import { plainCause } from '../server/lib/plainCause.js';
 import { fitSets, applyDrops } from './fitSets.js';
 import { readVideoLink, readLink } from './videoDrop.js';
 import { isLongForm } from './captureTag.js';
@@ -4899,13 +4900,26 @@ export default class App extends Component {
     if (!conn) return Promise.resolve(null);
     const fresh = this.fuelCheckinAt && Date.now() - this.fuelCheckinAt < 10 * 60 * 1000;
     if (!force && fresh && this.state.fuelCheckin) return Promise.resolve(this.state.fuelCheckin);
-    if (this.fuelCheckinLoading) return this.fuelCheckinLoading;
+    // a plain read joins the one in flight; a forced read (after his answer)
+    // starts its own, and only the newest request's answer is kept, so a slow
+    // read from before his answer can never land over it
+    if (this.fuelCheckinLoading && !force) return this.fuelCheckinLoading;
     if (!this.state.fuelCheckin) this.setState({ fuelCheckinState: 'loading' });
-    this.fuelCheckinLoading = api.fuelCheckin(conn)
-      .then((data) => { this.fuelCheckinAt = Date.now(); this.setState({ fuelCheckin: data, fuelCheckinState: 'ready', fuelCheckinError: null }); return data; })
-      .catch((e) => { this.setState({ fuelCheckinState: this.state.fuelCheckin ? 'ready' : 'error', fuelCheckinError: e.message }); return null; })
-      .finally(() => { this.fuelCheckinLoading = null; });
-    return this.fuelCheckinLoading;
+    const seq = (this.fuelCheckinSeq = (this.fuelCheckinSeq || 0) + 1);
+    const req = api.fuelCheckin(conn)
+      .then((data) => {
+        if (seq !== this.fuelCheckinSeq) return data;
+        this.fuelCheckinAt = Date.now();
+        this.setState({ fuelCheckin: data, fuelCheckinState: 'ready', fuelCheckinError: null });
+        return data;
+      })
+      .catch((e) => {
+        if (seq === this.fuelCheckinSeq) this.setState({ fuelCheckinState: this.state.fuelCheckin ? 'ready' : 'error', fuelCheckinError: e.message });
+        return null;
+      })
+      .finally(() => { if (this.fuelCheckinLoading === req) this.fuelCheckinLoading = null; });
+    this.fuelCheckinLoading = req;
+    return req;
   }
   // his answer on a week that moves, on the inbox rails: yes applies the new
   // numbers, no declines, Undo takes either back; a retired card reopens
@@ -4917,17 +4931,43 @@ export default class App extends Component {
     // is undone first (his old numbers come back), then it reopens. His last
     // answer here is remembered, so an Undo never waits on the re-read.
     const saidYes = this.checkinSaid?.id === id ? this.checkinSaid.kind === 'approve' : rec?.id === id && rec.status === 'approved';
-    const call = kind === 'approve' ? api.inboxApprove(conn, id)
-      : kind === 'discard' ? api.inboxDiscard(conn, id)
-        : kind === 'reopen' ? api.inboxReopen(conn, id)
-          : saidYes ? api.inboxUndo(conn, id).then(() => api.inboxReopen(conn, id)) : api.inboxReopen(conn, id);
+    // a yes he undid in the Inbox is not pending, so the server refuses an
+    // answer to it: bring it back to waiting first
+    const reopenFirst = rec?.id === id && rec.status === 'undone' && (kind === 'approve' || kind === 'discard');
     this.setState({ checkinBusy: true });
-    return call.then(() => {
-      this.checkinSaid = kind === 'approve' || kind === 'discard' ? { id, kind } : null;
+    const finish = () => {
       this.refreshInbox?.();
-      if (kind === 'approve' || kind === 'undo') api.profile(conn).then(({ profile }) => this.setState({ liveProfile: profile })).catch(() => {});
       return this.loadFuelCheckin({ force: true });
-    }).catch((e) => { this.toastFail(`Could not ${kind === 'approve' ? 'change your numbers' : kind === 'discard' ? 'turn it down' : 'undo'}: ${e.message}`); throw e; })
+    };
+    const run = async () => {
+      if (kind === 'undo' && saidYes) {
+        await api.inboxUndo(conn, id);
+        // his old numbers are back: the memory of his yes is stale from here
+        this.checkinSaid = null;
+        api.profile(conn).then(({ profile }) => this.setState({ liveProfile: profile })).catch(() => {});
+        try { await api.inboxReopen(conn, id); } catch (e) {
+          await finish();
+          this.toastFail(`Your old numbers are back, but the card could not reopen: ${plainCause(e)}`);
+          return null;
+        }
+        return finish();
+      }
+      if (reopenFirst) await api.inboxReopen(conn, id);
+      if (kind === 'approve') await api.inboxApprove(conn, id);
+      else if (kind === 'discard') await api.inboxDiscard(conn, id);
+      else if (kind === 'reopen') await api.inboxReopen(conn, id);
+      else await api.inboxReopen(conn, id);
+      this.checkinSaid = kind === 'approve' || kind === 'discard' ? { id, kind } : null;
+      if (kind === 'approve' || kind === 'undo') api.profile(conn).then(({ profile }) => this.setState({ liveProfile: profile })).catch(() => {});
+      return finish();
+    };
+    return run()
+      .catch(async (e) => {
+        // whatever landed, the page shows the server's word, not a guess
+        if (reopenFirst) await this.loadFuelCheckin({ force: true });
+        this.toastFail(`Could not ${kind === 'approve' ? 'change your numbers' : kind === 'discard' ? 'turn it down' : 'undo'}: ${e.message}`);
+        throw e;
+      })
       .finally(() => this.setState({ checkinBusy: false }));
   }
   // THE BODY MAP (mockup 137): a tapped muscle's sheet is UI state only
@@ -4941,14 +4981,25 @@ export default class App extends Component {
     if (!conn) { this.toastFail('Could not save that: Nova is offline'); return Promise.resolve(); }
     const prev = this.state.bodyPartsLocal || {};
     const without = (s) => { const next = { ...(s.bodyPartsLocal || {}) }; delete next[muscle]; return next; };
-    const reread = () => api.trainOverview(conn).then((r) => this.setState((s) => ({ liveTrainOverview: r, bodyPartsLocal: without(s) })));
+    // the server's own word: the overview read again, with his local answer dropped.
+    // Never throws; null when the read failed (and then nothing is changed).
+    const reread = () => api.trainOverview(conn)
+      .then((r) => { this.setState((s) => ({ liveTrainOverview: r, bodyPartsLocal: without(s) })); return r; })
+      .catch(() => null);
+    const revert = () => this.setState({ bodyPartsLocal: prev });
     if (answer === 'undo') {
       const id = (prev[muscle] || this.state.liveTrainOverview?.muscleParts?.[muscle])?.recordId;
       if (!id) return Promise.resolve();
       this.setState({ bodyPartsBusy: true, bodyPartsLocal: { ...prev, [muscle]: { answer: null } } });
       return api.inboxUndo(conn, id)
-        .then(() => { this.refreshInbox?.(); return reread(); })
-        .catch((e) => { this.setState({ bodyPartsLocal: prev }); this.toastFail(`Could not undo: ${e.message}`); })
+        .then(() => { this.refreshInbox?.(); return reread(); }) // a failed re-read leaves his Undo showing: it did land
+        .catch(async (e) => {
+          // a write that timed out on the phone may have saved: ask the server before reverting
+          const r = await reread();
+          if (r && !r.muscleParts?.[muscle]?.answer) { this.refreshInbox?.(); return; }
+          if (!r) revert();
+          this.toastFail(`Could not undo: ${plainCause(e)}`);
+        })
         .finally(() => this.setState({ bodyPartsBusy: false }));
     }
     this.setState({ bodyPartsBusy: true, bodyPartsLocal: { ...prev, [muscle]: { answer, recordId: null } } });
@@ -4960,7 +5011,13 @@ export default class App extends Component {
         }));
         this.refreshInbox?.();
       })
-      .catch((e) => { this.setState({ bodyPartsLocal: prev }); this.toastFail(`Could not ${answer === 'yes' ? 'split the chest' : 'keep the chest as one'}: ${e.message}`); })
+      .catch(async (e) => {
+        // it may have saved before the phone gave up: read the truth first
+        const r = await reread();
+        if (r && r.muscleParts?.[muscle]?.answer === answer) { this.refreshInbox?.(); return; }
+        if (!r) revert();
+        this.toastFail(`Could not ${answer === 'yes' ? 'split the chest' : 'keep the chest as one'}: ${plainCause(e)}`);
+      })
       .finally(() => this.setState({ bodyPartsBusy: false }));
   }
   viewFromHistory() {

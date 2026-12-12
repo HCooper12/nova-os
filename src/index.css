@@ -7432,7 +7432,7 @@ svg.nv-ci-bl .mv { stroke: var(--nv-gold); stroke-width: 1.6; fill: none; stroke
 .seen > .nv-ci-guide { grid-template-rows: 0fr; opacity: 0; }
 .nv-ci-cap { margin: 6px 0 0; font: 500 13px var(--nv-font-ui); color: var(--nv-ci-ink3); font-variant-numeric: tabular-nums; }
 .nv-ci-ft { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; box-shadow: 0 -1px 0 var(--nv-ci-sep); }
-.nv-ci-link { display: flex; align-items: center; height: 44px; font: 600 15px var(--nv-font-ui); color: var(--nv-cy); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nv-ci-link { display: flex; align-items: center; height: 44px; padding: 0; border: 0; background: none; font: 600 15px var(--nv-font-ui); color: var(--nv-cy); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .nv-ci-pill { margin-left: auto; height: 40px; padding: 0 16px; border: 0; border-radius: 20px; display: inline-flex; align-items: center; font: 600 14px var(--nv-font-ui); color: var(--nv-ink); background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16); cursor: pointer; transition: opacity 200ms ease; }
 .seen .nv-ci-pill { opacity: 0; pointer-events: none; }
 
@@ -7546,6 +7546,7 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
   -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
   box-shadow: 0 1px 0 rgba(255, 255, 255, .22) inset, 0 0 0 .5px rgba(255, 255, 255, .14); }
 .nv-bw-sheet::-webkit-scrollbar { display: none; }
+.nv-bw-sheet:focus { outline: none; }
 .nv-bw-grab { position: relative; display: block; width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .28); margin: 0 auto 12px; }
 /* a thumb-sized grab area around the 5px handle, drawn nowhere */
 .nv-bw-grab::before { content: ''; position: absolute; inset: -14px -40px -12px; }

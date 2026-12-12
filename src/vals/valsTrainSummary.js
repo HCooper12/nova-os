@@ -716,7 +716,7 @@ export function valsTrainSummary(app, ctx, v) {
       quick,
       hardSets,
       // the body map (mockup 137): the figure, Last worked, a muscle's sheet
-      body: bodyWeekModel(app, o, { askCoach }),
+      body: bodyWeekModel(app, o, { askCoach, idiom: 'summary' }),
       walk,
       momentum,
       recovery,

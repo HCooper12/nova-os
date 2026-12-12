@@ -722,7 +722,9 @@
     "fat": 66,
     "deltaKcal": -150,
     "why": "burn-down",
-    "canUndo": true
+    "canUndo": true,
+    "retiredWhy": "fit",
+    "decidedOn": null
    }
   },
   {
@@ -740,7 +742,9 @@
     "fat": 66,
     "deltaKcal": 100,
     "why": "burn-up",
-    "canUndo": false
+    "canUndo": false,
+    "retiredWhy": null,
+    "decidedOn": "2026-11-16"
    }
   }
  ]

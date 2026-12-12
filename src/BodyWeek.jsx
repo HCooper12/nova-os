@@ -24,6 +24,8 @@ function springs() {
   const cs = getComputedStyle(document.documentElement);
   return { spring: cs.getPropertyValue('--nv-spring-smooth').trim() || 'ease-out', bouncy: cs.getPropertyValue('--nv-spring-bouncy').trim() || 'ease-out' };
 }
+// a muscle's state, in words, for the screen reader (the figure's fill said aloud)
+const stateWord = (f) => (f >= 1 ? 'at this week\'s target' : f > 0 ? `${Math.round(f * 100)} percent of this week's target` : 'nothing yet this week');
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const safeId = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '');
 
@@ -60,7 +62,7 @@ export function BodyFigure({ view, frac, planned, only = null, crop = null, spli
   const regions = view === 'front' ? FRONT : BACK;
   const onlySet = only ? new Set(only) : null;
   return (
-    <svg viewBox={crop || '0 0 100 220'} className={`nv-bw-svg${split ? ' split' : ''}`} role="img" aria-label={`${view} view`}>
+    <svg viewBox={crop || '0 0 100 220'} className={`nv-bw-svg${split ? ' split' : ''}`} role={onTap && !onlySet ? 'group' : 'img'} aria-label={`${view} view`}>
       <defs>
         <linearGradient id={`${uid}xr`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="rgb(200,225,255)" stopOpacity=".13" />
@@ -77,7 +79,7 @@ export function BodyFigure({ view, frac, planned, only = null, crop = null, spli
         const tap = onTap && !onlySet ? () => onTap(g) : undefined;
         return (
           <g key={id} className={`rg${dim ? ' dim' : ''}${pl ? ' pl' : ''}${tap ? ' tap' : ''}`} data-g={g} style={{ '--h': hueOf(g) }}
-            onClick={tap} role={tap ? 'button' : undefined} aria-label={tap ? `${g}: its parts and when it last worked` : undefined}
+            onClick={tap} role={tap ? 'button' : undefined} aria-label={tap ? `${g}, ${stateWord(frac(g))}${pl ? ', more planned by Sunday' : ''}. Opens its parts and when it last worked.` : undefined}
             tabIndex={tap ? 0 : undefined} onKeyDown={tap ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } } : undefined}>
             {copies.map(([d, flip], k) => (
               <Vessel key={k} d={d} flip={flip} cid={`${uid}${safeId(id)}${k}`} frac={dim ? 0 : frac(g)} chestSplit={drawSplit && g === 'Chest'} />
@@ -145,6 +147,7 @@ function usePlayWeek(rootRef, v) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     let alive = true;
+    let started = false;
     const root = rootRef.current;
     if (!root || !v || !v.sessions.length || prefersReducedMotion()) return undefined;
     let played = null;
@@ -159,6 +162,7 @@ function usePlayWeek(rootRef, v) {
     io.observe(root);
     const play = async () => {
       const { spring } = springs();
+      started = true;
       setPlaying(true);
       setLevels(root, () => 0, false, null, spring);
       setBars(root, () => [0, 0], false, spring);
@@ -179,7 +183,19 @@ function usePlayWeek(rootRef, v) {
       setPlaying(false);
       setLine(null);
     };
-    return () => { io.disconnect(); alive = false; };
+    return () => {
+      io.disconnect();
+      alive = false;
+      // inputs changed (or he left) mid-play: put the figure back to the full
+      // week as it stands, so the card never freezes half-played
+      if (started) {
+        const { spring } = springs();
+        setLevels(root, v.frac, false, null, spring);
+        setBars(root, (g) => v.bars.find((b) => b.muscle === g)?.rest || [0, 0], false, spring);
+        setPlaying(false);
+        setLine(null);
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v?.today, v?.sessions.length]);
   return { line, playing };
@@ -352,15 +368,19 @@ function SplitCard({ chest, busy, onAnswer, onUndo, onTalk, surface }) {
 
 /** A tapped muscle's sheet: the page dims behind it, the sheet holds the focus. */
 export function PartSheet({ s, planned = null, onClose, onAnswer, onUndo, onTalk, busy = false, surface = 'nv-sum-card' }) {
-  const [leaving, setLeaving] = useState(false);
+  const leaving = useRef(false);
   const scrimRef = useRef(null);
   const drag = useSheetDrag(onClose, { threshold: 90 });
   const close = () => {
-    if (leaving) return;
-    setLeaving(true);
+    if (leaving.current) return;
+    leaving.current = true;
     const el = drag.sheetRef.current;
     if (!el || prefersReducedMotion()) { onClose(); return; }
     const t = getComputedStyle(el).transform;
+    // the edge swipe (edgeBack.js) has already slid the dialog off to the
+    // right and clicks the close button: closing from there must not sweep
+    // it back across the screen, so it closes with no exit of its own
+    try { if (t && t !== 'none' && Math.abs(new DOMMatrixReadOnly(t).m41) > 40) { onClose(); return; } } catch { /* no matrix: animate as usual */ }
     el.getAnimations?.().forEach((a) => a.cancel());
     scrimRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'forwards' });
     el.animate([{ transform: t === 'none' ? 'none' : t }, { transform: 'translateY(100%)' }], { duration: 260, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'forwards' })
@@ -374,12 +394,23 @@ export function PartSheet({ s, planned = null, onClose, onAnswer, onUndo, onTalk
     scrimRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // the Escape listener is added once, so it reads the latest close through a ref
+  const closeRef = useRef(close);
+  useLayoutEffect(() => { closeRef.current = close; });
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
     document.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
+    // focus moves into the dialog, and back to the muscle he tapped when it closes
+    const opener = document.activeElement;
+    drag.sheetRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      const back = opener && opener !== document.body && opener.isConnected ? opener : document.querySelector(`.nv-bw-card .rg.tap[data-g="${s.only?.[0]}"], .nv-bw-block .rg.tap[data-g="${s.only?.[0]}"]`);
+      back?.focus?.({ preventScroll: true });
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (typeof document === 'undefined') return null;
@@ -389,7 +420,7 @@ export function PartSheet({ s, planned = null, onClose, onAnswer, onUndo, onTalk
           through the scrim; the edge swipe (edgeBack.js) and VoiceOver close
           through the button only a screen reader shows */}
       <div ref={scrimRef} className="nv-bw-scrim" data-sheet-close="" onClick={close} aria-hidden="true" />
-      <section ref={drag.sheetRef} className="nv-bw-sheet" role="dialog" aria-modal="true" aria-label={s.title} data-sheet="root">
+      <section ref={drag.sheetRef} className="nv-bw-sheet" role="dialog" aria-modal="true" aria-label={s.title} data-sheet="root" tabIndex={-1}>
         <button type="button" className="nv-bw-sr" data-edge-close="" onClick={close}>Close</button>
         <span className="nv-bw-grab" {...drag.handleProps} aria-hidden="true" />
         <div className="nv-bw-shhd"><h3>{s.title}</h3><p>{s.sub}</p></div>

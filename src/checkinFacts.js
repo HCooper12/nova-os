@@ -59,7 +59,12 @@ export function headline({ verdict, figures: f, record, plan }, { full = true } 
     if (f?.weightChange) return `Your weight is ${f.weightChange.to} kg now. ${eat}`;
     return `Your numbers moved. ${eat}`;
   }
-  if (verdict === 'propose') return 'New numbers to look at.';
+  if (verdict === 'propose') {
+    // calories stay: say what does change, never "+0" or "eat 0 more"
+    const dp = record?.protein != null && plan?.protein != null ? record.protein - plan.protein : 0;
+    if (dp !== 0) return `Eat ${fmt(Math.abs(dp))} g ${dp > 0 ? 'more' : 'less'} protein.`;
+    return 'New numbers to look at.';
+  }
   const kcal = plan?.kcal ?? f?.plan?.kcal;
   const keep = kcal ? ` Keep ${fmt(kcal)}${aDay}.` : '';
   const pw = paceWord(f);
@@ -122,6 +127,13 @@ function figLine({ verdict, figures: f }) {
 // ------------------------------------------------------------- the chart --
 const pad = (lo, hi, padLo, padHi) => ({ min: Math.floor((lo - padLo) * 5) / 5, max: Math.ceil((hi + padHi) * 5) / 5 });
 
+// the target on a day: the history's step, else the plan, else nothing
+export function stepAt(st, iso) {
+  let v = st.targets?.[0]?.kcal ?? st.base ?? null;
+  for (const t of st.targets || []) if (t.from <= iso) v = t.kcal;
+  return v;
+}
+
 export function chartConfig(view, kind) {
   const L = view.latest, f = L?.figures;
   if (!f?.scale?.fit) return null;
@@ -164,12 +176,17 @@ export function chartConfig(view, kind) {
   };
   if (kind !== 'home' && !refused) {
     const targets = (view.targets || []).filter((t) => t.kcal != null);
-    const at = (iso) => { let v = targets[0]?.kcal ?? f.plan.kcal; for (const t of targets) if (t.from <= iso) v = t.kcal; return v; };
-    const inRange = [at(cfg.from), ...targets.filter((t) => t.from > cfg.from && t.from <= cfg.to).map((t) => t.kcal)];
-    const prop = moving && L.record?.kcal ? [asOf, L.record.kcal] : null;
+    // with no target history the plan stands in, as the one flat step; with
+    // neither there is nothing to draw, and no step or band is drawn
+    const base = f.plan?.kcal ?? null;
+    const at = (iso) => stepAt({ targets, base }, iso);
+    const inRange = [at(cfg.from), ...targets.filter((t) => t.from > cfg.from && t.from <= cfg.to).map((t) => t.kcal)].filter((v) => Number.isFinite(v));
+    const prop = moving && L.record?.kcal && inRange.length ? [asOf, L.record.kcal] : null;
     if (prop) inRange.push(prop[1]);
-    const smin = Math.floor((Math.min(...inRange) - 38) / 50) * 50, smax = Math.ceil((Math.max(...inRange) + 36) / 50) * 50;
-    cfg.steps = { targets, smin, smax, prop, set: L.record?.status === 'approved', nope: L.record?.status === 'declined' || L.record?.status === 'retired' };
+    if (inRange.length) {
+      const smin = Math.floor((Math.min(...inRange) - 38) / 50) * 50, smax = Math.ceil((Math.max(...inRange) + 36) / 50) * 50;
+      cfg.steps = { targets, base, smin, smax, prop, set: L.record?.status === 'approved', nope: L.record?.status === 'declined' || L.record?.status === 'retired' };
+    }
   }
   return cfg;
 }
@@ -258,7 +275,7 @@ function readRows(L) {
   return rows;
 }
 
-function nextWeek(L, plan) {
+function nextWeek(L, plan, today) {
   const f = L.figures;
   const rec = L.record;
   const cur = f?.plan || plan;
@@ -271,10 +288,14 @@ function nextWeek(L, plan) {
     { key: 'fat', label: 'Fat', hue: 'fat', v: `${n?.fat ?? cur.fat} g`, ch: n ? chg(n.fat, cur.fat, ' g') : 'same' },
   ].map((m) => ({ ...m, changed: m.ch !== 'same' }));
   if (!n) return { kcal: fmt(cur.kcal), kcalLabel: 'Calories a day', kcalNote: 'same', macros, note: 'Nothing changes, so there is nothing to approve.' };
+  const dk = n.kcal - cur.kcal;
+  const changedNames = macros.filter((m) => m.changed).map((m) => m.label.toLowerCase());
+  const list = changedNames.length > 1 ? `${changedNames.slice(0, -1).join(', ')} and ${changedNames[changedNames.length - 1]}` : changedNames[0];
+  const yesLabel = dk !== 0 ? `Yes, eat ${fmt(Math.abs(dk))} ${dk < 0 ? 'less' : 'more'}` : list ? `Yes, change your ${list}` : 'Yes, use these numbers';
   return {
     kcal: fmt(n.kcal), kcalLabel: 'Calories a day, if you say yes',
-    kcalNote: `${n.kcal < cur.kcal ? '−' : '+'}${fmt(Math.abs(n.kcal - cur.kcal))} from ${fmt(cur.kcal)}`,
-    macros, proposal: { id: rec.id, kcal: n.kcal, keep: cur.kcal, status: rec.status, canUndo: rec.canUndo },
+    kcalNote: dk === 0 ? `stays ${fmt(cur.kcal)}` : `${dk < 0 ? '−' : '+'}${fmt(Math.abs(dk))} from ${fmt(cur.kcal)}`,
+    macros, proposal: { id: rec.id, kcal: n.kcal, keep: cur.kcal, status: rec.status, canUndo: rec.canUndo, yesLabel, decidedOn: rec.decidedOn || null, setWhen: setWhen(rec.decidedOn, today) },
   };
 }
 
@@ -292,12 +313,23 @@ function how(f) {
 }
 
 // --------------------------------------------------------- earlier weeks --
+// "today" only when he answered today; otherwise the day, as the page names days
+function setWhen(decidedOn, today) {
+  if (!decidedOn) return null;
+  return decidedOn === today ? 'today' : shortDay(decidedOn);
+}
+
 function earlierNote(e, latestOn) {
   const r = e.record;
   if (!r) return e.verdict === 'checked' ? 'Nothing changed.' : e.verdict === 'not-enough' ? 'Not enough to judge, so nothing moved.' : e.verdict === 'implausible' ? 'The record could not be right, so nothing moved.' : '';
-  if (r.status === 'retired') return `Out of date: the ${dname(r.retiredBy || latestOn)} check-in found your numbers fit, so this one retired and nothing changed.`;
+  if (r.status === 'retired') {
+    const by = dname(r.retiredBy || latestOn);
+    if (r.retiredWhy === 'fit') return `Out of date: the ${by} check-in found your numbers fit, so this one retired and nothing changed.`;
+    if (r.retiredWhy === 'replaced') return `Out of date: the ${by} check-in proposed different numbers, and its card replaced this one.`;
+    return `Out of date: the ${by} check-in retired this one.`;
+  }
   if (r.status === 'declined') return 'You said no.';
-  if (r.status === 'approved') return `You said yes. Yours from ${dname(r.on)}.`;
+  if (r.status === 'approved') return r.decidedOn ? `You said yes. Yours from ${dname(r.decidedOn)}.` : 'You said yes.';
   if (r.status === 'undone') return 'You said yes, then undid it.';
   if (r.status === 'pending') return 'Still waiting on you in the Inbox.';
   return '';
@@ -316,8 +348,11 @@ export function checkinModel(data, { today } = {}) {
   if (!data?.latest) return { state: 'none', foot: data?.nextOn ? `The first check-in runs on ${dowOf(data.nextOn)} ${dname(data.nextOn)}.` : null };
   const L = data.latest;
   const plan = L.figures?.plan || null;
-  const status = L.record ? ({ pending: 'wait', approved: 'set', declined: 'nope', retired: 'nope', undone: 'nope' }[L.record.status] || null) : null;
-  const statusText = { wait: 'Waiting on you', set: 'Yours from today', nope: L.record?.status === 'retired' ? 'Out of date' : 'You said no' }[status] || null;
+  const status = L.record ? ({ pending: 'wait', undone: 'wait', approved: 'set', declined: 'nope', retired: 'nope' }[L.record.status] || null) : null;
+  const now = today || data.today;
+  const when = setWhen(L.record?.decidedOn, now);
+  // a yes he gave on an earlier day never says "today"; with no day kept it says only that he said yes
+  const statusText = { wait: 'Waiting on you', set: when ? `Yours from ${when}` : 'You said yes', nope: L.record?.status === 'retired' ? 'Out of date' : 'You said no' }[status] || null;
   const firstFood = L.figures?.food?.days?.[0]?.date;
   const winFrom = [L.figures?.weighIns?.[0]?.on, firstFood].filter(Boolean).sort()[0];
   const replayed = L.figures?.verified === 'replay-unverified';
@@ -335,7 +370,7 @@ export function checkinModel(data, { today } = {}) {
     burn: burnConfig(L),
     water: L.verdict === 'checked' ? waterWords(L.figures?.water) : null,
     read: readRows(L),
-    next: L.verdict === 'implausible' || L.verdict === 'not-enough' ? null : nextWeek(L, plan),
+    next: L.verdict === 'implausible' || L.verdict === 'not-enough' ? null : nextWeek(L, plan, now),
     how: L.figures ? how(L.figures) : null,
     // the refusal's one action: what would make next Monday judge
     action: L.verdict === 'implausible' || L.verdict === 'not-enough' ? 'Weigh in on three mornings this week, so next Monday has a clearer line.' : null,
@@ -352,7 +387,7 @@ export function checkinModel(data, { today } = {}) {
       line: headline({ verdict: e.verdict, figures: e.figures, record: e.record, plan: e.figures?.plan || null }, { full: false }),
       note: earlierNote(e, L.on),
       tone: e.record?.status === 'declined' ? 'no' : 'old',
-      undo: e.record?.canUndo ? e.record.id : null,
+      undo: e.record?.canUndo && e.record.retiredWhy !== 'replaced' ? e.record.id : null,
     })),
   ];
   return {
@@ -361,7 +396,7 @@ export function checkinModel(data, { today } = {}) {
     earlier,
     foot: `Weeks that changed nothing were not kept before now. From the build on, every Monday is. Next check-in: ${dowOf(data.nextOn)} ${dname(data.nextOn)}.`,
     // Home: the Monday it ran, and any day a card it filed waits on him
-    homeToday: L.on === (today || data.today) || L.record?.status === 'pending',
-    door: { sub: `${shortDay(L.on)} · ${L.verdict === 'propose' && L.record?.status === 'pending' ? 'waiting on you' : L.verdict === 'checked' && paceWord(L.figures) === 'on' ? 'on pace' : L.verdict === 'propose' ? 'new numbers' : L.verdict === 'checked' ? 'numbers fit' : 'numbers stay'}` },
+    homeToday: L.on === (today || data.today) || L.record?.status === 'pending' || L.record?.status === 'undone',
+    door: { sub: `${shortDay(L.on)} · ${L.verdict === 'propose' && (L.record?.status === 'pending' || L.record?.status === 'undone') ? 'waiting on you' : L.verdict === 'checked' && paceWord(L.figures) === 'on' ? 'on pace' : L.verdict === 'propose' ? 'new numbers' : L.verdict === 'checked' ? 'numbers fit' : 'numbers stay'}` },
   };
 }

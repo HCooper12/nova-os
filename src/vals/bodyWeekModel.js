@@ -10,16 +10,22 @@ import { bodyWeekView, lastWorkedView, partSheetView, BODY_GUIDE } from '../body
 
 // renderVals runs on every keystroke; the figure's model is rebuilt only
 // when what it reads changes
-let memo = { key: null, overview: null, value: null };
+// (one slot per idiom: the two idioms carry different actions)
+const memo = new Map();
 
-export function bodyWeekModel(app, overview, { askCoach } = {}) {
+export function bodyWeekModel(app, overview, { askCoach, idiom = 'summary' } = {}) {
   const st = app.state;
   const o = overview || null;
   if (!o?.muscleWeek) return null;
   const parts = { ...(o.muscleParts || {}), ...(st.bodyPartsLocal || {}) };
   const seen = (st.guidesSeen || []).includes(BODY_GUIDE);
-  const key = [seen, JSON.stringify(parts), st.bodyPart || '', !!st.bodyPartsBusy].join('|');
-  if (memo.overview === o && memo.key === key) return memo.value;
+  // the minute is in the key: "20 h ago", near or far and the clock move with time
+  const minute = Math.floor(Date.now() / 60000);
+  const key = [seen, JSON.stringify(parts), st.bodyPart || '', !!st.bodyPartsBusy, minute].join('|');
+  // each idiom keeps its own slot: the two hand in different ask-Coach
+  // actions, and Summary must never get the cupertino card's
+  const slot = memo.get(idiom);
+  if (slot && slot.overview === o && slot.key === key) return slot.value;
   const now = new Date();
   const v = bodyWeekView({ overview: o, now, seen: seen ? [BODY_GUIDE] : [] });
   if (!v) return null;
@@ -45,6 +51,6 @@ export function bodyWeekModel(app, overview, { askCoach } = {}) {
     ask: askCoach || null,
     busy: !!st.bodyPartsBusy,
   };
-  memo = { key, overview: o, value };
+  memo.set(idiom, { key, overview: o, value });
   return value;
 }

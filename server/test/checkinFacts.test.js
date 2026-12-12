@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { checkinModel, checkinCached, headline, reason, waterWords, burnConfig, chartConfig } from '../../src/checkinFacts.js';
+import { checkinModel, checkinCached, headline, reason, waterWords, burnConfig, chartConfig, stepAt } from '../../src/checkinFacts.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'checkin');
 const load = (n) => JSON.parse(readFileSync(path.join(dir, `${n}.json`), 'utf8'));
@@ -89,7 +89,7 @@ test('30 Nov, a week that moves: the decision, the change per macro, and the lin
   assert.equal(L.next.kcal, '2,060');
   assert.equal(L.next.kcalNote, '−150 from 2,210');
   assert.deepEqual(L.next.macros.map((x) => [x.label, x.v, x.ch, x.changed]), [['Protein', '166 g', 'same', false], ['Carbs', '201 g', '−37 g', true], ['Fat', '66 g', 'same', false]]);
-  assert.deepEqual(L.next.proposal, { id: 'b2348750', kcal: 2060, keep: 2210, status: 'pending', canUndo: false });
+  assert.deepEqual(L.next.proposal, { id: 'b2348750', kcal: 2060, keep: 2210, status: 'pending', canUndo: false, yesLabel: 'Yes, eat 150 less', decidedOn: null, setWhen: null });
   assert.equal(L.water, null, 'a week that moves is about the decision; the water note stays on checked weeks');
   const c = L.chart;
   assert.deepEqual([c.from, c.to, c.min, c.max, c.h, c.mark], ['2026-10-19', '2026-12-07', 81, 84.2, 120, null]);
@@ -145,4 +145,66 @@ test('Home, the door and the page share one model per payload and day', () => {
   assert.equal(checkinCached(data, '2026-12-07'), a);
   assert.notEqual(checkinCached(data, '2026-12-08'), a, 'a new day is read again');
   assert.equal(checkinCached(null, '2026-12-07'), null);
+});
+
+// ---- review fixes, 13 Dec ----
+test('a yes he undid in the Inbox waits on him again, with the tick and cross live', () => {
+  const data = load('30nov');
+  data.latest.record.status = 'undone';
+  const m = checkinModel(data, { today: '2026-11-30' });
+  assert.equal(m.latest.status, 'wait');
+  assert.equal(m.latest.statusText, 'Waiting on you');
+  assert.equal(m.latest.next.proposal.status, 'undone');
+  assert.equal(m.door.sub, 'Mon 30 Nov · waiting on you');
+  assert.equal(m.homeToday, true);
+});
+
+test('with no target history the plan is the one flat step; with neither there is no step to draw', () => {
+  const data = load('7dec');
+  data.targets = [];
+  const c = chartConfig(data, 'page');
+  assert.equal(c.steps.base, 2210);
+  assert.equal(stepAt(c.steps, '2026-11-20'), 2210, 'never undefined, so no path with NaN');
+  assert.ok(Number.isFinite(c.steps.smin) && Number.isFinite(c.steps.smax));
+  const none = load('7dec');
+  none.targets = [];
+  delete none.latest.figures.plan;
+  assert.equal(chartConfig(none, 'page').steps, null, 'no target at all: no step and no band, never a 0');
+});
+
+test('a retired card says why: fit keeps its Undo, replaced has none', () => {
+  const fit = checkinModel(load('7dec'), { today: '2026-12-13' }).earlier[1];
+  assert.match(fit.note, /found your numbers fit, so this one retired and nothing changed\.$/);
+  assert.equal(fit.undo, 'b2348750');
+  const data = load('7dec');
+  Object.assign(data.earlier[0].record, { retiredWhy: 'replaced', canUndo: false });
+  const rep = checkinModel(data, { today: '2026-12-13' }).earlier[1];
+  assert.equal(rep.note, 'Out of date: the 7 Dec check-in proposed different numbers, and its card replaced this one.');
+  assert.equal(rep.undo, null);
+  data.earlier[0].record.canUndo = true; // even a stray flag cannot offer Undo on a replaced card
+  assert.equal(checkinModel(data, { today: '2026-12-13' }).earlier[1].undo, null);
+});
+
+test('"today" is said only for a yes given today; otherwise the day is named', () => {
+  const data = load('30nov');
+  Object.assign(data.latest.record, { status: 'approved', decidedOn: '2026-12-01' });
+  assert.equal(checkinModel(data, { today: '2026-12-01' }).latest.statusText, 'Yours from today');
+  assert.equal(checkinModel(data, { today: '2026-12-14' }).latest.statusText, 'Yours from Tue 1 Dec');
+  assert.equal(checkinModel(data, { today: '2026-12-14' }).latest.next.proposal.setWhen, 'Tue 1 Dec');
+  const e = load('7dec');
+  Object.assign(e.earlier[0].record, { status: 'approved', retiredBy: null, retiredWhy: null, decidedOn: '2026-12-02' });
+  assert.equal(checkinModel(e, { today: '2026-12-13' }).earlier[1].note, 'You said yes. Yours from 2 Dec.', 'the day he answered, not the filing date (30 Nov)');
+  data.latest.record.decidedOn = null;
+  assert.equal(checkinModel(data, { today: '2026-12-14' }).latest.statusText, 'You said yes', 'no day kept: never "today"');
+});
+
+test('a proposal that leaves calories alone is worded by what changes', () => {
+  const data = load('30nov');
+  Object.assign(data.latest.record, { kcal: 2210, deltaKcal: 0, protein: 176, carbs: 238, fat: 66 });
+  const L = checkinModel(data, { today: '2026-11-30' }).latest;
+  assert.equal(L.headline, 'Eat 10 g more protein.');
+  assert.equal(L.next.kcalNote, 'stays 2,210');
+  assert.equal(L.next.proposal.yesLabel, 'Yes, change your protein');
+  const plain = checkinModel(load('30nov'), { today: '2026-11-30' }).latest.next.proposal.yesLabel;
+  assert.equal(plain, 'Yes, eat 150 less');
 });

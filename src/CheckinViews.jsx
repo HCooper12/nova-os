@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Interactive } from './Interactive.jsx';
 import { FIcon } from './FuelIcon.jsx';
 import { prefersReducedMotion } from './inboxLeave.js';
-import { dname } from './checkinFacts.js';
+import { dname, stepAt } from './checkinFacts.js';
 
 // THE MONDAY CHECK-IN, DRAWN (mockup 136, approved 13 Dec 2026). The page on
 // Fuel and the chart the Home card carries. Everything it shows comes from
@@ -103,7 +103,7 @@ export function WeightChart({ cfg, label, onMark, onMarkX, propOn = null }) {
     const st = o.steps;
     const y0 = H + 8, h = HS - 14;
     const ys = (k) => y0 + (st.smax - k) / (st.smax - st.smin) * h;
-    const at = (iso) => { let v = st.targets[0]?.kcal; for (const t of st.targets) if (t.from <= iso) v = t.kcal; return v; };
+    const at = (iso) => stepAt(st, iso);
     const end = st.prop ? st.prop[0] : o.to;
     let d = `M${x(o.from)},${ys(at(o.from))}`;
     for (const t of st.targets) if (t.from > o.from && t.from <= end) d += `H${x(t.from)}V${ys(t.kcal)}`;
@@ -189,25 +189,29 @@ const CROSS = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 1
 // target line commits; Undo takes it back
 function Answer({ n, answer, busy, onLine }) {
   const p = n.proposal;
+  // an undone card waits again, so its tick and cross are live (the page
+  // reopens it first); only a yes or a no he gave shows as answered
   const [state, setState] = useState(p.status === 'approved' ? 'set' : p.status === 'declined' ? 'nope' : null);
-  useEffect(() => { setState(p.status === 'approved' ? 'set' : p.status === 'declined' ? 'nope' : null); }, [p.status]);
+  const [here, setHere] = useState(false);
+  useEffect(() => { setState(p.status === 'approved' ? 'set' : p.status === 'declined' ? 'nope' : null); setHere(false); }, [p.status]);
   const tickRef = useRef(null);
   useEffect(() => { onLine?.(state); }, [state, onLine]);
   const go = (kind) => {
     const next = kind === 'approve' ? 'set' : kind === 'discard' ? 'nope' : null;
     setState(next);
+    setHere(next === 'set');
     if (next && !prefersReducedMotion() && tickRef.current) {
       const { bouncy } = springs();
       tickRef.current.querySelector('path')?.animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], { duration: 320, delay: 80, easing: 'ease-out', fill: 'backwards' });
       tickRef.current.animate([{ transform: 'scale(.85)' }, { transform: 'none' }], { duration: 520, easing: bouncy });
     }
-    Promise.resolve(answer(kind)).catch(() => setState(state));
+    Promise.resolve(answer(kind)).catch(() => { setState(state); setHere(false); });
   };
   return (
     <>
       {!state && (
         <div className="nv-ci-act">
-          <Interactive as="button" type="button" className="yes" onClick={() => go('approve')} disabled={busy} haptic="commit" aria-label={`Yes, eat ${fmt(Math.abs(p.kcal - p.keep))} ${p.kcal < p.keep ? 'less' : 'more'}`}>{TICK}</Interactive>
+          <Interactive as="button" type="button" className="yes" onClick={() => go('approve')} disabled={busy} haptic="commit" aria-label={p.yesLabel}>{TICK}</Interactive>
           <Interactive as="button" type="button" className="no" onClick={() => go('discard')} disabled={busy} haptic="tick" aria-label={`No, keep ${fmt(p.keep)}`}>{CROSS}</Interactive>
           {n.talk && <Interactive as="button" type="button" className="talk" onClick={n.talk} haptic="tick">Talk it over</Interactive>}
         </div>
@@ -215,7 +219,7 @@ function Answer({ n, answer, busy, onLine }) {
       {state && (
         <div className="nv-ci-done">
           <span className={`tick${state === 'nope' ? ' nope' : ''}`} ref={tickRef}>{state === 'nope' ? CROSS : TICK}</span>
-          <span>{state === 'set' ? `Yours from today: ${fmt(p.kcal)} a day` : `Kept at ${fmt(p.keep)} a day`}</span>
+          <span>{state === 'set' ? `${here ? 'Yours from today' : p.setWhen ? `Yours from ${p.setWhen}` : 'Yours'}: ${fmt(p.kcal)} a day` : `Kept at ${fmt(p.keep)} a day`}</span>
           <Interactive as="button" type="button" className="undo" onClick={() => go('undo')} disabled={busy} haptic="tick">Undo</Interactive>
         </div>
       )}
@@ -294,7 +298,7 @@ export function CheckinPage({ c }) {
       {head}
       {/* the verdict, the reason, and the four weeks it read */}
       <article className={`${surface} nv-ci-card nv-sum-rise`} style={{ '--i': 1 }}>
-        {L.statusText && <span className={`nv-ci-st ${line === 'set' ? 'set' : line === 'nope' ? 'nope' : L.status}`}>{line === 'set' ? 'Yours from today' : line === 'nope' ? 'You said no' : L.statusText}</span>}
+        {L.statusText && <span className={`nv-ci-st ${line === 'set' ? 'set' : line === 'nope' ? 'nope' : L.status}`}>{line === 'set' ? (L.status === 'set' ? L.statusText : 'Yours from today') : line === 'nope' ? 'You said no' : L.statusText}</span>}
         <p className="nv-ci-news big">{L.headline}</p>
         {L.reason && <p className="nv-ci-rs"><Segs segs={L.reason} /></p>}
         {L.linesOnly && (
@@ -354,7 +358,10 @@ export function CheckinPage({ c }) {
         </details>
       )}
 
-      {!moving && !refused && m.earlier?.length > 0 && (
+      {/* the first row is this week: a refused week lists only when a week
+          came before it (mockup 136's 2 Nov frame has none), and then its
+          Undo is reachable there too */}
+      {!moving && m.earlier?.length > (refused ? 1 : 0) && (
         <>
           <h4 className="nv-ci-sh nv-sum-rise" style={{ '--i': 5 }}>Earlier check-ins</h4>
           <article className={`${surface} nv-ci-card nv-sum-rise`} style={{ '--i': 5 }}>
@@ -366,7 +373,7 @@ export function CheckinPage({ c }) {
                     <b>{e.label}</b>
                     <p>{e.line}</p>
                     {e.note && (
-                      <span>{e.note}{e.undo && <> <Interactive as="button" type="button" onClick={() => c.reopen(e.undo)} disabled={c.busy} haptic="tick">Undo</Interactive></>}</span>
+                      <span>{e.note}{e.undo && <> <Interactive as="button" type="button" onClick={() => { Promise.resolve(c.reopen(e.undo)).catch(() => {}); }} disabled={c.busy} haptic="tick">Undo</Interactive></>}</span>
                     )}
                   </div>
                 </li>
@@ -425,6 +432,8 @@ export function CheckinHomeBody({ c, guide }) {
   const ref = useRef(null);
   // the pill stays in the card it was shown in, so Got it can fade it out
   const [guided] = useState(guide.show);
+  // Got it hides the pill, so focus moves to the link beside it
+  const gotIt = () => { ref.current?.querySelector('.nv-ci-link')?.focus(); guide.dismiss(); };
   useEffect(() => {
     // once per check-in per launch: Home re-renders on the clock, and a card
     // that remounts must not play its morning again
@@ -445,8 +454,8 @@ export function CheckinHomeBody({ c, guide }) {
       <WeightChart cfg={L.homeChart} label={`${L.homeChart?.dots?.length || 0} weigh-ins from ${L.homeChart ? dname(L.homeChart.win[0]) : ''}, the fitted line${L.homeChart?.fan ? ' inside the planned pace' : ''}`} />
       {L.caption && <p className="nv-ci-cap">{L.caption}</p>}
       <div className="nv-ci-ft">
-        <Interactive as="a" className="nv-ci-link" onClick={c.open} haptic="tick" role="link">See the check-in ›</Interactive>
-        {guided && <Interactive as="button" type="button" className="nv-ci-pill" onClick={guide.dismiss} haptic="tick" tabIndex={guide.show ? undefined : -1} aria-hidden={!guide.show}>Got it</Interactive>}
+        <Interactive as="button" type="button" className="nv-ci-link" onClick={c.open} haptic="tick">See the check-in ›</Interactive>
+        {guided && <Interactive as="button" type="button" className="nv-ci-pill" onClick={gotIt} haptic="tick" tabIndex={guide.show ? undefined : -1} aria-hidden={!guide.show}>Got it</Interactive>}
       </div>
     </div>
   );

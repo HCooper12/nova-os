@@ -12,6 +12,7 @@
 
 import { MUSCLE_HEX } from './muscleHue.js';
 import { formatSets, auditedRow } from './muscleCredit.js';
+import { rangeFor } from './muscleTaxonomy.js';
 
 export const BODY_GUIDE = 'bodymap';
 
@@ -57,12 +58,15 @@ export function weekRange(start, end) {
 }
 
 /** Time since a moment, as the server's lastWorked says it (20 h, 31 days, 8 weeks). */
+const dayNo = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400e3;
 export function agoOf(iso, now = new Date()) {
   const ms = Math.max(0, +now - Date.parse(iso));
   const hours = ms / 3600e3;
-  const days = hours / 24;
   if (hours < 48) return `${Math.round(hours)} h`;
-  if (days < 42) { const n = Math.round(days); return `${n} ${n === 1 ? 'day' : 'days'}`; }
+  // past two days, the calendar's days, so the date printed beside it agrees:
+  // Wednesday 06:00 read on Saturday at 22:00 is 3 days, though 88 h rounds to 4
+  const days = Math.max(2, dayNo(now) - dayNo(new Date(iso)));
+  if (days < 42) return `${days} days`;
   return `${Math.round(days / 7)} weeks`;
 }
 const FAR_MS = 7 * 86400e3;
@@ -131,7 +135,7 @@ export function setsSentence(lines) {
     if (group && group.length >= 2) {
       group.forEach((g) => used.add(g.name));
       const entries = group.flatMap((g) => g.entries);
-      const each = entries.every((x) => x.sets === entries[0].sets) ? `, ${entries[0].sets} sets each` : '';
+      const each = entries.every((x) => x.sets === entries[0].sets) ? `, ${formatSets(entries[0].sets)} ${formatSets(entries[0].sets) === '1' ? 'set' : 'sets'} each` : '';
       const perDay = new Map();
       for (const x of entries) perDay.set(x.date, { short: x.short, n: (perDay.get(x.date)?.n || 0) + x.sets });
       const days = [...perDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => `${v.short} ${formatSets(v.n)}`).join(', ');
@@ -329,8 +333,10 @@ export function splitReason(split) {
   const name = (n) => plainLift(n).replace(/\s*\bchest\b/i, '').toLowerCase();
   const up = upper.lifts.length === 1 ? `Your ${name(upper.lifts[0])}` : `Your ${countWord(upper.lifts.length)} incline presses`;
   const md = mid.lifts.length === 1 ? `the ${name(mid.lifts[0])}` : `the other ${countWord(mid.lifts.length)}`;
+  // with no incline lift, every chest lift counts for the mid: said from the real count
+  const allMid = mid.lifts.length === 1 ? `Your ${name(mid.lifts[0])}` : `Your ${countWord(mid.lifts.length)} chest lifts`;
   const first = upper.lifts.length && mid.lifts.length ? `${up} would count for the upper chest and ${md} for the mid.`
-    : upper.lifts.length ? `${up} would count for the upper chest.` : `${capFirst(md)} would count for the mid chest.`;
+    : upper.lifts.length ? `${up} would count for the upper chest.` : `${allMid} would count for the mid chest.`;
   return { first, upper: formatSets(upper.sets), mid: formatSets(mid.sets) };
 }
 
@@ -340,18 +346,23 @@ export function partSheetView(muscle, { overview: o, parts = {}, now = new Date(
   const w = o?.muscleWeek;
   const byMuscle = new Map((w?.muscles || []).map((m) => [m.muscle, m]));
   const lastOf = new Map();
+  // the server sends null when it failed to build the history: that is not "no sets"
+  const lastKnown = Array.isArray(o?.lastWorked?.groups);
   for (const g of o?.lastWorked?.groups || []) for (const m of g.muscles) if (!lastOf.has(m)) lastOf.set(m, g);
   const today = w?.today || localISO(now);
   const heads = fam.parts.map(([g, chip, label]) => {
     const m = byMuscle.get(g);
     const done = Number(m?.done) || 0;
-    const target = Number(m?.low) || 0;
+    // a muscle his goal does not name and his week has not touched is absent
+    // from muscleWeek: it reads against the same default range the server gives it
+    const [defLow, defHigh] = rangeFor(g);
+    const target = Number(m?.low) || defLow;
     const last = lastOf.get(g);
     const when = last ? (() => {
       const at = new Date(last.at);
       const near = +now - +at < 6 * 86400e3;
       return `${near ? `${wkd(at)} ${clock(at)}` : `${wkd(atNoon(last.date))} ${dayMon(atNoon(last.date))}`} · ${agoOf(last.at, now)} ago`;
-    })() : 'No hard sets on record';
+    })() : lastKnown ? 'No hard sets on record' : 'Last worked could not be read';
     return {
       muscle: g,
       chip,
@@ -362,7 +373,7 @@ export function partSheetView(muscle, { overview: o, parts = {}, now = new Date(
       target,
       frac: target ? Math.min(1, done / target) : 0,
       ok: target > 0 && done >= target,
-      range: m && m.low != null && m.high != null ? `range ${m.low}–${m.high}` : null,
+      range: m && m.low != null && m.high != null ? `range ${m.low}–${m.high}` : m ? null : `range ${defLow}–${defHigh}`,
       when,
       sentence: setsSentence(m?.lines),
       next: m ? plannedSentence(m, { today }) : null,
@@ -384,7 +395,13 @@ export function partSheetView(muscle, { overview: o, parts = {}, now = new Date(
       : fam.key === 'Chest' ? (isSplit ? 'Two parts · this week' : 'One part so far · this week') : 'This week',
     heads,
     chips: isSplit
-      ? [{ key: 'upper', chip: 'UPPER', hue: hueOf('Chest'), frac: 1, small: `${chest.reason?.upper || 0} sets` }, { key: 'mid', chip: 'MID', hue: hueOf('Chest'), frac: 1, small: `${chest.reason?.mid || 0} sets` }]
+      ? ['upper', 'mid'].map((k) => {
+        // the chest holds the target, a part has none of its own: both chips
+        // fill with the chest's progress to it (mockup 137's two full chips
+        // are his chest at its target), never full on a week without sets
+        const n = chest.split[k].sets;
+        return { key: k, chip: k.toUpperCase(), hue: hueOf('Chest'), frac: heads[0].frac, small: `${formatSets(n)} ${formatSets(n) === '1' ? 'set' : 'sets'}` };
+      })
       : heads.map((h) => ({ key: h.muscle, chip: h.chip, hue: h.hue, frac: h.frac, ok: h.ok, small: h.ok ? null : `${h.doneText} of ${h.target}` })),
     only: fam.parts.map(([g]) => g),
     views: views.length ? views : ['front'],

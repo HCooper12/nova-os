@@ -65,7 +65,7 @@ export function valsWorkouts(app, ctx) {
   const trainToday = {
     o: overview,
     // the body map (mockup 137), the same model Summary's Train page reads
-    body: bodyWeekModel(app, overview, { askCoach: (q) => { app.setState({ trainTab: 'coach' }); app.doCoach(q); } }),
+    body: bodyWeekModel(app, overview, { idiom: 'cupertino', askCoach: (q) => { app.setState({ trainTab: 'coach' }); app.doCoach(q); } }),
     // the day so far, the same card the Gym tab shows (3 Oct)
     done: doneCard,
     resume: parked,
