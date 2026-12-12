@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+// his days are Sydney days (the check-in runs Monday morning there): the
+// file says so, so it reads the same on any machine
+process.env.TZ = 'Australia/Sydney';
 process.env.NOVA_DATA_DIR = path.join(os.tmpdir(), `nova-fuelreview-${process.pid}`);
 const { reviewNumbers, weightSlope, isoWeek, KCAL_PER_KG } = await import('../lib/fuelReview.js');
 const { compute } = await import('../lib/intake.js');
@@ -235,4 +238,39 @@ test('the first Monday after the build keeps the week before it', async () => {
   assert.notEqual(s.last.on, '2026-12-07');
   const { readdir } = await import('node:fs/promises');
   assert.deepEqual((await readdir(process.env.NOVA_DATA_DIR)).filter((f) => f.endsWith('.tmp')), [], 'the write leaves no temp file behind');
+});
+
+test('one waiting check-in card at a time: an older one is not put back beside a newer one', async () => {
+  const { createRecord, getRecord, _resetInboxStore } = await import('../lib/inboxStore.js');
+  const { reopenRecord } = await import('../lib/inbox.js');
+  _resetInboxStore();
+  const base = { kind: 'intake', text: 'Weekly review: 2,060 kcal (−150) · 166 g protein', source: 'fuel-review', mode: 'review-all',
+    decision: { route: 'intake', title: 'Weekly review: 2,060 kcal (−150) · 166 g protein', payload: { facts: {}, plan: { targetKcal: 2060, proteinG: 166 }, body: '' } } };
+  const old = await createRecord({ ...base, id: 'frfit1', status: 'discarded', retiredBy: '2026-12-07', retiredWhy: 'fit', createdAt: '2026-11-29T20:25:31.961Z' });
+  await createRecord({ ...base, id: 'frnew1', status: 'pending', createdAt: '2026-12-13T21:30:00.000Z' });
+  await assert.rejects(() => reopenRecord(old.id), /newer check-in card is waiting/);
+  assert.equal((await getRecord(old.id)).status, 'discarded');
+});
+
+test('the page: the day he answered, and Monday names itself before its run', async () => {
+  const { writeFile: wf } = await import('node:fs/promises');
+  const { createRecord, _resetInboxStore } = await import('../lib/inboxStore.js');
+  const { checkinView } = await import('../lib/fuelReview.js');
+  _resetInboxStore();
+  const STATE = path.join(process.env.NOVA_DATA_DIR, 'fuel-review.json');
+  await wf(STATE, JSON.stringify({ week: '2026-W50', last: { on: '2026-12-07', week: '2026-W50', verdict: 'propose', lines: [], recordId: 'frdec1' } }));
+  await createRecord({ id: 'frdec1', kind: 'intake', text: 'Weekly review: 2,060 kcal (−150) · 166 g protein', source: 'fuel-review', mode: 'review-all', status: 'filed',
+    filedAt: '2026-12-08T22:00:00.000Z', createdAt: '2026-12-06T21:30:00.000Z',
+    decision: { route: 'intake', title: 'Weekly review: 2,060 kcal (−150) · 166 g protein', payload: { facts: {}, plan: { targetKcal: 2060, proteinG: 166 }, body: '' } } });
+  const vaultDir = path.join(os.tmpdir(), `nova-fuelreview-novault-${process.pid}`);
+  const v = await checkinView(vaultDir, { now: new Date('2026-12-09T10:00:00+11:00') });
+  assert.equal(v.latest.record.decidedOn, '2026-12-09', 'a yes on Wednesday 9 Dec (22:00 UTC on the 8th)');
+  assert.equal(v.nextOn, '2026-12-14');
+  // Monday 14 Dec at 06:30, before its run: the next check-in is today
+  const mon = await checkinView(vaultDir, { now: new Date('2026-12-14T06:30:00+11:00') });
+  assert.equal(mon.nextOn, '2026-12-14');
+  // once it has run, next week
+  await wf(STATE, JSON.stringify({ week: '2026-W51', last: { on: '2026-12-14', week: '2026-W51', verdict: 'checked', lines: [], recordId: null } }));
+  const after = await checkinView(vaultDir, { now: new Date('2026-12-14T09:00:00+11:00') });
+  assert.equal(after.nextOn, '2026-12-21');
 });

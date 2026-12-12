@@ -501,6 +501,8 @@ function cardOf(r, localDateISO) {
     // a calibration filed that week moved the burn; otherwise a fact moved (weight, body fat, activity)
     why: facts.tdeeAdjustOn === on ? (delta > 0 ? 'burn-up' : 'burn-down') : 'facts',
     canUndo: r.status === 'discarded' && !!r.retiredBy && r.retiredWhy !== 'replaced',
+    // the day he answered: "yours from today" is true on that day only
+    decidedOn: r.filedAt ? localDateISO(new Date(r.filedAt)) : r.discardedAt && !r.retiredBy ? localDateISO(new Date(r.discardedAt)) : null,
   };
 }
 
@@ -517,7 +519,9 @@ export async function checkinView(vaultPath, { now = new Date() } = {}) {
   const last = state.last || null;
   const { listRecords } = await import('./inboxStore.js');
   const records = (await listRecords()).filter((x) => x.source === 'fuel-review').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  const out = { today, nextOn: nextMonday(today), latest: null, around: [], targets: [], earlier: [] };
+  // on a Monday before its run, the next check-in is today, not next week
+  const runsToday = new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && state.week !== isoWeek(now);
+  const out = { today, nextOn: runsToday ? today : nextMonday(today), latest: null, around: [], targets: [], earlier: [] };
   if (!last) return out;
 
   let figures = last.figures || null;

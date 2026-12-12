@@ -2520,6 +2520,11 @@ export async function reopenRecord(id, { now = new Date() } = {}) {
   if (!(coachCard || painCheck || checkinCard) || !hisAnswer) throw new Error('only a Coach change, a pain check or a check-in card you turned down or undid can be reopened');
   if (record.parentPlanId) throw new Error('its plan has already moved on');
   if (retiredCheckin && record.retiredWhy === 'replaced') throw new Error('a newer check-in replaced this card with its own numbers, so answer that one');
+  // one waiting check-in card at a time, the newest: putting an older one back
+  // beside it would let a yes apply the older week's numbers (review, 13 Dec)
+  if (checkinCard && (await listRecords()).some((x) => x.source === 'fuel-review' && x.status === 'pending' && x.id !== id && String(x.createdAt) > String(record.createdAt))) {
+    throw new Error('a newer check-in card is waiting, so answer that one first');
+  }
   // the Undo's own day: a check-in card he put back is decided again only by
   // a Monday newer than this Undo. It held the retiring Monday's date, so an
   // Undo pressed after a newer run was reversed within the half hour, and a
