@@ -7459,3 +7459,123 @@ details.nv-ci-how li + li { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
   .nv-ci-guide, .nv-ci-pill, .nv-ci-bub, svg.nv-ci-wc .prop, svg.nv-ci-wc .propset, details.nv-ci-how summary::after { transition-duration: 1ms; }
 }
+
+/* =========================================================================
+   THE BODY MAP, THIS WEEK (mockup 137, approved 13 Dec 2026): the figure on
+   Train's "Hard sets this week" card, the Last worked card, a muscle's
+   sheet (src/BodyWeek.jsx). Ported from the mockup's own rules onto the
+   house tokens; the answer row, guide and footer are the check-in's (136),
+   the same CSS in both mockups. */
+.nv-bw {
+  --nv-ci-ink2: var(--nv-sum-ink2, color-mix(in srgb, var(--nv-ink) 76%, transparent));
+  --nv-ci-ink3: var(--nv-sum-ink3, var(--nv-ink50)); --nv-ci-ink4: color-mix(in srgb, var(--nv-ink) 34%, transparent);
+  --nv-ci-sep: var(--nv-sum-sep, color-mix(in srgb, var(--nv-ink) 14%, transparent));
+}
+.nv-bw-card { padding: 14px 16px 16px; }
+.nv-bw-hd { display: flex; align-items: center; gap: 10px; }
+.nv-bw-hd b { font: 600 17px var(--nv-font-ui); color: var(--nv-ink); }
+.nv-bw-hd .m { margin-left: auto; font: 500 14px var(--nv-font-ui); color: var(--nv-ci-ink3); font-variant-numeric: tabular-nums; }
+.nv-bw-hd .bd { --h: var(--nv-cy); flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--h) 78%, #fff), var(--h) 55%, color-mix(in srgb, var(--h) 70%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 10px -4px color-mix(in srgb, var(--h) 70%, transparent); }
+.nv-bw-hd .bd svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the figure: Nova's own drawing as glass, each muscle a vessel that fills */
+.nv-bw-bodies { display: flex; justify-content: center; gap: 26px; margin-top: 12px; }
+.nv-bw-bodies figure { margin: 0; display: grid; justify-items: center; gap: 6px; }
+.nv-bw-bodies svg { display: block; height: 262px; width: auto; overflow: visible; }
+.nv-bw-bodies.sm { margin-top: 10px; }
+.nv-bw-bodies.sm svg { height: 150px; overflow: hidden; }
+.nv-bw-bodies figcaption { font: 700 10px var(--nv-font-ui); letter-spacing: .14em; color: var(--nv-ci-ink4); }
+svg.nv-bw-svg .sil { stroke: rgba(200, 228, 255, .30); stroke-width: .8; vector-effect: non-scaling-stroke; }
+svg.nv-bw-svg .rb { fill: color-mix(in srgb, var(--h) 11%, transparent); stroke: color-mix(in srgb, var(--h) 30%, transparent); stroke-width: .8; vector-effect: non-scaling-stroke; }
+svg.nv-bw-svg .lv { fill: var(--h); opacity: .9; }
+svg.nv-bw-svg .plo { fill: none; stroke: var(--h); stroke-width: 1.4; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity 420ms ease; }
+svg.nv-bw-svg .pl .plo { opacity: .95; }
+svg.nv-bw-svg .rg.dim .rb { fill: none; stroke: rgba(232, 236, 246, .12); }
+svg.nv-bw-svg .rg.dim .lv, svg.nv-bw-svg .rg.dim .plo { display: none; }
+svg.nv-bw-svg .rg.tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+svg.nv-bw-svg .rg.tap:focus-visible { outline: none; }
+svg.nv-bw-svg .rg.tap:focus-visible .rb { stroke: var(--nv-cy); stroke-width: 2; }
+svg.nv-bw-svg .spl { stroke: rgba(8, 12, 28, .95); stroke-width: 1.2; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity 300ms ease; }
+svg.nv-bw-svg .up { fill: rgba(255, 255, 255, .26); opacity: 0; transition: opacity 300ms ease; }
+svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
+.nv-bw-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; font: 500 12px var(--nv-font-ui); color: var(--nv-ci-ink3); }
+.nv-bw-key span { display: inline-flex; align-items: center; gap: 6px; }
+.nv-bw-key i { width: 11px; height: 11px; border-radius: 3px; }
+.nv-bw-key .f { background: var(--nv-ci-ink2); } .nv-bw-key .o { box-shadow: inset 0 0 0 1.5px var(--nv-ink); } .nv-bw-key .n { box-shadow: inset 0 0 0 1px rgba(232, 236, 246, .25); }
+.nv-bw-dayl { min-height: 19px; margin: 8px 0 0; text-align: center; font: 600 13px var(--nv-font-ui); color: var(--nv-ci-ink2); font-variant-numeric: tabular-nums; }
+
+/* the bars the card already had: name in its hue for a goal muscle, solid for direct sets, hatched for sets at half */
+.nv-bw-vb { margin-top: 12px; padding-top: 6px; box-shadow: 0 -1px 0 var(--nv-ci-sep); }
+.nv-bw-vr { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.nv-bw-vr .n { width: 76px; flex: none; font: 600 12.5px var(--nv-font-ui); color: var(--nv-ci-ink3); }
+.nv-bw-vr.goal .n { color: var(--h); }
+.nv-bw-vr .tr { flex: 1; height: 8px; border-radius: 4px; background: rgba(130, 175, 255, .08); position: relative; overflow: hidden; }
+.nv-bw-vr .tr i { position: absolute; inset: 0; border-radius: 4px; }
+.nv-bw-vr .tr i.d { background: linear-gradient(90deg, color-mix(in srgb, var(--h) 55%, transparent), var(--h)); }
+.nv-bw-vr .tr i.a { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--h) 42%, transparent) 0 3px, color-mix(in srgb, var(--h) 26%, transparent) 3px 6px); }
+.nv-bw-vr .v { width: 44px; text-align: right; font: 500 12px var(--nv-font-ui); color: var(--nv-ci-ink3); font-variant-numeric: tabular-nums; }
+
+/* when each muscle last did hard work, joined by one line */
+.nv-bw-lw { list-style: none; padding: 0; margin: 8px 0 0; }
+.nv-bw-lw li { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; padding: 7px 0; border-radius: 12px; }
+.nv-bw-lw li:not(:last-child)::before { content: ''; position: absolute; left: 6px; top: 24px; bottom: -10px; width: 2px; border-radius: 1px; background: var(--nv-ci-sep); }
+.nv-bw-lw li > i { width: 14px; height: 14px; border-radius: 50%; margin-top: 3px; background: var(--nv-ci-ink2); box-shadow: 0 0 0 3px rgba(232, 236, 246, .08); }
+.nv-bw-lw li.far > i, .nv-bw-lw li.never > i { background: #141a38; box-shadow: inset 0 0 0 2px var(--nv-ci-ink4); }
+.nv-bw-lw .t { display: flex; align-items: baseline; gap: 8px; }
+.nv-bw-lw .t b { font: 600 14px var(--nv-font-ui); color: var(--nv-ink); }
+.nv-bw-lw .t em { margin-left: auto; font: 700 18px/1 var(--nv-font-ui); font-style: normal; letter-spacing: -.01em; color: var(--nv-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nv-bw-lw li.far .t em { color: var(--nv-ci-ink2); }
+.nv-bw-lw .ms { display: flex; flex-wrap: wrap; gap: 3px 11px; margin-top: 5px; }
+.nv-bw-lw .ms span { display: inline-flex; align-items: center; gap: 5px; font: 500 13px var(--nv-font-ui); color: var(--nv-ci-ink2); }
+.nv-bw-lw .ms span::before { content: ''; width: 8px; height: 8px; border-radius: 2.5px; background: var(--h); }
+.nv-bw-lw .fact { margin: 8px 0 0; font: 400 14px/1.42 var(--nv-font-ui); color: var(--nv-ci-ink2); text-wrap: pretty; }
+.nv-bw-lw .ask { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: 600 14px var(--nv-font-ui); color: var(--nv-cy); cursor: pointer; }
+.nv-bw-lw li.never p { margin: 0; font: 400 13.5px/1.42 var(--nv-font-ui); color: var(--nv-ci-ink3); text-wrap: pretty; }
+.nv-bw-lw li.lit { animation: nvBwLit 1.6s ease-out; }
+@keyframes nvBwLit { 0%, 30% { background: color-mix(in srgb, var(--nv-cy) 12%, transparent); } 100% { background: transparent; } }
+.nv-bw-whole { margin: 6px 0 0; padding-top: 11px; box-shadow: 0 -1px 0 var(--nv-ci-sep); font: 400 14px/1.42 var(--nv-font-ui); color: var(--nv-ci-ink2); text-wrap: pretty; }
+.nv-bw-whole b { color: var(--nv-ink); font-weight: 600; }
+
+/* a muscle's sheet: the page behind dims, the sheet holds the focus */
+.nv-bw-layer { position: fixed; inset: 0; z-index: 150; }
+.nv-bw-scrim { position: absolute; inset: 0; background: rgba(3, 4, 12, .6); }
+.nv-bw-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 110px; max-width: 560px; margin: 0 auto; border-radius: 30px 30px 0 0; padding: 9px 18px calc(34px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, 0) 38%), rgba(17, 23, 46, .88);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .22) inset, 0 0 0 .5px rgba(255, 255, 255, .14); }
+.nv-bw-sheet::-webkit-scrollbar { display: none; }
+.nv-bw-grab { position: relative; display: block; width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .28); margin: 0 auto 12px; }
+/* a thumb-sized grab area around the 5px handle, drawn nowhere */
+.nv-bw-grab::before { content: ''; position: absolute; inset: -14px -40px -12px; }
+.nv-bw-shhd h3 { margin: 0; font: 800 28px/1.1 var(--nv-font-ui); letter-spacing: -.02em; color: var(--nv-ink); }
+.nv-bw-shhd p { margin: 4px 0 0; font: 500 14px var(--nv-font-ui); color: var(--nv-ci-ink3); }
+.nv-bw-parts { display: flex; gap: 8px; margin-top: 14px; }
+.nv-bw-part { position: relative; flex: 1; height: 46px; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 6px;
+  font: 700 12px var(--nv-font-ui); letter-spacing: .08em; color: var(--nv-ink); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 55%, transparent); }
+.nv-bw-part .fl { position: absolute; inset: 0; background: color-mix(in srgb, var(--h) 30%, transparent); transform-origin: left; transform: scaleX(var(--f, 0)); }
+.nv-bw-part span { position: relative; white-space: nowrap; }
+.nv-bw-part svg { position: relative; width: 15px; height: 15px; fill: none; stroke: var(--h); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.nv-bw-part small { position: relative; font: 600 12px var(--nv-font-ui); letter-spacing: 0; color: var(--nv-ci-ink2); font-variant-numeric: tabular-nums; }
+.nv-bw-heads { list-style: none; padding: 0; margin: 14px 0 0; }
+.nv-bw-heads li { padding: 12px 0 11px; box-shadow: 0 -1px 0 var(--nv-ci-sep); }
+.nv-bw-heads .hr { display: flex; align-items: baseline; gap: 8px; }
+.nv-bw-heads .hr b { font: 600 16px var(--nv-font-ui); color: var(--h); }
+.nv-bw-heads .hr span { margin-left: auto; font: 600 14px var(--nv-font-ui); color: var(--nv-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nv-bw-heads .hr span small { font: 500 13px var(--nv-font-ui); color: var(--nv-ci-ink3); }
+.nv-bw-heads p { margin: 3px 0 0; font: 400 13.5px/1.42 var(--nv-font-ui); color: var(--nv-ci-ink2); text-wrap: pretty; }
+.nv-bw-heads p.w { color: var(--nv-ci-ink3); }
+.nv-bw-heads p.nx { color: var(--nv-ink); }
+.nv-bw-mac { margin-top: 14px; padding: 14px 16px 16px; }
+@media (prefers-reduced-motion: reduce) {
+  svg.nv-bw-svg .plo, svg.nv-bw-svg .spl, svg.nv-bw-svg .up { transition-duration: 1ms; }
+  .nv-bw-lw li.lit { animation: none; background: color-mix(in srgb, var(--nv-cy) 8%, transparent); }
+}
+.nv-bw-gap { margin-top: 12px; }
+/* the cupertino idiom's surfaces: its own glass card, and the Got it under the guide */
+.nv-bw-cu { padding: 14px; background: var(--nv-glass); border: 1px solid var(--nv-edge); border-radius: 16px; }
+.nv-bw-block { margin-top: 2px; }
+.nv-bw-gotit { display: flex; justify-content: flex-end; padding-top: 8px; }
+/* the part sheet's close for VoiceOver and the edge swipe, drawn nowhere */
+.nv-bw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; border: 0; }

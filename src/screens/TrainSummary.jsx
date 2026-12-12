@@ -16,6 +16,8 @@ import { DayPlanSheet } from '../DayPlanSheet.jsx';
 import { RoutineEditor, RoutineTitleEdit } from '../RoutineEditor.jsx';
 import { WalkCard } from '../WalkCard.jsx';
 import { NumberRoll } from '../NumberRoll.jsx';
+import { BodyWeekCard, LastWorkedCard, PartSheet } from '../BodyWeek.jsx';
+import { useBodyTap } from '../useBodyTap.js';
 
 // THE SUMMARY TRAIN PAGE — redesign round 1, variation A, his pick (27 Sep
 // 2026): "Train: let's go option A" on design/mockups/58-redesign-train.html.
@@ -150,8 +152,12 @@ function GymPage({ T }) {
         <CoachRow c={T.coach} />
       </div>
       <Routines T={T} />
-      <HalfCards q={T.quick} hs={T.hardSets} />
+      {/* THE BODY MAP (mockup 137): once there is a week to draw, the Hard
+          sets ring becomes the full card, the figure over its bars, so Quick
+          session takes the row on its own and the week's two cards follow */}
+      <HalfCards q={T.quick} hs={T.body ? null : T.hardSets} />
       {T.quick.plan && <QuickPlan p={T.quick.plan} />}
+      {T.body && <BodySection b={T.body} hs={T.hardSets} />}
       {T.momentum && <Momentum m={T.momentum} />}
     </>
   );
@@ -641,6 +647,35 @@ function OtherRows({ rows, editing, arrived, onShow }) {
         </div>
       ))}
     </div>
+  );
+}
+
+// ------------------------------------------------------------ body map --
+// The figure on Train's "Hard sets this week", then when each muscle last
+// worked (mockup 137, src/BodyWeek.jsx). A muscle with a sheet opens it;
+// one with nothing this week points at its line in Last worked.
+function BodySection({ b, hs }) {
+  const [weekOpen, setWeekOpen] = useState(false);
+  const cardRef = useRef(null);
+  const { lwRef, onTap } = useBodyTap(b);
+  return (
+    <>
+      <div ref={cardRef} className="nv-sum-rise nv-bw-gap" style={{ '--i': 7 }}>
+        <BodyWeekCard v={b.v} guide={b.guide} onTap={onTap}
+          onOpenWeek={hs?.model ? () => setWeekOpen(true) : null}>
+          {hs?.uncounted && <Uncounted u={hs.uncounted} compact />}
+        </BodyWeekCard>
+      </div>
+      {b.lw && (
+        <div ref={lwRef} className="nv-sum-rise nv-bw-gap" style={{ '--i': 8 }}>
+          <LastWorkedCard lw={b.lw} onAsk={b.ask} />
+        </div>
+      )}
+      {b.sheet && <PartSheet s={b.sheet} planned={b.v.planned} onClose={b.close} onAnswer={b.answer} onUndo={b.undo} onTalk={b.talk} busy={b.busy} />}
+      {weekOpen && hs?.model && (
+        <WeekSetsSheet model={hs.model} originEl={cardRef.current} onClose={() => setWeekOpen(false)} onAskCoach={hs.askCoach} onReviewRanges={hs.reviewRanges} />
+      )}
+    </>
   );
 }
 

@@ -695,6 +695,9 @@ export default class App extends Component {
     fuelView: null,
     // THE MONDAY CHECK-IN (mockup 136): GET /api/fuel/checkin, read on Fuel and Home
     fuelCheckin: null, fuelCheckinState: 'idle', fuelCheckinError: null, checkinBusy: false,
+    // the body map (mockup 137): the muscle whose sheet is open, and his
+    // chest answer while it is on its way to the server
+    bodyPart: null, bodyPartsLocal: {}, bodyPartsBusy: false,
     // the one-time feature guides (src/guides.js): which he has already tapped Got it on
     guidesSeen: readGuidesSeen(),
     focusSession: (() => {
@@ -4926,6 +4929,39 @@ export default class App extends Component {
       return this.loadFuelCheckin({ force: true });
     }).catch((e) => { this.toastFail(`Could not ${kind === 'approve' ? 'change your numbers' : kind === 'discard' ? 'turn it down' : 'undo'}: ${e.message}`); throw e; })
       .finally(() => this.setState({ checkinBusy: false }));
+  }
+  // THE BODY MAP (mockup 137): a tapped muscle's sheet is UI state only
+  openBodyPart(muscle) { this.setState({ bodyPart: muscle || null }); }
+  closeBodyPart() { this.setState({ bodyPart: null }); }
+  // his answer on reading the chest as upper and mid, on the inbox rails:
+  // yes or no files a record (server/lib/muscleParts.js), Undo takes it back.
+  // The answer shows at once; the server's word replaces it when it lands.
+  bodyPartsAnswer(muscle, answer) {
+    const conn = getConnection();
+    if (!conn) { this.toastFail('Could not save that: Nova is offline'); return Promise.resolve(); }
+    const prev = this.state.bodyPartsLocal || {};
+    const without = (s) => { const next = { ...(s.bodyPartsLocal || {}) }; delete next[muscle]; return next; };
+    const reread = () => api.trainOverview(conn).then((r) => this.setState((s) => ({ liveTrainOverview: r, bodyPartsLocal: without(s) })));
+    if (answer === 'undo') {
+      const id = (prev[muscle] || this.state.liveTrainOverview?.muscleParts?.[muscle])?.recordId;
+      if (!id) return Promise.resolve();
+      this.setState({ bodyPartsBusy: true, bodyPartsLocal: { ...prev, [muscle]: { answer: null } } });
+      return api.inboxUndo(conn, id)
+        .then(() => { this.refreshInbox?.(); return reread(); })
+        .catch((e) => { this.setState({ bodyPartsLocal: prev }); this.toastFail(`Could not undo: ${e.message}`); })
+        .finally(() => this.setState({ bodyPartsBusy: false }));
+    }
+    this.setState({ bodyPartsBusy: true, bodyPartsLocal: { ...prev, [muscle]: { answer, recordId: null } } });
+    return api.trainParts(conn, { muscle, answer })
+      .then((r) => {
+        this.setState((s) => ({
+          liveTrainOverview: s.liveTrainOverview ? { ...s.liveTrainOverview, muscleParts: r.parts || {} } : s.liveTrainOverview,
+          bodyPartsLocal: without(s),
+        }));
+        this.refreshInbox?.();
+      })
+      .catch((e) => { this.setState({ bodyPartsLocal: prev }); this.toastFail(`Could not ${answer === 'yes' ? 'split the chest' : 'keep the chest as one'}: ${e.message}`); })
+      .finally(() => this.setState({ bodyPartsBusy: false }));
   }
   viewFromHistory() {
     const st = typeof window === 'undefined' ? null : window.history.state;

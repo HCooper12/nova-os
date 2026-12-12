@@ -1,0 +1,1525 @@
+{
+ "muscleWeek": {
+  "start": "2026-12-07",
+  "end": "2026-12-13",
+  "today": "2026-12-12",
+  "goalMuscles": [
+   "Side Delts",
+   "Rear Delts",
+   "Lats",
+   "Upper Back",
+   "Biceps",
+   "Triceps"
+  ],
+  "muscles": [
+   {
+    "muscle": "Side Delts",
+    "goal": true,
+    "low": 12,
+    "high": 20,
+    "ownRange": true,
+    "focusDone": 12,
+    "accDone": 0,
+    "focusPlanned": 0,
+    "accPlanned": 0,
+    "done": 12,
+    "bySunday": 12,
+    "lines": [
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Cable Lateral Raise (behind back, wrist height)",
+      "exerciseId": "cable-lateral-raise-behind-back-wrist-height",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "wednesday",
+      "short": "Wed",
+      "date": "2026-12-09",
+      "routine": "Push A make-up",
+      "exercise": "Dumbbell Lateral Raise",
+      "exerciseId": "dumbbell-lateral-raise",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "wednesday",
+      "short": "Wed",
+      "date": "2026-12-09",
+      "routine": "Push A make-up",
+      "exercise": "Machine Lateral Raise",
+      "exerciseId": "machine-lateral-raise",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Cable Lateral Raise (behind back, wrist height)",
+      "exerciseId": "cable-lateral-raise-behind-back-wrist-height",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Dumbbell Lateral Raise",
+      "exerciseId": "dumbbell-lateral-raise",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Machine Lateral Raise",
+      "exerciseId": "machine-lateral-raise",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     }
+    ]
+   },
+   {
+    "muscle": "Rear Delts",
+    "goal": true,
+    "low": 12,
+    "high": 20,
+    "ownRange": true,
+    "focusDone": 2,
+    "accDone": 4,
+    "focusPlanned": 8,
+    "accPlanned": 8,
+    "done": 4,
+    "bySunday": 16,
+    "lines": [
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Reverse Single Arm Pec Deck Vertical Grip",
+      "exerciseId": "reverse-single-arm-pec-deck-vertical-grip",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Reverse Single Arm Pec Deck Vertical Grip",
+      "exerciseId": "reverse-single-arm-pec-deck-vertical-grip",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Face Pull",
+      "exerciseId": "face-pull",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Reverse Single Arm Pec Deck Vertical Grip",
+      "exerciseId": "reverse-single-arm-pec-deck-vertical-grip",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Face Pull",
+      "exerciseId": "face-pull",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     }
+    ]
+   },
+   {
+    "muscle": "Lats",
+    "goal": true,
+    "low": 12,
+    "high": 20,
+    "ownRange": true,
+    "focusDone": 6,
+    "accDone": 2,
+    "focusPlanned": 12,
+    "accPlanned": 4,
+    "done": 7,
+    "bySunday": 21,
+    "lines": [
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Wide-Grip Lat Pulldown",
+      "exerciseId": "wide-grip-lat-pulldown",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Weighted Pull-Up",
+      "exerciseId": "weighted-pull-up",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Weighted Pull-Up",
+      "exerciseId": "weighted-pull-up",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     }
+    ]
+   },
+   {
+    "muscle": "Upper Back",
+    "goal": true,
+    "low": 12,
+    "high": 20,
+    "ownRange": true,
+    "focusDone": 2,
+    "accDone": 8,
+    "focusPlanned": 4,
+    "accPlanned": 20,
+    "done": 6,
+    "bySunday": 20,
+    "lines": [
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Wide-Grip Lat Pulldown",
+      "exerciseId": "wide-grip-lat-pulldown",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Reverse Single Arm Pec Deck Vertical Grip",
+      "exerciseId": "reverse-single-arm-pec-deck-vertical-grip",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Weighted Pull-Up",
+      "exerciseId": "weighted-pull-up",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Reverse Single Arm Pec Deck Vertical Grip",
+      "exerciseId": "reverse-single-arm-pec-deck-vertical-grip",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Face Pull",
+      "exerciseId": "face-pull",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Weighted Pull-Up",
+      "exerciseId": "weighted-pull-up",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Reverse Single Arm Pec Deck Vertical Grip",
+      "exerciseId": "reverse-single-arm-pec-deck-vertical-grip",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Face Pull",
+      "exerciseId": "face-pull",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     }
+    ]
+   },
+   {
+    "muscle": "Biceps",
+    "goal": true,
+    "low": 12,
+    "high": 20,
+    "ownRange": true,
+    "focusDone": 5,
+    "accDone": 8,
+    "focusPlanned": 4,
+    "accPlanned": 20,
+    "done": 9,
+    "bySunday": 23,
+    "lines": [
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Alternate Incline Dumbbell Curl",
+      "exerciseId": "alternate-incline-dumbbell-curl",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Wide-Grip Lat Pulldown",
+      "exerciseId": "wide-grip-lat-pulldown",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Cable Hammer Curls",
+      "exerciseId": "cable-hammer-curls",
+      "credit": 1,
+      "sets": 3,
+      "value": 3,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Weighted Pull-Up",
+      "exerciseId": "weighted-pull-up",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Spider Curl",
+      "exerciseId": "spider-curl",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "EZ-Bar Reverse Curl",
+      "exerciseId": "ez-bar-reverse-curl",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "today"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Weighted Pull-Up",
+      "exerciseId": "weighted-pull-up",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Lying T Bar Close Grip Row",
+      "exerciseId": "lying-t-bar-close-grip-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Spider Curl",
+      "exerciseId": "spider-curl",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Seated Cable Row",
+      "exerciseId": "seated-cable-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "EZ-Bar Reverse Curl",
+      "exerciseId": "ez-bar-reverse-curl",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "Chest-Supported Dumbbell Row",
+      "exerciseId": "chest-supported-dumbbell-row",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "planned"
+     }
+    ]
+   },
+   {
+    "muscle": "Triceps",
+    "goal": true,
+    "low": 14,
+    "high": 22,
+    "ownRange": true,
+    "focusDone": 10,
+    "accDone": 8,
+    "focusPlanned": 2,
+    "accPlanned": 0,
+    "done": 14,
+    "bySunday": 16,
+    "lines": [
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Incline Dumbbell Bench With Palms Facing In",
+      "exerciseId": "incline-dumbbell-bench-with-palms-facing-in",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Machine Chest Press",
+      "exerciseId": "machine-chest-press",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "wednesday",
+      "short": "Wed",
+      "date": "2026-12-09",
+      "routine": "Push A make-up",
+      "exercise": "Rope Overhead Tricep Extension",
+      "exerciseId": "rope-overhead-tricep-extension",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "wednesday",
+      "short": "Wed",
+      "date": "2026-12-09",
+      "routine": "Push A make-up",
+      "exercise": "Triceps Pushdown - Straight Bar Attachment",
+      "exerciseId": "triceps-pushdown-straight-bar-attachment",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "wednesday",
+      "short": "Wed",
+      "date": "2026-12-09",
+      "routine": "Push A make-up",
+      "exercise": "Carter Extension",
+      "exerciseId": "carter-extension",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Incline Barbell Bench Press",
+      "exerciseId": "incline-barbell-bench-press",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Rope Overhead Tricep Extension",
+      "exerciseId": "rope-overhead-tricep-extension",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Carter Extension",
+      "exerciseId": "carter-extension",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Machine Shoulder Press",
+      "exerciseId": "machine-shoulder-press",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Push B make-up",
+      "exercise": "Triceps Pushdown - Straight Bar Attachment",
+      "exerciseId": "triceps-pushdown-straight-bar-attachment",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     }
+    ]
+   },
+   {
+    "muscle": "Chest",
+    "goal": false,
+    "low": 6,
+    "high": 10,
+    "ownRange": true,
+    "focusDone": 6,
+    "accDone": 0,
+    "focusPlanned": 0,
+    "accPlanned": 0,
+    "done": 6,
+    "bySunday": 6,
+    "lines": [
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Incline Dumbbell Bench With Palms Facing In",
+      "exerciseId": "incline-dumbbell-bench-with-palms-facing-in",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Machine Chest Press",
+      "exerciseId": "machine-chest-press",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Incline Barbell Bench Press",
+      "exerciseId": "incline-barbell-bench-press",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     }
+    ]
+   },
+   {
+    "muscle": "Forearms",
+    "goal": false,
+    "low": 4,
+    "high": 8,
+    "ownRange": true,
+    "focusDone": 0,
+    "accDone": 3,
+    "focusPlanned": 4,
+    "accPlanned": 0,
+    "done": 1.5,
+    "bySunday": 5.5,
+    "lines": [
+     {
+      "day": "thursday",
+      "short": "Thu",
+      "date": "2026-12-10",
+      "routine": "Pull A",
+      "exercise": "Cable Hammer Curls",
+      "exerciseId": "cable-hammer-curls",
+      "credit": 0.5,
+      "sets": 3,
+      "value": 1.5,
+      "status": "done"
+     },
+     {
+      "day": "saturday",
+      "short": "Sat",
+      "date": "2026-12-12",
+      "routine": "Pull B",
+      "exercise": "EZ-Bar Reverse Curl",
+      "exerciseId": "ez-bar-reverse-curl",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "today"
+     },
+     {
+      "day": "sunday",
+      "short": "Sun",
+      "date": "2026-12-13",
+      "routine": "Pull B",
+      "exercise": "EZ-Bar Reverse Curl",
+      "exerciseId": "ez-bar-reverse-curl",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "planned"
+     }
+    ]
+   },
+   {
+    "muscle": "Front Delts",
+    "goal": false,
+    "low": 4,
+    "high": 8,
+    "ownRange": true,
+    "focusDone": 2,
+    "accDone": 6,
+    "focusPlanned": 0,
+    "accPlanned": 0,
+    "done": 5,
+    "bySunday": 5,
+    "lines": [
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Incline Dumbbell Bench With Palms Facing In",
+      "exerciseId": "incline-dumbbell-bench-with-palms-facing-in",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "tuesday",
+      "short": "Tue",
+      "date": "2026-12-08",
+      "routine": "Push A",
+      "exercise": "Machine Chest Press",
+      "exerciseId": "machine-chest-press",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Incline Barbell Bench Press",
+      "exerciseId": "incline-barbell-bench-press",
+      "credit": 0.5,
+      "sets": 2,
+      "value": 1,
+      "status": "done"
+     },
+     {
+      "day": "friday",
+      "short": "Fri",
+      "date": "2026-12-11",
+      "routine": "Push B",
+      "exercise": "Machine Shoulder Press",
+      "exerciseId": "machine-shoulder-press",
+      "credit": 1,
+      "sets": 2,
+      "value": 2,
+      "status": "done"
+     }
+    ]
+   }
+  ],
+  "days": [
+   {
+    "date": "2026-12-08",
+    "day": "tuesday",
+    "short": "Tue",
+    "routine": "Push A",
+    "routineId": "aa1bd571",
+    "makeup": false,
+    "dup": false,
+    "status": "done",
+    "isToday": false,
+    "focus": {
+     "Chest": 4,
+     "Side Delts": 2
+    },
+    "accessory": {
+     "Front Delts": 4,
+     "Triceps": 4
+    }
+   },
+   {
+    "date": "2026-12-09",
+    "day": "wednesday",
+    "short": "Wed",
+    "routine": "Push A make-up",
+    "routineId": null,
+    "makeup": true,
+    "dup": false,
+    "status": "done",
+    "isToday": false,
+    "focus": {
+     "Triceps": 6,
+     "Side Delts": 4
+    },
+    "accessory": {}
+   },
+   {
+    "date": "2026-12-10",
+    "day": "thursday",
+    "short": "Thu",
+    "routine": "Pull A",
+    "routineId": "48e0b13a",
+    "makeup": false,
+    "dup": false,
+    "status": "done",
+    "isToday": false,
+    "focus": {
+     "Biceps": 5,
+     "Lats": 6,
+     "Rear Delts": 2,
+     "Upper Back": 2
+    },
+    "accessory": {
+     "Upper Back": 8,
+     "Biceps": 8,
+     "Forearms": 3,
+     "Rear Delts": 4,
+     "Lats": 2
+    }
+   },
+   {
+    "date": "2026-12-11",
+    "day": "friday",
+    "short": "Fri",
+    "routine": "Push B",
+    "routineId": "78a1e3e1",
+    "makeup": false,
+    "dup": false,
+    "status": "done",
+    "isToday": false,
+    "focus": {
+     "Chest": 2,
+     "Side Delts": 6,
+     "Triceps": 4,
+     "Front Delts": 2
+    },
+    "accessory": {
+     "Front Delts": 2,
+     "Triceps": 4
+    }
+   },
+   {
+    "date": "2026-12-12",
+    "day": "saturday",
+    "short": "Sat",
+    "routine": "Pull B",
+    "routineId": "6a541aa1",
+    "makeup": false,
+    "dup": false,
+    "status": "today",
+    "isToday": true,
+    "focus": {
+     "Lats": 6,
+     "Biceps": 2,
+     "Rear Delts": 4,
+     "Upper Back": 2,
+     "Forearms": 2
+    },
+    "accessory": {
+     "Upper Back": 10,
+     "Biceps": 10,
+     "Rear Delts": 4,
+     "Lats": 2
+    }
+   },
+   {
+    "date": "2026-12-12",
+    "day": "saturday",
+    "short": "Sat",
+    "routine": "Push B make-up",
+    "routineId": null,
+    "makeup": true,
+    "dup": false,
+    "status": "today",
+    "isToday": true,
+    "focus": {
+     "Triceps": 2
+    },
+    "accessory": {}
+   },
+   {
+    "date": "2026-12-13",
+    "day": "sunday",
+    "short": "Sun",
+    "routine": "Pull B",
+    "routineId": "6a541aa1",
+    "makeup": false,
+    "dup": false,
+    "status": "planned",
+    "isToday": false,
+    "focus": {
+     "Lats": 6,
+     "Biceps": 2,
+     "Rear Delts": 4,
+     "Upper Back": 2,
+     "Forearms": 2
+    },
+    "accessory": {
+     "Upper Back": 10,
+     "Biceps": 10,
+     "Rear Delts": 4,
+     "Lats": 2
+    }
+   }
+  ],
+  "uncounted": {
+   "sets": 0,
+   "planned": 0,
+   "lifts": []
+  },
+  "rangesFrom": {
+   "by": "coach-research",
+   "date": "2026-10-30"
+  },
+  "rangesPending": {
+   "recordId": "5a8c6b5a",
+   "date": "2026-11-13"
+  }
+ },
+ "volume": [
+  {
+   "muscle": "Triceps",
+   "sets": 14,
+   "direct": 10,
+   "indirect": 8,
+   "target": 14,
+   "range": [
+    14,
+    22
+   ],
+   "goalMuscle": true
+  },
+  {
+   "muscle": "Side Delts",
+   "sets": 12,
+   "direct": 12,
+   "indirect": 0,
+   "target": 12,
+   "range": [
+    12,
+    20
+   ],
+   "goalMuscle": true
+  },
+  {
+   "muscle": "Biceps",
+   "sets": 9,
+   "direct": 5,
+   "indirect": 8,
+   "target": 12,
+   "range": [
+    12,
+    20
+   ],
+   "goalMuscle": true
+  },
+  {
+   "muscle": "Lats",
+   "sets": 7,
+   "direct": 6,
+   "indirect": 2,
+   "target": 12,
+   "range": [
+    12,
+    20
+   ],
+   "goalMuscle": true
+  },
+  {
+   "muscle": "Chest",
+   "sets": 6,
+   "direct": 6,
+   "indirect": 0,
+   "target": 6,
+   "range": [
+    6,
+    10
+   ],
+   "goalMuscle": false
+  },
+  {
+   "muscle": "Upper Back",
+   "sets": 6,
+   "direct": 2,
+   "indirect": 8,
+   "target": 12,
+   "range": [
+    12,
+    20
+   ],
+   "goalMuscle": true
+  },
+  {
+   "muscle": "Front Delts",
+   "sets": 5,
+   "direct": 2,
+   "indirect": 6,
+   "target": 4,
+   "range": [
+    4,
+    8
+   ],
+   "goalMuscle": false
+  },
+  {
+   "muscle": "Rear Delts",
+   "sets": 4,
+   "direct": 2,
+   "indirect": 4,
+   "target": 12,
+   "range": [
+    12,
+    20
+   ],
+   "goalMuscle": true
+  },
+  {
+   "muscle": "Forearms",
+   "sets": 1.5,
+   "direct": 0,
+   "indirect": 3,
+   "target": 4,
+   "range": [
+    4,
+    8
+   ],
+   "goalMuscle": false
+  }
+ ],
+ "lastWorked": {
+  "asOf": "2026-12-11T21:05:00.000Z",
+  "groups": [
+   {
+    "at": "2026-12-11T00:48:18.139Z",
+    "date": "2026-12-11",
+    "routine": "Push B",
+    "ago": {
+     "n": 20,
+     "unit": "h",
+     "text": "20 h"
+    },
+    "far": false,
+    "muscles": [
+     "Chest",
+     "Front Delts",
+     "Side Delts",
+     "Triceps"
+    ]
+   },
+   {
+    "at": "2026-12-10T00:26:31.784Z",
+    "date": "2026-12-10",
+    "routine": "Pull A",
+    "ago": {
+     "n": 45,
+     "unit": "h",
+     "text": "45 h"
+    },
+    "far": false,
+    "muscles": [
+     "Rear Delts",
+     "Lats",
+     "Upper Back",
+     "Biceps",
+     "Forearms"
+    ]
+   },
+   {
+    "at": "2026-11-11T02:46:46.960Z",
+    "date": "2026-11-11",
+    "routine": "Legs A",
+    "ago": {
+     "n": 31,
+     "unit": "days",
+     "text": "31 days"
+    },
+    "far": true,
+    "muscles": [
+     "Quads",
+     "Hamstrings",
+     "Glutes",
+     "Adductors",
+     "Calves"
+    ]
+   },
+   {
+    "at": "2026-10-14T03:10:19.225Z",
+    "date": "2026-10-14",
+    "routine": "Pull",
+    "ago": {
+     "n": 8,
+     "unit": "weeks",
+     "text": "8 weeks"
+    },
+    "far": true,
+    "muscles": [
+     "Traps"
+    ]
+   }
+  ],
+  "never": {
+   "since": "2026-07-17",
+   "muscles": [
+    "Lower Back",
+    "Abductors",
+    "Abs"
+   ]
+  },
+  "legs": {
+   "lastOn": "2026-11-11",
+   "routine": "Legs A",
+   "outOfWeekSince": "2026-11-29",
+   "goal": {
+    "text": "Build a V-taper: shoulders, arms and back",
+    "muscles": [
+     "Side Delts",
+     "Rear Delts",
+     "Lats",
+     "Upper Back",
+     "Biceps",
+     "Triceps"
+    ]
+   }
+  }
+ },
+ "muscleParts": {}
+}

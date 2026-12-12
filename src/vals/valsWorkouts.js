@@ -14,6 +14,7 @@ import { secondaryFor } from '../muscleCredit.js';
 import { NON_VOLUME } from '../muscleTaxonomy.js';
 import { daysUntil } from '../carryoverDue.js';
 import { joinsSession } from '../makeupJoin.js';
+import { bodyWeekModel } from './bodyWeekModel.js';
 
 // The next N days (today → today+N) as {iso, short} for day pickers.
 function nextDays(n) {
@@ -63,6 +64,8 @@ export function valsWorkouts(app, ctx) {
   const todayIsoDate = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
   const trainToday = {
     o: overview,
+    // the body map (mockup 137), the same model Summary's Train page reads
+    body: bodyWeekModel(app, overview, { askCoach: (q) => { app.setState({ trainTab: 'coach' }); app.doCoach(q); } }),
     // the day so far, the same card the Gym tab shows (3 Oct)
     done: doneCard,
     resume: parked,

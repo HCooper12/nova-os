@@ -16,6 +16,8 @@ import { todayPanels } from './trainPanels.js';
 import { weekSetsView, uncountedView } from './weekSets.js';
 import { Uncounted } from './Uncounted.jsx';
 import { WeekSetsSheet } from './WeekSets.jsx';
+import { BodyWeekBlock, LastWorkedCard, PartSheet } from './BodyWeek.jsx';
+import { useBodyTap } from './useBodyTap.js';
 
 // the material pass (5 Sep 2026): labels through Controls.jsx; a filled
 // button is sentence case in the UI face under the Apple styles
@@ -50,12 +52,14 @@ function Ring({ score, basis }) {
 // a row of cards and a row of boxes.
 const fcardBase = (edge) => `flex:0 0 164px;min-height:128px;box-sizing:border-box;display:flex;flex-direction:column;scroll-snap-align:start;border-radius:14px;padding:12px;border:1px solid ${edge};background:var(--nv-glass);cursor:pointer;transition:transform .2s var(--nv-ease),border-color .2s ease`;
 
-export function TrainToday({ o, actions, resume, done = null }) {
+export function TrainToday({ o, actions, resume, done = null, body = null }) {
   // the Coach's ask leaves in its verdict colour for one beat, then the
   // action runs (finding 13); nothing while it is leaving can be tapped twice
   const [askLeaving, setAskLeaving] = useState(null);
   // the planned week behind the bars: tap the card and it grows into it
   const [weekOpen, setWeekOpen] = useState(false);
+  // the body map (mockup 137): the figure over the bars, Last worked below
+  const bodyTap = useBodyTap(body || { hasSheet: () => false, open: () => {} });
   const volumeCard = useRef(null);
   const week = useMemo(() => weekSetsView(o?.week), [o?.week]);
   const leaveThen = (verdict, run) => {
@@ -323,6 +327,13 @@ export function TrainToday({ o, actions, resume, done = null }) {
               {week && <span aria-hidden="true" style={css('align-self:center;font:400 22px/0.6 var(--nv-font-ui);color:var(--nv-ink40)')}>›</span>}
             </span>
           </div>
+          </Interactive>
+          {/* THE BODY MAP (mockup 137): the figure is its own target, so
+              the header above it and the bars below it each open the week */}
+          {body && <BodyWeekBlock b={body} onTap={bodyTap.onTap} />}
+          <Interactive as="div" onClick={o?.muscleWeek ? () => setWeekOpen(true) : undefined}
+            aria-label={o?.muscleWeek ? 'The bars: open the weekly muscle sets, exercise by exercise' : undefined}
+            base={o?.muscleWeek ? 'cursor:pointer;border-radius:10px' : ''}>
           {o.volume.slice(0, 6).map((v) => {
             const pct = Math.min(100, Math.round((v.sets / v.target) * 100));
             // solid: sets of lifts filed under this muscle; the lighter part
@@ -371,6 +382,12 @@ export function TrainToday({ o, actions, resume, done = null }) {
           )}
         </div>
       )}
+      {body?.lw && (
+        <div ref={bodyTap.lwRef}>
+          <LastWorkedCard lw={body.lw} onAsk={body.ask} surface="nv-bw-cu" />
+        </div>
+      )}
+      {body?.sheet && <PartSheet s={body.sheet} planned={body.v.planned} onClose={body.close} onAnswer={body.answer} onUndo={body.undo} onTalk={body.talk} busy={body.busy} surface="nv-pane" />}
       {weekOpen && o?.muscleWeek && (
         <WeekSetsSheet model={o.muscleWeek} originEl={volumeCard.current} onClose={() => setWeekOpen(false)}
           onAskCoach={actions?.askCoach} onReviewRanges={actions?.reviewRanges} />

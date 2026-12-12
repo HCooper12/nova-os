@@ -780,6 +780,9 @@ export const api = {
   // Failure is silently fine: it only ever costs him latency, never an answer.
   prewarmAsk: (conn, sessionId) => post(conn, '/api/ask/prewarm', { sessionId }).catch(() => null),
   trainOverview: (conn) => call(conn, '/api/train/overview'),
+  // the body map's chest (mockup 137): his yes or no on reading it as upper
+  // and mid, filed on the inbox rails (undo = inboxUndo with record.id)
+  trainParts: (conn, { muscle, answer }) => post(conn, '/api/train/parts', { muscle, answer }),
   fuelCross: (conn) => call(conn, '/api/train/fuel-cross'),
   earned: (conn) => call(conn, '/api/fuel/earned'),
   // the Code screen (round 3): every write names the ticked paths; the server

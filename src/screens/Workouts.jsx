@@ -1382,7 +1382,7 @@ export function Workouts({ v }) {
       {(v.usingLiveWorkouts || v.sessionLive) && v.trainTab === 'today' && (
         <div style={css('margin-top:14px')}>
           {(v.trainToday?.o || v.trainToday?.resume)
-            ? <TrainToday o={v.trainToday.o} actions={v.trainToday.actions} resume={v.trainToday.resume} done={v.trainToday.done} />
+            ? <TrainToday o={v.trainToday.o} actions={v.trainToday.actions} resume={v.trainToday.resume} done={v.trainToday.done} body={v.trainToday.body} />
             : <div style={css('color:color-mix(in srgb, var(--nv-ink) 45%, transparent);font:400 12px var(--nv-font-mono);padding:20px 0')}>Syncing today's picture…</div>}
         </div>
       )}

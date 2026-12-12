@@ -8,6 +8,7 @@ import { weekDots, trainedDays, coachWaiting, hardSetsRing, declineReason, verdi
 import { dayDoneText } from '../doneToday.js';
 import { staleLine } from '../coachSuggestions.js';
 import { makeupsToday, joinsSession, isoOf } from '../makeupJoin.js';
+import { bodyWeekModel } from './bodyWeekModel.js';
 
 // THE SUMMARY TRAIN PAGE'S VIEW MODEL — redesign round 1, variation A, his
 // pick (27 Sep 2026, design/mockups/58-redesign-train.html; the audit it
@@ -714,6 +715,8 @@ export function valsTrainSummary(app, ctx, v) {
       allSessions: v.openAllSessions,
       quick,
       hardSets,
+      // the body map (mockup 137): the figure, Last worked, a muscle's sheet
+      body: bodyWeekModel(app, o, { askCoach }),
       walk,
       momentum,
       recovery,
