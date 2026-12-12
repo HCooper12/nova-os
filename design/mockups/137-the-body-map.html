@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The body map, this week</title>
+<meta name="claude:search" content="Phone mockups of a body map for a training app: Nova's own front and back figure drawn as glass, each muscle in its own colour filling as the week's hard sets reach the target, a bright outline where the plan adds more by Sunday, the weekly set bars underneath, a list of when each muscle last did hard work joined by a line, a shoulders sheet with front, side and rear chips that fill, and a chest sheet asking to split it into upper and mid. Dark glass on a cyan-tinted night sky, four iPhone frames, with a button that replays the week filling in.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  137 · THE BODY MAP, THIS WEEK
+  From the Arrow study (design/ARROW-STUDY.md, take-away 4, "the muscle map,
+  with recovery and parts covered") and the OxeAI plan's unbuilt F. His call,
+  12 Dec 2026: "Do both, one after the next" (136 first, this second), and yes
+  to feature guides.
+
+  REAL (read-only GETs on the local server, Saturday 12 Dec 2026, nothing written)
+    This week's sets: /api/train/overview muscleWeek + volume, week 7 to 13 Dec.
+      Triceps 14 (direct 10, indirect 8), Side Delts 12, Biceps 9, Lats 7,
+      Chest 6, Upper Back 6, Front Delts 5, Rear Delts 4, Forearms 1.5.
+      Targets and ranges are his own (goal ranges), the bars' own numbers.
+    By Sunday (muscleWeek.bySunday): Rear Delts 16, Lats 21, Upper Back 20,
+      Biceps 23, Triceps 16, Forearms 5.5; Pull B on Sat and Sun, Push B make-up Sat.
+    Per day: the muscleWeek lines (Tue Push A, Wed Push A make-up, Thu Pull A,
+      Fri Push B). Recomputed from /api/workouts/sessions with Nova's own credit
+      rule (src/muscleCredit.js): every muscle matches the overview exactly.
+    Last hard work: the newest session crediting each muscle, its finishedAt.
+      Push B Fri 11 Dec 00:48Z = 11:48; Pull A Thu 10 Dec 00:26Z = 11:26;
+      Legs A Wed 11 Nov 02:46Z = 13:46; Traps: Pull, Wed 14 Oct.
+      Abs, Lower Back, Abductors: no hard set in any of his 113 sessions
+      (17 Jul to 11 Dec). Frames are Saturday 8:05, before Pull B.
+    Legs: no Legs routine in "This Week" (Workout Routines.md) and none filed
+      since 11 Nov; his goal (Fitness Goals.md): "Build a V-taper: shoulders,
+      arms and back". No note says legs were dropped on purpose.
+    Whole body: overview.focus, "HRV is down 11% on your baseline across the
+      last 4 logged days", and its lighter-session advice.
+    The figure: src/BodyMap.jsx's own regions, copied verbatim; hues from
+      src/muscleHue.js MUSCLE_HEX; regions to groups by ANATOMY_GROUP.
+  Phone: 390 x 844, his iPhone 14. Style Summary, theme Command, glass,
+  Train's colour at Soft (mockup 133, cyan). Works: Play the week; Got it;
+  tap a muscle (shoulders, chest or legs jump to their frame); tick, cross
+  or Undo on the chest split. Motion off under reduced motion.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink3:rgba(232,236,246,.52); --ink4:rgba(232,236,246,.34);
+  --sep:rgba(232,236,246,.14);
+  --card:rgba(255,255,255,.09); --ring:rgba(255,255,255,.16); --hi:rgba(255,255,255,.22);
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.015) 45%,rgba(255,255,255,0) 72%,rgba(255,255,255,.03));
+  --rim:conic-gradient(from 315deg,rgba(255,255,255,.62),rgba(255,255,255,.10) 18%,rgba(255,255,255,.04) 25%,rgba(255,255,255,.40) 50%,rgba(255,255,255,.07) 75%,rgba(255,255,255,.62));
+  --glow:inset 0 0 16px -6px rgba(255,255,255,.3);
+  --drop:0 14px 34px -18px rgba(0,0,0,.7); --float:0 18px 44px -18px rgba(0,0,0,.75);
+  --gold:#e0b26a; --gold-ink:#241a06; --cy:#59e6ff; --vi:#8f7bff; --good:#5fe8a8; --silver:#c3cdf2;
+  /* the macro colours, never washed: calories green, protein cyan, carbs gold, fat violet */
+  --kcal:#5fe8a8; --pro:#59e6ff; --carb:#d9b56f; --fat:#8f7bff;
+  --tab-on:var(--cy); --tab-bg:rgba(89,230,255,.1);
+  --ui:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  --disp:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif;
+  --serif:ui-serif,'New York','Iowan Old Style',Georgia,serif;
+  --spring:linear(0,.0838,.2723,.4848,.6698,.8073,.8988,.9534,.9826,.9963,1.0012,1.0018,1.0007,1);
+  --bouncy:linear(0,.0628,.2207,.4198,.6181,.7879,.9147,.9965,1.0393,1.0528,1.0474,1.0329,1.0164,1.0028,.9947,.9917,.9925,.9952,1);
+}
+*{box-sizing:border-box;margin:0;min-width:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:#07081a;color:var(--ink);font:15px/1.4 var(--ui);padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+svg{display:block}
+
+header.page{max-width:1290px;margin:0 auto 26px}
+header.page h1{font:700 26px/1.2 var(--disp);letter-spacing:-.02em;text-wrap:balance}
+header.page p{color:var(--ink3);margin-top:8px;max-width:76ch;text-wrap:pretty}
+.play{margin-top:16px;height:44px;padding:0 18px;border-radius:22px;display:inline-flex;align-items:center;gap:8px;font:600 15px var(--ui);color:var(--cy);background:rgba(89,230,255,.1);box-shadow:inset 0 0 0 1px rgba(89,230,255,.35);transition:transform 140ms ease-out}
+.play:active{transform:scale(.96)}
+.play svg{width:14px;height:14px;fill:currentColor}
+
+.row{display:flex;flex-wrap:wrap;gap:30px 26px;justify-content:center;max-width:2100px;margin:0 auto}
+.col{width:390px;max-width:100%}
+.col h2{font:700 12px var(--ui);letter-spacing:.09em;text-transform:uppercase;color:var(--cy);margin-bottom:4px}
+.col .why{color:var(--ink3);font-size:13px;margin-bottom:12px;min-height:38px;text-wrap:pretty}
+
+/* the phone: his Home sky; Fuel's pages wear the area colour at Soft (index.css, 133) */
+.phone{position:relative;overflow:hidden;border-radius:46px;border:1px solid rgba(255,255,255,.1);height:844px;box-shadow:0 40px 80px -40px rgba(0,0,0,.85);
+  background:
+    radial-gradient(70% 45% at 12% 8%,rgba(89,230,255,.30),transparent 60%),
+    radial-gradient(70% 50% at 88% 30%,rgba(143,123,255,.34),transparent 60%),
+    radial-gradient(90% 40% at 50% 112%,rgba(217,181,111,.22),transparent 60%),
+    linear-gradient(180deg,#05060c 0%,#080b1c 35%,#0c1230 70%,#0f1535 85%,#12183a 100%)}
+.sb{position:absolute;inset:0 0 auto 0;height:48px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 32px 6px;font:600 16px var(--ui);z-index:5}
+.bar{position:absolute;inset:48px 16px auto;height:40px;display:flex;align-items:center;gap:6px;z-index:5}
+.bar .t{font:600 17px var(--ui);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .back{margin-right:auto;display:flex;align-items:center;gap:2px;font:600 17px var(--ui);color:var(--tab-on);height:44px}
+.bar .back svg{width:13px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.live{flex:none;display:flex;align-items:center;gap:5px;font:700 10px var(--ui);letter-spacing:.12em;color:var(--ink2);padding:0 6px}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.chip{flex:none;white-space:nowrap;height:32px;border-radius:16px;padding:0 11px;display:flex;align-items:center;gap:6px;font:600 13px var(--ui);background:rgba(16,20,36,.62);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.chip.n::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.chip.ask{color:var(--cy)} .chip.gear{width:32px;padding:0;justify-content:center;color:var(--ink3)}
+.screen{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:96px 16px 118px;display:flex;flex-direction:column;gap:12px;
+  /* the scroll edge: content fades under the bar instead of colliding with it */
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 84px,#000 98px);mask-image:linear-gradient(180deg,transparent 0,transparent 84px,#000 98px)}
+.screen::-webkit-scrollbar{display:none}
+.screen>*{flex:none}
+
+/* the glass, his recipe */
+.glass{position:relative;border-radius:24px;background:var(--sheen),var(--card);box-shadow:var(--glow),0 1px 0 var(--hi) inset,0 0 0 .5px var(--ring),var(--drop);
+  -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
+.glass::after{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);opacity:.42;pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.card{padding:14px 16px 16px}
+.hd{display:flex;align-items:center;gap:10px}
+.hd b{font:600 17px var(--ui)}
+.hd .m{margin-left:auto;font:500 14px var(--ui);color:var(--ink3);font-variant-numeric:tabular-nums}
+.bd{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--h) 78%,#fff),var(--h) 55%,color-mix(in srgb,var(--h) 70%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 10px -4px color-mix(in srgb,var(--h) 70%,transparent)}
+.bd svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.news{font:400 20px/1.22 var(--serif);letter-spacing:-.005em;text-wrap:balance;margin-top:10px}
+.news.big{font-size:25px;margin-top:0}
+.rs{font:400 15px/1.42 var(--ui);color:var(--ink2);margin-top:8px;text-wrap:pretty}
+.rs b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.st{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--ui);margin-bottom:8px;transition:color 200ms ease}
+.st::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.st.wait{color:var(--gold)} .st.set{color:var(--good)} .st.nope{color:var(--ink3)}
+
+
+/* his answer: a light tick or cross, and talking back */
+.act{display:flex;align-items:center;gap:10px;margin-top:14px}
+.act .yes,.act .no{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;transition:transform 140ms ease-out}
+.act .yes{background:color-mix(in srgb,var(--good) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 55%,transparent);color:var(--good)}
+.act .no{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2);color:var(--ink2)}
+.act button:active{transform:scale(.95)}
+.act svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.act .talk{margin-left:auto;height:44px;padding:0 4px;font:600 15px var(--ui);color:var(--cy)}
+.done{display:none;align-items:center;gap:10px;margin-top:14px;font:500 14px var(--ui);color:var(--ink2)}
+.done .tick{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--good);color:#06241a}
+.done .tick svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.done .tick path{stroke-dasharray:24;stroke-dashoffset:0}
+.done .undo{margin-left:auto;height:44px;padding:0 4px;font:600 15px var(--ui);color:var(--cy)}
+.mac.set .act,.mac.nope .act{display:none}
+.mac.set .done,.mac.nope .done{display:flex}
+.mac.nope .done .tick{background:rgba(255,255,255,.1);color:var(--ink2)}
+
+/* the one-time guide, and the card it rides on */
+.guide{display:grid;grid-template-rows:1fr;transition:grid-template-rows 320ms var(--spring),opacity 200ms ease}
+.guide>div{overflow:hidden}
+.guide p{font:400 14px/1.42 var(--ui);color:var(--ink2);padding-top:10px;text-wrap:pretty}
+.guide p b{color:var(--good);font-weight:700}
+.seen .guide{grid-template-rows:0fr;opacity:0}
+.cap{font:500 13px var(--ui);color:var(--ink3);margin-top:6px;font-variant-numeric:tabular-nums}
+.ft{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:10px;box-shadow:0 -1px 0 var(--sep)}
+.ft a{font:600 15px var(--ui);color:var(--cy);text-decoration:none;height:44px;display:flex;align-items:center}
+.pill{margin-left:auto;height:40px;padding:0 16px;border-radius:20px;display:inline-flex;align-items:center;font:600 14px var(--ui);background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);transition:transform 140ms ease-out,opacity 200ms ease}
+.pill:active{transform:scale(.96)}
+.seen .pill{opacity:0;pointer-events:none}
+
+
+/* the dock, his */
+.dock{position:absolute;left:14px;right:84px;bottom:22px;height:64px;border-radius:32px;background:rgba(16,20,36,.58);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14),0 1px 0 var(--hi) inset,var(--float);display:flex;align-items:center;justify-content:space-around;padding:0 6px;z-index:4}
+.dock span{display:grid;justify-items:center;gap:3px;font:500 11px var(--ui);color:rgba(232,236,246,.5);padding:8px 10px;border-radius:26px}
+.dock span svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dock span.on{color:var(--tab-on);background:var(--tab-bg)}
+.orb{position:absolute;right:14px;bottom:22px;width:64px;height:64px;border-radius:50%;z-index:4;background:radial-gradient(circle at 50% 50%,#cdeeff 0 8%,#4f9cff 26%,#1a2a78 52%,#0b0f2a 70%);box-shadow:0 0 0 1px rgba(255,255,255,.2),0 0 26px rgba(89,160,255,.45)}
+
+.notes{max-width:1290px;margin:36px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 30px}
+.notes div{border-top:1px solid var(--sep);padding-top:12px;color:var(--ink2);font-size:14px;text-wrap:pretty}
+.notes b{display:block;color:var(--ink);font-weight:600;margin-bottom:3px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:1ms!important}}
+
+/* Train wears its area colour at Soft (index.css, mockup 133): cyan */
+.phone.train{
+  --card:color-mix(in srgb,var(--cy) 8%,rgba(255,255,255,.09));
+  --hi:color-mix(in srgb,var(--cy) 30%,rgba(255,255,255,.22));
+  --tab-on:color-mix(in srgb,var(--cy) 85%,white); --tab-bg:color-mix(in srgb,var(--cy) 14%,transparent);
+  background:
+    radial-gradient(120% 55% at 40% 0%,color-mix(in srgb,var(--cy) 16%,transparent),transparent 75%),
+    radial-gradient(70% 45% at 88% 30%,color-mix(in srgb,var(--cy) 10%,transparent),transparent 60%),
+    radial-gradient(90% 40% at 50% 112%,rgba(217,181,111,.22),transparent 60%),
+    linear-gradient(180deg,#05060c 0%,#080b1c 35%,#0c1230 70%,#0f1535 85%,#12183a 100%)}
+.phone.train .bar .t{font:700 22px var(--disp);letter-spacing:-.02em;color:color-mix(in srgb,var(--cy) 12%,var(--ink))}
+
+/* the figure: Nova's own drawing (src/BodyMap.jsx), as glass. Each muscle is a vessel that fills */
+.bodies{display:flex;justify-content:center;gap:26px;margin-top:12px}
+.bodies figure{margin:0;display:grid;justify-items:center;gap:6px}
+.bodies svg{height:262px;width:auto;overflow:visible}
+.bodies.sm{margin-top:10px}
+.bodies.sm svg{height:150px;overflow:hidden}
+.bodies figcaption{font:700 10px var(--ui);letter-spacing:.14em;color:var(--ink4)}
+.sil{fill:url(#xr);stroke:rgba(200,228,255,.30);stroke-width:.8;vector-effect:non-scaling-stroke}
+.rb{fill:color-mix(in srgb,var(--h) 11%,transparent);stroke:color-mix(in srgb,var(--h) 30%,transparent);stroke-width:.8;vector-effect:non-scaling-stroke}
+.lv{fill:var(--h);opacity:.9}
+.plo{fill:none;stroke:var(--h);stroke-width:1.4;vector-effect:non-scaling-stroke;opacity:0;transition:opacity 420ms ease}
+.pl .plo{opacity:.95}
+.rg.dim .rb{fill:none;stroke:rgba(232,236,246,.12)}
+.rg.dim .lv,.rg.dim .plo{display:none}
+.rg[data-go]{cursor:pointer}
+.spl{stroke:rgba(8,12,28,.95);stroke-width:1.2;vector-effect:non-scaling-stroke;opacity:0;transition:opacity 300ms ease}
+.up{fill:rgba(255,255,255,.26);opacity:0;transition:opacity 300ms ease}
+svg.split .spl,svg.split .up{opacity:1}
+.key{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:10px;font:500 12px var(--ui);color:var(--ink3)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{width:11px;height:11px;border-radius:3px}
+.key .f{background:var(--ink2)} .key .o{box-shadow:inset 0 0 0 1.5px var(--ink)} .key .n{box-shadow:inset 0 0 0 1px rgba(232,236,246,.25)}
+.dayl{min-height:19px;margin-top:8px;text-align:center;font:600 13px var(--ui);color:var(--ink2);font-variant-numeric:tabular-nums}
+
+/* the bars the card already has, unchanged: name in its hue when it is a goal muscle, solid for direct sets, hatched for sets at half */
+.vb{margin-top:12px;padding-top:6px;box-shadow:0 -1px 0 var(--sep)}
+.vr{display:flex;align-items:center;gap:8px;margin-top:7px}
+.vr .n{width:76px;flex:none;font:600 12.5px var(--ui);color:var(--ink3)}
+.vr.goal .n{color:var(--h)}
+.vr .tr{flex:1;height:8px;border-radius:4px;background:rgba(130,175,255,.08);position:relative;overflow:hidden}
+.vr .tr i{position:absolute;inset:0;border-radius:4px}
+.vr .tr i.d{background:linear-gradient(90deg,color-mix(in srgb,var(--h) 55%,transparent),var(--h))}
+.vr .tr i.a{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--h) 42%,transparent) 0 3px,color-mix(in srgb,var(--h) 26%,transparent) 3px 6px)}
+.vr .v{width:44px;text-align:right;font:500 12px var(--ui);color:var(--ink3);font-variant-numeric:tabular-nums}
+
+/* when each muscle last did hard work, joined by one line */
+.lw{list-style:none;padding:0;margin:8px 0 0}
+.lw li{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr);gap:12px;padding:7px 0}
+.lw li:not(:last-child)::before{content:'';position:absolute;left:6px;top:24px;bottom:-10px;width:2px;border-radius:1px;background:var(--sep)}
+.lw li>i{width:14px;height:14px;border-radius:50%;margin-top:3px;background:var(--ink2);box-shadow:0 0 0 3px rgba(232,236,246,.08)}
+.lw li.far>i,.lw li.never>i{background:#141a38;box-shadow:inset 0 0 0 2px var(--ink4)}
+.lw .t{display:flex;align-items:baseline;gap:8px}
+.lw .t b{font:600 14px var(--ui)}
+.lw .t em{margin-left:auto;font:700 18px/1 var(--disp);font-style:normal;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lw li.far .t em{color:var(--ink2)}
+.lw .ms{display:flex;flex-wrap:wrap;gap:3px 11px;margin-top:5px}
+.lw .ms span{display:inline-flex;align-items:center;gap:5px;font:500 13px var(--ui);color:var(--ink2)}
+.lw .ms span::before{content:'';width:8px;height:8px;border-radius:2.5px;background:var(--h)}
+.lw .fact{font:400 14px/1.42 var(--ui);color:var(--ink2);margin-top:8px;text-wrap:pretty}
+.lw .ask{display:inline-flex;align-items:center;min-height:44px;font:600 14px var(--ui);color:var(--cy)}
+.lw li.never p{font:400 13.5px/1.42 var(--ui);color:var(--ink3);text-wrap:pretty}
+.whole{margin-top:6px;padding-top:11px;box-shadow:0 -1px 0 var(--sep);font:400 14px/1.42 var(--ui);color:var(--ink2);text-wrap:pretty}
+.whole b{color:var(--ink);font-weight:600}
+
+/* a muscle's sheet: the page behind dims, the sheet holds the focus */
+.scrim{position:absolute;inset:0;background:rgba(3,4,12,.6);z-index:6}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:110px;z-index:7;border-radius:30px 30px 0 0;padding:9px 18px 34px;overflow-y:auto;scrollbar-width:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,0) 38%),rgba(17,23,46,.88);
+  -webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
+  box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 0 0 .5px rgba(255,255,255,.14)}
+.sheet::-webkit-scrollbar{display:none}
+.grab{display:block;width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.28);margin:0 auto 12px}
+.sh-hd h3{font:800 28px/1.1 var(--disp);letter-spacing:-.02em}
+.sh-hd p{font:500 14px var(--ui);color:var(--ink3);margin-top:4px}
+.parts{display:flex;gap:8px;margin-top:14px}
+.part{position:relative;flex:1;height:46px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:6px;
+  font:700 12px var(--ui);letter-spacing:.08em;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 55%,transparent)}
+.part .fl{position:absolute;inset:0;background:color-mix(in srgb,var(--h) 30%,transparent);transform-origin:left;transform:scaleX(var(--f,0))}
+.part span{position:relative;white-space:nowrap}
+.part svg{position:relative;width:15px;height:15px;fill:none;stroke:var(--h);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.part small{font:600 12px var(--ui);letter-spacing:0;color:var(--ink2);font-variant-numeric:tabular-nums}
+.heads{list-style:none;padding:0;margin:14px 0 0}
+.heads li{padding:12px 0 11px;box-shadow:0 -1px 0 var(--sep)}
+.heads .hr{display:flex;align-items:baseline;gap:8px}
+.heads .hr b{font:600 16px var(--ui);color:var(--h)}
+.heads .hr span{margin-left:auto;font:600 14px var(--ui);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.heads .hr span small{font:500 13px var(--ui);color:var(--ink3)}
+.heads p{font:400 13.5px/1.42 var(--ui);color:var(--ink2);margin-top:3px;text-wrap:pretty}
+.heads p.w{color:var(--ink3)}
+.heads p.nx{color:var(--ink)}
+.sheet .card{margin-top:14px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="xr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(200,225,255)" stop-opacity=".13"/><stop offset=".55" stop-color="rgb(200,225,255)" stop-opacity=".06"/><stop offset="1" stop-color="rgb(200,225,255)" stop-opacity=".03"/></linearGradient>
+</defs></svg>
+
+<header class="page">
+  <h1>The body map, this week</h1>
+  <p>Train's "Hard sets this week" card gains Nova's own figure, front and back. Each muscle fills in its own colour as this week's hard sets reach your target, and a bright outline marks where Saturday's and Sunday's plan adds more. Below it, when each muscle last did hard work, from your sessions. Every number is yours, read on Saturday 12 December; the week's sets match the card on Train exactly.</p>
+  <button class="play" id="play"><svg viewBox="0 0 12 12"><path d="M2.5 1.5l8 4.5-8 4.5z"/></svg>Play the week</button>
+</header>
+
+<div class="row">
+  <div class="col"><h2>Train · Sat 12 Dec, 8:05</h2><p class="why">The first time only, the card says what the figure means. Play the week to watch Tuesday to Friday fill it.</p><div class="phone train" id="p1"></div></div>
+  <div class="col"><h2>Train · further down</h2><p class="why">When each muscle last did hard work, as facts from your sessions. Your legs, a month ago, said plainly.</p><div class="phone train" id="p2"></div></div>
+  <div class="col"><h2>Tap the shoulders</h2><p class="why">Three heads, each a chip that fills to its target. The rear delts wait on this weekend's Pull B.</p><div class="phone train" id="p3"></div></div>
+  <div class="col"><h2>Tap the chest</h2><p class="why">One part so far. Splitting it into upper and mid is your call, and nothing counts until you say yes.</p><div class="phone train" id="p4"></div></div>
+</div>
+
+<section class="notes">
+  <div><b>Full means your target</b>A muscle is full when its hard sets reach your target, the bottom of your range: the same line the bars use. A bright outline means this week's plan adds more by Sunday. A dim outline means none this week.</div>
+  <div><b>Facts, not a forecast</b>Time since last hard work runs from when the session was saved. Nothing says a muscle "needs 24 more hours": that would be a guess presented as a fact. HRV and resting heart rate stay the whole-body signal.</div>
+  <div><b>Rear delts were missing</b>The card shows its top six muscles by sets. Rear delts, your shortest goal muscle at 4 of 12, came eighth, so today's bars leave it out. The figure shows every muscle.</div>
+  <div><b>By Sunday</b>If both Pull B sessions happen, lats reach 21 and biceps 23, past the top of their 12 to 20 range, and upper back lands on 20. The week sheet already counts this.</div>
+  <div><b>Legs</b>Last hard work Wed 11 Nov. No leg routine has been in your week since. Whether that matters for a V-taper is Coach's call, so the page asks instead of judging.</div>
+  <div><b>Parts</b>The shoulder is already three groups, so its parts work today. Chest (upper, mid), triceps (long head) and hamstrings (hip, knee) are one group each. Splitting one goes through your approval, as every muscle change has since 15 Oct.</div>
+  <div><b>The figure</b>The flat body Nova already draws beside an exercise, with the same regions and the same colour per muscle as the bars, the legend and the 3D figure. Drawn as glass: a faint outline, each muscle a vessel that fills.</div>
+  <div><b>Where it lives</b>At the top of Train's "Hard sets this week". The bars and "Every exercise, day by day" stay below it. One view model for both Home styles.</div>
+</section>
+
+<script>
+{
+const NS = 'http://www.w3.org/2000/svg';
+const mk = (tag, a, p) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const SPRING = getComputedStyle(document.documentElement).getPropertyValue('--spring').trim();
+const BOUNCY = getComputedStyle(document.documentElement).getPropertyValue('--bouncy').trim();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- Nova's own figure, verbatim from src/BodyMap.jsx ----
+const mirror = (shapes) => shapes.map((s) => ({ ...s, mx: true }));
+
+// Each region: the shapes that make it up, per view.
+const FRONT = {
+  chest: [
+    { d: 'M30 46 Q40 43 48 47 L48 66 Q38 69 31 62 Z' },
+    { d: 'M70 46 Q60 43 52 47 L52 66 Q62 69 69 62 Z' },
+  ],
+  'front-delts': mirror([{ d: 'M33 42 Q26 44 24 54 Q30 57 34 49 Z', limb: 'arm' }]),
+  'side-delts': mirror([{ d: 'M25 46 Q20 51 21 62 Q27 62 27 54 Z', limb: 'arm' }]),
+  abs: [{ d: 'M42 68 L58 68 L57 106 Q50 110 43 106 Z' }],
+  obliques: mirror([{ d: 'M35 72 Q41 71 41 76 L41 102 Q36 100 34 92 Z' }]),
+  biceps: mirror([{ d: 'M22 58 Q28 57 28 65 L27 83 Q22 85 20 74 Z', limb: 'arm' }]),
+  forearms: mirror([{ d: 'M19 89 Q24 89 24 97 L23 116 Q18 117 17 103 Z', limb: 'arm' }]),
+  quads: mirror([{ d: 'M37 118 Q46 116 48 124 L46 166 Q39 167 36 156 Z', limb: 'leg' }]),
+  adductors: mirror([{ d: 'M44 120 Q49 119 49 126 L48 150 Q44 149 43 138 Z', limb: 'leg' }]),
+};
+
+const BACK = {
+  traps: [{ d: 'M38 42 Q50 38 62 42 L58 62 Q50 66 42 62 Z' }],
+  'side-delts': mirror([{ d: 'M25 46 Q20 51 21 62 Q27 62 27 54 Z', limb: 'arm' }]),
+  'rear-delts': mirror([{ d: 'M33 42 Q26 44 24 54 Q30 57 34 49 Z', limb: 'arm' }]),
+  rhomboids: [{ d: 'M41 58 L59 58 L57 76 L43 76 Z' }],
+  lats: mirror([{ d: 'M29 62 Q40 60 42 70 L42 96 Q33 94 28 80 Z' }]),
+  'lower-back': [{ d: 'M41 92 L59 92 L57 112 Q50 115 43 112 Z' }],
+  triceps: mirror([{ d: 'M22 57 Q28 56 28 65 L27 84 Q22 86 20 74 Z', limb: 'arm' }]),
+  forearms: mirror([{ d: 'M19 89 Q24 89 24 97 L23 116 Q18 117 17 103 Z', limb: 'arm' }]),
+  glutes: mirror([{ d: 'M36 114 Q47 112 49 122 Q48 134 38 134 Q34 126 36 114 Z' }]),
+  hamstrings: mirror([{ d: 'M37 137 Q46 135 48 143 L46 172 Q39 173 36 162 Z', limb: 'leg' }]),
+  calves: mirror([{ d: 'M36 176 Q44 175 45 184 L43 204 Q37 205 35 194 Z', limb: 'leg' }]),
+};
+
+// The silhouette everything sits on, drawn faintly so the lit regions read as
+// the figure rather than as shapes floating in space.
+//
+// Composed of SEPARATE limbs rather than one outline path. The first version
+// was a single path and the arms fused into the torso and the legs into each
+// other, so a lit bicep looked like a lit ribcage — the diagram has one job
+// and that broke it. Gaps between the parts are what make the shape read.
+const SILHOUETTE = [
+  { part: 'torso', d: 'M50 7 a11.5 11.5 0 1 1 -0.01 0 Z' },                    // head
+  { part: 'torso', d: 'M45 30 h10 v9 h-10 Z' },                                // neck
+  { part: 'torso', d: 'M50 38 q14 1 19 10 l3 20 q1 22 -3 42 q-19 5 -38 0 q-4 -20 -3 -42 l3 -20 q5 -9 19 -10 Z' },
+  { part: 'armL', d: 'M28 50 q-6 4 -7 13 l-3 22 q-1 8 1 15 l1 20 q0 6 3 9 l6 -1 q1 -5 -1 -10 l-2 -19 q-1 -7 1 -14 l4 -21 q1 -8 -3 -14 Z' },
+  { part: 'armR', d: 'M72 50 q6 4 7 13 l3 22 q1 8 -1 15 l-1 20 q0 6 -3 9 l-6 -1 q-1 -5 1 -10 l2 -19 q1 -7 -1 -14 l-4 -21 q-1 -8 3 -14 Z' },
+  { part: 'legL', d: 'M41 111 q7 2 8 12 l-1 32 q0 8 -2 16 l-2 30 q-1 8 0 14 l-8 1 q-2 -7 -1 -15 l2 -30 q1 -9 0 -17 l-3 -30 q-1 -9 7 -13 Z' },
+  { part: 'legR', d: 'M59 111 q-7 2 -8 12 l1 32 q0 8 2 16 l2 30 q1 8 0 14 l8 1 q2 -7 1 -15 l-2 -30 q-1 -9 0 -17 l3 -30 q1 -9 -7 -13 Z' },
+];
+
+// ---- his week, from the live server (see the note at the top) ----
+const MUSCLE_HEX = {
+  Chest: '#ff8a7a',
+  'Front Delts': '#ffc46b',
+  'Side Delts': '#ffa772',
+  'Rear Delts': '#ddabae',
+  Lats: '#4fd1c5',
+  'Upper Back': '#62c6df',
+  Traps: '#a7d498',
+  'Lower Back': '#95b5a7',
+  Biceps: '#5fe8a8',
+  Triceps: '#b48cff',
+  Forearms: '#e0b26a',
+  Quads: '#7ab8ff',
+  Hamstrings: '#5aa0ff',
+  Glutes: '#c98bff',
+  Adductors: '#9ea4ff',
+  Abductors: '#e18bc3',
+  Calves: '#8fd3ff',
+  Abs: '#ffd66b',
+  'Full Body': '#59e6ff',
+  Grip: '#c0c294',
+  Mobility: '#9ad5c8',
+};
+const ANATOMY_GROUP = {
+  chest: 'Chest',
+  'front-delts': 'Front Delts', 'side-delts': 'Side Delts', 'rear-delts': 'Rear Delts',
+  biceps: 'Biceps',
+  triceps: 'Triceps',
+  forearms: 'Forearms',
+  abs: 'Abs', obliques: 'Abs',
+  lats: 'Lats', rhomboids: 'Upper Back', traps: 'Traps', 'lower-back': 'Lower Back',
+  glutes: 'Glutes',
+  quads: 'Quads', adductors: 'Adductors',
+  hamstrings: 'Hamstrings',
+  calves: 'Calves',
+};
+const TARGET = {"Triceps": 14, "Side Delts": 12, "Biceps": 12, "Lats": 12, "Chest": 6, "Upper Back": 12, "Front Delts": 4, "Rear Delts": 12, "Forearms": 4};
+const BARS = [["Triceps", 14, 10, 8, true], ["Side Delts", 12, 12, 0, true], ["Biceps", 9, 5, 8, true], ["Lats", 7, 6, 2, true], ["Chest", 6, 6, 0, false], ["Upper Back", 6, 2, 8, true]];
+const DAYS = [{"label": "Tue 8 Dec · Push A", "add": {"Side Delts": [2, 0], "Triceps": [0, 4], "Chest": [4, 0], "Front Delts": [0, 4]}}, {"label": "Wed 9 Dec · Push A make-up", "add": {"Side Delts": [4, 0], "Triceps": [6, 0]}}, {"label": "Thu 10 Dec · Pull A", "add": {"Rear Delts": [2, 4], "Lats": [6, 2], "Upper Back": [2, 8], "Biceps": [5, 8], "Forearms": [0, 3]}}, {"label": "Fri 11 Dec · Push B", "add": {"Side Delts": [6, 0], "Triceps": [4, 4], "Chest": [2, 0], "Front Delts": [2, 2]}}];
+const PLAN = {"Rear Delts": 16, "Lats": 21, "Upper Back": 20, "Biceps": 23, "Triceps": 16, "Forearms": 5.5};
+
+const credited = (st, g) => (st[g] ? st[g][0] + st[g][1] / 2 : 0);
+const stateAt = (n) => {
+  const st = {};
+  for (const d of DAYS.slice(0, n)) for (const [g, [a, b]] of Object.entries(d.add)) { st[g] = st[g] || [0, 0]; st[g][0] += a; st[g][1] += b; }
+  return st;
+};
+const FULL = stateAt(DAYS.length);
+const frac = (st, g) => (TARGET[g] ? Math.min(1, credited(st, g) / TARGET[g]) : 0);
+const fmtSets = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
+const planned = (g) => (PLAN[g] || 0) > credited(FULL, g);
+// a tap on these jumps to the frame that shows them
+const GO = { 'Front Delts': 'p3', 'Side Delts': 'p3', 'Rear Delts': 'p3', Chest: 'p4', Quads: 'p2', Hamstrings: 'p2', Glutes: 'p2', Calves: 'p2', Adductors: 'p2' };
+
+// one figure: the silhouette, then every region as a vessel with a level inside
+let uid = 0;
+function drawBody(svg) {
+  const view = svg.dataset.v;
+  const only = svg.dataset.only ? new Set(svg.dataset.only.split(',')) : null;
+  const regions = view === 'front' ? FRONT : BACK;
+  // a sheet zooms onto its part; the card shows the whole body
+  svg.setAttribute('viewBox', svg.dataset.crop || '0 0 100 220');
+  for (const s of SILHOUETTE) mk('path', { d: s.d, class: 'sil' }, svg);
+  for (const [id, shapes] of Object.entries(regions)) {
+    const g = ANATOMY_GROUP[id];
+    const grp = mk('g', { class: 'rg' + (only && !only.has(g) ? ' dim' : '') + (planned(g) ? ' pl' : ''), 'data-g': g, style: `--h:${MUSCLE_HEX[g]}` }, svg);
+    if (!only && GO[g]) grp.dataset.go = GO[g];
+    const copies = shapes.flatMap((sh) => (sh.mx ? [[sh.d, false], [sh.d, true]] : [[sh.d, false]]));
+    for (const [d, flip] of copies) {
+      const host = flip ? mk('g', { transform: 'translate(100,0) scale(-1,1)' }, grp) : grp;
+      const cid = `cl${++uid}`;
+      mk('path', { d }, mk('clipPath', { id: cid }, host));
+      const base = mk('path', { d, class: 'rb' }, host);
+      const inner = mk('g', { 'clip-path': `url(#${cid})` }, host);
+      const bb = base.getBBox();
+      const lv = mk('rect', { class: 'lv', x: bb.x - 1, y: bb.y - 1, width: bb.width + 2, height: bb.height + 2 }, inner);
+      lv.dataset.h = bb.height + 2;
+      if (svg.dataset.split && g === 'Chest') {
+        // the line a split would draw: upper chest above, mid below
+        const cut = bb.y + bb.height * 0.36;
+        mk('rect', { class: 'up', x: bb.x - 1, y: bb.y - 1, width: bb.width + 2, height: cut - bb.y + 1 }, inner);
+        mk('line', { class: 'spl', x1: bb.x - 1, x2: bb.x + bb.width + 1, y1: cut, y2: cut }, inner);
+      }
+      mk('path', { d, class: 'plo' }, host);
+    }
+  }
+  setLevels(svg, FULL, false);
+}
+
+// the level in each vessel: a rect lowered by what is still empty
+function setLevels(svg, st, animate, only) {
+  for (const grp of svg.querySelectorAll('.rg')) {
+    const g = grp.dataset.g;
+    if (only && !only.includes(g)) continue;
+    const f = frac(st, g);
+    grp.querySelectorAll('.lv').forEach((lv, i) => {
+      const h = +lv.dataset.h, to = (1 - f) * h;
+      const from = lv._y == null ? h : lv._y;
+      lv._y = to;
+      lv.style.transform = `translateY(${to}px)`;
+      if (animate && !RM.matches && from !== to) lv.animate([{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }], { duration: 760, delay: i * 30, easing: SPRING });
+    });
+  }
+}
+
+// the bars, the card's own: solid for direct sets, hatched after them for sets at half
+const barsHtml = () => `<div class="vb">${BARS.map(([g, , , , goal]) => `<div class="vr${goal ? ' goal' : ''}" data-g="${g}" style="--h:${MUSCLE_HEX[g]}"><span class="n">${g}</span><span class="tr"><i class="a"></i><i class="d"></i></span><span class="v"></span></div>`).join('')}</div>`;
+function setBars(root, st, animate) {
+  for (const row of root.querySelectorAll('.vr')) {
+    const g = row.dataset.g, t = TARGET[g];
+    const [dir, ind] = st[g] || [0, 0];
+    const dPct = Math.min(100, (dir / t) * 100), aPct = Math.min(100, ((dir + ind / 2) / t) * 100);
+    for (const [el, pct] of [[row.querySelector('.d'), dPct], [row.querySelector('.a'), aPct]]) {
+      const to = `inset(0 ${100 - pct}% 0 0 round 4px)`;
+      const from = el.style.clipPath || 'inset(0 100% 0 0 round 4px)';
+      el.style.clipPath = to;
+      if (animate && !RM.matches && from !== to) el.animate([{ clipPath: from }, { clipPath: to }], { duration: 620, easing: SPRING });
+    }
+    row.querySelector('.v').textContent = `${fmtSets(dir + ind / 2)}/${t}`;
+  }
+}
+
+const ICON = {
+  back: '<svg viewBox="0 0 13 20"><path d="M10 2.5L3 10l7 7.5"/></svg>',
+  tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  cross: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+  train: '<svg viewBox="0 0 24 24"><path d="M6 9v6M18 9v6M3.5 10.5v3M20.5 10.5v3M6 12h12"/></svg>',
+};
+const DOCK = (on) => `<nav class="dock" aria-hidden="true">${[
+  ['Home', '<path d="M4 11l8-7 8 7v8.5a.5.5 0 01-.5.5H15v-6H9v6H4.5a.5.5 0 01-.5-.5z"/>'],
+  ['Nova', '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5v3"/>'],
+  ['Train', '<path d="M6 9v6M18 9v6M3.5 10.5v3M20.5 10.5v3M6 12h12"/>'],
+  ['Fuel', '<path d="M8 3.5v7M5.5 3.5v4.5a2.5 2.5 0 005 0V3.5M8 10.5v10M16.5 3.5c-2 1.5-2.5 4.5-2.5 7h2.5v10"/>'],
+  ['More', '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>'],
+].map(([n, p]) => `<span${n === on ? ' class="on"' : ''}><svg viewBox="0 0 24 24">${p}</svg>${n}</span>`).join('')}</nav><div class="orb"></div>`;
+const CHIPS = '<span class="live">LIVE</span><span class="chip n">3</span><span class="chip ask">✦ Ask</span><span class="chip gear" aria-hidden="true">⚙</span>';
+const SB = (t) => `<div class="sb"><span>${t}</span><span></span></div>`;
+const BAR = (t) => `<div class="bar"><span class="t">${t}</span>${CHIPS}</div>`;
+const FIGS = (attrs = '', views = ['front', 'back'], sm = false) => `<div class="bodies${sm ? ' sm' : ''}">${views.map((v) => `<figure><svg data-v="${v}" ${attrs} role="img" aria-label="${v} view"></svg><figcaption>${v.toUpperCase()}</figcaption></figure>`).join('')}</div>`;
+
+// the card: the figure on top of the bars it already has
+const WEEK = (n, seen) => `<article class="glass card${seen ? ' seen' : ''}" id="wk${n}">
+    <div class="hd"><span class="bd" style="--h:var(--cy)">${ICON.train}</span><b>Hard sets this week</b><span class="m">7 to 13 Dec</span></div>
+    <div class="guide"><div><p><b>New.</b> Each muscle fills in its own colour as this week's hard sets reach your target. A bright outline means the plan adds more by Sunday. Tap a muscle for its parts and when it last worked.</p></div></div>
+    ${FIGS()}
+    <p class="dayl" id="dl${n}">Four sessions so far, Tuesday to Friday</p>
+    <div class="key"><span><i class="f"></i>Done this week</span><span><i class="o"></i>More planned by Sunday</span><span><i class="n"></i>None this week</span></div>
+    ${barsHtml()}
+    <div class="ft"><a href="#p2">Every exercise, day by day ›</a>${seen ? '' : `<button class="pill" id="got${n}">Got it</button>`}</div>
+  </article>`;
+
+const LAST = `<article class="glass card" id="lw">
+    <div class="hd"><b>Last worked</b><span class="m">hard sets, as of 8:05</span></div>
+    <ol class="lw">
+      <li><i></i><div><div class="t"><b>Fri 11 Dec, 11:48 · Push B</b><em>20 h</em></div>
+        <div class="ms">${['Chest', 'Front Delts', 'Side Delts', 'Triceps'].map((g) => `<span style="--h:${MUSCLE_HEX[g]}">${g}</span>`).join('')}</div></div></li>
+      <li><i></i><div><div class="t"><b>Thu 10 Dec, 11:26 · Pull A</b><em>45 h</em></div>
+        <div class="ms">${['Lats', 'Upper Back', 'Biceps', 'Rear Delts', 'Forearms'].map((g) => `<span style="--h:${MUSCLE_HEX[g]}">${g}</span>`).join('')}</div></div></li>
+      <li class="far" id="legs"><i></i><div><div class="t"><b>Wed 11 Nov · Legs A</b><em>31 days</em></div>
+        <div class="ms">${['Quads', 'Hamstrings', 'Glutes', 'Calves', 'Adductors'].map((g) => `<span style="--h:${MUSCLE_HEX[g]}">${g}</span>`).join('')}</div>
+        <p class="fact">No leg routine has been in your week since 12 Nov. Your goal names shoulders, arms and back.</p>
+        <span class="ask">Ask Coach whether legs fit the V-taper ›</span></div></li>
+      <li class="far"><i></i><div><div class="t"><b>Wed 14 Oct · Pull</b><em>8 weeks</em></div>
+        <div class="ms"><span style="--h:${MUSCLE_HEX.Traps}">Traps</span></div></div></li>
+      <li class="never"><i></i><div><p>Not in your log since it began on 17 Jul: abs, lower back, abductors.</p></div></li>
+    </ol>
+    <p class="whole"><b>Whole body.</b> HRV is 11% under your baseline across the last 4 logged days, so today's advice is a lighter session: loads down 15%, stop 2 to 3 reps short.</p>
+  </article>`;
+
+const PART = (label, g, done, extra) => {
+  const f = Math.min(1, done / TARGET[g]), ok = done >= TARGET[g];
+  return `<div class="part" style="--h:${MUSCLE_HEX[g]};--f:${f}" data-f="${f}"><i class="fl"></i><span>${label}</span>${ok ? ICON.tick : `<small>${extra}</small>`}</div>`;
+};
+
+document.getElementById('p1').innerHTML = `${SB('8:05')}${BAR('Train')}<div class="screen">${WEEK(1, false)}</div>${DOCK('Train')}`;
+document.getElementById('p2').innerHTML = `${SB('8:05')}${BAR('Train')}<div class="screen">${WEEK(2, true)}${LAST}</div>${DOCK('Train')}`;
+document.getElementById('p3').innerHTML = `${SB('8:06')}${BAR('Train')}<div class="screen" aria-hidden="true">${WEEK(3, true)}</div>${DOCK('Train')}<div class="scrim"></div>
+  <section class="sheet" aria-label="Shoulders">
+    <span class="grab"></span>
+    <div class="sh-hd"><h3>Shoulders</h3><p>Three heads · this week</p></div>
+    <div class="parts">${PART('FRONT', 'Front Delts', 5)}${PART('SIDE', 'Side Delts', 12)}${PART('REAR', 'Rear Delts', 4, '4 of 12')}</div>
+    ${FIGS('data-only="Front Delts,Side Delts,Rear Delts" data-crop="14 30 72 56"', ['front', 'back'], true)}
+    <ul class="heads">
+      <li style="--h:${MUSCLE_HEX['Front Delts']}"><div class="hr"><b>Front</b><span>5 <small>· range 4–8</small></span></div>
+        <p class="w">Fri 11:48 · 20 h ago</p><p>Machine shoulder press 2, and 3 more at half from three presses.</p></li>
+      <li style="--h:${MUSCLE_HEX['Side Delts']}"><div class="hr"><b>Side</b><span>12 <small>· range 12–20</small></span></div>
+        <p class="w">Fri 11:48 · 20 h ago</p><p>Lateral raises on cable, dumbbell and machine, 2 sets each: Tue 2, Wed 4, Fri 6.</p></li>
+      <li style="--h:${MUSCLE_HEX['Rear Delts']}"><div class="hr"><b>Rear</b><span>4 <small>· range 12–20</small></span></div>
+        <p class="w">Thu 11:26 · 45 h ago</p><p>Reverse pec deck 2, and 2 more at half from two rows.</p>
+        <p class="nx">Pull B today and Sunday add 12, which takes it to 16.</p></li>
+    </ul>
+  </section>`;
+document.getElementById('p4').innerHTML = `${SB('8:06')}${BAR('Train')}<div class="screen" aria-hidden="true">${WEEK(4, true)}</div>${DOCK('Train')}<div class="scrim"></div>
+  <section class="sheet" aria-label="Chest">
+    <span class="grab"></span>
+    <div class="sh-hd"><h3>Chest</h3><p id="csub">One part so far · this week</p></div>
+    <div class="parts" id="cparts">${PART('CHEST', 'Chest', 6)}</div>
+    ${FIGS('data-only="Chest" data-split="1" data-crop="14 30 72 56" id="cfig"', ['front'], true)}
+    <ul class="heads">
+      <li style="--h:${MUSCLE_HEX.Chest}"><div class="hr"><b>Chest</b><span>6 <small>· range 6–10</small></span></div>
+        <p class="w">Fri 11:48 · 20 h ago</p><p>Incline dumbbell bench (palms in) 2 · machine chest press 2 · incline barbell bench 2.</p></li>
+    </ul>
+    <article class="glass card mac" id="mac4">
+      <span class="st wait" id="st4">Waiting on you</span>
+      <p class="news">Split your chest into upper and mid?</p>
+      <p class="rs">Your two incline presses would count for the upper chest and the machine press for the mid. This week that reads <b>upper 4</b>, <b>mid 2</b>. Nothing counts until you say yes.</p>
+      <div class="act"><button class="yes" id="yes4" aria-label="Yes, split the chest">${ICON.tick}</button><button class="no" id="no4" aria-label="No, keep the chest as one">${ICON.cross}</button><button class="talk">Talk it over</button></div>
+      <div class="done"><span class="tick">${ICON.tick}</span><span id="dn4">Two parts from today</span><button class="undo" id="undo4">Undo</button></div>
+    </article>
+  </section>`;
+
+// draw every figure, then the bars at the week as it stands
+document.querySelectorAll('svg[data-v]').forEach(drawBody);
+document.querySelectorAll('.vb').forEach((vb) => setBars(vb, FULL, false));
+
+// p2 sits scrolled to the list
+requestAnimationFrame(() => { const s = document.querySelector('#p2 .screen'); s.scrollTop = document.getElementById('lw').offsetTop - 370; });
+
+// the parts fill as they arrive
+const fillParts = (root) => root.querySelectorAll('.part .fl').forEach((fl, i) => {
+  if (RM.matches) return;
+  const f = +fl.parentNode.dataset.f;
+  fl.animate([{ transform: 'scaleX(0)' }, { transform: `scaleX(${f})` }], { duration: 700, delay: 200 + i * 90, easing: SPRING, fill: 'backwards' });
+});
+fillParts(document);
+
+// tap a muscle: its frame
+document.addEventListener('click', (e) => {
+  const rg = e.target.closest('.rg[data-go]');
+  if (!rg) return;
+  const to = document.getElementById(rg.dataset.go);
+  to.scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+  if (rg.dataset.go === 'p2') { const s = to.querySelector('.screen'); s.scrollTo({ top: document.getElementById('legs').offsetTop - 200, behavior: RM.matches ? 'auto' : 'smooth' }); }
+});
+
+// the guide explains itself once
+document.getElementById('got1').addEventListener('click', () => document.getElementById('wk1').classList.add('seen'));
+
+// Play the week: Tuesday to Friday fill the figure and the bars, a session at a time
+const p1 = document.getElementById('p1'), dl = document.getElementById('dl1');
+let playing = 0;
+async function playWeek() {
+  const run = ++playing;
+  const svgs = [...p1.querySelectorAll('svg[data-v]')];
+  p1.querySelector('.screen').scrollTo({ top: 0 });
+  if (RM.matches) return;
+  svgs.forEach((s) => { s.querySelectorAll('.rg').forEach((g) => g.classList.remove('pl')); setLevels(s, {}, false); });
+  setBars(p1, {}, false);
+  dl.textContent = 'Monday 7 December';
+  for (let n = 1; n <= DAYS.length; n++) {
+    await wait(n === 1 ? 500 : 1100);
+    if (run !== playing) return;
+    const st = stateAt(n), touched = Object.keys(DAYS[n - 1].add);
+    dl.textContent = DAYS[n - 1].label;
+    dl.animate([{ opacity: 0, transform: 'translateY(4px)', filter: 'blur(2px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 380, easing: SPRING });
+    svgs.forEach((s) => setLevels(s, st, true, touched));
+    setBars(p1, st, true);
+  }
+  await wait(1200);
+  if (run !== playing) return;
+  svgs.forEach((s) => s.querySelectorAll('.rg').forEach((g) => { if (planned(g.dataset.g)) g.classList.add('pl'); }));
+  dl.textContent = 'Four sessions so far, Tuesday to Friday';
+}
+document.getElementById('play').addEventListener('click', playWeek);
+
+// his answer on the chest: the line is drawn, the chips split, Undo puts it back
+const mac = document.getElementById('mac4'), st4 = document.getElementById('st4'), cfig = document.getElementById('cfig'), cparts = document.getElementById('cparts');
+const ONE = cparts.innerHTML;
+const TWO = `<div class="part" style="--h:${MUSCLE_HEX.Chest};--f:1" data-f="1"><i class="fl"></i><span>UPPER</span><small>4 sets</small></div><div class="part" style="--h:${MUSCLE_HEX.Chest};--f:1" data-f="1"><i class="fl"></i><span>MID</span><small>2 sets</small></div>`;
+const answer = (v) => {
+  mac.classList.remove('set', 'nope');
+  cfig.classList.toggle('split', v === 'set');
+  cparts.innerHTML = v === 'set' ? TWO : ONE;
+  document.getElementById('csub').textContent = v === 'set' ? 'Two parts · this week' : 'One part so far · this week';
+  if (v === 'set') fillParts(cparts);
+  if (!v) { st4.className = 'st wait'; st4.textContent = 'Waiting on you'; return; }
+  mac.classList.add(v);
+  st4.className = `st ${v}`;
+  st4.textContent = v === 'set' ? 'Yours from today' : 'You said no';
+  document.getElementById('dn4').textContent = v === 'set' ? 'Chest reads in two parts from today' : 'Kept as one part';
+  if (!RM.matches) mac.querySelector('.done .tick').animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: BOUNCY });
+};
+document.getElementById('yes4').addEventListener('click', () => answer('set'));
+document.getElementById('no4').addEventListener('click', () => answer('nope'));
+document.getElementById('undo4').addEventListener('click', () => answer(null));
+}
+</script>
+</body>
+</html>
