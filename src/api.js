@@ -1,5 +1,6 @@
 import { isMacDevice } from './macTargets.js';
 import { PLACES, boundWhere } from './where.js';
+import { cachedArtBlobUrl } from './artCache.js';
 const STORAGE_KEY = 'novaos.connection';
 
 export function getConnection() {
@@ -287,18 +288,17 @@ export const api = {
     const blob = await res.blob();
     return URL.createObjectURL(blob);
   },
+  // jackets and posters are kept on the phone between launches (artCache.js);
+  // null = no art, and the generated cover stands
   bookCoverBlobUrl: async (conn, title, author) => {
     const q = new URLSearchParams({ title: title || '' });
     if (author) q.set('author', author);
-    const res = await fetch(baseOf(conn) + `/api/library/cover?${q}`, { headers: { Authorization: `Bearer ${conn.token}` } });
-    if (!res.ok) return null; // no jacket — the generated cover stands
-    return URL.createObjectURL(await res.blob());
+    const pq = `/api/library/cover?${q}`;
+    return cachedArtBlobUrl(() => fetch(baseOf(conn) + pq, { headers: { Authorization: `Bearer ${conn.token}` } }), pq);
   },
   sourcePosterBlobUrl: async (conn, url) => {
-    const res = await fetch(baseOf(conn) + `/api/library/poster?url=${encodeURIComponent(url || '')}`,
-      { headers: { Authorization: `Bearer ${conn.token}` } });
-    if (!res.ok) return null; // no poster — the generated cover stands
-    return URL.createObjectURL(await res.blob());
+    const pq = `/api/library/poster?url=${encodeURIComponent(url || '')}`;
+    return cachedArtBlobUrl(() => fetch(baseOf(conn) + pq, { headers: { Authorization: `Bearer ${conn.token}` } }), pq);
   },
   // MENTORS (slice 1, 22 Nov 2026): the people Nova studies, read for the
   // Library tiles and a mentor's own page; the pictures come through
