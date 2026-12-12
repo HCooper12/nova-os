@@ -238,6 +238,26 @@ reason, and shows it as a chip only once he is in the session.
 in the form (example wording): "Incline bench 65 → 67.5 kg · you topped out
 twice".
 
+**Measured on his week, 13 Dec (before any mockup), on a copy of his data:**
+the four routines in his week (Push A Mon and Tue, Pull A Thu, Push B Fri,
+Pull B Sat and Sun) hold 32 lifts, every one prescribed 2 × 6–12. The rule
+moves load after 12 on every working set twice running; his last sets sit at
+7 to 11 (incline bench 65 × 9, 9; seated row 59 × 11, 10; lateral raise
+12.5 × 12, 11). So **0 of the 32 move now, and 0 would move even if he
+repeated his last session set for set** (the real rule run on a copy of that
+session dated tomorrow). The one lift due a step, adductor machine +2.5 kg,
+is in Legs A, which has not been in his week since 29 Nov. The card as
+proposed would say "nothing moves" every day of this week, so it is not drawn.
+What his week could honestly show instead is the gap, from the same rule:
+"Incline bench 65 kg: 9 and 9 on Friday. 12 on both, twice, moves it to 67.5."
+The closest two are dumbbell lateral raise (12.5 kg × 12, 11) and spider
+curl (40 kg × 12, 11): one more rep on the second set, twice running. That is
+a rep target per lift, a coaching choice, so it waits on his word. A
+second question sits under it for Coach, not for this card: whether 12 on
+every set is the right point to add load on a 6–12 range he trains at effort
+8.5 to 9 with half a rep or none left. Measured with
+`scripts/progression-reach.mjs` (read-only, scratch copy only).
+
 ### 7. A rule for the Coach's notes (no build)
 
 Arrow's best line is that every Coach note "ends with what to do next". Its
