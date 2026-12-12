@@ -255,6 +255,10 @@ export const PATTERNS = {
 // Which pattern a lift uses. FIRST match wins, so the specific rules come
 // before the general — "incline bench press" must be tested before "press".
 const RULES = [
+  // Holds and stretches do not move, the same first rule as the flat
+  // figure's (src/exerciseMotion.js). Until 13 Dec 2026 his Plank and Side
+  // Plank did crunches here and a lunge stretch lunged.
+  [/\b(plank|dead hang|carry|hold|wall sit|pinch|stretch)\b/i, null],
   [/\bfront squat\b/i, 'front-squat'],
   [/\bhack squat\b|\bleg press\b/i, 'leg-press'],
   [/\bsplit squat\b|\blunge\b|\bstep[- ]?up\b/i, 'lunge'],
@@ -262,7 +266,7 @@ const RULES = [
   [/\bhip thrust\b|\bglute bridge\b/i, 'hip-thrust'],
   [/\bromanian\b|\brdl\b|\bstiff[- ]?leg|\bgood morning\b|\bhyperextension\b/i, 'hinge'],
   [/\bdeadlift\b/i, 'deadlift'],
-  [/\bleg curl\b|\bhamstring curl\b/i, 'leg-curl'],
+  [/\bleg curls?\b|\bhamstring curls?\b/i, 'leg-curl'],
   [/\bleg extension\b/i, 'leg-extension'],
   [/\bcalf\b|\bcalve\b/i, 'calf-raise'],
   [/\bpull[- ]?up\b|\bchin[- ]?up\b/i, 'pull-up'],
@@ -279,8 +283,8 @@ const RULES = [
   [/\bshrug\b/i, 'shrug'],
   [/\bskull ?crusher\b|\boverhead (tricep|extension)|\btricep extension\b/i, 'overhead-extension'],
   [/\bpushdown\b|\bpress[- ]?down\b|\bkickback\b/i, 'pushdown'],
-  [/\bcurl\b/i, 'curl'],
-  [/\bcrunch\b|\bsit[- ]?up\b|\bab wheel\b|\bplank\b/i, 'crunch'],
+  [/\bcurls?\b/i, 'curl'],
+  [/\bcrunch\b|\bsit[- ]?up\b|\bab wheel\b/i, 'crunch'],
 ];
 
 export function patternFor(name = '') {

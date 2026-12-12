@@ -75,3 +75,31 @@ test('most of his library gets a movement, and the rest fail honestly', () => {
   // figure per the motion check, not a test tweak.
   assert.ok(resolved / names.length > 0.75, `only ${resolved}/${names.length} lifts resolve to a movement`);
 });
+
+// 13 Dec 2026, his own library, both figures. Four names moved wrongly or not
+// at all: a plural curl stood still, a bench named without "press" stood
+// still, a held lunge stretch squatted (flat) and lunged (3D), and in 3D his
+// planks did crunches. The flat and 3D rule lists are separate, so each is
+// pinned here, along with the neighbours the new words must not capture.
+test('his plural curls, a bench without "press", and stretches resolve as they move', async () => {
+  const flat = patternFor;
+  const { patternFor: solid } = await import('../../src/exercise3d.js');
+  assert.equal(flat('Cable Hammer Curls', ['biceps', 'forearms']), 'curl');
+  assert.equal(solid('Cable Hammer Curls'), 'curl');
+  assert.equal(solid('Hamstring Lying Leg Curls'), 'leg-curl');
+  assert.equal(flat('Incline Dumbbell Bench With Palms Facing In', ['chest']), 'press-horizontal');
+  for (const n of ['Knee Behind the Glutes Lunge Stretch', 'Figure-Four Glute Stretch', 'Half-Kneeling Hip Flexor Stretch']) {
+    assert.equal(flat(n, ['glutes']), null, n);
+    assert.equal(solid(n), null, n);
+  }
+  assert.equal(solid('Plank'), null);
+  assert.equal(solid('Side Plank'), null);
+  // the neighbours stay where they were
+  assert.equal(flat('Incline Dumbbell Curl'), 'curl');
+  assert.equal(flat('Chest-Supported Dumbbell Row'), 'row');
+  assert.equal(flat('Bench Dip'), 'press-horizontal');
+  assert.equal(flat('Seated Leg Curl', ['hamstrings']), 'leg-curl');
+  assert.equal(flat('Walking Lunge', ['quads']), 'squat');
+  assert.equal(solid('Walking Lunge'), 'lunge');
+  assert.equal(solid('Crunch'), 'crunch');
+});

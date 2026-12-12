@@ -49,7 +49,9 @@ const RULES = [
   // Isometric holds move by definition NOT AT ALL. Animating a plank as a
   // crunch would teach the wrong thing, which is worse than teaching nothing,
   // so these resolve to no animation before any family rule can claim them.
-  [/\b(plank|dead hang|carry|hold|wall sit|pinch)\b/i, null],
+  // A stretch is held too: "Knee Behind the Glutes Lunge Stretch" squatted
+  // up and down until 13 Dec 2026 because the squat rule saw "lunge".
+  [/\b(plank|dead hang|carry|hold|wall sit|pinch|stretch)\b/i, null],
   [/\b(shrug)\b/i, 'shrug'],
   [/\bcalf raise|calf raises\b/i, 'calf-raise'],
   [/\bleg curl|leg curls|nordic|glute[- ]ham\b/i, 'leg-curl'],
@@ -57,7 +59,8 @@ const RULES = [
   [/\b(crunch|sit-up|russian twist|rollout|plank|leg raise|knee raise|bicycle)\b/i, 'crunch'],
   [/overhead.*(extension|tricep)|tricep.*overhead|skull ?crusher|carter/i, 'overhead-extension'],
   [/\bpushdown|kickback\b/i, 'pushdown'],
-  [/\b(curl)\b/i, 'curl'],
+  // plural too: his "Cable Hammer Curls" stood still until 13 Dec 2026
+  [/\bcurls?\b/i, 'curl'],
   [/\blateral raise|upright row\b/i, 'raise-lateral'],
   [/\bfront raise\b/i, 'raise-front'],
   [/\b(fly|flyes|flys|crossover|pec deck|rear delt)\b/i, 'fly'],
@@ -65,7 +68,10 @@ const RULES = [
   [/(overhead|shoulder) press|push press|arnold|thruster|landmine press/i, 'press-overhead'],
   [/\b(pulldown|pull-?up|pull ups|chin-?up|dead hang)\b/i, 'pulldown'],
   [/\brow\b/i, 'row'],
-  [/bench press|chest press|push-?up|dip\b/i, 'press-horizontal'],
+  // a bench named without "press" is still a press once the rows, curls and
+  // flies above have had their turn ("Incline Dumbbell Bench With Palms
+  // Facing In", his own, stood still until 13 Dec 2026)
+  [/bench press|chest press|push-?up|dip\b|\b(incline|decline|flat|dumbbell|barbell)\b.*\bbench\b/i, 'press-horizontal'],
   [/deadlift|rdl|hip thrust|glute bridge|swing|pull-?through|good ?morning|rack pull|clean|snatch/i, 'hinge'],
   [/squat|leg press|lunge|step-?up|hack/i, 'squat'],
 ];
