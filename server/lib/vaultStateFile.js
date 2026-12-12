@@ -31,6 +31,15 @@ export function createVaultStateFile({ relPath, parse, empty }) {
   let knownMtimeMs = null; // mtime as of our last read/write (null = file absent)
   let lastWrittenRaw = null;
   let lastWriteAt = 0;
+  // A read that failed for any reason but absence (iCloud refuses reads of
+  // an evicted file in bursts: EDEADLK, "Unknown system error -11", all over
+  // the log on 11 Dec 2026) leaves the file UNKNOWN, not empty. Handed back as
+  // empty and cached, the next write puts back whatever the caller built from
+  // nothing: the exercise library reseeded over his real one, his routines
+  // replaced by a single edit, every lift's last sets but one session's gone.
+  // So a failed read is never cached, the next load reads again, and writes
+  // refuse until a read succeeds.
+  let unreadable = null;
 
   async function mtimeOf(full) {
     try {
@@ -43,9 +52,9 @@ export function createVaultStateFile({ relPath, parse, empty }) {
   async function readDisk(full) {
     try {
       const raw = await readFile(full, 'utf8');
-      return { raw, value: parse(raw) };
-    } catch {
-      return { raw: null, value: empty() };
+      return { raw, value: parse(raw), failed: null };
+    } catch (err) {
+      return { raw: null, value: empty(), failed: err?.code === 'ENOENT' ? null : err };
     }
   }
 
@@ -53,15 +62,21 @@ export function createVaultStateFile({ relPath, parse, empty }) {
     async load(vaultPath) {
       const full = path.join(vaultPath, relPath);
       if (!loaded) {
-        knownMtimeMs = await mtimeOf(full);
-        ({ value: cached } = await readDisk(full));
+        const mtime = await mtimeOf(full);
+        const { value, failed } = await readDisk(full);
+        unreadable = failed;
+        if (failed) return value;
+        knownMtimeMs = mtime;
+        cached = value;
         loaded = true;
         return cached;
       }
       if (Date.now() - lastWriteAt < GRACE_MS) return cached;
       const mtime = await mtimeOf(full);
       if (mtime === knownMtimeMs) return cached;
-      const { raw, value } = await readDisk(full);
+      const { raw, value, failed } = await readDisk(full);
+      unreadable = failed;
+      if (failed) return cached; // the last good copy; read again next time
       if (raw !== null && raw === lastWrittenRaw) {
         knownMtimeMs = mtime;
         return cached;
@@ -74,6 +89,7 @@ export function createVaultStateFile({ relPath, parse, empty }) {
 
     async write(vaultPath, content, value) {
       const full = path.join(vaultPath, relPath);
+      if (unreadable) throw new Error(`${relPath} could not be read (${unreadable.code || unreadable.message}), so it is not being written over`);
       await mkdir(path.dirname(full), { recursive: true });
       await backupFile(full);
       await writeFile(full, content, 'utf8');
@@ -91,6 +107,7 @@ export function createVaultStateFile({ relPath, parse, empty }) {
       knownMtimeMs = null;
       lastWrittenRaw = null;
       lastWriteAt = 0;
+      unreadable = null;
     },
   };
 }
