@@ -6,12 +6,18 @@ process.env.TZ = 'Australia/Sydney';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
   bodyWeekView, weekSessions, restLine, stateAt, lastWorkedView, legsFact, setsSentence, plannedSentence,
   chestSplit, splitReason, partSheetView, plainLift, pathBBox, inBodyOrder, agoOf, weekRange,
 } from '../../src/bodyWeek.js';
-import { computeDeloadSignal } from '../lib/coach.js';
+
+// coach.js resolves its stores at import: its own folder first, so a plain
+// `npm test` can never reach his live server/data
+process.env.NOVA_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'nova-bodyweek-'));
+const { computeDeloadSignal } = await import('../lib/coach.js');
 
 const o = JSON.parse(readFileSync(new URL('./fixtures/bodyweek/overview-2026-12-12.json', import.meta.url), 'utf8'));
 const now = new Date('2026-12-12T08:05:00+11:00');
