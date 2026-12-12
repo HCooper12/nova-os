@@ -55,7 +55,13 @@ const BODYWEIGHT_TYPES = new Set(['bodyweight_reps']);
 // taken straight after the top one; the lift's progression reads the top sets
 // alone, so 15 easy reps on a drop cannot earn the top weight a step and a
 // drop's effort cannot read as the lift grinding.
-const sansDrops = (ex) => ((ex.sets || []).some((s) => s.setType === 'drop') ? { ...ex, sets: ex.sets.filter((s) => s.setType !== 'drop') } : ex);
+// WARM-UPS NEITHER (13 Dec 2026). The app offers Warm-up on every set and
+// this read them as work: one logged warm-up of 5 reps failed "every set at
+// the top of the range" and blocked the lift's step for good, and its easy
+// reps left could open the gate for the working weight. He has logged none
+// yet; the first one must not change what the lift earns.
+const NOT_WORK = new Set(['drop', 'warmup']);
+const workOnly = (ex) => ((ex.sets || []).some((s) => NOT_WORK.has(s.setType)) ? { ...ex, sets: ex.sets.filter((s) => !NOT_WORK.has(s.setType)) } : ex);
 
 // REPS LEFT COUNTS (13 Dec 2026, his answer). He logs two numbers on a set
 // and means two things: effort (RPE) is how hard it felt, and reps left (RIR)
@@ -69,15 +75,17 @@ const sansDrops = (ex) => ((ex.sets || []).some((s) => s.setType === 'drop') ? {
 // sit at 0 or a half on 88% of sets, and a gate on a near-constant reading
 // holds everything (the lesson in the effort thresholds above).
 const leftOf = (s) => (s?.rir === '' || s?.rir == null || !Number.isFinite(Number(s.rir)) ? null : Number(s.rir));
-const working = (ex) => (ex?.sets || []).filter((s) => Number(s.reps) > 0);
+const working = (ex) => (ex?.sets || []).filter((s) => Number(s.reps) > 0 && s.setType !== 'warmup');
 export function loggedLeft(ex) {
   const sets = working(ex);
   return sets.length > 0 && sets.every((s) => leftOf(s) != null);
 }
-// the fewest reps left on any working set: his hardest set, by his own count
+// the fewest reps left on any working set: his hardest set, by his own count.
+// Only when every working set carries one: a set he left blank may be the
+// hardest, so a number from the easier sets would claim room he never logged.
 export function leastLeft(ex) {
-  const l = working(ex).map(leftOf).filter((v) => v != null);
-  return l.length ? Math.min(...l) : null;
+  if (!loggedLeft(ex)) return null;
+  return Math.min(...working(ex).map(leftOf));
 }
 export function leftWords(n) {
   if (n == null) return null;
@@ -124,8 +132,10 @@ export function bestSetLoad(ex, { withLeft = false } = {}) {
     const w = Number(s.weight) || 0;
     const done = Number(s.reps) || 0;
     if (!done) continue;
-    // reps to failure when he logged reps left (see REPS LEFT COUNTS)
-    const r = done + (withLeft ? leftOf(s) || 0 : 0);
+    // reps to failure when he logged reps left (see REPS LEFT COUNTS), in
+    // whole reps: "1 left" is a rep he could do, "half a rep" is a maybe,
+    // and a maybe must not turn a flat lift into a moving one by itself
+    const r = done + (withLeft ? Math.floor(leftOf(s) || 0) : 0);
     // bodyweight movements carry no weight — reps ARE the load
     const score = w > 0 ? w * (1 + r / 30) : r;
     if (score > best) best = score;
@@ -171,7 +181,8 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
       for (const s of sessions) {
         const ex = s.exercises.find((e) => e.exerciseId === entry.exerciseId);
         if (ex && ex.anomaly) continue; // flagged off-day — not evidence
-        if (ex && ex.sets?.length) { recent.push(sansDrops(ex)); recentDates.push(s.date); }
+        const work = ex && ex.sets?.length ? workOnly(ex) : null;
+        if (work?.sets.length) { recent.push(work); recentDates.push(s.date); }
         if (recent.length === 2) break;
       }
       if (recent.length < 1) continue;

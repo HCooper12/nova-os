@@ -555,3 +555,48 @@ test('reps left (autoregulated tune): effort 8 with nothing left is no headroom;
   assert.equal(p1['pull:row'].kind, 'weight');
   assert.match(p1['pull:row'].evidence, /effort 8 with 1 rep left on the hardest set/);
 });
+
+// The server review (13 Dec): reps left came from whichever sets carried
+// one, warm-ups included, so a warm-up's easy reps or an easier set could
+// speak for the hardest set he left blank; half a rep turned a flat lift
+// into a moving one; and a logged warm-up blocked the step for good.
+test('reps left: a warm-up or an easier set never speaks for the hardest one', async () => {
+  const warm = { weight: 40, reps: 10, rpe: 5, rir: 4, setType: 'warmup' };
+  const hard = Array.from({ length: 3 }, () => ({ weight: 80, reps: 10, rpe: 9.5 }));
+  const pw = await progFor('left-warmup', [warm, ...hard], [warm, ...hard]);
+  assert.equal(pw['pull:row'].kind, 'reps', 'a warm-up says nothing about the working weight');
+  assert.doesNotMatch(pw['pull:row'].evidence, /reps left/);
+  const partial = [{ weight: 80, reps: 10, rpe: 9, rir: 2 }, { weight: 80, reps: 10, rpe: 9.5 }, { weight: 80, reps: 10, rpe: 9.5 }];
+  const pp = await progFor('left-partial', partial, partial);
+  assert.equal(pp['pull:row'].kind, 'reps', 'reps left count only when every working set carries one');
+  assert.doesNotMatch(pp['pull:row'].evidence, /left on the hardest set/);
+});
+
+test('a logged warm-up does not block the step the working sets earned', async () => {
+  const warm = { weight: 30, reps: 5, rpe: 4, setType: 'warmup' };
+  const sets = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 9 }));
+  const p = await progFor('warmup-topped', [warm, ...sets], [warm, ...sets]);
+  assert.equal(p['pull:row']?.kind, 'weight', 'three working sets at the top of the range, twice running');
+  assert.equal(p['pull:row'].delta, WEIGHT_STEP_KG);
+});
+
+test('reps left: half a rep more in reserve does not turn a flat lift into a moving one', async () => {
+  const prev = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 10, rir: 0 }));
+  const now = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 10, rir: 0.5 }));
+  const p = await progFor('left-half', prev, now);
+  assert.equal(p['pull:row'].kind, 'quality', 'half a rep is a maybe, and a maybe is not progress');
+  // a whole rep in reserve still is (the 21 and 29 Aug case above)
+  const more = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 10, rir: 1 }));
+  const m = await progFor('left-whole', prev, more);
+  assert.notEqual(m['pull:row']?.kind, 'quality');
+});
+
+test('reps left (autoregulated tune): read only when every working set logged it', async () => {
+  const { setTune } = await import('../lib/progressionTunes.js');
+  await mkdir(path.join(vault, 'rpe-tuned-partial', 'Wiki/Health/Workouts'), { recursive: true });
+  await setTune(path.join(vault, 'rpe-tuned-partial'), { exerciseId: 'row', name: 'Row', model: 'rpe' });
+  const sets = [{ weight: 60, reps: 10, rpe: 8, rir: 1 }, { weight: 60, reps: 10, rpe: 8 }, { weight: 60, reps: 10, rpe: 8 }];
+  const p = await progFor('rpe-tuned-partial', sets, sets);
+  assert.equal(p['pull:row'].kind, 'weight', 'the effort rule decides, as it did before reps left');
+  assert.doesNotMatch(p['pull:row'].evidence, /left on the hardest set/, 'no claim from one set about the others');
+});
