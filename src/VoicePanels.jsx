@@ -9,6 +9,8 @@ import { StageCard } from './StageCard.jsx';
 import { ChartMorph } from './motion/ChartMorph.jsx';
 import { volumePoints, chartDay } from './motion/chartFigures.js';
 import { e1rmChange } from './e1rmChange.js';
+// "10 Oct", the way the rest of the card writes a day (it said 2026-10-10)
+import { fmtDay } from './searchModel.js';
 
 const M = "var(--nv-font-mono)";
 // the UI face — for prose inside a panel, where mono is a label voice
@@ -157,7 +159,7 @@ function Variations({ list, hue, researched }) {
       </div>
       {sources.length > 0 && (
         <div style={css('margin-top:6px;font:500 11px/1.4 var(--nv-font-ui);color:var(--nv-ink50)')}>
-          From Coach's research{researched?.at ? ` (${researched.at.slice(0, 10)})` : ''}:{' '}
+          From Coach's research{fmtDay(researched?.at) ? ` (${fmtDay(researched.at)})` : ''}:{' '}
           {sources.map((x, i) => (
             <span key={x.u}>{i ? ' · ' : ''}<a href={x.u} target="_blank" rel="noopener noreferrer" style={css('color:var(--nv-ink60);text-decoration:underline;text-underline-offset:2px')}>{x.h}</a></span>
           ))}
