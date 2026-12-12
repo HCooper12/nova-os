@@ -485,3 +485,73 @@ test('consecutiveWeeklyRaises counts the weekly rhythm back from now; a fortnigh
   assert.equal(liftSeverity('low'), 'medium');
   assert.equal(liftSeverity('odd'), 'odd');
 });
+
+// ---------------------------------------------------------------------------
+// REPS LEFT COUNTS (13 Dec 2026, his answer: effort and reps left are two
+// different things). Reps left is read as reps to failure in "is it moving?",
+// opens the bank-a-rep gate at 2 or more, and is never claimed as headroom
+// when he logged nothing left.
+// ---------------------------------------------------------------------------
+
+test('reps left: the same 7 reps with a rep more in the tank is moving, not a sticking point (his 21 and 29 Aug)', async () => {
+  const prev = Array.from({ length: 3 }, () => ({ weight: 27.5, reps: 7, rpe: 9, rir: 0 }));
+  const now = [{ weight: 27.5, reps: 7, rpe: 8, rir: 1 }, { weight: 27.5, reps: 7, rpe: 9, rir: 1 }, { weight: 27.5, reps: 7, rpe: 10, rir: 0 }];
+  const prog = await progFor('left-moving', prev, now);
+  assert.notEqual(prog['pull:row']?.kind, 'quality', 'flat reps with more left is a lift that is moving');
+});
+
+test('reps left: the same reps with less left is still held at effort 10, and the reason says reps left were counted', async () => {
+  const prev = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 9.5, rir: 1 }));
+  const now = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 10, rir: 0 }));
+  const prog = await progFor('left-less', prev, now);
+  assert.equal(prog['pull:row'].kind, 'quality');
+  assert.match(prog['pull:row'].evidence, /est\. 1RM counting reps left/);
+  assert.match(prog['pull:row'].evidence, /^effort 10 on the top set/);
+});
+
+test('reps left: counted only when both sessions logged it', async () => {
+  const prev = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 10 }));
+  const now = Array.from({ length: 3 }, () => ({ weight: 60, reps: 9, rpe: 10, rir: 1 }));
+  const prog = await progFor('left-one-side', prev, now);
+  assert.equal(prog['pull:row'].kind, 'quality', 'one logged session is never compared with one that was not');
+  assert.doesNotMatch(prog['pull:row'].evidence, /counting reps left/);
+});
+
+test('reps left: nothing left on the hardest set is never called headroom', async () => {
+  const sets = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 9, rir: 0 }));
+  const prog = await progFor('left-none-step', sets, sets);
+  assert.equal(prog['pull:row'].kind, 'weight');
+  assert.doesNotMatch(prog['pull:row'].evidence, /headroom|room for the step/);
+  assert.match(prog['pull:row'].evidence, /effort 9, nothing left on the hardest set: the reps held twice running, so the load goes up/);
+  assert.doesNotMatch(prog['pull:row'].evidence, /[—–]/, 'the new reason has no dash in it');
+});
+
+test('reps left: a rep or more left is room for the step, and 2 or more opens the bank-a-rep gate', async () => {
+  const one = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 9, rir: 1 }));
+  const p1 = await progFor('left-one-step', one, one);
+  assert.match(p1['pull:row'].evidence, /effort 9, 1 rep left on the hardest set: room for the step/);
+  // effort 9.5 would bank a rep, but 2 left by his own count is room for load
+  const roomy = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 9.5, rir: 2 }));
+  const p2 = await progFor('left-two-gate', roomy, roomy);
+  assert.equal(p2['pull:row'].kind, 'weight');
+  assert.match(p2['pull:row'].evidence, /2 reps left on the hardest set: room for the step/);
+  // without reps left, effort 9.5 still banks a rep, as before
+  const tight = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 9.5 }));
+  const p3 = await progFor('left-gate-shut', tight, tight);
+  assert.equal(p3['pull:row'].kind, 'reps');
+});
+
+test('reps left (autoregulated tune): effort 8 with nothing left is no headroom; with a rep left it earns the step', async () => {
+  const { setTune } = await import('../lib/progressionTunes.js');
+  for (const name of ['rpe-tuned-left0', 'rpe-tuned-left1']) {
+    await mkdir(path.join(vault, name, 'Wiki/Health/Workouts'), { recursive: true });
+    await setTune(path.join(vault, name), { exerciseId: 'row', name: 'Row', model: 'rpe' });
+  }
+  const none = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 8, rir: 0 }));
+  const p0 = await progFor('rpe-tuned-left0', none, none);
+  assert.equal(p0['pull:row'], undefined, 'an 8 taken to nothing left does not earn the step');
+  const one = Array.from({ length: 3 }, () => ({ weight: 60, reps: 10, rpe: 8, rir: 1 }));
+  const p1 = await progFor('rpe-tuned-left1', one, one);
+  assert.equal(p1['pull:row'].kind, 'weight');
+  assert.match(p1['pull:row'].evidence, /effort 8 with 1 rep left on the hardest set/);
+});

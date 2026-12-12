@@ -57,6 +57,36 @@ const BODYWEIGHT_TYPES = new Set(['bodyweight_reps']);
 // drop's effort cannot read as the lift grinding.
 const sansDrops = (ex) => ((ex.sets || []).some((s) => s.setType === 'drop') ? { ...ex, sets: ex.sets.filter((s) => s.setType !== 'drop') } : ex);
 
+// REPS LEFT COUNTS (13 Dec 2026, his answer). He logs two numbers on a set
+// and means two things: effort (RPE) is how hard it felt, and reps left (RIR)
+// is "roughly how many more reps I could do til failure". On 985 of his sets
+// carrying both, 77% break the textbook rule effort = 10 minus reps left, so
+// neither is read as the other. Reps left is read where his definition is
+// literal: reps to failure = reps done + reps left, which is what the e1RM
+// that decides "is this lift moving?" should count. It is counted only when
+// both sessions logged it on every working set, so a logged session is never
+// compared with one that was not. It gates nothing on its own: his answers
+// sit at 0 or a half on 88% of sets, and a gate on a near-constant reading
+// holds everything (the lesson in the effort thresholds above).
+const leftOf = (s) => (s?.rir === '' || s?.rir == null || !Number.isFinite(Number(s.rir)) ? null : Number(s.rir));
+const working = (ex) => (ex?.sets || []).filter((s) => Number(s.reps) > 0);
+export function loggedLeft(ex) {
+  const sets = working(ex);
+  return sets.length > 0 && sets.every((s) => leftOf(s) != null);
+}
+// the fewest reps left on any working set: his hardest set, by his own count
+export function leastLeft(ex) {
+  const l = working(ex).map(leftOf).filter((v) => v != null);
+  return l.length ? Math.min(...l) : null;
+}
+export function leftWords(n) {
+  if (n == null) return null;
+  if (n <= 0) return 'nothing left';
+  if (n === 0.5) return 'half a rep left';
+  if (n === 1) return '1 rep left';
+  return `${n} reps left`;
+}
+
 function toppedOut(sessionExercise, entry) {
   const sets = sessionExercise.sets || [];
   if (sets.length < topSetCount(entry)) return false;
@@ -75,12 +105,27 @@ const maxOf = (ex, pick) => Math.max(0, ...(ex.sets || []).map((s) => Number(pic
 // went backwards, check your sleep". By e1RM that is 92.5 → 90, correctly a
 // near-flat lift rather than a collapse. Trading reps for load is normal
 // progression and must never read as a regression.
-export function bestSetLoad(ex) {
+// Why the load goes up, in his two readings. Headroom is claimed only when
+// his own count left reps; at nothing left the reps held twice, and that is
+// the reason given, not a margin he did not report.
+export function stepWhy(topRpe, left) {
+  const effort = topRpe != null ? `effort ${topRpe}` : null;
+  // no reps left logged: the effort is reported, and no margin is claimed
+  // from it (a 9 is his normal hard working set, not headroom)
+  if (left == null) return effort ? `, ${effort}` : '';
+  const reading = [effort, `${leftWords(left)} on the hardest set`].filter(Boolean).join(', ');
+  if (left >= 1) return `, ${reading}: room for the step`;
+  return `, ${reading}: the reps held twice running, so the load goes up`;
+}
+
+export function bestSetLoad(ex, { withLeft = false } = {}) {
   let best = 0;
   for (const s of ex.sets || []) {
     const w = Number(s.weight) || 0;
-    const r = Number(s.reps) || 0;
-    if (!r) continue;
+    const done = Number(s.reps) || 0;
+    if (!done) continue;
+    // reps to failure when he logged reps left (see REPS LEFT COUNTS)
+    const r = done + (withLeft ? leftOf(s) || 0 : 0);
     // bodyweight movements carry no weight — reps ARE the load
     const score = w > 0 ? w * (1 + r / 30) : r;
     if (score > best) best = score;
@@ -94,8 +139,10 @@ export function bestSetLoad(ex) {
 // `settledPainKeys` (13 Nov 2026): the painKeys of pain checks he answered
 // "no, not still going on" (lib/painCheck.js). Read from the inbox when the
 // caller does not pass them; tests pass them in.
-export async function computeProgressions(vaultPath, routines, { now = new Date(), settledPainKeys = null } = {}) {
-  const sessions = await loadSessions(vaultPath); // newest first
+// `sessions` (13 Dec 2026): his sessions as of a date, newest first, for a
+// replay of the rules over his history; the vault's own when not passed.
+export async function computeProgressions(vaultPath, routines, { now = new Date(), settledPainKeys = null, sessions: given = null } = {}) {
+  const sessions = given || await loadSessions(vaultPath); // newest first
   const settled = settledPainKeys ? new Set(settledPainKeys) : await (async () => {
     try {
       const { listRecords } = await import('./inboxStore.js');
@@ -144,8 +191,9 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
         // branch as a silent "no progression" — the default path's hold-and-
         // coach never reached an autoregulated lift. Same rule, same shape.
         if (top >= GRIND_RPE && recent.length >= 2) {
-          const loadNow = bestSetLoad(recent[0]);
-          const loadPrev = bestSetLoad(recent[1]);
+          const withLeft = loggedLeft(recent[0]) && loggedLeft(recent[1]);
+          const loadNow = bestSetLoad(recent[0], { withLeft });
+          const loadPrev = bestSetLoad(recent[1], { withLeft });
           if (!(loadNow > loadPrev)) {
             const lastW0 = maxOf(recent[0], (s) => s.weight);
             const backwards = loadPrev > 0 && loadNow < loadPrev * (1 - REGRESSION_MARGIN);
@@ -153,21 +201,24 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
               kind: 'quality',
               delta: 0,
               focus: backwards ? 'same weight, full range — rebuild your best set before adding anything' : '3s lowering, no bounce out of the bottom, full range — same weight',
-              evidence: `top set RPE ${top} on an autoregulated lift and the work ${backwards ? 'went BACKWARDS' : 'is flat'} (${Math.round(loadPrev)} → ${Math.round(loadNow)} est. 1RM${lastW0 ? `, now ${lastW0}kg` : ''}) — ${backwards ? 'that reads as recovery, not technique: hold the load and rebuild' : 'hold the load and own the reps before the step'}`,
+              evidence: `effort ${top} on the top set of an autoregulated lift and the work ${backwards ? 'went BACKWARDS' : 'is flat'} (${Math.round(loadPrev)} → ${Math.round(loadNow)} est. 1RM${withLeft ? ' counting reps left' : ''}${lastW0 ? `, now ${lastW0}kg` : ''}) — ${backwards ? 'that reads as recovery, not technique: hold the load and rebuild' : 'hold the load and own the reps before the step'}`,
             };
             continue;
           }
         }
-        if (!toppedOut(last, entry) || top > 8) continue;
+        // both readings must leave room: effort 8 or under, and not a set
+        // taken to nothing left (an 8 with nothing left is no headroom)
+        const leftTuned = leastLeft(last);
+        if (!toppedOut(last, entry) || top > 8 || (leftTuned != null && leftTuned < 1)) continue;
         const lastW = Math.max(...last.sets.map((s) => Number(s.weight) || 0));
         const step = tune?.stepKg ?? WEIGHT_STEP_KG;
         const rpeOutgrown = !WEIGHTED_TYPES.has(entry.trackingType)
           && last.sets.every((s) => (Number(s.reps) || 0) >= entry.targetRepsHigh + OUTGROWN_MARGIN);
         out[`${routine.id}:${entry.exerciseId}`] = WEIGHTED_TYPES.has(entry.trackingType)
-          ? { kind: 'weight', delta: step, evidence: `hit target reps at top-set RPE ${top} (autoregulated: ≤8 earns the step)${lastW ? ` at ${lastW}kg` : ''}` }
+          ? { kind: 'weight', delta: step, evidence: `hit target reps at effort ${top}${leftTuned != null ? ` with ${leftWords(leftTuned)} on the hardest set` : ''} (autoregulated: effort 8 or under earns the step)${lastW ? ` at ${lastW}kg` : ''}` }
           : rpeOutgrown
-            ? { kind: 'outgrown', delta: 0, evidence: `every set ≥ ${entry.targetRepsHigh + OUTGROWN_MARGIN} reps at RPE ${top} against a ${entry.targetRepsLow}-${entry.targetRepsHigh} target — the prescription is outgrown; add load or a harder variation.` }
-            : { kind: 'reps', delta: tune?.repStep ?? 1, evidence: `target reps at RPE ${top} — room for more (autoregulated)` };
+            ? { kind: 'outgrown', delta: 0, evidence: `every set ≥ ${entry.targetRepsHigh + OUTGROWN_MARGIN} reps at effort ${top} against a ${entry.targetRepsLow}-${entry.targetRepsHigh} target — the prescription is outgrown; add load or a harder variation.` }
+            : { kind: 'reps', delta: tune?.repStep ?? 1, evidence: `target reps at effort ${top}: room for more (autoregulated)` };
         continue;
       }
 
@@ -190,6 +241,7 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
       // tension" rather than load every time.
       const rpesRecent = recent[0].sets.map((s) => s.rpe).filter((r) => r != null);
       const topRpe = rpesRecent.length ? Math.max(...rpesRecent) : null;
+      const left = leastLeft(recent[0]); // reps left on his hardest set, when logged
       const lastWeight = maxOf(recent[0], (s) => s.weight);
 
       // HIS OWN WORDS ARE EVIDENCE. He writes a note against the exercise
@@ -211,8 +263,10 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
 
       // OBJECTIVE TREND FIRST. His effort rating is near-constant, so "is it
       // moving?" is the only question that separates one lift from another.
-      const loadNow = bestSetLoad(recent[0]);
-      const loadPrev = bestSetLoad(recent[1]);
+      const withLeft = loggedLeft(recent[0]) && loggedLeft(recent[1]);
+      const loadNow = bestSetLoad(recent[0], { withLeft });
+      const loadPrev = bestSetLoad(recent[1], { withLeft });
+      const oneRm = `est. 1RM${withLeft ? ' counting reps left' : ''}`;
       const improving = loadNow > loadPrev;
       const regressed = loadPrev > 0 && loadNow < loadPrev * (1 - REGRESSION_MARGIN);
       const work = (n) => Math.round(n);
@@ -255,10 +309,10 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
           // A drop is a recovery question, not a technique question. Saying
           // "add tempo" to a lift that went backwards answers the wrong one.
           evidence: regressed
-            ? `top set RPE ${topRpe} and your best set went BACKWARDS — ${work(loadPrev)} → ${work(loadNow)} est. 1RM${lastWeight ? ` (now ${lastWeight}kg)` : ''}. That reads as recovery, not a sticking point: sleep, food, or too many sets taken to 10. Rebuild to your previous best at this weight before changing the prescription.`
+            ? `effort ${topRpe} on the top set and your best set went BACKWARDS — ${work(loadPrev)} → ${work(loadNow)} ${oneRm}${lastWeight ? ` (now ${lastWeight}kg)` : ''}. That reads as recovery, not a sticking point: sleep, food, or too many sets taken to 10. Rebuild to your previous best at this weight before changing the prescription.`
             : repRoom
-              ? `top set RPE ${topRpe} at ${lastWeight}kg${flat ? ` and reps flat at ${topReps}` : ''}, with the work not moving (${work(loadPrev)} → ${work(loadNow)} est. 1RM) — adding load here just buys worse reps. Hold ${lastWeight}kg and make it harder with tempo: 3s lowering, no bounce, full range. Earn ${repRoom} clean reps at this weight before the next jump.`
-              : `top set RPE ${topRpe} at ${lastWeight}kg for ${topReps} reps and the work is flat (${work(loadPrev)} → ${work(loadNow)} est. 1RM) — you're at the top of the range and at your limit, so more load or more reps both cost you form. Hold ${lastWeight}kg and spend a block making the same reps stricter: 3s lowering, no bounce, full range.`,
+              ? `effort ${topRpe} on the top set at ${lastWeight}kg${flat ? ` and reps flat at ${topReps}` : ''}, with the work not moving (${work(loadPrev)} → ${work(loadNow)} ${oneRm}) — adding load here just buys worse reps. Hold ${lastWeight}kg and make it harder with tempo: 3s lowering, no bounce, full range. Earn ${repRoom} clean reps at this weight before the next jump.`
+              : `effort ${topRpe} on the top set at ${lastWeight}kg for ${topReps} reps and the work is flat (${work(loadPrev)} → ${work(loadNow)} ${oneRm}) — you're at the top of the range and at your limit, so more load or more reps both cost you form. Hold ${lastWeight}kg and spend a block making the same reps stricter: 3s lowering, no bounce, full range.`,
         };
         continue;
       }
@@ -269,14 +323,17 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
       // Topping the range at a hard-but-not-maximal effort means the reps are
       // there but the margin isn't; a coach banks a rep at the same weight
       // rather than jumping the load and losing three.
-      if (WEIGHTED_TYPES.has(entry.trackingType) && topRpe != null && topRpe > READY_RPE) {
+      // reps left can open this gate, never close it: 2 or more left on his
+      // hardest set is room for load by his own count, whatever the effort read
+      const roomByLeft = left != null && left >= 2;
+      if (WEIGHTED_TYPES.has(entry.trackingType) && topRpe != null && topRpe > READY_RPE && !roomByLeft) {
         out[`${routine.id}:${entry.exerciseId}`] = {
           kind: 'reps',
           delta: tune?.repStep ?? 1,
           // "feels like a 9" is the honest target on HIS scale — a 9 is his
           // hard working set, and telling him to wait for an 8 would mean
           // waiting for something he logs on 10% of sets.
-          evidence: `target reps twice running but the top set hit RPE ${topRpe}${lastWeight ? ` on ${lastWeight}kg` : ''} — bank another rep at this weight first; take the load once the top set settles back to a 9.`,
+          evidence: `target reps twice running but the top set hit effort ${topRpe}${lastWeight ? ` on ${lastWeight}kg` : ''} — bank another rep at this weight first; take the load once the top set settles back to a 9.`,
         };
         continue;
       }
@@ -286,7 +343,7 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
         out[`${routine.id}:${entry.exerciseId}`] = {
           kind: 'weight',
           delta: step,
-          evidence: `hit ${entry.targetRepsHigh}+ reps across all sets twice running${lastWeight ? ` at ${lastWeight}kg` : ''}${topRpe != null ? ` at RPE ${topRpe} — headroom for the step` : ''}${tune?.stepKg != null ? ` (step tuned to ${step}kg per your feedback)` : ''}`,
+          evidence: `hit ${entry.targetRepsHigh}+ reps across all sets twice running${lastWeight ? ` at ${lastWeight}kg` : ''}${stepWhy(topRpe, left)}${tune?.stepKg != null ? ` (step tuned to ${step}kg per your feedback)` : ''}`,
         };
       } else {
         // OUTGROWN, not "one more rep": a bodyweight movement repped WELL
