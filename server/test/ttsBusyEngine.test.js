@@ -21,6 +21,10 @@ writeFileSync(FAKE_FF, '#!/bin/sh\ncat\n');
 chmodSync(FAKE_FF, 0o755);
 process.env.NOVA_FFMPEG = FAKE_FF;
 process.env.NOVA_VOICE_DIR = SCRATCH; // never spawn the real engine
+// and never cache into his: the disk cache lives under the data folder, and
+// without its own this test left "wav:First sentence." and three more in
+// his live server/data/voice/ttscache (18 Oct, found 13 Dec)
+process.env.NOVA_DATA_DIR = path.join(SCRATCH, 'data');
 
 // Serial: each request waits for the one before it, /health included.
 let queue = Promise.resolve();
