@@ -173,14 +173,17 @@ test('a newer Monday that finds the numbers fit retires the older card, and Undo
   assert.equal(r.status, 'discarded');
   assert.equal(r.retiredBy, '2026-12-07');
   assert.match(r.discardReason, /7 Dec check-in found your numbers fit/);
-  // Undo puts it back, and the same Monday never retires it again
-  const back = await reopenRecord(card.id);
+  assert.equal(r.retiredWhy, 'fit');
+  // Undo on Tue 15 Dec, after the 14 Dec run: it holds the Undo's own day, so
+  // neither Monday it has already seen retires it again (the review's case:
+  // it held 7 Dec, and the 14 Dec run reversed his Undo within the half hour)
+  const back = await reopenRecord(card.id, { now: new Date('2026-12-15T09:00:00+11:00') });
   assert.equal(back.status, 'pending');
-  assert.equal(back.keptAfter, '2026-12-07');
-  assert.deepEqual(await retireOutdatedCards({ runs: [{ on: '2026-12-07', verdict: 'checked' }] }), []);
+  assert.equal(back.keptAfter, '2026-12-15');
+  assert.deepEqual(await retireOutdatedCards({ runs: [{ on: '2026-12-07', verdict: 'checked' }, { on: '2026-12-14', verdict: 'checked' }] }), []);
   // a Monday newer than the Undo decides again
-  const [again] = await retireOutdatedCards({ runs: [{ on: '2026-12-14', verdict: 'checked' }] });
-  assert.equal(again.retiredBy, '2026-12-14');
+  const [again] = await retireOutdatedCards({ runs: [{ on: '2026-12-21', verdict: 'checked' }] });
+  assert.equal(again.retiredBy, '2026-12-21');
 });
 
 test('his own no on a check-in card, or a yes he undid, goes back to waiting with Undo', async () => {
@@ -190,9 +193,12 @@ test('his own no on a check-in card, or a yes he undid, goes back to waiting wit
   const base = { kind: 'intake', text: 'Weekly review: 2,060 kcal (−150) · 166 g protein', source: 'fuel-review', mode: 'review-all',
     decision: { route: 'intake', title: 'Weekly review: 2,060 kcal (−150) · 166 g protein', payload: { facts: {}, plan: { targetKcal: 2060, proteinG: 166 }, body: '' } } };
   const no = await createRecord({ ...base, id: 'frno1', status: 'discarded', discardedAt: '2026-11-30T21:00:00Z' });
-  const back = await reopenRecord(no.id);
+  const back = await reopenRecord(no.id, { now: new Date('2026-12-15T09:00:00+11:00') });
   assert.equal(back.status, 'pending');
-  assert.equal(back.keptAfter, undefined, 'only a retired card remembers the Monday that retired it');
+  // it holds the Undo's day too: with none, the next tick retired it at once
+  assert.equal(back.keptAfter, '2026-12-15');
+  const { retireOutdatedCards } = await import('../lib/fuelReview.js');
+  assert.deepEqual(await retireOutdatedCards({ runs: [{ on: '2026-12-14', verdict: 'checked' }] }), [], 'a Monday older than his Undo');
   const yes = await createRecord({ ...base, id: 'fryes1', status: 'pending' });
   await updateRecord(yes.id, { status: 'undone', undoneAt: '2026-11-30T21:05:00Z' });
   assert.equal((await reopenRecord(yes.id)).status, 'pending');
@@ -200,4 +206,33 @@ test('his own no on a check-in card, or a yes he undid, goes back to waiting wit
   const old = await createRecord({ ...base, id: 'frexp1', status: 'discarded', expired: true });
   await assert.rejects(() => reopenRecord(old.id), /can be reopened/);
   assert.equal((await getRecord(old.id)).status, 'discarded');
+});
+
+test('a card a newer Monday replaced with its own numbers is not put back', async () => {
+  const { createRecord, getRecord, _resetInboxStore } = await import('../lib/inboxStore.js');
+  const { reopenRecord } = await import('../lib/inbox.js');
+  _resetInboxStore();
+  const base = { kind: 'intake', text: 'Weekly review: 2,060 kcal (−150) · 166 g protein', source: 'fuel-review', mode: 'review-all',
+    decision: { route: 'intake', title: 'Weekly review: 2,060 kcal (−150) · 166 g protein', payload: { facts: {}, plan: { targetKcal: 2060, proteinG: 166 }, body: '' } } };
+  const replaced = await createRecord({ ...base, id: 'frrep1', status: 'discarded', retiredBy: '2026-12-14', retiredWhy: 'replaced', discardedAt: '2026-12-13T21:30:00Z' });
+  await assert.rejects(() => reopenRecord(replaced.id), /replaced this card/);
+  assert.equal((await getRecord(replaced.id)).status, 'discarded', 'two waiting cards would let a yes apply the older week');
+  // a card retired before 13 Dec carries no reason: it was a Monday that found the numbers fit
+  const older = await createRecord({ ...base, id: 'frold1', status: 'discarded', retiredBy: '2026-12-07', discardedAt: '2026-12-06T21:30:00Z' });
+  assert.equal((await reopenRecord(older.id)).status, 'pending');
+});
+
+test('the first Monday after the build keeps the week before it', async () => {
+  const { mkdtemp: mk, writeFile: wf, readFile: rf } = await import('node:fs/promises');
+  const vaultDir = await mk(path.join(os.tmpdir(), 'nova-fuelreview-vault-'));
+  const { runFuelReview } = await import('../lib/fuelReview.js');
+  const STATE = path.join(process.env.NOVA_DATA_DIR, 'fuel-review.json');
+  // his live file on 13 Dec: the 7 Dec Monday as `last`, no history
+  await wf(STATE, JSON.stringify({ week: '2026-W50', last: { on: '2026-12-07', week: '2026-W50', verdict: 'checked', lines: ['Calibration: no change.'], recordId: null } }));
+  await runFuelReview(vaultDir, { now: new Date('2026-12-13T21:30:00Z') }); // Mon 14 Dec, 08:30 in Sydney
+  const s = JSON.parse(await rf(STATE, 'utf8'));
+  assert.deepEqual(s.history.map((h) => h.on), [s.last.on, '2026-12-07']);
+  assert.notEqual(s.last.on, '2026-12-07');
+  const { readdir } = await import('node:fs/promises');
+  assert.deepEqual((await readdir(process.env.NOVA_DATA_DIR)).filter((f) => f.endsWith('.tmp')), [], 'the write leaves no temp file behind');
 });

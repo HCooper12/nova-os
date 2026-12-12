@@ -15,7 +15,7 @@
 // The guards are the point. A food log with missing meals makes the energy
 // balance say he burns less than his resting rate; that is a gap in the log,
 // not a metabolism, and the review says so instead of cutting his calories.
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACTIVITY, PACE, compute, mergeFacts, bodyFat } from './intake.js';
@@ -248,9 +248,14 @@ export function isoWeek(d) {
 export async function readReviewState() {
   try { return JSON.parse(await readFile(STATE(), 'utf8')); } catch { return {}; }
 }
+// Temp file, then rename: the file now holds every Monday kept, and a write
+// torn by a crash read back as {} and the next run kept one week of them
+// (review, 13 Dec). The rename is all or nothing.
 async function writeReviewState(s) {
   await mkdir(path.dirname(STATE()), { recursive: true });
-  await writeFile(STATE(), JSON.stringify(s, null, 2), 'utf8');
+  const tmp = `${STATE()}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tmp, JSON.stringify(s, null, 2), 'utf8');
+  await rename(tmp, STATE());
 }
 
 // The four records as the review reads them on `now`. `asOf` (a past date)
@@ -291,7 +296,7 @@ export async function runFuelReview(vaultPath, { now = new Date(), force = false
     // Dec 2026). The same numbers again keep the card he has not answered;
     // different numbers retire it, with Undo, and file the new one.
     if (waiting && !sameProposal(waiting, r.proposal)) {
-      await retireRecord(waiting, { on: today, why: 'proposed different numbers', now });
+      await retireRecord(waiting, { on: today, why: 'proposed different numbers', as: 'replaced', now });
       waiting = null;
     }
     if (waiting) {
@@ -355,7 +360,11 @@ export async function runFuelReview(vaultPath, { now = new Date(), force = false
     if (fast) last.lines = [...(last.lines || []), fast.line];
   } catch { /* the weekly review stands without this line */ }
   // EVERY MONDAY IS KEPT (mockup 136): the page draws the earlier weeks
-  const history = [last, ...(state.history || []).filter((h) => h.week !== week)].slice(0, HISTORY_KEEP);
+  // a state file from before 13 Dec has only `last`: it is the first week kept,
+  // or the first Monday after the build drops it (his 7 Dec, which retired
+  // the 30 Nov card, would have gone on 14 Dec; review, 13 Dec)
+  const prior = state.history || (state.last ? [state.last] : []);
+  const history = [last, ...prior.filter((h) => h.week !== week)].slice(0, HISTORY_KEEP);
   await writeReviewState({ week, last, history });
   return { ...last, fresh: true };
 }
@@ -376,10 +385,15 @@ const DAY_WORDS = (iso) => {
 // Retired, not deleted: 'discarded' is the state the rails already reverse,
 // `retiredBy` says which check-in did it, and Undo (reopenRecord) puts the
 // card back as it was.
-async function retireRecord(record, { on, why, now = new Date() }) {
+// `as`: 'fit' when a newer Monday found his numbers fit (Undo puts the card
+// back), 'replaced' when a newer Monday proposed different numbers and filed
+// its own card. A replaced card is not put back: two waiting cards with
+// different numbers would let a yes apply the older week's facts (review,
+// 13 Dec); the newer card is the question, and his no to it is his answer.
+async function retireRecord(record, { on, why, as = 'fit', now = new Date() }) {
   const { updateRecord } = await import('./inboxStore.js');
   return updateRecord(record.id, {
-    status: 'discarded', discardedAt: now.toISOString(), retiredBy: on,
+    status: 'discarded', discardedAt: now.toISOString(), retiredBy: on, retiredWhy: as,
     discardReason: `out of date: the ${DAY_WORDS(on)} check-in ${why}`,
   });
 }
@@ -402,7 +416,7 @@ export async function retireOutdatedCards({ now = new Date(), runs = null } = {}
     const kept = rec.keptAfter || '';
     const later = judged.filter((r) => r.on > filed && r.on > kept).sort((a, b) => b.on.localeCompare(a.on))[0];
     if (!later) continue;
-    retired.push(await retireRecord(rec, { on: later.on, why: 'found your numbers fit', now }));
+    retired.push(await retireRecord(rec, { on: later.on, why: 'found your numbers fit', as: 'fit', now }));
   }
   return retired;
 }
@@ -480,11 +494,13 @@ function cardOf(r, localDateISO) {
   const on = localDateISO(new Date(r.createdAt));
   return {
     id: r.id, on, status: recordStatus(r), retiredBy: r.retiredBy || null,
+    // why a newer Monday retired it: cards retired before 13 Dec were all 'fit'
+    retiredWhy: r.retiredBy ? (r.retiredWhy || 'fit') : null,
     kcal: plan?.targetKcal ?? null, protein: plan?.proteinG ?? null, carbs: plan?.carbsG ?? null, fat: plan?.fatG ?? null,
     deltaKcal: delta,
     // a calibration filed that week moved the burn; otherwise a fact moved (weight, body fat, activity)
     why: facts.tdeeAdjustOn === on ? (delta > 0 ? 'burn-up' : 'burn-down') : 'facts',
-    canUndo: r.status === 'discarded' && !!r.retiredBy,
+    canUndo: r.status === 'discarded' && !!r.retiredBy && r.retiredWhy !== 'replaced',
   };
 }
 

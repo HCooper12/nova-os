@@ -2506,7 +2506,7 @@ export async function redoRecord(vaultPath, id) {
 // its own), never a system discard (expired, retried), never a plan's step
 // (its plan has already moved on), and never a filed change (undo it first,
 // so the plan is put back before the question is).
-export async function reopenRecord(id) {
+export async function reopenRecord(id, { now = new Date() } = {}) {
   const record = await getRecord(id);
   if (!record) throw new Error('inbox record not found');
   const coachCard = record.kind === 'coach-program' || COACH_ROUTES.includes(record.decision?.route);
@@ -2519,14 +2519,20 @@ export async function reopenRecord(id) {
   const hisAnswer = (record.status === 'discarded' && !record.expired && record.reason !== 'retried') || record.status === 'undone';
   if (!(coachCard || painCheck || checkinCard) || !hisAnswer) throw new Error('only a Coach change, a pain check or a check-in card you turned down or undid can be reopened');
   if (record.parentPlanId) throw new Error('its plan has already moved on');
+  if (retiredCheckin && record.retiredWhy === 'replaced') throw new Error('a newer check-in replaced this card with its own numbers, so answer that one');
+  // the Undo's own day: a check-in card he put back is decided again only by
+  // a Monday newer than this Undo. It held the retiring Monday's date, so an
+  // Undo pressed after a newer run was reversed within the half hour, and a
+  // card he had declined or undone held no date at all (review, 13 Dec).
+  const { localDateISO } = await import('./localDate.js');
   return updateRecord(id, {
-    status: 'pending', reopenedAt: new Date().toISOString(), error: null,
+    status: 'pending', reopenedAt: now.toISOString(), error: null,
     discardedAt: null, declineReason: null, filedAt: null, destination: null,
     undoData: null, applySummary: null, undoneAt: null, undoSummary: null,
     // a pain check asked again may be read out again, once
     ...(painCheck ? { spokenAt: null } : {}),
-    // kept on purpose: the next check-in newer than this Undo decides again
-    ...(retiredCheckin ? { retiredBy: null, keptAfter: record.retiredBy, discardReason: null } : {}),
+    ...(checkinCard ? { keptAfter: localDateISO(now) } : {}),
+    ...(retiredCheckin ? { retiredBy: null, discardReason: null } : {}),
   });
 }
 
