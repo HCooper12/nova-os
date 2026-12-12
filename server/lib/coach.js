@@ -382,13 +382,19 @@ export function computeDeloadSignal(healthDays, { now = new Date() } = {}) {
   if (hrvDrop >= 0.1) {
     // signal + drop ride along so the alert layer (lib/alerts.js) reads the
     // number, never this sentence
-    return { advise: true, signal: 'hrv', drop: hrvDrop, reason: `HRV is down ${Math.round(hrvDrop * 100)}% on your baseline across the last ${recent.length} logged day${recent.length === 1 ? '' : 's'} — a lighter session (−15% loads, stop 2-3 reps short) protects the trend` };
+    // `plain` (13 Dec 2026): the same finding in his plain words, for the
+    // body map's "Whole body" line (mockup 137), with no dash in it
+    const span = recent.length === 1 ? 'logged day' : `${recent.length} logged days`;
+    return { advise: true, signal: 'hrv', drop: hrvDrop, reason: `HRV is down ${Math.round(hrvDrop * 100)}% on your baseline across the last ${recent.length} logged day${recent.length === 1 ? '' : 's'} — a lighter session (−15% loads, stop 2-3 reps short) protects the trend`,
+      plain: `HRV is ${Math.round(hrvDrop * 100)}% under your baseline across the last ${span}, so today's advice is a lighter session: loads down 15%, stop 2 to 3 reps short.` };
   }
   if (rhrRise != null && rhrRise >= RHR_RISE_THRESHOLD) {
-    return { advise: true, reason: `resting heart rate is up ${Math.round(rhrRise * 100)}% on your baseline (${avg(rhrRecent, 'restingHeartRate').toFixed(0)} vs ${avg(rhrBase, 'restingHeartRate').toFixed(0)} bpm over the last ${rhrRecent.length} logged days) — the body is still paying for something; go lighter today` };
+    return { advise: true, reason: `resting heart rate is up ${Math.round(rhrRise * 100)}% on your baseline (${avg(rhrRecent, 'restingHeartRate').toFixed(0)} vs ${avg(rhrBase, 'restingHeartRate').toFixed(0)} bpm over the last ${rhrRecent.length} logged days) — the body is still paying for something; go lighter today`,
+      plain: `Resting heart rate is ${Math.round(rhrRise * 100)}% over your baseline across the last ${rhrRecent.length} logged days, ${avg(rhrRecent, 'restingHeartRate').toFixed(0)} against ${avg(rhrBase, 'restingHeartRate').toFixed(0)} bpm, so today's advice is to go lighter.` };
   }
   if (sleepShort) {
-    return { advise: true, reason: 'under 6h sleep three nights running — cap intensity today and bank an early night' };
+    return { advise: true, reason: 'under 6h sleep three nights running — cap intensity today and bank an early night',
+      plain: "Under 6 hours of sleep three nights running, so today's advice is to cap intensity and bank an early night." };
   }
   return { advise: false, reason: 'recovery trend looks steady' };
 }

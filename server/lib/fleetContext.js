@@ -50,6 +50,9 @@ export const KIND_AGENT = {
   autonomy: 'Trust Ladder', distill: 'Distiller', followup: 'Commander',
   video: 'Watcher', study: 'Study Lane', 'forge-job': 'Forge',
   'coach-program': 'Program Review', 'coach-audit': 'Program Audit', 'pain-check': 'Coach',
+  // his answer on reading the chest as upper and mid on the body map
+  // (lib/muscleParts.js, mockup 137): Coach counts his sets, so Coach knows
+  'muscle-parts': 'Coach',
   'exercise-research': 'Exercise Research',
   'fuel-cross': 'Fuel × Training', 'read-next': 'Librarian',
   'brain-week': 'Brain Week', 'money-import': 'Money Import',

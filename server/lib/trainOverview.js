@@ -311,6 +311,25 @@ export async function buildTrainOverview(vaultPath) {
       dayPlans,
     });
   } catch { /* honest absence */ }
+  // WHEN EACH MUSCLE LAST DID HARD WORK (mockup 137, lib/lastWorked.js) and
+  // how the body map reads the chest (lib/muscleParts.js). Null on failure.
+  let lastWorked = null;
+  try {
+    const { lastWorked: buildLastWorked } = await import('./lastWorked.js');
+    const { loadPlanHistory } = await import('./planHistory.js');
+    const history = await loadPlanHistory().catch(() => ({ versions: [] }));
+    const allSessions = await loadSessions(vaultPath); // every filed session: "never" and "far" need the whole history
+    lastWorked = buildLastWorked({
+      sessions: allSessions, exercises, now: new Date(),
+      planVersions: history.versions,
+      currentPlan: { routines, schedule },
+    });
+    // the legs fact names his goal in its own words (mockup 137): his goal
+    // line and the muscles it names, the same list the bars call goal muscles
+    if (lastWorked?.legs) lastWorked.legs.goal = { text: goals?.goal || null, muscles: [...focused] };
+  } catch { /* honest absence */ }
+  let muscleParts = null;
+  try { muscleParts = await (await import('./muscleParts.js')).partsState(); } catch { /* honest absence */ }
   // WHERE HIS RANGES CAME FROM, AND A RANGES CARD WAITING (31 Oct 2026): the
   // week sheet says "Coach's, from your research (31 Oct)" once approved, and
   // "Coach proposed your weekly ranges — review" while a card waits
@@ -392,7 +411,7 @@ export async function buildTrainOverview(vaultPath) {
       sleepMin: latest.sleepAsleepMinutes ?? null,
       restingHr: latest.restingHeartRate ?? null,
     },
-    deload: { advise: deload.advise, reason: deload.reason },
+    deload: { advise: deload.advise, reason: deload.reason, plain: deload.plain || null },
     coachAsk,
     block: block ? { phase: block.phase, week: block.week, lengthWeeks: block.lengthWeeks, isDeloadWeek: block.isDeloadWeek, ended: block.ended } : null,
     // MAKE-UP DAY — his own plan for THIS DATE beats the weekday template.
@@ -459,6 +478,8 @@ export async function buildTrainOverview(vaultPath) {
     uncounted,
     week,
     muscleWeek,
+    lastWorked,
+    muscleParts,
     // mockup 104: the week counted per workout, the dated two-a-day plans,
     // today's plan when it holds more than one, and today's walk
     weekCount: weekCountModel,

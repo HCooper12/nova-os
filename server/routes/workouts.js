@@ -67,6 +67,20 @@ export function workoutsRouter(vaultPath) {
       res.json(await crossCheck(vaultPath));
     } catch (err) { next(err); }
   });
+  // HIS ANSWER ABOUT SPLITTING THE CHEST ON THE BODY MAP: a reading preference,
+  // filed on the inbox rails with Undo (lib/muscleParts.js). A muscle or an
+  // answer the store does not take is a 400; anything else is the server's
+  router.post('/train/parts', async (req, res) => {
+    const { answerParts, partsState, PARTS_MUSCLES, PARTS_ANSWERS } = await import('../lib/muscleParts.js');
+    const { muscle, answer } = req.body || {};
+    if (!PARTS_MUSCLES.includes(muscle) || !PARTS_ANSWERS.includes(answer)) {
+      return res.status(400).json({ error: !PARTS_MUSCLES.includes(muscle) ? `Only ${PARTS_MUSCLES.join(', ')} can be split into parts for now` : 'answer must be "yes" or "no"' });
+    }
+    try {
+      const record = await answerParts(vaultPath, { muscle, answer });
+      res.json({ record, parts: await partsState() });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+  });
   // the nightly reflection, on demand (guarded by the once-a-day state
   // unless forced) — the same run the 03:00 window performs
   router.post('/train/reflection/run', async (req, res, next) => {

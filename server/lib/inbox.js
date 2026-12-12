@@ -1311,6 +1311,12 @@ async function undoRoute(vaultPath, undo) {
     const { undoSleepCheck } = await import('./sleepCheck.js');
     return undoSleepCheck(undo);
   }
+  // HIS ANSWER ABOUT SPLITTING A MUSCLE ON THE BODY MAP (lib/muscleParts.js):
+  // the reading preference goes back as it was
+  if (undo.kind === 'muscle-parts') {
+    const { undoParts } = await import('./muscleParts.js');
+    return undoParts(undo);
+  }
   if (undo.kind === 'journal-notion-delete') {
     const { undoNotionDelete } = await import('./notionJournal.js');
     return undoNotionDelete(vaultPath, undo);
