@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Monday check-in</title>
+<meta name="claude:search" content="Phone mockups of a weekly weight and calorie check-in page: a weight chart with the line fitted through four weeks of weigh-ins inside a fan for the planned pace, the target drawn as steps underneath, the food log as day bars, the burn on a number line, next week's macros with their changes, and a yes or no. Dark glass cards on a green-tinted night sky, five iPhone frames side by side, with a play button that draws the chart in.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  136 · THE MONDAY CHECK-IN, DRAWN
+  From the Arrow study (design/ARROW-STUDY.md, take-away 2) and Ark A2/C2
+  (design/NEOMAS-ARK-STUDY.md). His call, 12 Dec 2026: "Do both, one after
+  the next" (this first, the body map as 137 next), and yes to feature guides.
+
+  The engine already runs every Monday (server/lib/fuelReview.js, 26 Oct).
+  Today its findings are a Settings line or one Inbox card. This draws them.
+
+  REAL (read-only, Saturday 12 Dec 2026)
+    30 Nov review: 10 weigh-ins, -0.18 kg a week, 2,268 kcal a day over 26
+      fully logged days (101 over target), burn 2,470, calibration -150 to
+      -300, so 2,060 kcal, carbs 201 ... inbox record b2348750, STILL PENDING
+    7 Dec review: 7 weigh-ins, -0.42, 2,232 over 22 days (on target), burn
+      2,689, formula 2,860, within 100 of the -150 calibration, no change;
+      753 kcal active, 5 sessions, moderate; two weeks -0.61 ... fuel-review.json
+    Both reproduced exactly from server/data/health + nutrition-log with the
+      engine's own rules (scratch script, nothing written).
+    16 Nov review: proposed 2,310 (+100), he discarded it ... record 043442e3
+    2 Nov: REPLAYED with the engine's rules on his records (not stored):
+      5 weigh-ins, +0.40 kg a week, 2,594 a day over 26 of 27 days, burn
+      2,156, under 1.2 x BMR 1,845 = 2,214, so 'implausible'
+    Plan today: 2,210 kcal, 166 g protein, 66 g fat, 238 g carbs ... Profile.md
+    Targets as steps: targetHistory in Wiki/Health/Fitness Goals.md
+    Weigh-ins: every measured one, server/data/health/*.json
+    Water: 12 Nov 82.8 -> 16 Nov 83.8; 12-15 Nov ate 10,287 against 4 x 2,689
+      = 10,756, so 469 under (-0.06 kg); 14 Nov 3,287; 18 Nov 82.5
+  NEW BEHAVIOUR SHOWN (his call): a newer check-in retires an older card it
+    disagrees with; every week's result is kept; the refusal's action line.
+  Phone: 390 x 844, his iPhone 14. Style Summary, theme Command, glass,
+  Fuel's colour at Soft (mockup 133). Home keeps Nova's own colours.
+  Works: Play Monday morning; tap the 16 Nov dot; tick, cross or Undo on
+  30 Nov; Got it; How this was worked out. Motion off under reduced motion.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink3:rgba(232,236,246,.52); --ink4:rgba(232,236,246,.34);
+  --sep:rgba(232,236,246,.14);
+  --card:rgba(255,255,255,.09); --ring:rgba(255,255,255,.16); --hi:rgba(255,255,255,.22);
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.015) 45%,rgba(255,255,255,0) 72%,rgba(255,255,255,.03));
+  --rim:conic-gradient(from 315deg,rgba(255,255,255,.62),rgba(255,255,255,.10) 18%,rgba(255,255,255,.04) 25%,rgba(255,255,255,.40) 50%,rgba(255,255,255,.07) 75%,rgba(255,255,255,.62));
+  --glow:inset 0 0 16px -6px rgba(255,255,255,.3);
+  --drop:0 14px 34px -18px rgba(0,0,0,.7); --float:0 18px 44px -18px rgba(0,0,0,.75);
+  --gold:#e0b26a; --gold-ink:#241a06; --cy:#59e6ff; --vi:#8f7bff; --good:#5fe8a8; --silver:#c3cdf2;
+  /* the macro colours, never washed: calories green, protein cyan, carbs gold, fat violet */
+  --kcal:#5fe8a8; --pro:#59e6ff; --carb:#d9b56f; --fat:#8f7bff;
+  --tab-on:var(--cy); --tab-bg:rgba(89,230,255,.1);
+  --ui:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  --disp:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif;
+  --serif:ui-serif,'New York','Iowan Old Style',Georgia,serif;
+  --spring:linear(0,.0838,.2723,.4848,.6698,.8073,.8988,.9534,.9826,.9963,1.0012,1.0018,1.0007,1);
+  --bouncy:linear(0,.0628,.2207,.4198,.6181,.7879,.9147,.9965,1.0393,1.0528,1.0474,1.0329,1.0164,1.0028,.9947,.9917,.9925,.9952,1);
+}
+*{box-sizing:border-box;margin:0;min-width:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:#07081a;color:var(--ink);font:15px/1.4 var(--ui);padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+svg{display:block}
+
+header.page{max-width:1290px;margin:0 auto 26px}
+header.page h1{font:700 26px/1.2 var(--disp);letter-spacing:-.02em;text-wrap:balance}
+header.page p{color:var(--ink3);margin-top:8px;max-width:76ch;text-wrap:pretty}
+.play{margin-top:16px;height:44px;padding:0 18px;border-radius:22px;display:inline-flex;align-items:center;gap:8px;font:600 15px var(--ui);color:var(--cy);background:rgba(89,230,255,.1);box-shadow:inset 0 0 0 1px rgba(89,230,255,.35);transition:transform 140ms ease-out}
+.play:active{transform:scale(.96)}
+.play svg{width:14px;height:14px;fill:currentColor}
+
+.row{display:flex;flex-wrap:wrap;gap:30px 26px;justify-content:center;max-width:2100px;margin:0 auto}
+.col{width:390px;max-width:100%}
+.col h2{font:700 12px var(--ui);letter-spacing:.09em;text-transform:uppercase;color:var(--cy);margin-bottom:4px}
+.col .why{color:var(--ink3);font-size:13px;margin-bottom:12px;min-height:38px;text-wrap:pretty}
+
+/* the phone: his Home sky; Fuel's pages wear the area colour at Soft (index.css, 133) */
+.phone{position:relative;overflow:hidden;border-radius:46px;border:1px solid rgba(255,255,255,.1);height:844px;box-shadow:0 40px 80px -40px rgba(0,0,0,.85);
+  background:
+    radial-gradient(70% 45% at 12% 8%,rgba(89,230,255,.30),transparent 60%),
+    radial-gradient(70% 50% at 88% 30%,rgba(143,123,255,.34),transparent 60%),
+    radial-gradient(90% 40% at 50% 112%,rgba(217,181,111,.22),transparent 60%),
+    linear-gradient(180deg,#05060c 0%,#080b1c 35%,#0c1230 70%,#0f1535 85%,#12183a 100%)}
+.phone.fuel{
+  --card:color-mix(in srgb,var(--good) 8%,rgba(255,255,255,.09));
+  --hi:color-mix(in srgb,var(--good) 30%,rgba(255,255,255,.22));
+  --tab-on:color-mix(in srgb,var(--good) 85%,white); --tab-bg:color-mix(in srgb,var(--good) 14%,transparent);
+  background:
+    radial-gradient(120% 55% at 40% 0%,color-mix(in srgb,var(--good) 16%,transparent),transparent 75%),
+    radial-gradient(70% 45% at 88% 30%,color-mix(in srgb,var(--good) 10%,transparent),transparent 60%),
+    radial-gradient(90% 40% at 50% 112%,rgba(217,181,111,.22),transparent 60%),
+    linear-gradient(180deg,#05060c 0%,#080b1c 35%,#0c1230 70%,#0f1535 85%,#12183a 100%)}
+.sb{position:absolute;inset:0 0 auto 0;height:48px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 32px 6px;font:600 16px var(--ui);z-index:5}
+.bar{position:absolute;inset:48px 16px auto;height:40px;display:flex;align-items:center;gap:6px;z-index:5}
+.bar .t{font:600 17px var(--ui);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .back{margin-right:auto;display:flex;align-items:center;gap:2px;font:600 17px var(--ui);color:var(--tab-on);height:44px}
+.bar .back svg{width:13px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.live{flex:none;display:flex;align-items:center;gap:5px;font:700 10px var(--ui);letter-spacing:.12em;color:var(--ink2);padding:0 6px}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.chip{flex:none;white-space:nowrap;height:32px;border-radius:16px;padding:0 11px;display:flex;align-items:center;gap:6px;font:600 13px var(--ui);background:rgba(16,20,36,.62);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.chip.n::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.chip.ask{color:var(--cy)} .chip.gear{width:32px;padding:0;justify-content:center;color:var(--ink3)}
+.screen{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:96px 16px 118px;display:flex;flex-direction:column;gap:12px;
+  /* the scroll edge: content fades under the bar instead of colliding with it */
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 84px,#000 98px);mask-image:linear-gradient(180deg,transparent 0,transparent 84px,#000 98px)}
+.screen::-webkit-scrollbar{display:none}
+.screen>*{flex:none}
+
+/* the glass, his recipe */
+.glass{position:relative;border-radius:24px;background:var(--sheen),var(--card);box-shadow:var(--glow),0 1px 0 var(--hi) inset,0 0 0 .5px var(--ring),var(--drop);
+  -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
+.glass::after{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);opacity:.42;pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.card{padding:14px 16px 16px}
+.hd{display:flex;align-items:center;gap:10px}
+.hd b{font:600 17px var(--ui)}
+.hd .m{margin-left:auto;font:500 14px var(--ui);color:var(--ink3);font-variant-numeric:tabular-nums}
+.bd{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--h) 78%,#fff),var(--h) 55%,color-mix(in srgb,var(--h) 70%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 10px -4px color-mix(in srgb,var(--h) 70%,transparent)}
+.bd svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* the page's own type: title, the serif verdict, the reason */
+.ttl{padding:2px 4px}
+.ttl h3{font:800 34px/1.05 var(--disp);letter-spacing:-.025em;color:color-mix(in srgb,var(--good) 12%,var(--ink))}
+.ttl p{font:500 14px var(--ui);color:var(--ink3);margin-top:5px}
+.news{font:400 20px/1.22 var(--serif);letter-spacing:-.005em;text-wrap:balance;margin-top:10px}
+.news.big{font-size:25px;margin-top:0}
+.rs{font:400 15px/1.42 var(--ui);color:var(--ink2);margin-top:8px;text-wrap:pretty}
+.rs b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.st{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--ui);margin-bottom:8px;transition:color 200ms ease}
+.st::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.st.wait{color:var(--gold)} .st.set{color:var(--good)} .st.nope{color:var(--ink3)}
+
+/* the chart: dots, the line the review fitted, the fan of the planned pace, targets as steps */
+.fig{display:flex;align-items:baseline;gap:6px;margin-top:16px;font-variant-numeric:tabular-nums}
+.fig b{font:700 21px/1 var(--disp);letter-spacing:-.02em;color:var(--silver)}
+.fig span{font:500 14px var(--ui);color:var(--ink2);white-space:nowrap}
+.fig em{margin-left:auto;font:600 13px var(--ui);font-style:normal;color:var(--good)}
+svg.wc{width:100%;margin-top:6px;overflow:visible}
+svg.wc.mini{margin-top:12px}
+svg text{font-family:var(--ui);font-size:11px;fill:var(--ink3);font-variant-numeric:tabular-nums}
+.gl{stroke:rgba(255,255,255,.07)}
+.win{fill:rgba(255,255,255,.05)}
+.fan{fill:color-mix(in srgb,var(--good) 17%,transparent)}
+.aim{stroke:var(--good);stroke-width:1.2;stroke-dasharray:3 4;opacity:.8}
+.fit{stroke:var(--silver);stroke-width:2.6;stroke-linecap:round}
+.dot{fill:var(--silver);transform-box:fill-box;transform-origin:center}
+.dot.out{opacity:.34}
+.dot.after{fill:#0c1230;stroke:var(--silver);stroke-width:1.6}
+.ring{fill:none;stroke:var(--ink);stroke-width:1.3}
+.lead{stroke:var(--ink3);stroke-width:1;stroke-dasharray:2 3}
+.hit{fill:transparent;cursor:pointer}
+.step{fill:none;stroke:var(--kcal);stroke-width:1.6;stroke-linejoin:round}
+.stepfill{fill:color-mix(in srgb,var(--kcal) 9%,transparent)}
+.prop{fill:none;stroke:var(--kcal);stroke-width:1.6;stroke-dasharray:3 3;stroke-linejoin:round;transition:opacity 200ms ease}
+.propset{fill:none;stroke:var(--kcal);stroke-width:1.6;stroke-linejoin:round}
+.lb{font-weight:600} .lb.s{fill:var(--silver)} .lb.g{fill:var(--kcal)} .lb.i{fill:var(--ink2)}
+.nxt{stroke:var(--ink4);stroke-dasharray:1 3}
+
+/* that jump is water: a note joined to its dot */
+.bub{position:relative;margin-top:12px;padding:11px 13px 12px;border-radius:16px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14);transition:opacity 200ms ease}
+.bub::before{content:'';position:absolute;top:-4px;left:calc(var(--cx,50%) - 4px);width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.bub b{display:block;font:600 15px var(--ui)}
+.bub p{font:400 14px/1.4 var(--ui);color:var(--ink2);margin-top:3px;text-wrap:pretty}
+.bub[hidden]{display:block;opacity:0;pointer-events:none}
+
+/* what it read */
+.sh{font:700 13px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);padding:8px 4px 0}
+.er+.er{margin-top:14px;padding-top:12px;box-shadow:0 -1px 0 var(--sep)}
+.eh{display:flex;align-items:baseline;gap:10px}
+.eh b{font:600 16px var(--ui)}
+.eh span{margin-left:auto;font:600 14px var(--ui);color:var(--ink2);font-variant-numeric:tabular-nums}
+.en{font:400 13px/1.4 var(--ui);color:var(--ink3);margin-top:6px;text-wrap:pretty}
+.wd{display:flex;gap:7px;margin-top:9px;align-items:center}
+.wd i{width:11px;height:11px;border-radius:50%;background:var(--silver)}
+.wd .nd{width:1.5px;height:16px;border-radius:1px;background:var(--ink3);margin:0 2px}
+.strip{position:relative;display:grid;grid-template-columns:repeat(27,minmax(0,1fr));gap:2px;height:46px;align-items:end;margin-top:10px}
+.strip i{display:block;height:calc(var(--v) * 100%);min-height:2px;border-radius:2px;background:var(--kcal);transform-origin:bottom}
+.strip i.gap{background:none;box-shadow:inset 0 0 0 1px rgba(232,236,246,.4)}
+.strip::after{content:'';position:absolute;left:0;right:0;bottom:66.67%;border-top:1px dashed rgba(232,236,246,.4);pointer-events:none}
+.sx{display:flex;justify-content:space-between;font:500 11px var(--ui);color:var(--ink3);margin-top:4px}
+svg.bl{width:100%;margin-top:8px;overflow:visible}
+.trk{stroke:rgba(255,255,255,.18);stroke-width:2;stroke-linecap:round}
+.band{fill:color-mix(in srgb,var(--good) 22%,transparent)}
+.tk{stroke:var(--ink2);stroke-width:1.5}
+.ms{fill:var(--kcal)}
+.floor{fill:url(#hatch)}
+.mv{stroke:var(--gold);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* next week's numbers, each macro with its change */
+.kc{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.kc span{width:100%;font:500 13px var(--ui);color:var(--ink3)}
+.kc b{font:800 40px/1 var(--disp);letter-spacing:-.03em;color:var(--kcal);font-variant-numeric:tabular-nums}
+.kc small{font:600 15px var(--ui);color:var(--ink2)}
+.kc em{margin-left:auto;font:600 14px var(--ui);font-style:normal;color:var(--ink2);font-variant-numeric:tabular-nums}
+.m3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:12px;box-shadow:0 -1px 0 var(--sep)}
+.m3 div span{display:block;font:500 12px var(--ui);color:var(--ink3)}
+.m3 div b{display:block;font:700 19px/1.15 var(--disp);color:var(--h);font-variant-numeric:tabular-nums;margin-top:2px}
+.m3 div em{display:block;font:500 12px var(--ui);font-style:normal;color:var(--ink3);margin-top:2px;font-variant-numeric:tabular-nums}
+.m3 div em.ch{color:var(--ink)}
+
+/* his answer: a light tick or cross, and talking back */
+.act{display:flex;align-items:center;gap:10px;margin-top:14px}
+.act .yes,.act .no{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;transition:transform 140ms ease-out}
+.act .yes{background:color-mix(in srgb,var(--good) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 55%,transparent);color:var(--good)}
+.act .no{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2);color:var(--ink2)}
+.act button:active{transform:scale(.95)}
+.act svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.act .talk{margin-left:auto;height:44px;padding:0 4px;font:600 15px var(--ui);color:var(--cy)}
+.done{display:none;align-items:center;gap:10px;margin-top:14px;font:500 14px var(--ui);color:var(--ink2)}
+.done .tick{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--good);color:#06241a}
+.done .tick svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.done .tick path{stroke-dasharray:24;stroke-dashoffset:0}
+.done .undo{margin-left:auto;height:44px;padding:0 4px;font:600 15px var(--ui);color:var(--cy)}
+.mac.set .act,.mac.nope .act{display:none}
+.mac.set .done,.mac.nope .done{display:flex}
+.mac.nope .done .tick{background:rgba(255,255,255,.1);color:var(--ink2)}
+
+/* the one-time guide, and the card it rides on */
+.guide{display:grid;grid-template-rows:1fr;transition:grid-template-rows 320ms var(--spring),opacity 200ms ease}
+.guide>div{overflow:hidden}
+.guide p{font:400 14px/1.42 var(--ui);color:var(--ink2);padding-top:10px;text-wrap:pretty}
+.guide p b{color:var(--good);font-weight:700}
+.seen .guide{grid-template-rows:0fr;opacity:0}
+.cap{font:500 13px var(--ui);color:var(--ink3);margin-top:6px;font-variant-numeric:tabular-nums}
+.ft{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:10px;box-shadow:0 -1px 0 var(--sep)}
+.ft a{font:600 15px var(--ui);color:var(--cy);text-decoration:none;height:44px;display:flex;align-items:center}
+.pill{margin-left:auto;height:40px;padding:0 16px;border-radius:20px;display:inline-flex;align-items:center;font:600 14px var(--ui);background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);transition:transform 140ms ease-out,opacity 200ms ease}
+.pill:active{transform:scale(.96)}
+.seen .pill{opacity:0;pointer-events:none}
+/* the next card on Home, left as its edge: the feed goes on below */
+.peek{padding:14px 16px;min-height:104px;-webkit-mask-image:linear-gradient(180deg,#000 45%,transparent 100%);mask-image:linear-gradient(180deg,#000 45%,transparent 100%)}
+
+/* how it was worked out, and the earlier weeks joined by one line */
+details.how summary{list-style:none;display:flex;align-items:center;gap:8px;font:600 15px var(--ui);min-height:24px;cursor:pointer}
+details.how summary::-webkit-details-marker{display:none}
+details.how summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--ink3);border-bottom:2px solid var(--ink3);transform:rotate(45deg) translateY(-2px);transition:transform 200ms ease}
+details.how[open] summary::after{transform:rotate(225deg) translateY(-2px)}
+details.how ul{margin:10px 0 0;padding-left:18px;color:var(--ink2);font-size:14px;line-height:1.42}
+details.how li+li{margin-top:6px}
+.tl{list-style:none;padding:0;margin:0;position:relative}
+.tl li{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr);gap:12px;padding:6px 0}
+/* one line joins each week to the next, node to node */
+.tl li:not(:last-child)::before{content:'';position:absolute;left:6px;top:23px;bottom:-15px;width:2px;border-radius:1px;background:var(--sep)}
+.tl li+li{margin-top:6px}
+.tl i{width:14px;height:14px;border-radius:50%;margin-top:3px;background:var(--good);box-shadow:0 0 10px -2px var(--good)}
+.tl li.old i{background:#141a38;box-shadow:inset 0 0 0 2px var(--ink4)}
+.tl li.no i{background:#141a38;box-shadow:inset 0 0 0 2px var(--ink4)}
+.tl b{display:block;font:600 14px var(--ui);color:var(--ink3)}
+.tl p{font:400 17px/1.25 var(--serif);margin-top:2px}
+.tl li.old p,.tl li.no p{color:var(--ink2)}
+.tl span{display:block;font:500 13px/1.4 var(--ui);color:var(--ink3);margin-top:4px;text-wrap:pretty}
+.tl span button{color:var(--cy);font-weight:600}
+.fn{font:400 13px/1.4 var(--ui);color:var(--ink3);padding:0 4px;text-wrap:pretty}
+.do{margin-top:12px;padding-top:10px;box-shadow:0 -1px 0 var(--sep);font:600 15px/1.4 var(--ui);text-wrap:pretty}
+
+/* the dock, his */
+.dock{position:absolute;left:14px;right:84px;bottom:22px;height:64px;border-radius:32px;background:rgba(16,20,36,.58);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14),0 1px 0 var(--hi) inset,var(--float);display:flex;align-items:center;justify-content:space-around;padding:0 6px;z-index:4}
+.dock span{display:grid;justify-items:center;gap:3px;font:500 11px var(--ui);color:rgba(232,236,246,.5);padding:8px 10px;border-radius:26px}
+.dock span svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dock span.on{color:var(--tab-on);background:var(--tab-bg)}
+.orb{position:absolute;right:14px;bottom:22px;width:64px;height:64px;border-radius:50%;z-index:4;background:radial-gradient(circle at 50% 50%,#cdeeff 0 8%,#4f9cff 26%,#1a2a78 52%,#0b0f2a 70%);box-shadow:0 0 0 1px rgba(255,255,255,.2),0 0 26px rgba(89,160,255,.45)}
+
+.notes{max-width:1290px;margin:36px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 30px}
+.notes div{border-top:1px solid var(--sep);padding-top:12px;color:var(--ink2);font-size:14px;text-wrap:pretty}
+.notes b{display:block;color:var(--ink);font-weight:600;margin-bottom:3px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+
+<header class="page">
+  <h1>The Monday check-in, drawn</h1>
+  <p>Your weekly numbers review has run every Monday since 26 October and shown you a line in Settings or one card in the Inbox. Here it is as a page: the four weeks it read, the line it fitted through your weigh-ins, the pace you planned, and what it decided. Every figure is your own, read on Saturday 12 December. The 30 Nov and 7 Dec reviews reproduce to the kilocalorie; the 2 Nov week is replayed from the same records.</p>
+  <button class="play" id="play"><svg viewBox="0 0 12 12"><path d="M2.5 1.5l8 4.5-8 4.5z"/></svg>Play Monday morning</button>
+</header>
+
+<div class="row">
+  <div class="col"><h2>Home · Mon 7 Dec, 7:12</h2><p class="why">The first Monday only, the card says what it is. Tap Got it and it never explains itself again.</p><div class="phone" id="p1"></div></div>
+  <div class="col"><h2>Check-in · the top</h2><p class="why">The verdict, the reason, and the four weeks it read. Tap the ringed dot to fold its note.</p><div class="phone fuel" id="p2"></div></div>
+  <div class="col"><h2>Check-in · further down</h2><p class="why">What it read, each as a picture, then next week's numbers and the earlier weeks.</p><div class="phone fuel" id="p3"></div></div>
+  <div class="col"><h2>A week that moves · Mon 30 Nov</h2><p class="why">Real, and still waiting in your Inbox today. Tick it, cross it, or Undo.</p><div class="phone fuel" id="p4"></div></div>
+  <div class="col"><h2>A week it refuses · Mon 2 Nov</h2><p class="why">Replayed from your record. When the record can't be right, your numbers stay.</p><div class="phone fuel" id="p5"></div></div>
+</div>
+
+<section class="notes">
+  <div><b>The line is the review's own</b>A straight fit through every weigh-in in the 28 days, the same line the review judged by. A running average lags about ten days, and on your weigh-ins it would show you behind on the very week the review says on pace.</div>
+  <div><b>The fan</b>The pace you planned, 0.45 kg a week. Its width is the 100 kcal a day inside which the review leaves you alone, about 0.09 kg a week if you eat to target.</div>
+  <div><b>That jump is water</b>Fires when a weigh-in lands 1 kg or more above the one before, within a week. Since September that is twice: 19 Oct (+1.3) and 16 Nov (+1.0). The study's "within three days" would never have fired on your two-a-week rhythm.</div>
+  <div><b>The dates</b>Weigh-ins come from the last 28 days that have health data, so missing days stretch the window: on 30 Nov it reached back to 26 Oct. The page names the real dates instead of saying four weeks. Food is always the last 28 calendar days.</div>
+  <div><b>Out of date</b>The 30 Nov card is still waiting in your Inbox. A week later the 7 Dec review found your numbers fit. New: a newer check-in retires an older card it disagrees with, with Undo.</div>
+  <div><b>Kept</b>Today only the last result survives, plus any card. From the build on, every Monday is kept, so the earlier weeks can be drawn.</div>
+  <div><b>Not enough</b>Has not happened to you since the Intake. It would name what is short, for example "3 of the 4 weigh-ins it needs".</div>
+  <div><b>Where it lives</b>Monday's card on Home (with its guide the first time), the page on Fuel any day. Built for both Home styles from one view model.</div>
+</section>
+
+<script>
+{
+const NS = 'http://www.w3.org/2000/svg';
+const day = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
+const mk = (tag, a, p) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const tx = (p, x, y, s, cls, anchor) => { const t = mk('text', { x, y, class: cls || '', 'text-anchor': anchor || 'start' }, p); t.textContent = s; return t; };
+const fmt = (n) => n.toLocaleString('en-AU');
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dname = (s) => `${+s.slice(8, 10)} ${MON[+s.slice(5, 7) - 1]}`;
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const SPRING = getComputedStyle(document.documentElement).getPropertyValue('--spring').trim();
+const BOUNCY = getComputedStyle(document.documentElement).getPropertyValue('--bouncy').trim();
+
+// every measured weigh-in since September (server/data/health)
+const WEIGH = [['2026-09-07', 84.9], ['2026-09-11', 82.2], ['2026-09-21', 83.6], ['2026-09-23', 83.8], ['2026-09-25', 82.1], ['2026-10-08', 83.4], ['2026-10-15', 83.0], ['2026-10-19', 84.3], ['2026-10-26', 83.7], ['2026-11-04', 82.8], ['2026-11-06', 83.1], ['2026-11-07', 83.4], ['2026-11-09', 83.8], ['2026-11-12', 82.8], ['2026-11-16', 83.8], ['2026-11-18', 82.5], ['2026-11-23', 83.2], ['2026-11-26', 82.4], ['2026-12-06', 81.9], ['2026-12-11', 81.1]];
+// his daily target, as it stood from each date (targetHistory)
+const TARGETS = [['1970-01-01', 2100], ['2026-10-18', 2153], ['2026-10-26', 2464], ['2026-11-02', 2138], ['2026-11-09', 1988], ['2026-11-11', 2238], ['2026-11-12', 2210]];
+// the 27 days the 7 Dec review read: [date, kcal, that day's target, counted]
+const LOG7 = [['11-10', 2593, 1988, 1], ['11-11', 2468, 1988, 1], ['11-12', 2817, 2210, 1], ['11-13', 2345, 2210, 1], ['11-14', 3287, 2210, 1], ['11-15', 1838, 2210, 1], ['11-16', 1928, 2210, 1], ['11-17', 2152, 2210, 1], ['11-18', 2383, 2210, 1], ['11-19', 642, 2210, 0], ['11-20', 2417, 2210, 1], ['11-21', 1882, 2210, 1], ['11-22', 2008, 2210, 1], ['11-23', 2196, 2210, 1], ['11-24', 1670, 2210, 1], ['11-25', 2221, 2210, 1], ['11-26', 2204, 2210, 1], ['11-27', 1762, 2210, 1], ['11-28', 2076, 2210, 1], ['11-29', 2691, 2210, 1], ['11-30', 1906, 2210, 1], ['12-01', 791, 2210, 0], ['12-02', 1480, 2210, 1], ['12-03', 1047, 2210, 0], ['12-04', 120, 2210, 0], ['12-05', 852, 2210, 0], ['12-06', 2777, 2210, 1]];
+
+// the fan: the planned pace (steady, 500 kcal a day = 0.4545 kg a week) and
+// the review's dead band (100 kcal a day = 0.0909 kg a week) either side
+const PACE = 500 * 7 / 7700, BAND = 100 * 7 / 7700;
+
+// asOf: each page is that Monday morning, so no weigh-in from after it is drawn
+const CH = {
+  home: { asOf: '2026-12-07', from: '2026-11-08', to: '2026-12-07', min: 81.2, max: 84.2, h: 72, win: ['2026-11-09', '2026-12-07'], fit: ['2026-11-09', 83.57, '2026-12-06', 81.97], fan: true, only: 'win' },
+  dec7: { asOf: '2026-12-07', from: '2026-10-12', to: '2026-12-14', min: 80.8, max: 84.6, h: 168, win: ['2026-11-09', '2026-12-07'], fit: ['2026-11-09', 83.57, '2026-12-06', 81.97], fan: true, steps: true, axis: ['2026-10-19', '2026-11-09', '2026-12-07'], y: true, mark: '2026-11-16', labels: true },
+  nov30: { asOf: '2026-11-30', from: '2026-10-19', to: '2026-12-07', min: 81.0, max: 84.2, h: 120, win: ['2026-10-26', '2026-11-30'], fit: ['2026-10-26', 83.58, '2026-11-26', 82.77], fan: true, steps: true, prop: ['2026-11-30', 2060], axis: ['2026-10-26', '2026-11-30'], y: true, labels: true },
+  nov2: { asOf: '2026-11-02', from: '2026-09-18', to: '2026-11-09', min: 81.6, max: 84.6, h: 110, win: ['2026-09-25', '2026-11-02'], fit: ['2026-09-25', 82.3, '2026-10-26', 84.06], axis: ['2026-09-25', '2026-11-02'], y: true, labels: true },
+};
+
+function drawW(svg) {
+  const o = CH[svg.dataset.c];
+  svg.textContent = '';
+  const W = svg.clientWidth || 326, H = o.h, HS = o.steps ? 50 : 0, XA = o.axis ? 16 : 0;
+  const L = o.y ? 20 : 2, R = o.labels ? 44 : 4;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H + HS + XA}`);
+  svg.setAttribute('height', H + HS + XA);
+  const x = (s) => L + (day(s) - day(o.from)) / (day(o.to) - day(o.from)) * (W - L - R);
+  const y = (kg) => 8 + (o.max - kg) / (o.max - o.min) * (H - 16);
+  if (o.y) for (let k = Math.ceil(o.min); k <= Math.floor(o.max); k++) {
+    mk('line', { x1: L, x2: W - R + 6, y1: y(k), y2: y(k), class: 'gl' }, svg);
+    tx(svg, 0, y(k) + 4, k, '', 'start');
+  }
+  if (o.win && o.only !== 'win') mk('rect', { x: x(o.win[0]), y: 0, width: x(o.win[1]) - x(o.win[0]), height: H + HS, rx: 6, class: 'win' }, svg);
+  const [fa, fka, fb, fkb] = o.fit;
+  if (o.fan) {
+    const wk = (day(fb) - day(fa)) / 7;
+    const up = fka - (PACE - BAND) * wk, lo = fka - (PACE + BAND) * wk, aim = fka - PACE * wk;
+    mk('path', { d: `M${x(fa)},${y(fka)}L${x(fb)},${y(up)}L${x(fb)},${y(lo)}Z`, class: 'fan' }, svg);
+    mk('line', { x1: x(fa), y1: y(fka), x2: x(fb), y2: y(aim), class: 'aim' }, svg);
+    if (o.labels) tx(svg, x(fb) + 6, y(aim) + 12, 'plan', 'lb g');
+  }
+  mk('line', { x1: x(fa), y1: y(fka), x2: x(fb), y2: y(fkb), class: 'fit' }, svg);
+  if (o.labels) tx(svg, x(fb) + 6, y(fkb) - (o.fan ? 4 : -4), 'you', 'lb s');
+  let markX = null;
+  for (const [s, kg] of WEIGH) {
+    if (day(s) < day(o.from) || day(s) > day(o.asOf)) continue;
+    const inWin = day(s) >= day(o.win[0]) && day(s) <= day(o.win[1]);
+    if (o.only === 'win' && !inWin) continue;
+    if (o.mark === s) {
+      markX = x(s);
+      mk('line', { x1: x(s), x2: x(s), y1: y(kg) + 8, y2: H + HS + XA, class: 'lead' }, svg);
+      mk('circle', { cx: x(s), cy: y(kg), r: 7.5, class: 'ring' }, svg);
+    }
+    mk('circle', { cx: x(s), cy: y(kg), r: 3.7, class: 'dot' + (inWin ? '' : ' out') }, svg);
+    if (o.mark === s) mk('circle', { cx: x(s), cy: y(kg), r: 16, class: 'hit', 'data-mark': '1' }, svg);
+  }
+  if (o.steps) {
+    const y0 = H + 8, h = HS - 14, smin = 1950, smax = 2500;
+    const ys = (k) => y0 + (smax - k) / (smax - smin) * h;
+    const at = (iso) => { let v = TARGETS[0][1]; for (const [s, k] of TARGETS) if (s <= iso) v = k; return v; };
+    const end = o.prop ? o.prop[0] : o.to;
+    let d = `M${x(o.from)},${ys(at(o.from))}`;
+    for (const [s, k] of TARGETS) if (s > o.from && s <= end) d += `H${x(s)}V${ys(k)}`;
+    d += `H${x(end)}`;
+    mk('path', { d: `${d}V${y0 + h}H${x(o.from)}Z`, class: 'stepfill' }, svg);
+    mk('path', { d, class: 'step' }, svg);
+    if (o.prop) {
+      // today's target labelled where it ends; the proposed one where it would run
+      const p = `M${x(end)},${ys(at(end))}V${ys(o.prop[1])}H${x(o.to)}`;
+      mk('path', { d: p, class: 'prop' }, svg);
+      mk('path', { d: p, class: 'propset', pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1 }, svg);
+      tx(svg, x(end) - 4, ys(at(end)) - 5, fmt(at(end)), 'lb i', 'end');
+      tx(svg, x(o.to) + 6, ys(o.prop[1]) + 4, fmt(o.prop[1]), 'lb g');
+      tx(svg, x(o.to) + 6, ys(o.prop[1]) + 17, 'if yes', 'tg');
+    } else {
+      tx(svg, x(o.to) + 6, ys(at(o.to)) + 4, fmt(at(o.to)), 'lb g');
+      tx(svg, x(o.to) + 6, ys(at(o.to)) + 17, 'target', 'tg');
+    }
+  }
+  if (o.axis) for (const s of o.axis) tx(svg, x(s), H + HS + XA - 2, dname(s), '', 'middle');
+  if (markX != null) { const bub = svg.parentNode.querySelector('.bub'); if (bub) bub.style.setProperty('--cx', `${markX}px`); }
+}
+
+// the burn on a number line: the formula, what his numbers assume with the
+// dead band either side, and what the scale and the log say he really burns
+const BURN = {
+  dec7: { min: 2400, max: 2950, formula: 2860, assumed: 2710, measured: 2689 },
+  nov30: { min: 2400, max: 2950, formula: 2860, assumed: 2710, measured: 2470, move: 2560 },
+  nov2: { min: 2050, max: 2950, formula: 2860, measured: 2156, floor: 2214 },
+};
+function drawB(svg) {
+  const o = BURN[svg.dataset.b];
+  svg.textContent = '';
+  const W = svg.clientWidth || 326, H = o.move ? 78 : 70, ty = 40;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+  const X = (k) => 10 + (k - o.min) / (o.max - o.min) * (W - 20);
+  if (o.floor) {
+    const defs = mk('defs', {}, svg);
+    const pat = mk('pattern', { id: 'hatch', width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+    mk('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: 'rgba(232,236,246,.22)', 'stroke-width': 2 }, pat);
+    mk('rect', { x: X(o.min), y: ty - 9, width: X(o.floor) - X(o.min), height: 18, rx: 4, class: 'floor' }, svg);
+  }
+  if (o.assumed) mk('rect', { x: X(o.assumed - 100), y: ty - 9, width: X(o.assumed + 100) - X(o.assumed - 100), height: 18, rx: 5, class: 'band' }, svg);
+  mk('line', { x1: X(o.min), x2: X(o.max), y1: ty, y2: ty, class: 'trk' }, svg);
+  mk('line', { x1: X(o.formula), x2: X(o.formula), y1: ty - 7, y2: ty + 7, class: 'tk' }, svg);
+  tx(svg, X(o.formula), ty - 26, `formula ${fmt(o.formula)}`, '', 'middle');
+  if (o.assumed) {
+    mk('line', { x1: X(o.assumed), x2: X(o.assumed), y1: ty - 7, y2: ty + 7, class: 'tk' }, svg);
+    tx(svg, X(o.assumed), ty - 13, `assumed ${fmt(o.assumed)}`, 'lb i', 'middle');
+  }
+  if (o.floor) {
+    mk('line', { x1: X(o.floor), x2: X(o.floor), y1: ty - 9, y2: ty + 9, class: 'tk' }, svg);
+    tx(svg, X(o.floor) + 4, ty - 13, `desk-bound day ${fmt(o.floor)}`, 'lb i', 'start');
+  }
+  if (o.move) {
+    mk('path', { d: `M${X(o.assumed)},${ty + 13}V${ty + 18}H${X(o.move)}M${X(o.move) + 5},${ty + 14}L${X(o.move)},${ty + 18}L${X(o.move) + 5},${ty + 22}`, class: 'mv' }, svg);
+    tx(svg, X(o.assumed) + 6, ty + 33, `moves 150 to ${fmt(o.move)}`, 'lb', 'start').setAttribute('fill', 'var(--gold)');
+  }
+  mk('circle', { cx: X(o.measured), cy: ty, r: 6, class: 'ms' }, svg);
+  // under its dot, kept inside the card: centred when there is room, else from the left
+  const lx = X(o.measured) - 50 < 0 ? Math.max(0, X(o.measured) - 8) : X(o.measured);
+  tx(svg, lx, o.move ? ty + 33 : ty + 26, `measured ${fmt(o.measured)}`, 'lb g', lx === X(o.measured) ? 'middle' : 'start');
+}
+
+const ICON = {
+  scale: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 10a4.6 4.6 0 018 0"/><path d="M12 10.2l1.7-2.1"/></svg>',
+  back: '<svg viewBox="0 0 13 20"><path d="M10 2.5L3 10l7 7.5"/></svg>',
+  tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  cross: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+};
+const DOCK = (on) => `<nav class="dock" aria-hidden="true">${[
+  ['Home', '<path d="M4 11l8-7 8 7v8.5a.5.5 0 01-.5.5H15v-6H9v6H4.5a.5.5 0 01-.5-.5z"/>'],
+  ['Nova', '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5v3"/>'],
+  ['Train', '<path d="M6 9v6M18 9v6M3.5 10.5v3M20.5 10.5v3M6 12h12"/>'],
+  ['Fuel', '<path d="M8 3.5v7M5.5 3.5v4.5a2.5 2.5 0 005 0V3.5M8 10.5v10M16.5 3.5c-2 1.5-2.5 4.5-2.5 7h2.5v10"/>'],
+  ['More', '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>'],
+].map(([n, p]) => `<span${n === on ? ' class="on"' : ''}><svg viewBox="0 0 24 24">${p}</svg>${n}</span>`).join('')}</nav><div class="orb"></div>`;
+const CHIPS = '<span class="live">LIVE</span><span class="chip n">3</span><span class="chip ask">✦ Ask</span><span class="chip gear" aria-hidden="true">⚙</span>';
+const SB = (t) => `<div class="sb"><span>${t}</span><span></span></div>`;
+const BAR = (t) => `<div class="bar"><span class="t">${t}</span>${CHIPS}</div>`;
+const BACK = `<div class="bar"><span class="back">${ICON.back}Fuel</span>${CHIPS}</div>`;
+const TTL = (sub) => `<div class="ttl"><h3>Check-in</h3><p>${sub}</p></div>`;
+const MACROS = (rows) => `<div class="m3">${rows.map(([n, v, ch, h, c]) => `<div style="--h:var(--${h})"><span>${n}</span><b>${v}</b><em${c ? ' class="ch"' : ''}>${ch}</em></div>`).join('')}</div>`;
+
+document.getElementById('p1').innerHTML = `${SB('7:12')}${BAR('Good morning')}<div class="screen">
+  <article class="glass card" id="ci" style="--h:var(--good)">
+    <div class="hd"><span class="bd">${ICON.scale}</span><b>Check-in</b><span class="m">Mon 7 Dec</span></div>
+    <div class="guide"><div><p><b>New.</b> Every Monday, Nova lays the last four weeks of your weigh-ins over what you logged, and tells you whether your calories should move.</p></div></div>
+    <p class="news">On pace. Keep 2,210 a day.</p>
+    <svg class="wc mini" data-c="home" aria-label="Seven weigh-ins from 9 Nov to 6 Dec, the fitted line inside the planned pace"></svg>
+    <p class="cap">−0.42 kg a week · plan −0.45</p>
+    <div class="ft"><a href="#p2">See the check-in ›</a><button class="pill" id="got">Got it</button></div>
+  </article>
+  <article class="glass card peek" aria-hidden="true"><div class="hd"><span class="bd" style="--h:#8f7bff"><svg viewBox="0 0 24 24"><path d="M12 4.5a2 2 0 110 4 2 2 0 010-4zM6.5 10.5h11M12 8.5v6M12 14.5l-3 5M12 14.5l3 5"/></svg></span><b>Body</b></div></article>
+</div>${DOCK('Home')}`;
+
+document.getElementById('p2').innerHTML = `${SB('7:13')}${BACK}<div class="screen">
+  ${TTL('Monday 7 Dec · 9 Nov to 7 Dec')}
+  <article class="glass card">
+    <p class="news big">On pace. Keep 2,210 a day.</p>
+    <p class="rs">You lost <b>0.42 kg</b> a week eating <b>2,232</b> a day. That puts your real burn at about <b>2,690</b>, within 100 of the 2,710 your numbers already assume. Nothing to approve.</p>
+    <div class="fig"><b>−0.42</b><span>kg a week</span><em>plan −0.45</em></div>
+    <svg class="wc" data-c="dec7" aria-label="Weigh-ins from 15 Oct to 11 Dec. The fitted line from 9 Nov to 6 Dec sits inside the fan of the planned pace. Under it, the daily target as steps, 2,210 since 12 Nov."></svg>
+    <div class="bub" id="water"><b>16 Nov · up 1.0 kg in four days</b><p>A real kilo needs about 7,700 kcal over your burn. From 12 to 15 Nov you ate about 470 under it, so this was water and food in transit (14 Nov was 3,287). Two days later you weighed 82.5.</p></div>
+  </article>
+</div>${DOCK('Fuel')}`;
+
+document.getElementById('p3').innerHTML = `${SB('7:14')}${BACK}<div class="screen">
+  <h4 class="sh">What it read</h4>
+  <article class="glass card">
+    <div class="er"><div class="eh"><b>Weigh-ins</b><span>7 · it needs 4</span></div><div class="wd" aria-label="7 weigh-ins; the line marks the 4 it needs">${'<i></i>'.repeat(4)}<span class="nd"></span>${'<i></i>'.repeat(3)}</div></div>
+    <div class="er"><div class="eh"><b>Food log</b><span>22 of 27 days count</span></div>
+      <div class="strip" id="strip">${LOG7.map(([d, k, t, f]) => `<i class="${f ? '' : 'gap'}" style="--v:${Math.min(k / t, 1.5) / 1.5}" title="${d}: ${fmt(k)}"></i>`).join('')}</div>
+      <div class="sx"><span>10 Nov</span><span>the dashes are each day's target</span><span>6 Dec</span></div>
+      <p class="en">2,232 a day on the days that count, on target. The five hollow days had under half the day's target logged, so they are left out.</p></div>
+    <div class="er"><div class="eh"><b>Your burn</b><span>2,689 a day</span></div><svg class="bl" data-b="dec7" aria-label="Measured burn 2,689, inside the band around the 2,710 your numbers assume"></svg><p class="en">Inside the band, so nothing moves.</p></div>
+    <div class="er"><div class="eh"><b>Moving</b><span>moderate, kept</span></div><p class="en">753 kcal a day of active energy in Apple Health and 5 sessions a week both read as moderate.</p></div>
+    <div class="er"><div class="eh"><b>Last two weeks</b><span>−0.61 kg a week</span></div><p class="en">Faster than the four-week line, so earned calories are not getting in the way.</p></div>
+  </article>
+  <h4 class="sh">Next week</h4>
+  <article class="glass card">
+    <div class="kc"><span>Calories a day</span><b>2,210</b><em>same</em></div>
+    ${MACROS([['Protein', '166 g', 'same', 'pro'], ['Carbs', '238 g', 'same', 'carb'], ['Fat', '66 g', 'same', 'fat']])}
+    <p class="en">Nothing changes, so there is nothing to approve.</p>
+  </article>
+  <details class="glass card how"><summary>How this was worked out</summary><ul>
+    <li>Burn = what you ate − (kg a week × 7,700 ÷ 7). 7,700 kcal is the energy in a kilogram of body mass.</li>
+    <li>A day counts when at least 1,000 kcal and half that day's target are logged.</li>
+    <li>The line is a straight fit through every weigh-in in the 28 days, so one heavy morning does not decide the week.</li>
+    <li>Within 100 kcal of what your numbers assume, nothing changes. Otherwise it moves 150 at most a week.</li>
+    <li>Body fat stays your 16–19% estimate until Apple Health has a reading.</li>
+  </ul></details>
+  <h4 class="sh">Earlier check-ins</h4>
+  <article class="glass card"><ol class="tl">
+    <li><i></i><div><b>Mon 7 Dec</b><p>On pace. Keep 2,210.</p><span>This week</span></div></li>
+    <li class="old"><i></i><div><b>Mon 30 Nov</b><p>Slower than planned. Eat 150 less.</p><span>Out of date: the 7 Dec check-in found your numbers fit, so this one retired and nothing changed. <button>Undo</button></span></div></li>
+    <li class="no"><i></i><div><b>Mon 16 Nov</b><p>Your burn is higher than assumed. Eat 100 more.</p><span>You said no.</span></div></li>
+  </ol></article>
+  <p class="fn">Weeks that changed nothing were not kept before now. From the build on, every Monday is. Next check-in: Monday 14 Dec.</p>
+</div>${DOCK('Fuel')}`;
+
+document.getElementById('p4').innerHTML = `${SB('7:13')}${BACK}<div class="screen">
+  ${TTL('Monday 30 Nov · 26 Oct to 30 Nov')}
+  <article class="glass card">
+    <span class="st wait" id="st4">Waiting on you</span>
+    <p class="news big">Slower than planned. Eat 150 less.</p>
+    <p class="rs">You lost <b>0.18 kg</b> a week eating <b>2,268</b> a day, 101 over target. That puts your real burn at about <b>2,470</b>, under the 2,710 your numbers assume. A check-in moves 150 at most, so one odd month can't swing it.</p>
+  </article>
+  <article class="glass card mac" id="mac4">
+    <div class="kc"><span>Calories a day, if you say yes</span><b>2,060</b><em>−150 from 2,210</em></div>
+    ${MACROS([['Protein', '166 g', 'same', 'pro'], ['Carbs', '201 g', '−37 g', 'carb', 1], ['Fat', '66 g', 'same', 'fat']])}
+    <div class="act"><button class="yes" id="yes4" aria-label="Yes, eat 150 less">${ICON.tick}</button><button class="no" id="no4" aria-label="No, keep 2,210">${ICON.cross}</button><button class="talk">Talk it over</button></div>
+    <div class="done"><span class="tick" id="tk4">${ICON.tick}</span><span id="dn4">Yours from today</span><button class="undo" id="undo4">Undo</button></div>
+  </article>
+  <article class="glass card">
+    <div class="fig" style="margin-top:0"><b>−0.18</b><span>kg a week</span><em>plan −0.45</em></div>
+    <svg class="wc" data-c="nov30" aria-label="Weigh-ins from 26 Oct to 26 Nov. The fitted line ends above the fan of the planned pace. The target steps down from 2,210 to 2,060 if you say yes."></svg>
+    <svg class="bl" data-b="nov30" aria-label="Measured burn 2,470, below the band around 2,710; the assumption moves 150 to 2,560"></svg>
+  </article>
+</div>${DOCK('Fuel')}`;
+
+document.getElementById('p5').innerHTML = `${SB('7:13')}${BACK}<div class="screen">
+  ${TTL('Monday 2 Nov · 25 Sep to 2 Nov, replayed')}
+  <article class="glass card">
+    <p class="news big">The scale and your log disagree. Your numbers stay.</p>
+    <p class="rs">The scale says you gained <b>0.4 kg</b> a week eating <b>2,594</b> a day. That would mean you burn about <b>2,160</b> a day, less than even a desk-bound day burns. So part of it is water, or food that didn't make the log, and the check-in won't move your numbers on it.</p>
+    <div class="fig"><b>+0.40</b><span>kg a week</span><em>26 of 27 days logged</em></div>
+    <svg class="wc" data-c="nov2" aria-label="Five weigh-ins from 25 Sep to 26 Oct, the fitted line rising"></svg>
+    <svg class="bl" data-b="nov2" aria-label="Measured burn 2,156, below the 2,214 a desk-bound day burns"></svg>
+    <p class="do">Weigh in on three mornings this week, so next Monday has a clearer line.</p>
+  </article>
+</div>${DOCK('Fuel')}`;
+
+const ro = new ResizeObserver((es) => es.forEach((e) => (e.target.dataset.c ? drawW : drawB)(e.target)));
+document.querySelectorAll('svg[data-c],svg[data-b]').forEach((s) => ro.observe(s));
+
+// Monday morning: the dots land, the line draws through them, the fan opens
+// under it, the target steps follow, and the verdict settles last
+function arrive(svg) {
+  if (RM.matches) return;
+  const dots = [...svg.querySelectorAll('.dot')];
+  dots.forEach((d, i) => d.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: i * 40, easing: BOUNCY, fill: 'backwards' }));
+  const t0 = dots.length * 40 + 140;
+  const fit = svg.querySelector('.fit');
+  if (fit) { const n = fit.getTotalLength(); fit.animate([{ strokeDasharray: n, strokeDashoffset: n }, { strokeDasharray: n, strokeDashoffset: 0 }], { duration: 760, delay: t0, easing: SPRING, fill: 'backwards' }); }
+  svg.querySelectorAll('.fan,.aim,.win').forEach((f) => f.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: t0 + 160, easing: 'ease-out', fill: 'backwards' }));
+  svg.querySelectorAll('.step,.stepfill,.lb,.tg,.ring,.lead').forEach((f) => f.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: t0 + 420, easing: 'ease-out', fill: 'backwards' }));
+  const news = svg.closest('.card').querySelector('.news');
+  news.animate([{ opacity: 0, transform: 'translateY(6px)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 620, delay: t0 + 640, easing: SPRING, fill: 'backwards' });
+  const bub = svg.parentNode.querySelector('.bub');
+  if (bub && !bub.hidden) bub.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: t0 + 900, easing: SPRING, fill: 'backwards' });
+}
+const playMonday = () => {
+  document.querySelector('#p2 .screen').scrollTo({ top: 0 });
+  requestAnimationFrame(() => document.querySelectorAll('svg[data-c="home"],svg[data-c="dec7"]').forEach(arrive));
+};
+document.getElementById('play').addEventListener('click', playMonday);
+requestAnimationFrame(() => requestAnimationFrame(playMonday));
+
+// the 16 Nov dot folds its note
+document.getElementById('p2').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-mark]')) return;
+  const b = document.getElementById('water'); b.hidden = !b.hidden;
+});
+
+// the guide explains itself once
+document.getElementById('got').addEventListener('click', () => document.getElementById('ci').classList.add('seen'));
+
+// his answer on 30 Nov: the tick lands, the status turns, the target line commits
+const mac = document.getElementById('mac4'), st = document.getElementById('st4');
+const setLine = (on) => {
+  const svg = document.querySelector('svg[data-c="nov30"]');
+  const solid = svg.querySelector('.propset'), dash = svg.querySelector('.prop');
+  if (RM.matches) { solid.setAttribute('stroke-dashoffset', on ? 0 : 1); return; }
+  solid.animate([{ strokeDashoffset: on ? 1 : 0 }, { strokeDashoffset: on ? 0 : 1 }], { duration: 640, easing: SPRING, fill: 'forwards' });
+  dash.style.opacity = on ? 0 : 1;
+};
+const answer = (v) => {
+  mac.classList.remove('set', 'nope');
+  if (v) mac.classList.add(v);
+  st.className = `st ${v === 'set' ? 'set' : v === 'nope' ? 'nope' : 'wait'}`;
+  st.textContent = v === 'set' ? 'Yours from today' : v === 'nope' ? 'You said no' : 'Waiting on you';
+  document.getElementById('dn4').textContent = v === 'set' ? 'Yours from today: 2,060 a day' : 'Kept at 2,210 a day';
+  document.getElementById('tk4').innerHTML = v === 'nope' ? ICON.cross : ICON.tick;
+  if (v && !RM.matches) {
+    const p = document.querySelector('#tk4 path');
+    if (p) p.animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], { duration: 320, delay: 80, easing: 'ease-out', fill: 'backwards' });
+    document.getElementById('tk4').animate([{ transform: 'scale(.85)' }, { transform: 'none' }], { duration: 520, easing: BOUNCY });
+  }
+  setLine(v === 'set');
+  if (v === 'nope') { const svg = document.querySelector('svg[data-c="nov30"]'); svg.querySelector('.prop').style.opacity = .25; }
+};
+document.getElementById('yes4').addEventListener('click', () => answer('set'));
+document.getElementById('no4').addEventListener('click', () => answer('nope'));
+document.getElementById('undo4').addEventListener('click', () => answer(null));
+}
+</script>
+</body>
+</html>
