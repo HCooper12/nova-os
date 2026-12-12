@@ -207,8 +207,10 @@ function validateSessionInput(body) {
         if (rpe >= 1 && rpe <= 10) set.rpe = Math.round(rpe * 2) / 2;
         // RIR (reps in reserve, 0–6) — the other half of the effort language;
         // some lifters think in RIR, and autoregulated prescriptions use it
+        // an empty box is no answer: Number('') is 0, and 0 means "none
+        // left", which the progression reads as a set taken to failure
         const rir = Number(s.rir);
-        if (s.rir != null && rir >= 0 && rir <= 6) set.rir = Math.round(rir * 2) / 2;
+        if (s.rir != null && String(s.rir).trim() !== '' && rir >= 0 && rir <= 6) set.rir = Math.round(rir * 2) / 2;
         // set type: warm-ups are excluded from volume counting and PRs
         if (['warmup', 'working', 'backoff', 'drop'].includes(s.setType)) set.setType = s.setType;
         // pain flag — a set that HURT is safety-critical coaching data

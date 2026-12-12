@@ -237,3 +237,16 @@ test('a make-up session keeps sourceRoutineId and sourceRoutineName; blanks are 
   });
   assert.equal('sourceRoutineId' in s2, false);
 });
+
+test('an empty reps-left box is absent, never "no reps left"; a real 0 stays 0', async () => {
+  const session = await completeSession(vault, {
+    routineId: 'legs-rir', routineName: 'Legs',
+    exercises: [{ exerciseId: 'adductor-machine', name: 'Adductor Machine', sets: [
+      { weight: 75, reps: 12, rir: '', done: true },
+      { weight: 75, reps: 12, rir: '  ', done: true },
+      { weight: 75, reps: 12, rir: 0, done: true },
+      { weight: 75, reps: 12, rir: '1.5', done: true },
+    ] }],
+  });
+  assert.deepEqual(session.exercises[0].sets.map((s) => s.rir), [undefined, undefined, 0, 1.5]);
+});
