@@ -226,6 +226,27 @@ joined by a dotted line.
 - **Skip Arrow's "Gold" badge** unless the Study lane can cite the paper
   behind it on the badge.
 
+**Drawn 13 Dec as mockup 139** (`design/mockups/139-the-exercise-page.html`,
+private artifact https://claude.ai/artifact/XXzzmmFP9nJmSXyJ2zA3Uj), not yet
+his call. What drawing it established, on a copy of his data:
+- The live-row cue is **already built** (the Form line, `CueLine` in
+  `SessionSummary.jsx`, since 16 Oct). That bullet is done.
+- All 44 lifts in his 16 routines have four research cues. After the 13 Dec
+  motion fix, 38 have a moving figure; 6 stand still (adductor machine,
+  three stretches, cat-cow, reverse tabletop) and would show the steps unlit.
+- The cues do not always split into phases: some hold all the way through
+  ("Keep ribs down"). So each cue needs a stored phase (set-up, lowering,
+  press, throughout), written with the cue and checked by code. A word rule
+  fails on his own cues: "pinned back and down" reads as lowering.
+- The mistakes in the mockup come from the form check's own family list
+  (`RUBRICS` in `server/lib/formCheck.js`), not a new research run, so the
+  page and the form check share one list. That is a change from the
+  proposal above, and it is part of what he approves.
+- One wording to settle before a build: the bench list's fault "straight up
+  and forward" sits beside his incline cue "Press straight up". The mockup
+  words it "drifts forward"; Coach should confirm the J for incline.
+- He has never sent film, so no form-check verdict is drawn.
+
 ### 6. Next session's numbers, shown ahead (S)
 
 **What Arrow does:** "Push day Friday. You topped out at 150 × 12, so

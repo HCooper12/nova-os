@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The exercise page: cues on the movement</title>
+<meta name="claude:search" content="Phone mockups of a training app's exercise page for the incline barbell bench press: the lift's four researched cues become numbered steps joined by a line, two to set up before the first rep and two for every rep that light in the chest's coral in time with a small animated figure pressing and lowering, then a list of common mistakes each joined by a dotted line to its fix, taken from the app's own form check list for the bench. Dark sheet over a dimmed Train page, three iPhone frames.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  139 · THE EXERCISE PAGE: CUES ON THE MOVEMENT, MISTAKES WITH THEIR FIX
+  From the Arrow study (design/ARROW-STUDY.md, take-away 5). Not yet his call:
+  drawn 13 Dec 2026 for him to approve or turn down.
+
+  REAL (a scratch copy of his data, Saturday 12 Dec 2026 08:05, nothing written)
+    The sheet: Nova's own exercise card (src/VoicePanels.jsx) for Incline
+      Barbell Bench Press, the first lift of his Push B. Every value below the
+      new sections was read off the running app in WebKit: sizes, colours,
+      the chips, the e1RM line ("same as the prior block", fixed 13 Dec).
+    The figure: the app's own markup and motion, copied from the page
+      (BodyMap, pattern press-horizontal, 2.6 s each way).
+    The four steps: his library's research cues for this lift, word for word
+      (Coach's research, 10 Oct 2026, Sonnet, source ncbi.nlm.nih.gov).
+    The six mistakes: the form check's own list for the bench family
+      (server/lib/formCheck.js RUBRICS, key "bench"), each question split into
+      the fault and the fix it already names. Nothing added.
+    Ways to change it: unchanged, as the app shows it today.
+  NEW (drawn here, nothing built)
+    Steps numbered and joined by one line; "Before the first rep" and "Every
+      rep"; the two rep steps light in time with the figure (Press while it
+      presses, Lowering while it lowers). Common mistakes, each fault joined
+      to its fix by a dotted line, above Ways to change it.
+  Phone: 390 x 844, his iPhone 14, Summary style, Command theme. Phones 1 and
+  2 are the same page half a rep apart. Motion off under reduced motion: the
+  figure stands still and no step lights.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#e8ecf6; --ink2:rgba(232,236,246,.76); --ink3:rgba(232,236,246,.52); --ink4:rgba(232,236,246,.34);
+  --sep:rgba(232,236,246,.14);
+  --cy:#59e6ff; --good:#5fe8a8; --gold:#e0b26a;
+  --chest:#ff8a7a;
+  /* the app's own tokens the copied figure reads */
+  --nv-m-chest:#ff8a7a; --nv-m-shoulders:#ffc46b; --nv-m-triceps:#b48cff;
+  --nv-micro-s:600 11px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif; --nv-micro-track:.03em;
+  --ui:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  --disp:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif;
+  --serif:ui-serif,'New York','Iowan Old Style',Georgia,serif;
+  --mono:ui-monospace,'SF Mono','IBM Plex Mono',monospace;
+  --sheet:#06070d;
+  --cardbg:rgb(13,14,20); /* the card's 3% ink over the sheet: masks the step line */
+}
+*{box-sizing:border-box;margin:0;min-width:0}
+html{-webkit-font-smoothing:antialiased}
+body{background:#07081a;color:var(--ink);font:15px/1.4 var(--ui);padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-x:clip}
+svg{display:block}
+
+header.page{max-width:1290px;margin:0 auto 26px}
+header.page h1{font:700 26px/1.2 var(--disp);letter-spacing:-.02em;text-wrap:balance}
+header.page p{color:var(--ink3);margin-top:8px;max-width:76ch;text-wrap:pretty}
+
+.row{display:flex;flex-wrap:wrap;gap:30px 26px;justify-content:center;max-width:2100px;margin:0 auto}
+.col{width:390px;max-width:100%}
+.col h2{font:700 12px var(--ui);letter-spacing:.09em;text-transform:uppercase;color:var(--chest);margin-bottom:4px}
+.col .why{color:var(--ink3);font-size:13px;margin-bottom:12px;min-height:38px;text-wrap:pretty}
+
+/* the phone: his Train page under the sheet */
+.phone{position:relative;overflow:hidden;border-radius:46px;border:1px solid rgba(255,255,255,.1);height:844px;box-shadow:0 40px 80px -40px rgba(0,0,0,.85);
+  background:
+    radial-gradient(70% 45% at 12% 8%,rgba(89,230,255,.30),transparent 60%),
+    radial-gradient(70% 50% at 88% 30%,rgba(143,123,255,.34),transparent 60%),
+    linear-gradient(180deg,#05060c 0%,#080b1c 35%,#0c1230 70%,#0f1535 85%,#12183a 100%)}
+.sb{position:absolute;inset:0 0 auto 0;height:48px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 32px 6px;font:600 16px var(--ui);z-index:5}
+.bar{position:absolute;inset:48px 16px auto;height:40px;display:flex;align-items:center;gap:6px;z-index:2}
+.bar .t{font:600 17px var(--ui);margin-right:auto}
+.live{flex:none;display:flex;align-items:center;gap:5px;font:700 10px var(--ui);letter-spacing:.12em;color:var(--ink2);padding:0 6px}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.chip{flex:none;white-space:nowrap;height:32px;border-radius:16px;padding:0 11px;display:flex;align-items:center;gap:6px;font:600 13px var(--ui);background:rgba(16,20,36,.62);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.chip.n::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.chip.ask{color:var(--cy)} .chip.gear{width:32px;padding:0;justify-content:center;color:var(--ink3)}
+.under{position:absolute;inset:96px 16px auto;z-index:1}
+.under h3{font:700 34px var(--disp);letter-spacing:-.02em}
+.under .ghost{margin-top:14px;height:120px;border-radius:24px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16)}
+
+/* the exercise sheet, as the app draws it (measured 12 Dec in WebKit) */
+.scrim{position:absolute;inset:0;z-index:6;background:rgba(6,7,13,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:101px;z-index:7;background:var(--sheet);border-radius:18px 18px 0 0;display:flex;flex-direction:column}
+.sheet .head{flex:none;height:63px;position:relative}
+.sheet .grab{position:absolute;left:50%;top:27px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(232,236,246,.22)}
+.sheet .close{position:absolute;right:11px;top:7px;height:44px;padding:0 12px;display:flex;align-items:center;font:600 15px var(--ui);letter-spacing:-.15px;color:rgba(232,236,246,.62)}
+.sheet .scroll{flex:1;overflow-y:auto;scrollbar-width:none;padding:0 15px 18px}
+.sheet .scroll::-webkit-scrollbar{display:none}
+.xcard{background:rgba(232,236,246,.03);border:1px solid rgba(232,236,246,.1);border-radius:12px;padding:12px 14px}
+.xt{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin-bottom:10px}
+.xt .nm{font:400 19px/1.15 var(--serif)}
+.xt .grp{flex:none;font:600 11px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--chest);padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--chest) 13%,transparent)}
+.also{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;font:500 11px var(--ui);color:var(--ink3)}
+.also .aw{display:inline-flex;gap:3px;align-items:baseline;font:600 11px var(--ui);padding:1px 6px;border-radius:6px;border:1px dashed color-mix(in srgb,var(--h) 32%,transparent);background:color-mix(in srgb,var(--h) 7%,transparent);color:color-mix(in srgb,var(--h) 87%,#fff)}
+.anat{display:flex;gap:14px;align-items:center;margin-bottom:10px;color:var(--ink)}
+.anat .info{flex:1;min-width:0}
+.equip{font:500 12.5px var(--ui);color:var(--ink3)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:5px;font:600 12.5px var(--ui);color:var(--h)}
+.legend span::before{content:'';width:8px;height:8px;border-radius:2px;background:var(--h)}
+.legend span.sec::before{background:none;box-shadow:inset 0 0 0 1.5px var(--h)}
+.d3{display:inline-flex;align-items:center;height:33px;margin-top:8px;font:600 13.5px var(--ui);color:var(--cy);background:rgba(89,230,255,.14);border-radius:999px;padding:0 13px}
+.e1{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.e1 b{font:600 22px var(--mono);color:var(--cy)} .e1 b small{font:600 11px var(--mono);color:rgba(232,236,246,.45)}
+.e1 span{font:600 13.5px var(--ui);color:rgba(232,236,246,.55)}
+.link{display:inline-block;font:600 13.5px var(--ui);color:var(--cy);text-decoration:underline;text-underline-offset:2px;margin-top:2px}
+.eyebrow{font:600 12px var(--ui);letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);margin:16px 0 9px}
+.eyebrow.first{margin-top:12px}
+.vars{display:flex;flex-direction:column;gap:8px}
+.var{background:color-mix(in srgb,var(--chest) 6%,transparent);border-radius:10px;padding:7px 10px;border-left:2px solid color-mix(in srgb,var(--chest) 70%,transparent)}
+.var b{display:block;font:600 13px/16.9px var(--ui)}
+.var p{font:500 12.5px/17.5px var(--ui);color:rgba(232,236,246,.62);margin-top:2px}
+.var p+p{font:400 11.5px/16.1px var(--ui);color:var(--ink3);margin-top:3px}
+.prov{font:500 11.5px/1.4 var(--ui);color:var(--ink3);margin-top:8px}
+.prov u{text-underline-offset:2px}
+
+/* NEW · the steps: one path, numbered, the rep steps lit by the figure */
+.steps{position:relative;display:grid;grid-template-columns:22px 1fr;column-gap:12px}
+.steps::before{content:'';position:absolute;left:10.25px;top:30px;bottom:30px;width:1.5px;border-radius:1px;background:rgba(232,236,246,.16)}
+.steps .gl{grid-column:2;font:600 12.5px var(--ui);color:var(--ink3);margin:0 0 7px}
+.steps .gl.rep{margin-top:2px}
+.steps .gl.rep em{font-style:normal;color:var(--ink4);font-weight:500}
+.node{position:relative;z-index:1;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:600 12px var(--ui);font-variant-numeric:tabular-nums;background:var(--cardbg);color:var(--ink2);box-shadow:inset 0 0 0 1.5px rgba(232,236,246,.3)}
+.txt{font:500 14px/1.38 var(--ui);color:var(--ink);padding:1px 0 15px}
+.tag{display:block;font:700 10.5px/1.3 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink4);margin-bottom:1px}
+.st.r .node{color:var(--chest);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--chest) 72%,transparent)}
+@media (prefers-reduced-motion:no-preference){
+  /* the press half lights 4, the lowering half lights 3: the figure's own
+     2.6 s each way, so one period is 5.2 s and both start with it */
+  .st.press .node{animation:nOn 5.2s linear infinite}
+  .st.press .txt{animation:tOn 5.2s linear infinite}
+  .st.press .tag{animation:gOn 5.2s linear infinite}
+  .st.lower .node{animation:nOff 5.2s linear infinite}
+  .st.lower .txt{animation:tOff 5.2s linear infinite}
+  .st.lower .tag{animation:gOff 5.2s linear infinite}
+  .later .st .node,.later .st .txt,.later .st .tag,.later svg g[style*="animation"]{animation-delay:-2.6s!important}
+}
+@keyframes nOn{0%,46%,100%{background:var(--chest);color:#2a0f0b;box-shadow:inset 0 0 0 1.5px var(--chest),0 0 0 4px color-mix(in srgb,var(--chest) 20%,transparent)}50%,96%{background:var(--cardbg);color:var(--chest);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--chest) 72%,transparent),0 0 0 0 transparent}}
+@keyframes nOff{0%,46%,100%{background:var(--cardbg);color:var(--chest);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--chest) 72%,transparent),0 0 0 0 transparent}50%,96%{background:var(--chest);color:#2a0f0b;box-shadow:inset 0 0 0 1.5px var(--chest),0 0 0 4px color-mix(in srgb,var(--chest) 20%,transparent)}}
+@keyframes tOn{0%,46%,100%{color:var(--ink)}50%,96%{color:rgba(232,236,246,.5)}}
+@keyframes tOff{0%,46%,100%{color:rgba(232,236,246,.5)}50%,96%{color:var(--ink)}}
+@keyframes gOn{0%,46%,100%{color:var(--chest)}50%,96%{color:var(--ink4)}}
+@keyframes gOff{0%,46%,100%{color:var(--ink4)}50%,96%{color:var(--chest)}}
+
+/* NEW · each mistake joined to its fix by a dotted line */
+.mist{display:grid;grid-template-columns:22px 1fr;column-gap:12px}
+.mist .g{font:700 13px/19px var(--ui);text-align:center}
+.mist .x{color:var(--ink4)}
+.mist .ok{color:var(--good)}
+.mist .f{font:500 13.5px/19px var(--ui);color:rgba(232,236,246,.62)}
+.mist .fx{font:600 13.5px/19px var(--ui);color:var(--ink);padding-bottom:13px}
+.mist .dl{justify-self:center;height:9px;border-left:1.5px dotted rgba(232,236,246,.34);margin:1px 0}
+.mist .src{grid-column:1/-1;font:500 11.5px/1.4 var(--ui);color:var(--ink3);margin-top:-3px}
+
+.notes{max-width:1290px;margin:36px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 30px}
+.notes div{border-top:1px solid var(--sep);padding-top:12px;color:var(--ink2);font-size:14px;text-wrap:pretty}
+.notes b{display:block;color:var(--ink);font-weight:600;margin-bottom:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:1ms!important}}
+/* nothing lights when nothing moves, so the hint goes too */
+@media (prefers-reduced-motion:reduce){.steps .gl.rep em{display:none}}
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>The exercise page: the cues become steps that light with the figure, and each mistake comes with its fix</h1>
+  <p>Incline Barbell Bench Press, the first lift of your Push B, as its card would open. Everything outside the two new sections is the card as it is today. The steps are your own four cues, word for word; the mistakes are the six points Nova's form check already marks a bench on.</p>
+</header>
+<div class="row">
+  <div class="col"><h2>Open the lift · it presses</h2><p class="why">Set-up first, then the rep. As the figure presses, step 4 lights in the chest's colour.</p><div class="phone" id="p1"></div></div>
+  <div class="col"><h2>Half a rep later · it lowers</h2><p class="why">The same page as it lowers: step 3 lights. The lit step always names what the figure is doing.</p><div class="phone later" id="p2"></div></div>
+  <div class="col"><h2>Scroll down · common mistakes</h2><p class="why">Each mistake is joined to its fix. It's the same list the form check uses to mark your film.</p><div class="phone" id="p3"></div></div>
+</div>
+
+<section class="notes">
+  <div><b>What's real</b>The lift, its chips, the figure (copied from the app, motion and all), the e1RM line and Ways to change it are the card as it is. The four steps are Coach's research cues for this lift (10 Oct 2026), unchanged. The six mistakes are the form check's bench list, each question split into the fault and the fix it already names.</div>
+  <div><b>How the steps would light</b>Each cue keeps a phase with it: set-up, lowering or press, and "throughout" for a cue that holds all the way (Coach's research writes it with the cue; code checks it against the figure's two halves). A word rule can't do this: "pinned back and down" would read as lowering. The steps light from the figure's own clock, so they can't drift apart.</div>
+  <div><b>Measured on your routines</b>All 44 lifts in your 16 routines have four researched cues. 38 have a figure that moves; the other 6 (the adductor machine, three stretches, cat-cow, reverse tabletop) show the same numbered steps with nothing lit. Not every lift's cues split this neatly: some hold all the way through, and those get "throughout", unlit.</div>
+  <div><b>The mistakes, and the form check</b>One list feeds both the page and the form check, so the fix you read is the point you're marked on. The form check has lists for six families (squat, deadlift, bench, press, row, hip machines). A lift outside them gets its general list (tempo, rep-to-rep consistency) until one is written. Its film verdict would name the step. You haven't sent film yet, so no verdict is drawn here.</div>
+  <div><b>One wording to settle first</b>The bench list asks for "a slight J back over the shoulders, or straight up and forward?", and your incline cue says "press straight up". Here the fault reads "drifts forward" so the two agree. Coach should confirm the J for incline before this is built.</div>
+  <div><b>Already there, left alone</b>The live workout row already shows step 1 ("Form · Set the bench at about 30 degrees", tap for the rest), since 16 Oct. Arrow's "Gold" badge isn't taken: nothing here could cite the paper behind it.</div>
+</section>
+
+<script>
+const SB = (t) => `<div class="sb"><span>${t}</span><span></span></div>`;
+const CHIPS = '<span class="live">LIVE</span><span class="chip n">5</span><span class="chip ask">✦ Ask</span><span class="chip gear" aria-hidden="true">⚙</span>';
+const UNDER = `${SB('8:05')}<div class="bar"><span class="t">Train</span>${CHIPS}</div><div class="under"><div class="ghost"></div></div><div class="scrim"></div>`;
+
+// the app's own figure for this lift (BodyMap, press-horizontal), copied from the running page
+const FIG = `<div style="display: flex; gap: 14px; align-items: flex-start;"><style>@media (prefers-reduced-motion:no-preference){@keyframes nvLimb-armL-presshorizontal{from{transform:none}to{transform:rotate(-38deg) translateY(-4px)}}@keyframes nvLimb-armR-presshorizontal{from{transform:none}to{transform:rotate(38deg) translateY(-4px)}}}</style><div style="display: flex; flex-direction: column; align-items: center; gap: 4px;"><svg viewBox="0 0 100 220" height="118" role="img" aria-label="front view, highlighted: chest, front-delts, triceps" style="display: block; overflow: visible;"><g style="transform-origin: 50px 108px; transform-box: view-box;"><path d="M50 7 a11.5 11.5 0 1 1 -0.01 0 Z" fill="currentColor" opacity="0.15"></path><path d="M45 30 h10 v9 h-10 Z" fill="currentColor" opacity="0.15"></path><path d="M50 38 q14 1 19 10 l3 20 q1 22 -3 42 q-19 5 -38 0 q-4 -20 -3 -42 l3 -20 q5 -9 19 -10 Z" fill="currentColor" opacity="0.15"></path><path d="M30 46 Q40 43 48 47 L48 66 Q38 69 31 62 Z" fill="var(--nv-m-chest)" opacity="0.92"></path><path d="M70 46 Q60 43 52 47 L52 66 Q62 69 69 62 Z" fill="var(--nv-m-chest)" opacity="0.92"></path></g><g style="transform-origin: 29px 50px; transform-box: view-box; animation: 2.6s ease-in-out infinite alternate nvLimb-armL-presshorizontal;"><path d="M28 50 q-6 4 -7 13 l-3 22 q-1 8 1 15 l1 20 q0 6 3 9 l6 -1 q1 -5 -1 -10 l-2 -19 q-1 -7 1 -14 l4 -21 q1 -8 -3 -14 Z" fill="currentColor" opacity="0.15"></path><path d="M33 42 Q26 44 24 54 Q30 57 34 49 Z" fill="var(--nv-m-shoulders)" opacity="0.92"></path></g><g style="transform-origin: 71px 50px; transform-box: view-box; animation: 2.6s ease-in-out infinite alternate nvLimb-armR-presshorizontal;"><path d="M72 50 q6 4 7 13 l3 22 q1 8 -1 15 l-1 20 q0 6 -3 9 l-6 -1 q-1 -5 1 -10 l2 -19 q1 -7 -1 -14 l-4 -21 q-1 -8 3 -14 Z" fill="currentColor" opacity="0.15"></path><path d="M33 42 Q26 44 24 54 Q30 57 34 49 Z" fill="var(--nv-m-shoulders)" opacity="0.92" transform="translate(100,0) scale(-1,1)"></path></g><g style="transform-origin: 44px 112px; transform-box: view-box;"><path d="M41 111 q7 2 8 12 l-1 32 q0 8 -2 16 l-2 30 q-1 8 0 14 l-8 1 q-2 -7 -1 -15 l2 -30 q1 -9 0 -17 l-3 -30 q-1 -9 7 -13 Z" fill="currentColor" opacity="0.15"></path></g><g style="transform-origin: 56px 112px; transform-box: view-box;"><path d="M59 111 q-7 2 -8 12 l1 32 q0 8 2 16 l2 30 q1 8 0 14 l8 1 q2 -7 1 -15 l-2 -30 q-1 -9 0 -17 l3 -30 q1 -9 -7 -13 Z" fill="currentColor" opacity="0.15"></path></g></svg><span style="font: var(--nv-micro-s); letter-spacing: var(--nv-micro-track); opacity: 0.4;">FRONT</span></div><div style="display: flex; flex-direction: column; align-items: center; gap: 4px;"><svg viewBox="0 0 100 220" height="118" role="img" aria-label="back view, highlighted: chest, front-delts, triceps" style="display: block; overflow: visible;"><g style="transform-origin: 50px 108px; transform-box: view-box;"><path d="M50 7 a11.5 11.5 0 1 1 -0.01 0 Z" fill="currentColor" opacity="0.15"></path><path d="M45 30 h10 v9 h-10 Z" fill="currentColor" opacity="0.15"></path><path d="M50 38 q14 1 19 10 l3 20 q1 22 -3 42 q-19 5 -38 0 q-4 -20 -3 -42 l3 -20 q5 -9 19 -10 Z" fill="currentColor" opacity="0.15"></path></g><g style="transform-origin: 29px 50px; transform-box: view-box; animation: 2.6s ease-in-out infinite alternate nvLimb-armL-presshorizontal;"><path d="M28 50 q-6 4 -7 13 l-3 22 q-1 8 1 15 l1 20 q0 6 3 9 l6 -1 q1 -5 -1 -10 l-2 -19 q-1 -7 1 -14 l4 -21 q1 -8 -3 -14 Z" fill="currentColor" opacity="0.15"></path><path d="M22 57 Q28 56 28 65 L27 84 Q22 86 20 74 Z" fill="var(--nv-m-triceps)" opacity="0.42"></path></g><g style="transform-origin: 71px 50px; transform-box: view-box; animation: 2.6s ease-in-out infinite alternate nvLimb-armR-presshorizontal;"><path d="M72 50 q6 4 7 13 l3 22 q1 8 -1 15 l-1 20 q0 6 -3 9 l-6 -1 q-1 -5 1 -10 l2 -19 q1 -7 -1 -14 l-4 -21 q-1 -8 3 -14 Z" fill="currentColor" opacity="0.15"></path><path d="M22 57 Q28 56 28 65 L27 84 Q22 86 20 74 Z" fill="var(--nv-m-triceps)" opacity="0.42" transform="translate(100,0) scale(-1,1)"></path></g><g style="transform-origin: 44px 112px; transform-box: view-box;"><path d="M41 111 q7 2 8 12 l-1 32 q0 8 -2 16 l-2 30 q-1 8 0 14 l-8 1 q-2 -7 -1 -15 l2 -30 q1 -9 0 -17 l-3 -30 q-1 -9 7 -13 Z" fill="currentColor" opacity="0.15"></path></g><g style="transform-origin: 56px 112px; transform-box: view-box;"><path d="M59 111 q-7 2 -8 12 l1 32 q0 8 2 16 l2 30 q1 8 0 14 l8 1 q2 -7 1 -15 l-2 -30 q-1 -9 0 -17 l3 -30 q1 -9 -7 -13 Z" fill="currentColor" opacity="0.15"></path></g></svg><span style="font: var(--nv-micro-s); letter-spacing: var(--nv-micro-track); opacity: 0.4;">BACK</span></div></div>`;
+
+// his research cues for this lift, word for word, with the phase each would keep
+const STEPS = [
+  { n: 1, t: 'Set the bench at about 30 degrees' },
+  { n: 2, t: 'Shoulder blades pinned back and down' },
+  { n: 3, t: 'Lower to the upper chest, below the collarbone', phase: 'lower', tag: 'Lowering' },
+  { n: 4, t: 'Press straight up without shrugging', phase: 'press', tag: 'Press' },
+];
+// the form check's bench list (server/lib/formCheck.js), each question split
+// into the fault and the fix it already names
+const MISTAKES = [
+  ['The bar meets a different spot on your chest each rep', 'The same spot, every rep'],
+  ['The bar drifts forward, toward your feet', 'A slight J, back over your shoulders'],
+  ['Elbows flare straight out toward your ears', 'Tucked toward your ribs on the way down'],
+  ['Shoulder blades come loose, or your feet move', 'Blades set and feet planted the whole set'],
+  ['Stopping short, or the bar drifting toward your face', 'Full extension at the top'],
+  ['The bar bounces off your chest', 'Let it rest on your chest, then press'],
+];
+const VARS = [
+  ['Slow lowering', 'Take 3-4 seconds to bring the bar to the upper chest, then press up at normal speed. Use about 10% less load.', 'It keeps tension on the clavicular chest in the stretched position and stops the front delts from taking over through momentum.'],
+  ['Pause on the chest', 'Hold the bar on the upper chest for 1-2 seconds with tension kept, then press. Use about 10-15% less load.', 'It removes the bounce so the upper chest drives the first part of the press.'],
+  ['Angle change', 'Move the bench between 15 and 30 degrees, and avoid going above about 45.', 'Upper-chest EMG peaked at about 30 degrees in the study I found. Steeper angles shift the work to the front delts, so small angle changes are the useful ones.'],
+  ['Closer grip', 'Take your hands in from your usual grip to just outside shoulder width and keep the elbows at about 45 degrees.', 'A narrower grip raised clavicular-chest EMG, along with triceps and front-delt activity. That adds to both his chest and arm goals.'],
+];
+
+const step = (s) => `<span class="node">${s.n}</span><div class="txt">${s.tag ? `<span class="tag">${s.tag}</span>` : ''}${s.t}</div>`;
+const STEPS_HTML = `<div class="eyebrow first">How to do it</div>
+  <div class="steps" role="list">
+    <span></span><div class="gl">Before the first rep</div>
+    ${STEPS.filter((s) => !s.phase).map((s) => `<div class="st" role="listitem" style="display:contents">${step(s)}</div>`).join('')}
+    <span></span><div class="gl rep">Every rep <em>· lights with the figure</em></div>
+    ${STEPS.filter((s) => s.phase).map((s) => `<div class="st r ${s.phase}" role="listitem" style="display:contents">${step(s)}</div>`).join('')}
+  </div>`;
+const MIST_HTML = `<div class="eyebrow">Common mistakes</div>
+  <div class="mist" role="list">
+    ${MISTAKES.map(([f, fx]) => `<span class="g x" aria-hidden="true">✕</span><div class="f" role="listitem">${f}</div><span class="dl" aria-hidden="true"></span><span></span><span class="g ok" aria-hidden="true">✓</span><div class="fx">${fx}</div>`).join('')}
+    <div class="src">The form check's bench list: the six points it marks your film on.</div>
+  </div>`;
+
+const CARD = `<article class="xcard">
+  <div class="xt"><span class="nm">Incline Barbell Bench Press</span><span class="grp">Chest</span>
+    <div class="also">Also works <span class="aw" style="--h:#ffc46b">Front Delts <span>½</span></span><span class="aw" style="--h:#b48cff">Triceps <span>½</span></span></div></div>
+  <div class="anat">${FIG}<div class="info"><div class="equip">Equipment · Barbell</div>
+    <div class="legend"><span style="--h:#ff8a7a">Chest</span><span style="--h:#ffc46b">Front delts</span><span class="sec" style="--h:#b48cff">Triceps</span></div>
+    <span class="d3">◉ Turn it in 3D</span></div></div>
+  <div class="e1"><b>84.5<small> kg e1RM</small></b><span>same as the prior block</span></div>
+  ${STEPS_HTML}
+  ${MIST_HTML}
+  <a class="link">▶ form / technique resource</a>
+  <div class="eyebrow">Ways to change it</div>
+  <div class="vars">${VARS.map(([t, b, w]) => `<div class="var"><b>${t}</b><p>${b}</p><p>${w}</p></div>`).join('')}</div>
+  <p class="prov">From Coach's research (2026-10-10): <u>ncbi.nlm.nih.gov</u></p>
+</article>`;
+
+const SHEET = `<section class="sheet" aria-label="Incline Barbell Bench Press"><div class="head"><span class="grab"></span><span class="close">Close</span></div><div class="scroll">${CARD}</div></section>`;
+for (const id of ['p1', 'p2', 'p3']) document.getElementById(id).innerHTML = UNDER + SHEET;
+// the third phone: scrolled to the mistakes
+requestAnimationFrame(() => { const s = document.querySelector('#p3 .scroll'); const m = s.querySelector('.mist'); s.scrollTop = m.offsetTop - 150; });
+</script>
+</body>
+</html>
