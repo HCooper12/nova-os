@@ -21,11 +21,16 @@ const DAY = 24 * HOUR;
 const FAR_DAYS = 7;
 const LEGS_STALE_DAYS = 14;
 
+// Past two days, days are the calendar's: the row prints the session's date
+// beside this, and 88 hours from Wednesday 06:00 is Saturday, 3 days, though
+// it rounds to 4 (review, 13 Dec).
+const dayNumber = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY; };
+
 export function agoOf(fromIso, now) {
   const ms = Math.max(0, +now - Date.parse(fromIso));
   const hours = ms / HOUR;
-  const days = ms / DAY;
   if (hours < 48) { const n = Math.round(hours); return { n, unit: 'h', text: `${n} h` }; }
+  const days = Math.max(2, dayNumber(localDateISO(now)) - dayNumber(localDateISO(new Date(fromIso))));
   if (days < 42) { const n = Math.round(days); return { n, unit: n === 1 ? 'day' : 'days', text: `${n} ${n === 1 ? 'day' : 'days'}` }; }
   const n = Math.round(days / 7);
   return { n, unit: 'weeks', text: `${n} weeks` };

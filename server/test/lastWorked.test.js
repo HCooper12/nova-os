@@ -35,6 +35,11 @@ test('ago wording is pinned', () => {
   assert.equal(agoOf('2026-10-14T10:00:00+11:00', NOW).text, '8 weeks');
   assert.equal(agoOf('2026-12-10T08:05:00+11:00', NOW).text, '2 days');
   assert.deepEqual(agoOf('2026-11-11T10:00:00+11:00', NOW).unit, 'days');
+  // days are the calendar's, as the date beside them says: a Wednesday 06:00
+  // session read on Saturday at 22:00 is 88 hours old, "4 days" by the clock
+  const satNight = new Date('2026-12-12T22:00:00+11:00');
+  assert.equal(agoOf('2026-12-09T06:00:00+11:00', satNight).text, '3 days');
+  assert.equal(agoOf('2026-12-10T23:30:00+11:00', satNight).text, '47 h', 'under two days still counts hours');
 });
 
 test('each muscle once, newest session wins, in body order', () => {
