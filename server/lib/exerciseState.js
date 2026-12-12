@@ -60,6 +60,23 @@ export async function updateExerciseState(vaultPath, entries) {
   });
 }
 
+// Bring forward only the entries the session files have overtaken: a lift
+// done on a LATER date than its entry records, or a lift with no entry at
+// all. Everything else is left exactly as it is, and nothing is written when
+// nothing is behind. Same-day ties stay put: two sessions of one lift on one
+// day were already ordered by the saves that wrote them.
+// newest: [{ exerciseId, name, date, sets }], the newest session per lift.
+export async function syncExerciseState(vaultPath, newest) {
+  return withWriteLock(async () => {
+    const state = { ...(await getState(vaultPath)) };
+    const behind = newest.filter((e) => e.sets?.length && !(String(state[e.exerciseId]?.lastDate || '') >= e.date));
+    if (!behind.length) return 0;
+    for (const e of behind) state[e.exerciseId] = { name: e.name, lastDate: e.date, lastSets: e.sets };
+    await persist(vaultPath, state);
+    return behind.length;
+  });
+}
+
 // Full replacement — used when history is edited or deleted and "last
 // performed" must be recomputed from what the record actually says now.
 export async function replaceExerciseState(vaultPath, entries) {

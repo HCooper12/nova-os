@@ -581,6 +581,11 @@ async function main() {
     // the one slow context section, fetched while nobody is waiting on it
     import('./lib/askContext.js').then(({ warmBriefCache }) => warmBriefCache(process.env.VAULT_PATH)).catch(() => {});
     import('./lib/vaultRetrieve.js').then(({ warmRetrieval }) => warmRetrieval(process.env.VAULT_PATH)).catch(() => {});
+    // a session saved while its exercise state could not be written
+    // (workoutSessions.js healExerciseState) is brought up to date here
+    import('./lib/workoutSessions.js').then(({ healExerciseState }) => healExerciseState(process.env.VAULT_PATH))
+      .then((n) => { if (n) console.log(`exercise state: brought ${n} lift${n === 1 ? '' : 's'} up to date from the session files`); })
+      .catch((e) => console.log(`exercise state: not checked at boot (${e.message})`));
   });
   // the Mac portal's socket (/api/portal/socket) rides this listener, the
   // one tailscale serve fronts; never the wrist door above, which Funnel may

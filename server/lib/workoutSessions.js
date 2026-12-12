@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import matter from 'gray-matter';
 import { createWriteLock } from './vaultStateFile.js';
 import { backupFile } from './backup.js';
-import { updateExerciseState, replaceExerciseState } from './exerciseState.js';
+import { updateExerciseState, replaceExerciseState, syncExerciseState } from './exerciseState.js';
 
 const SESSIONS_DIR_REL = 'Wiki/Health/Workouts';
 
@@ -154,18 +154,52 @@ export async function deleteSession(vaultPath, sessionId) {
   });
 }
 
-// After an edit/delete, "last performed" per exercise must reflect what the
-// history actually says now — newest session containing each exercise wins.
-async function rebuildExerciseState(vaultPath, sessions) {
+// The newest logged sets per exercise, as the session files say: the newest
+// session containing each exercise wins.
+function newestPerExercise(sessions) {
   const byExercise = new Map();
   for (const s of sortedDesc(sessions)) {
-    for (const e of s.exercises) {
-      if (!byExercise.has(e.exerciseId) && e.sets.length) {
+    for (const e of s.exercises || []) {
+      if (!byExercise.has(e.exerciseId) && e.sets?.length) {
         byExercise.set(e.exerciseId, { exerciseId: e.exerciseId, name: e.name, date: s.date, sets: e.sets });
       }
     }
   }
-  await replaceExerciseState(vaultPath, [...byExercise.values()]);
+  return [...byExercise.values()];
+}
+
+// After an edit/delete, "last performed" per exercise must reflect what the
+// history actually says now.
+async function rebuildExerciseState(vaultPath, sessions) {
+  await replaceExerciseState(vaultPath, newestPerExercise(sessions));
+}
+
+// Exercise State is a cache written AFTER the session file, so the two can
+// part. On 11 Dec 2026 iCloud refused a read between them: Push B was on
+// disk, the state write threw, the save answered 400, and the outbox's retry
+// came back as a replay that never touched the state. Six of his seven lifts
+// kept older numbers, so the next Push B would have been prefilled from 5 Dec
+// and 27 Nov. This brings forward any lift the sessions have overtaken and
+// leaves the rest alone. Returns how many entries it brought forward.
+export async function healExerciseState(vaultPath) {
+  return syncExerciseState(vaultPath, newestPerExercise(await getSessions(vaultPath)));
+}
+
+// After a save whose state write failed: try again while iCloud recovers
+// (its refusals came in bursts of minutes), then leave it to the next save,
+// replay or restart. One retry chain at a time.
+let healTimer = null;
+function healSoon(vaultPath, delays = [15_000, 60_000, 300_000]) {
+  if (healTimer || !delays.length) return;
+  healTimer = setTimeout(async () => {
+    healTimer = null;
+    try {
+      await healExerciseState(vaultPath);
+    } catch {
+      healSoon(vaultPath, delays.slice(1));
+    }
+  }, delays[0]);
+  healTimer.unref?.();
 }
 
 export async function completedCountByRoutine(vaultPath) {
@@ -260,6 +294,8 @@ export async function completeSession(vaultPath, input) {
       const prior = current.find((s) => s.clientKey === clientKey);
       if (prior) {
         const { file, ...session } = prior;
+        // a replay is also the save's second chance to finish its state write
+        await healExerciseState(vaultPath).catch(() => healSoon(vaultPath));
         return { ...session, replayed: true };
       }
     }
@@ -302,7 +338,16 @@ export async function completeSession(vaultPath, input) {
     lastWriteAt = Date.now();
     knownDirMtimeMs = await dirMtime(vaultPath);
 
-    await updateExerciseState(vaultPath, exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, date, sets: e.sets })));
+    // The session file above is the commit: the workout is saved. A failed
+    // state write after it must not answer as though nothing were, or the
+    // route skips the Coach's summary, the PR ping and the debrief, and the
+    // client's retry finds a session that is already there.
+    try {
+      await updateExerciseState(vaultPath, exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, date, sets: e.sets })));
+    } catch (err) {
+      console.log(`[workouts] ${date} ${session.routineName} is saved; its exercise state was not (${err.message}), retrying`);
+      healSoon(vaultPath);
+    }
 
     return session;
   });
