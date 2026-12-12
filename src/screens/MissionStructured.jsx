@@ -793,7 +793,7 @@ export function MissionStructured({ v }) {
             </div>
             <div style={{ marginTop: '9px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {v.landedMoment.items.map((it) => (
-                <Interactive key={it.id} as="div" onClick={it.open} ariaLabel={`Open ${it.title}`}
+                <Interactive key={it.id} as="div" onClick={it.open} aria-label={`Open ${it.title}`}
                   /* 22px rows, each a tap into a filed capture (measured
                      23 Sep). The padding buys the 28pt floor; the negative
                      margin hands the spacing straight back. */

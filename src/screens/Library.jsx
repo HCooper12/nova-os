@@ -102,7 +102,7 @@ function ChipsRow({ v }) {
         <div style={css('flex:0 0 auto;display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--nv-well);border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent)')}>
           {[['grid', '▦', 'Covers'], ['spines', '▥', 'Shelf']].map(([key, glyph, label]) => (
             <Interactive key={key} as="span" onClick={() => v.setLibraryView(key)}
-              ariaLabel={label}
+              aria-label={label}
               base={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px',
                 // 25px tall was under the 28pt floor (measured 23 Sep); this
                 // is the same control at the floor, with the row unchanged

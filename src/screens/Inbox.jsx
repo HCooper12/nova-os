@@ -258,7 +258,7 @@ function InboxClassic({ v }) {
             </div>
             <div style={css('margin-top:8px;display:flex;flex-direction:column;gap:7px')}>
               {v.inboxLanded.recent.map((h) => (
-                <Interactive key={h.id} as="div" onClick={h.open} ariaLabel={`Open ${h.title}`}
+                <Interactive key={h.id} as="div" onClick={h.open} aria-label={`Open ${h.title}`}
                   /* 25px rows, and every one of them is a tap into a filed
                      capture (measured 23 Sep). The padding buys the floor
                      without moving the list: the negative margin gives it

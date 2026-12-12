@@ -189,7 +189,7 @@ export function MissionControl({ v }) {
           </div>
           <div style={css('margin-top:9px;display:flex;flex-direction:column;gap:5px')}>
             {v.landedMoment.items.map((it) => (
-              <Interactive key={it.id} as="div" onClick={it.open} ariaLabel={`Open ${it.title}`}
+              <Interactive key={it.id} as="div" onClick={it.open} aria-label={`Open ${it.title}`}
                 base={css('cursor:pointer;display:flex;align-items:center;gap:10px;min-width:0;min-height:30px;border-radius:8px;padding:5px;margin:0 -5px')}
                 hoverStyle={{ background: 'color-mix(in srgb, var(--nv-ink) 06%, transparent)' }}>
                 <span style={{ flex: 'none', font: `600 11px ${M}`, color: it.status === 'filed' ? 'var(--nv-good)' : it.status === 'error' ? 'var(--nv-warn)' : 'var(--nv-ink60)' }}>
