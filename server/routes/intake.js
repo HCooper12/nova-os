@@ -107,6 +107,16 @@ export function intakeRouter(vaultPath) {
     const { readReviewState } = await import('../lib/fuelReview.js');
     res.json((await readReviewState()).last || null);
   });
+  // THE MONDAY CHECK-IN, DRAWN (mockup 136): the latest week with its
+  // figures, the weigh-ins and targets around it, and the earlier weeks
+  router.get('/fuel/checkin', async (req, res) => {
+    try {
+      const { checkinView } = await import('../lib/fuelReview.js');
+      res.json(await checkinView(vaultPath));
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
   router.post('/intake/review', async (req, res) => {
     try {
       const { runFuelReview } = await import('../lib/fuelReview.js');

@@ -190,13 +190,16 @@ test('Decide later writes nothing, and a waiting briefing is never trimmed or ex
   assert.doesNotMatch(expiry, /briefing/, 'a briefing is not on the expiry list');
 });
 
-test('Discard writes nothing and cannot be reopened: only a Coach card or a pain check reopens', () => {
+test('Discard writes nothing and cannot be reopened: only a Coach card, a pain check or a Monday check-in card reopens', () => {
   const discard = BRIEFING_VERBS.find((v) => v.key === 'discard');
   const app = read('src/App.jsx');
   assert.match(method(app, discard.calls), /api\.inboxDiscard\(conn, id\)/);
   const inbox = read('server/lib/inbox.js');
   assert.match(inbox, /const coachCard = record\.kind === 'coach-program' \|\| COACH_ROUTES\.includes\(record\.decision\?\.route\);/);
-  assert.match(inbox, /if \(!\(coachCard \|\| painCheck\) \|\| !hisAnswer\) throw new Error/);
+  // 13 Dec 2026: a check-in card's Undo puts it back to waiting (mockup 136);
+  // a briefing is none of the three
+  assert.match(inbox, /const checkinCard = record\.source === 'fuel-review';/);
+  assert.match(inbox, /if \(!\(coachCard \|\| painCheck \|\| checkinCard\) \|\| !hisAnswer\) throw new Error/);
 });
 
 test('Ask about it: the stage\'s own microphone, and his words reach Nova with this briefing as their context; nothing is filed', () => {

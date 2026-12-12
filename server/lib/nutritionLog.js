@@ -66,10 +66,13 @@ export async function loadRecentDays(n = 7) {
 // above walks FILES, so with gaps in the log "the last 7" quietly spanned
 // 10+ real days — the exact failure class the health code already guards
 // against (coach.js's window rule).
-export async function loadCalendarDays(n = 7) {
+// `endDate` (an ISO date, optional): the n days ending that day instead of
+// today, for the weekly check-in's replay of a past Monday (fuelReview.js)
+export async function loadCalendarDays(n = 7, { endDate = null } = {}) {
   const days = [];
+  const end = endDate ? new Date(`${endDate}T12:00:00`).getTime() : Date.now();
   for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86_400_000);
+    const d = new Date(end - i * 86_400_000);
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     try {
       days.push({ date, ...JSON.parse(await readFile(path.join(LOG_DIR(), `${date}.json`), 'utf8')) });

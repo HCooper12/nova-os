@@ -787,9 +787,11 @@ export function sleepUnconfirmedLine(days, today) {
 // only the `n` asked for. loadDay below stays RAW on purpose: its callers are
 // writers (the ingest guards, the weigh-in verb's undo) that must see what is
 // on disk, not what the readers are shown.
-export async function loadRecentDays(n = 14) {
+// `upTo` (an ISO date, optional): read as if that day were the newest, so the
+// weekly check-in can replay a Monday already gone (fuelReview.js)
+export async function loadRecentDays(n = 14, { upTo = null } = {}) {
   if (!existsSync(HEALTH_DIR)) return [];
-  const files = (await readdir(HEALTH_DIR)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();
+  const files = (await readdir(HEALTH_DIR)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f) && (!upTo || f.slice(0, 10) <= upTo)).sort().reverse();
   const days = [];
   for (const f of files.slice(0, n + SLEEP_SUSPECT_LOOKBACK_DAYS)) {
     days.push(withNormalizedMetrics(await readJsonRetry(path.join(HEALTH_DIR, f))));

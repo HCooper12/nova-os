@@ -2506,8 +2506,12 @@ export async function reopenRecord(id) {
   const coachCard = record.kind === 'coach-program' || COACH_ROUTES.includes(record.decision?.route);
   // a pain check's "no" (his yes, 15 Nov 2026: a mis-tap must not close it for good)
   const painCheck = record.kind === 'pain-check';
+  // a weekly check-in card (mockup 136): a newer Monday retired it, or he
+  // said yes or no and pressed Undo; either way it waits on him again
+  const checkinCard = record.source === 'fuel-review';
+  const retiredCheckin = checkinCard && record.status === 'discarded' && !!record.retiredBy;
   const hisAnswer = (record.status === 'discarded' && !record.expired && record.reason !== 'retried') || record.status === 'undone';
-  if (!(coachCard || painCheck) || !hisAnswer) throw new Error('only a Coach change or a pain check you turned down or undid can be reopened');
+  if (!(coachCard || painCheck || checkinCard) || !hisAnswer) throw new Error('only a Coach change, a pain check or a check-in card you turned down or undid can be reopened');
   if (record.parentPlanId) throw new Error('its plan has already moved on');
   return updateRecord(id, {
     status: 'pending', reopenedAt: new Date().toISOString(), error: null,
@@ -2515,6 +2519,8 @@ export async function reopenRecord(id) {
     undoData: null, applySummary: null, undoneAt: null, undoSummary: null,
     // a pain check asked again may be read out again, once
     ...(painCheck ? { spokenAt: null } : {}),
+    // kept on purpose: the next check-in newer than this Undo decides again
+    ...(retiredCheckin ? { retiredBy: null, keptAfter: record.retiredBy, discardReason: null } : {}),
   });
 }
 

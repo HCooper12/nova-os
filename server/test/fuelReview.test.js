@@ -104,3 +104,100 @@ test('Apple Health body fat arrives as a fraction and is stored as a percent', a
   assert.equal(normalizeMetric('bodyFatPct', 95), null);
   assert.equal(normalizeMetric('leanBodyMassKg', 69000), 69);
 });
+
+// ---------------------------------------------------- the check-in, drawn --
+// mockup 136 (approved 13 Dec 2026): the figures the page draws, the water
+// note, and a newer Monday retiring an older card with Undo
+
+test('the figures are the very numbers the lines print', () => {
+  const weighIns = [0, 7, 14, 21].map((d) => ({ on: iso(-1, d), kg: 83 - d * 0.05 }));
+  const logs = days((date) => ({ date, kcal: 2400, targetKcal: 2153 }));
+  const health = days((date) => ({ date, activeEnergyKcal: 700 }));
+  const r = reviewNumbers({ intake: intake(), weighIns, logs, health, sessions: 16, today: '2026-10-26' });
+  const f = r.figures;
+  assert.equal(f.verdict, r.verdict);
+  assert.equal(f.food.avgIn, 2400);
+  assert.equal(f.food.counted, 28);
+  assert.equal(f.scale.perWeek, -0.35);
+  assert.ok(r.lines.some((l) => l.includes(`${f.scale.perWeek} kg a week`)));
+  assert.ok(r.lines.some((l) => l.includes(`= ${f.burn.observed.toLocaleString('en-AU')} kcal a day really burned`)));
+  assert.equal(f.burn.assumed, f.burn.formula + f.burn.curAdj);
+  // the fitted line's ends sit on the line through every weigh-in
+  assert.equal(f.scale.fit.from.on, weighIns[0].on);
+  assert.equal(f.scale.fit.to.on, weighIns[3].on);
+  assert.ok(Math.abs((f.scale.fit.to.kg - f.scale.fit.from.kg) - (-1.05)) < 0.01, 'three weeks at -0.35');
+  assert.equal(f.next?.kcal, r.proposal?.plan.targetKcal);
+});
+
+test('not enough says what is short, as numbers too', () => {
+  const r = reviewNumbers({ intake: intake(), weighIns: [{ on: '2026-10-19', kg: 83.2 }], logs: [], health: [], today: '2026-10-26' });
+  assert.deepEqual([r.figures.needs.weighIns, r.figures.needs.needWeighIns, r.figures.needs.logged, r.figures.needs.needLogged], [1, 4, 0, 10]);
+});
+
+test('that jump is water: his 16 Nov, 1.0 kg in four days on 470 under his burn', async () => {
+  const { waterNote } = await import('../lib/fuelReview.js');
+  const weighIns = [{ on: '2026-11-09', kg: 83.8 }, { on: '2026-11-12', kg: 82.8 }, { on: '2026-11-16', kg: 83.8 }, { on: '2026-11-18', kg: 82.5 }];
+  const food = [['2026-11-12', 2817], ['2026-11-13', 2345], ['2026-11-14', 3287], ['2026-11-15', 1838]].map(([date, kcal]) => ({ date, kcal, target: 2210, counted: true }));
+  const w = waterNote({ weighIns, food, burn: 2689 });
+  assert.equal(w.on, '2026-11-16');
+  assert.equal(w.rise, 1);
+  assert.equal(w.days, 4);
+  assert.deepEqual([w.from, w.to], ['2026-11-12', '2026-11-15'], 'the days eaten before the heavier morning');
+  assert.equal(w.ate, 10287);
+  assert.equal(w.balance, -469);
+  assert.deepEqual(w.maxDay, { date: '2026-11-14', kcal: 3287 });
+  assert.deepEqual(w.next, { on: '2026-11-18', kg: 82.5, days: 2 });
+  assert.deepEqual(w.unlogged, []);
+});
+
+test('the water note names unlogged days, and stays quiet for a small rise or a long gap', async () => {
+  const { waterNote } = await import('../lib/fuelReview.js');
+  const food = [{ date: '2026-11-12', kcal: 2817, target: 2210, counted: true }, { date: '2026-11-13', kcal: 400, target: 2210, counted: false }];
+  const w = waterNote({ weighIns: [{ on: '2026-11-12', kg: 82.8 }, { on: '2026-11-15', kg: 84 }], food, burn: 2689 });
+  assert.deepEqual(w.unlogged, ['2026-11-13', '2026-11-14']);
+  assert.equal(waterNote({ weighIns: [{ on: '2026-11-12', kg: 82.8 }, { on: '2026-11-15', kg: 83.7 }], food, burn: 2689 }), null, 'under a kilo');
+  assert.equal(waterNote({ weighIns: [{ on: '2026-11-01', kg: 82.8 }, { on: '2026-11-15', kg: 84.2 }], food, burn: 2689 }), null, 'more than a week apart');
+});
+
+test('a newer Monday that finds the numbers fit retires the older card, and Undo keeps it', async () => {
+  const { retireOutdatedCards } = await import('../lib/fuelReview.js');
+  const { createRecord, getRecord, _resetInboxStore } = await import('../lib/inboxStore.js');
+  const { reopenRecord } = await import('../lib/inbox.js');
+  _resetInboxStore();
+  const card = await createRecord({ id: 'fr30nov1', kind: 'intake', text: 'Weekly review: 2,060 kcal (−150) · 166 g protein', source: 'fuel-review', mode: 'review-all', status: 'pending',
+    decision: { route: 'intake', title: 'Weekly review: 2,060 kcal (−150) · 166 g protein', payload: { facts: {}, plan: { targetKcal: 2060, proteinG: 166 }, body: '' } }, createdAt: '2026-11-29T20:25:31.961Z' });
+  // a week that judged nothing retires nothing
+  assert.deepEqual(await retireOutdatedCards({ runs: [{ on: '2026-12-07', verdict: 'not-enough' }] }), []);
+  assert.equal((await getRecord(card.id)).status, 'pending');
+  const [r] = await retireOutdatedCards({ runs: [{ on: '2026-12-07', verdict: 'checked' }] });
+  assert.equal(r.status, 'discarded');
+  assert.equal(r.retiredBy, '2026-12-07');
+  assert.match(r.discardReason, /7 Dec check-in found your numbers fit/);
+  // Undo puts it back, and the same Monday never retires it again
+  const back = await reopenRecord(card.id);
+  assert.equal(back.status, 'pending');
+  assert.equal(back.keptAfter, '2026-12-07');
+  assert.deepEqual(await retireOutdatedCards({ runs: [{ on: '2026-12-07', verdict: 'checked' }] }), []);
+  // a Monday newer than the Undo decides again
+  const [again] = await retireOutdatedCards({ runs: [{ on: '2026-12-14', verdict: 'checked' }] });
+  assert.equal(again.retiredBy, '2026-12-14');
+});
+
+test('his own no on a check-in card, or a yes he undid, goes back to waiting with Undo', async () => {
+  const { createRecord, updateRecord, getRecord, _resetInboxStore } = await import('../lib/inboxStore.js');
+  const { reopenRecord } = await import('../lib/inbox.js');
+  _resetInboxStore();
+  const base = { kind: 'intake', text: 'Weekly review: 2,060 kcal (−150) · 166 g protein', source: 'fuel-review', mode: 'review-all',
+    decision: { route: 'intake', title: 'Weekly review: 2,060 kcal (−150) · 166 g protein', payload: { facts: {}, plan: { targetKcal: 2060, proteinG: 166 }, body: '' } } };
+  const no = await createRecord({ ...base, id: 'frno1', status: 'discarded', discardedAt: '2026-11-30T21:00:00Z' });
+  const back = await reopenRecord(no.id);
+  assert.equal(back.status, 'pending');
+  assert.equal(back.keptAfter, undefined, 'only a retired card remembers the Monday that retired it');
+  const yes = await createRecord({ ...base, id: 'fryes1', status: 'pending' });
+  await updateRecord(yes.id, { status: 'undone', undoneAt: '2026-11-30T21:05:00Z' });
+  assert.equal((await reopenRecord(yes.id)).status, 'pending');
+  // a card it expired itself is not his answer, so it stays closed
+  const old = await createRecord({ ...base, id: 'frexp1', status: 'discarded', expired: true });
+  await assert.rejects(() => reopenRecord(old.id), /can be reopened/);
+  assert.equal((await getRecord(old.id)).status, 'discarded');
+});
