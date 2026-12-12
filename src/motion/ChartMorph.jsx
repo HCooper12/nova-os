@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { spring, reducedMotion, canAnimate } from './springs.js';
-import { changeFigure } from './chartFigures.js';
+import { changeFigure, chartDay } from './chartFigures.js';
 import './chartMorph.css';
 
 // THE CHART MORPH (15 Oct 2026, his approved motion set, scene 2 of
@@ -30,10 +30,7 @@ const KEY = 'novaos.chartMorph.mode';
 const readMode = () => { try { return localStorage.getItem(KEY) === 'trend' ? 'trend' : 'bars'; } catch { return 'bars'; } };
 const keepMode = (m) => { try { localStorage.setItem(KEY, m); } catch { /* private window: this open still works */ } };
 
-const dayLabel = (iso) => {
-  const d = new Date(`${iso}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? String(iso).slice(5) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
-};
+const dayLabel = chartDay; // shared with the rows under the chart (chartFigures.js)
 const kg = (n) => `${Number(n).toLocaleString('en-AU')} kg`;
 
 // a UI exit: fast out, eased at the end (never ease-in on UI)

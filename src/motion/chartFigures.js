@@ -23,3 +23,12 @@ export function changeFigure(points) {
   const pct = Math.round(((b - a) / a) * 100);
   return { pct, text: pct > 0 ? `+${pct}%` : pct < 0 ? `−${Math.abs(pct)}%` : '0%', from: a, to: b };
 }
+
+// One way to write a chart's day, "11 Dec", for the axis and for the session
+// rows under it on the exercise card, so the two cannot disagree: until 13
+// Dec 2026 the rows printed the ISO tail "12-11", which an Australian reads
+// as 12 November, under an axis that said 11 Dec. Unreadable is nothing.
+export function chartDay(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+}

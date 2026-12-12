@@ -3,7 +3,7 @@
 // a session with no weight moved is left out rather than drawn as a zero.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { volumePoints, changeFigure } from '../../src/motion/chartFigures.js';
+import { volumePoints, changeFigure, chartDay } from '../../src/motion/chartFigures.js';
 
 const S = (weight, reps) => ({ weight, reps, rpe: null });
 
@@ -31,4 +31,12 @@ test('the figure is first to last, rounded, signed as he reads it', () => {
   assert.equal(changeFigure(p(500, 502)).text, '0%');
   assert.equal(changeFigure(p(500)), null);
   assert.equal(changeFigure([]), null);
+});
+
+// 13 Dec 2026: the rows under the chart printed "12-11" (an Australian reads
+// 12 November) under an axis that said "11 Dec". One formatter serves both.
+test('a chart day reads the way the axis writes it, and junk reads as nothing', () => {
+  assert.equal(chartDay('2026-12-11'), '11 Dec');
+  assert.equal(chartDay('2026-11-06'), '6 Nov');
+  for (const v of ['', null, undefined, 'n/a', '2026-13-45']) assert.equal(chartDay(v), '', String(v));
 });

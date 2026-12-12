@@ -7,7 +7,7 @@ import { muscleVar } from './muscleHue.js';
 import { AlsoWorks } from './AlsoWorks.jsx';
 import { StageCard } from './StageCard.jsx';
 import { ChartMorph } from './motion/ChartMorph.jsx';
-import { volumePoints } from './motion/chartFigures.js';
+import { volumePoints, chartDay } from './motion/chartFigures.js';
 import { e1rmChange } from './e1rmChange.js';
 
 const M = "var(--nv-font-mono)";
@@ -59,7 +59,7 @@ function LoadRail({ recent, group }) {
   if (!rows.length) {
     return (recent || []).map((r) => (
       <div key={r.date + r.sets} style={css(`display:flex;gap:10px;padding:3px 0;font:var(--nv-micro-l);color:${dim(78)}`)}>
-        <span style={css(`flex:none;color:${dim(45)}`)}>{r.date.slice(5)}</span>
+        <span style={css(`flex:none;color:${dim(45)}`)}>{chartDay(r.date)}</span>
         <span style={css('flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap')}>{r.sets}</span>
       </div>
     ));
@@ -87,7 +87,7 @@ function LoadRail({ recent, group }) {
             style={{ display: 'flex', alignItems: 'center', gap: '11px', padding: '6px 8px', borderRadius: '10px',
               background: isBest ? `color-mix(in srgb, ${hue} 09%, transparent)` : 'transparent',
               boxShadow: isBest ? `inset 0 0 0 1px color-mix(in srgb, ${hue} 32%, transparent)` : 'none' }}>
-            <span style={css(`flex:none;width:38px;font:var(--nv-micro-s);letter-spacing:var(--nv-micro-track);color:${dim(42)};font-variant-numeric:tabular-nums`)}>{r.date.slice(5)}</span>
+            <span style={css(`flex:none;width:44px;white-space:nowrap;font:var(--nv-micro-s);letter-spacing:var(--nv-micro-track);color:${dim(42)};font-variant-numeric:tabular-nums`)}>{chartDay(r.date)}</span>
             <span style={{ flex: 'none', display: 'flex', alignItems: 'baseline', gap: '3px', minWidth: '62px' }}>
               <span style={{ font: `400 20px var(--nv-font-serif)`, lineHeight: 1, color: isBest ? hue : 'var(--nv-ink)', fontVariantNumeric: 'tabular-nums' }}>{r.topWeight}</span>
               <span style={css(`font:var(--nv-micro-s);letter-spacing:var(--nv-micro-track);color:${dim(40)}`)}>kg</span>
