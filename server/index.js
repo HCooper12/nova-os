@@ -476,6 +476,10 @@ async function main() {
   // configured connection off at the morning systems check (tier next)
   import('./lib/alerts.js').then(({ startAlertsScheduler }) => startAlertsScheduler())
     .catch((e) => console.error('alerts scheduler failed to start:', e.message));
+  // awake, noted (12 Dec 2026): a line every five minutes with power and lid,
+  // so the always-on recount can tell asleep from idle (lib/awakeLog.js)
+  import('./lib/awakeLog.js').then(({ startAwakeLog }) => startAwakeLog())
+    .catch((e) => console.error('awake log failed to start:', e.message));
   startDailyReviewScheduler(process.env.VAULT_PATH);
   // his Journal backed up to Notion, both ways (mockup 95)
   import('./lib/notionJournal.js').then(({ startNotionJournalScheduler }) => startNotionJournalScheduler(process.env.VAULT_PATH)).catch(() => {});
