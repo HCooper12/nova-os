@@ -34,6 +34,7 @@ import soundfile as sf  # noqa: E402
 from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
 from mlx_audio.tts.models.kokoro.pipeline import KokoroPipeline  # noqa: E402
 from mlx_audio.tts.utils import load_model  # noqa: E402
+from chunkjoin import join_chunks  # noqa: E402 — beside this file; a script's own folder is on its path
 
 REPO = "prince-canuma/Kokoro-82M"
 PORT = int(os.environ.get("NOVA_TTS_PORT", "4175"))
@@ -90,9 +91,8 @@ def synth(text, voice, speed):
             chunks.append(np.array(audio) if not isinstance(audio, np.ndarray) else audio)
     finally:
         mx.clear_cache()  # this sentence's GPU buffers go back to the Mac (see MEMORY above)
-    if not chunks:
-        raise ValueError("no audio produced")
-    wav = np.concatenate(chunks) if len(chunks) > 1 else chunks[0]
+    # one flat track, whatever the chunks' lengths (chunkjoin.py says why)
+    wav = join_chunks(chunks)
     buf = io.BytesIO()
     sf.write(buf, np.ravel(wav), SAMPLE_RATE, format="WAV")
     return buf.getvalue()
