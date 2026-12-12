@@ -15,7 +15,7 @@ test('yes writes the store and files a record with undoData', async () => {
   assert.equal(rec.kind, 'muscle-parts');
   assert.equal(rec.status, 'filed');
   assert.equal(rec.text, 'Chest reads in two parts');
-  assert.deepEqual(rec.undoData, { kind: 'muscle-parts', muscle: 'Chest', before: null });
+  assert.deepEqual(rec.undoData, { kind: 'muscle-parts', muscle: 'Chest', before: null, recordId: rec.id });
   const s = await partsState();
   assert.equal(s.Chest.answer, 'yes');
   assert.equal(s.Chest.recordId, rec.id);
@@ -70,4 +70,18 @@ test('the route: a muscle or answer the store does not take is a 400 and writes 
     await undoFiling('/nonexistent', out.record.undoData);
     assert.deepEqual(await partsState(), before);
   } finally { server.close(); }
+});
+
+test('undoing an older answer while a newer one stands is refused and changes nothing', async () => {
+  const start = (await partsState()).Chest; // what the earlier tests left standing
+  const a = await answerParts('/nonexistent', { muscle: 'Chest', answer: 'yes' });
+  const b = await answerParts('/nonexistent', { muscle: 'Chest', answer: 'no' });
+  // the old undo put back what stood before the yes, and wiped his newer no
+  await assert.rejects(undoFiling('/nonexistent', a.undoData), /newer answer/);
+  assert.equal((await partsState()).Chest.recordId, b.id);
+  // newest first still unwinds the whole way
+  await undoFiling('/nonexistent', b.undoData);
+  assert.equal((await partsState()).Chest.recordId, a.id);
+  await undoFiling('/nonexistent', a.undoData);
+  assert.deepEqual((await partsState()).Chest, start);
 });
