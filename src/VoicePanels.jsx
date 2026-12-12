@@ -8,6 +8,7 @@ import { AlsoWorks } from './AlsoWorks.jsx';
 import { StageCard } from './StageCard.jsx';
 import { ChartMorph } from './motion/ChartMorph.jsx';
 import { volumePoints } from './motion/chartFigures.js';
+import { e1rmChange } from './e1rmChange.js';
 
 const M = "var(--nv-font-mono)";
 // the UI face — for prose inside a panel, where mono is a label voice
@@ -236,9 +237,10 @@ function Exercise({ d }) {
       {d.e1rm && (
         <div style={css(`display:flex;align-items:baseline;gap:10px;margin-bottom:8px`)}>
           <span style={css(`font:600 22px ${M};color:var(--nv-cy)`)}>{d.e1rm.value}<span style={css(`font-size:11px;color:${dim(45)}`)}> kg e1RM</span></span>
-          {d.e1rm.delta != null && (
-            <span style={css(`font:var(--nv-micro-l);color:${d.e1rm.delta >= 0 ? 'var(--nv-good)' : 'var(--nv-warn)'}`)}>{d.e1rm.delta >= 0 ? '▲' : '▼'} {Math.abs(d.e1rm.delta)}kg vs prior block</span>
-          )}
+          {(() => {
+            const c = e1rmChange(d.e1rm.delta);
+            return c && <span style={css(`font:var(--nv-micro-l);color:${c.tone === 'up' ? 'var(--nv-good)' : c.tone === 'down' ? 'var(--nv-warn)' : dim(55)}`)}>{c.text}</span>;
+          })()}
         </div>
       )}
       {d.cues && (
