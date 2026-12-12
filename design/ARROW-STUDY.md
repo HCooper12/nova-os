@@ -232,8 +232,8 @@ his call. What drawing it established, on a copy of his data:
 - The live-row cue is **already built** (the Form line, `CueLine` in
   `SessionSummary.jsx`, since 16 Oct). That bullet is done.
 - All 44 lifts in his 16 routines have four research cues. After the 13 Dec
-  motion fix, 38 have a moving figure; 6 stand still (adductor machine,
-  three stretches, cat-cow, reverse tabletop) and would show the steps unlit.
+  motion fixes, 36 have a moving figure; 8 stand still (adductor machine,
+  three stretches, four mobility drills) and would show the steps unlit.
 - The cues do not always split into phases: some hold all the way through
   ("Keep ribs down"). So each cue needs a stored phase (set-up, lowering,
   press, throughout), written with the cue and checked by code. A word rule
