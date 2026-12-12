@@ -7,8 +7,10 @@ import { css } from './css.js';
 export const GLOSSARY = {
   'e1RM': 'Estimated one-rep max — the heaviest single lift your recent sets predict you could do. A way to track strength without ever testing a true max.',
   'SET TYPE': 'WK = working set (counts fully in volume and progression). WU = warm-up (excluded from the maths — it prepares, it doesn\u2019t count). BO = back-off (lighter set after your top work). DR = drop set (a lighter set straight after the one before, no rest; it counts in volume but never moves the top weight\u2019s progression). Tap the chip on a set to cycle it.',
-  'RIR': 'Reps In Reserve — how many more reps you could have done. "2 RIR" means you stopped two short of failure. Lower RIR = closer to your limit.',
-  'RPE': 'Rate of Perceived Exertion, 1–10. RPE 8 means the set felt like 2 reps were left; RPE 10 is nothing left. It’s how effort gets logged.',
+  // his two readings of a set, in his words (13 Dec 2026): two separate
+  // answers, never one read as the other (server/lib/coach.js, REPS LEFT COUNTS)
+  'RIR': 'Reps left (RIR): roughly how many more reps you could have done before failure. 0 means nothing left. Coach adds them to the reps you did when it checks whether a lift is still moving.',
+  'RPE': 'Effort (RPE): how hard the set felt, from 1 to 10. It is a separate answer from reps left: a set can feel like a 9 and still go to nothing left.',
   'deload': 'A planned easy week — lighter loads, sets stopped well short of failure — so accumulated fatigue clears and progress resumes. Backing off on purpose.',
   'accumulation': 'The building phase of a training block: volume climbs week to week while effort stays controlled. It ends in a deload.',
   'intensification': 'The phase after building: less total volume, heavier loads, effort closer to the limit.',
@@ -17,6 +19,8 @@ export const GLOSSARY = {
   'hard sets': 'Working sets taken near failure (warm-ups don’t count). Weekly hard sets per muscle is the simplest lever for growth.',
   'progression': 'The earned next step on a lift — more weight or reps — unlocked by your own logged performance, never by the calendar.',
 };
+GLOSSARY['Reps left'] = GLOSSARY.RIR;
+GLOSSARY.Effort = GLOSSARY.RPE;
 
 // <Term k="RIR">2 RIR</Term> — children default to the key itself.
 export function Term({ k, children }) {
