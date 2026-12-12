@@ -52,6 +52,12 @@ const RULES = [
   // A stretch is held too: "Knee Behind the Glutes Lunge Stretch" squatted
   // up and down until 13 Dec 2026 because the squat rule saw "lunge".
   [/\b(plank|dead hang|carry|hold|wall sit|pinch|stretch)\b/i, null],
+  // Moves no pattern has the shape of. The anatomy fallback at the end
+  // guessed these from their muscles until 13 Dec 2026: an assault bike and
+  // a rowing machine squatted, an open-book rotation crunched, a held
+  // founder pose and a banded hip abduction hinged. The 3D figure borrows
+  // this answer, so both stand still.
+  [/\b(bike|rowing machine|rower|treadmill|elliptical|erg|burpees?|mountain climbers?|rotation|pose|abduction)\b/i, null],
   [/\b(shrug)\b/i, 'shrug'],
   [/\bcalf raise|calf raises\b/i, 'calf-raise'],
   [/\bleg curl|leg curls|nordic|glute[- ]ham\b/i, 'leg-curl'],

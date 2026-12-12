@@ -103,3 +103,18 @@ test('his plural curls, a bench without "press", and stretches resolve as they m
   assert.equal(solid('Walking Lunge'), 'lunge');
   assert.equal(solid('Crunch'), 'crunch');
 });
+
+// 13 Dec 2026: the anatomy fallback guessed shapes for moves no pattern has.
+// An assault bike squatted and an open-book rotation crunched. These stand
+// still now; the rows, the jump rope's bounce and the name rules stay.
+test('cardio machines, drills and poses stand still instead of borrowing a guessed shape', () => {
+  const still = [
+    ['Assault Bike', ['quads']], ['Rowing Machine', ['lats', 'quads']], ['Burpee', ['quads', 'chest']],
+    ['Mountain Climber', ['abs']], ['Open Book Thoracic Rotation', ['obliques']],
+    ['Founder Pose', ['lower-back', 'glutes']], ['Banded Hip Abduction', ['glutes']],
+  ];
+  for (const [n, prim] of still) assert.equal(patternFor(n, prim), null, n);
+  assert.equal(patternFor('Seated Cable Row', ['lats']), 'row');
+  assert.equal(patternFor('Jump Rope', ['calves']), 'calf-raise');
+  assert.equal(patternFor('Bulgarian Split Squat', ['quads']), 'squat');
+});
