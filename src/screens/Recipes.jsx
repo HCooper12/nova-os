@@ -11,6 +11,7 @@ import { PickItUp } from './PickItUp.jsx';
 import { NumberRoll } from '../NumberRoll.jsx';
 import { SkeletonGrid } from '../Skeleton.jsx';
 import { FuelSummary } from './FuelSummary.jsx';
+import { CheckinPage } from '../CheckinViews.jsx';
 import { FIcon } from '../FuelIcon.jsx';
 import { useSearchMotion } from '../motion/useSearchMotion.js';
 import { SearchCount } from '../motion/SearchCount.jsx';
@@ -405,6 +406,15 @@ export function Recipes({ v }) {
   // return below, because the page underneath calls hooks and a style switch
   // must never change how many ran.
   if (v.summary && v.fuelSummary) return <FuelSummary v={v} />;
+  // the Monday check-in (mockup 136), pushed over the cupertino Fuel too, so
+  // Home's card leads somewhere in either idiom
+  if (v.checkinPage?.open) {
+    return (
+      <div className="nv-fs" style={v.wrapRecipes} data-screen-label="Check-in">
+        <div style={{ maxWidth: '760px', margin: '0 auto' }}><CheckinPage c={v.checkinPage} /></div>
+      </div>
+    );
+  }
   return <RecipesPage v={v} />;
 }
 

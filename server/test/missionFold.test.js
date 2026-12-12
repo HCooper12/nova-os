@@ -29,7 +29,7 @@ test('what he remembered beats the default in both directions', () => {
 });
 
 test('every foldable section has a label', () => {
-  for (const k of ['hero', 'vitals', 'focus', 'lead', 'today', 'deck', 'review', 'noticed', 'shortcuts', 'agents']) {
+  for (const k of ['hero', 'vitals', 'focus', 'lead', 'today', 'deck', 'review', 'checkin', 'noticed', 'shortcuts', 'agents']) {
     assert.ok(FOLD_LABELS[k], `no label for ${k}`);
   }
 });

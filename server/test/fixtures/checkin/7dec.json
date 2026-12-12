@@ -1,0 +1,747 @@
+{
+ "today": "2026-12-13",
+ "nextOn": "2026-12-14",
+ "latest": {
+  "on": "2026-12-07",
+  "week": "2026-W50",
+  "verdict": "checked",
+  "lines": [
+   "Body fat: your estimate of 16–19% stands; no measured reading in Apple Health to replace it.",
+   "Activity: 753 kcal a day of active energy in Apple Health reads as moderate (×1.55); 5 training sessions a week fits moderate. Kept moderate.",
+   "Scale: -0.42 kg a week across 7 weigh-ins; steady aims for -0.45.",
+   "Food log: 2,232 kcal a day across 22 fully logged days, on target.",
+   "Energy balance: 2,232 − (-0.42 kg a week × 7700 ÷ 7) = 2,689 kcal a day really burned; the formula says 2,860.",
+   "Calibration: within 100 kcal of what your numbers already assume. No change.",
+   "Weight trend over two weeks: -0.61 kg a week, so earned calories are not getting in the way."
+  ],
+  "title": null,
+  "figures": {
+   "on": "2026-12-07",
+   "goal": "lose",
+   "pace": "steady",
+   "weighIns": [
+    {
+     "on": "2026-11-09",
+     "kg": 83.8
+    },
+    {
+     "on": "2026-11-12",
+     "kg": 82.8
+    },
+    {
+     "on": "2026-11-16",
+     "kg": 83.8
+    },
+    {
+     "on": "2026-11-18",
+     "kg": 82.5
+    },
+    {
+     "on": "2026-11-23",
+     "kg": 83.2
+    },
+    {
+     "on": "2026-11-26",
+     "kg": 82.4
+    },
+    {
+     "on": "2026-12-06",
+     "kg": 81.9
+    }
+   ],
+   "plan": {
+    "kcal": 2210,
+    "protein": 166,
+    "carbs": 238,
+    "fat": 66
+   },
+   "bodyFat": {
+    "pct": 17.5,
+    "range": [
+     16,
+     19
+    ],
+    "method": "visual",
+    "measuredOn": null,
+    "measuredPct": null
+   },
+   "activity": {
+    "level": "moderate",
+    "activeDays": 27,
+    "avgActive": 753,
+    "implied": 1.55,
+    "byEnergy": "moderate",
+    "perWeek": 5,
+    "bySessions": "moderate",
+    "changed": null
+   },
+   "food": {
+    "days": [
+     {
+      "date": "2026-11-10",
+      "kcal": 2593,
+      "target": 1988,
+      "counted": true
+     },
+     {
+      "date": "2026-11-11",
+      "kcal": 2468,
+      "target": 1988,
+      "counted": true
+     },
+     {
+      "date": "2026-11-12",
+      "kcal": 2817,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-13",
+      "kcal": 2345,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-14",
+      "kcal": 3287,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-15",
+      "kcal": 1838,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-16",
+      "kcal": 1928,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-17",
+      "kcal": 2152,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-18",
+      "kcal": 2383,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-19",
+      "kcal": 642,
+      "target": 2210,
+      "counted": false
+     },
+     {
+      "date": "2026-11-20",
+      "kcal": 2417,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-21",
+      "kcal": 1882,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-22",
+      "kcal": 2008,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-23",
+      "kcal": 2196,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-24",
+      "kcal": 1670,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-25",
+      "kcal": 2221,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-26",
+      "kcal": 2204,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-27",
+      "kcal": 1762,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-28",
+      "kcal": 2076,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-29",
+      "kcal": 2691,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-11-30",
+      "kcal": 1906,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-12-01",
+      "kcal": 791,
+      "target": 2210,
+      "counted": false
+     },
+     {
+      "date": "2026-12-02",
+      "kcal": 1480,
+      "target": 2210,
+      "counted": true
+     },
+     {
+      "date": "2026-12-03",
+      "kcal": 1047,
+      "target": 2210,
+      "counted": false
+     },
+     {
+      "date": "2026-12-04",
+      "kcal": 120,
+      "target": 2210,
+      "counted": false
+     },
+     {
+      "date": "2026-12-05",
+      "kcal": 852,
+      "target": 2210,
+      "counted": false
+     },
+     {
+      "date": "2026-12-06",
+      "kcal": 2777,
+      "target": 2210,
+      "counted": true
+     }
+    ],
+    "counted": 22,
+    "total": 27,
+    "avgIn": 2232,
+    "over": 42
+   },
+   "scale": {
+    "spanDays": 27,
+    "perWeek": -0.42,
+    "aim": -0.45,
+    "paceKcal": 500,
+    "fit": {
+     "from": {
+      "on": "2026-11-09",
+      "kg": 83.57
+     },
+     "to": {
+      "on": "2026-12-06",
+      "kg": 81.97
+     }
+    }
+   },
+   "burn": {
+    "observed": 2689,
+    "formula": 2860,
+    "assumed": 2710,
+    "curAdj": -150,
+    "newAdj": null,
+    "bmr": 1845,
+    "floor": 2214,
+    "ceiling": 4059,
+    "deadBand": 100,
+    "step": 150,
+    "plausible": true
+   },
+   "water": {
+    "on": "2026-11-16",
+    "kg": 83.8,
+    "prevOn": "2026-11-12",
+    "prevKg": 82.8,
+    "rise": 1,
+    "days": 4,
+    "from": "2026-11-12",
+    "to": "2026-11-15",
+    "ate": 10287,
+    "burn": 2689,
+    "balance": -469,
+    "tissueKg": -0.06,
+    "unlogged": [],
+    "maxDay": {
+     "date": "2026-11-14",
+     "kcal": 3287
+    },
+    "next": {
+     "on": "2026-11-18",
+     "kg": 82.5,
+     "days": 2
+    }
+   },
+   "weightChange": null,
+   "verdict": "checked",
+   "verified": "replay",
+   "twoWeeks": {
+    "verdict": "dropping",
+    "perWeek": -0.61
+   }
+  },
+  "record": null
+ },
+ "around": [
+  {
+   "on": "2026-09-25",
+   "kg": 82.1
+  },
+  {
+   "on": "2026-10-08",
+   "kg": 83.4
+  },
+  {
+   "on": "2026-10-15",
+   "kg": 83
+  },
+  {
+   "on": "2026-10-19",
+   "kg": 84.3
+  },
+  {
+   "on": "2026-10-26",
+   "kg": 83.7
+  },
+  {
+   "on": "2026-11-04",
+   "kg": 82.8
+  },
+  {
+   "on": "2026-11-06",
+   "kg": 83.1
+  },
+  {
+   "on": "2026-11-07",
+   "kg": 83.4
+  },
+  {
+   "on": "2026-11-09",
+   "kg": 83.8
+  },
+  {
+   "on": "2026-11-12",
+   "kg": 82.8
+  },
+  {
+   "on": "2026-11-16",
+   "kg": 83.8
+  },
+  {
+   "on": "2026-11-18",
+   "kg": 82.5
+  },
+  {
+   "on": "2026-11-23",
+   "kg": 83.2
+  },
+  {
+   "on": "2026-11-26",
+   "kg": 82.4
+  },
+  {
+   "on": "2026-12-06",
+   "kg": 81.9
+  }
+ ],
+ "targets": [
+  {
+   "from": "1970-01-01",
+   "kcal": 2100
+  },
+  {
+   "from": "2026-10-18",
+   "kcal": 2153
+  },
+  {
+   "from": "2026-10-26",
+   "kcal": 2464
+  },
+  {
+   "from": "2026-11-02",
+   "kcal": 2138
+  },
+  {
+   "from": "2026-11-09",
+   "kcal": 1988
+  },
+  {
+   "from": "2026-11-11",
+   "kcal": 2238
+  },
+  {
+   "from": "2026-11-12",
+   "kcal": 2210
+  }
+ ],
+ "earlier": [
+  {
+   "on": "2026-11-30",
+   "verdict": "propose",
+   "figures": {
+    "on": "2026-11-30",
+    "goal": "lose",
+    "pace": "steady",
+    "weighIns": [
+     {
+      "on": "2026-10-26",
+      "kg": 83.7
+     },
+     {
+      "on": "2026-11-04",
+      "kg": 82.8
+     },
+     {
+      "on": "2026-11-06",
+      "kg": 83.1
+     },
+     {
+      "on": "2026-11-07",
+      "kg": 83.4
+     },
+     {
+      "on": "2026-11-09",
+      "kg": 83.8
+     },
+     {
+      "on": "2026-11-12",
+      "kg": 82.8
+     },
+     {
+      "on": "2026-11-16",
+      "kg": 83.8
+     },
+     {
+      "on": "2026-11-18",
+      "kg": 82.5
+     },
+     {
+      "on": "2026-11-23",
+      "kg": 83.2
+     },
+     {
+      "on": "2026-11-26",
+      "kg": 82.4
+     }
+    ],
+    "plan": {
+     "kcal": 2210,
+     "protein": 166,
+     "carbs": 238,
+     "fat": 66
+    },
+    "bodyFat": {
+     "pct": 17.5,
+     "range": [
+      16,
+      19
+     ],
+     "method": "visual",
+     "measuredOn": null,
+     "measuredPct": null
+    },
+    "activity": {
+     "level": "moderate",
+     "activeDays": 27,
+     "avgActive": 814,
+     "implied": 1.59,
+     "byEnergy": "moderate",
+     "perWeek": 5.5,
+     "bySessions": null,
+     "changed": null
+    },
+    "food": {
+     "days": [
+      {
+       "date": "2026-11-03",
+       "kcal": 1558,
+       "target": 2138,
+       "counted": true
+      },
+      {
+       "date": "2026-11-04",
+       "kcal": 2184,
+       "target": 2138,
+       "counted": true
+      },
+      {
+       "date": "2026-11-05",
+       "kcal": 2103,
+       "target": 2138,
+       "counted": true
+      },
+      {
+       "date": "2026-11-06",
+       "kcal": 2424,
+       "target": 2138,
+       "counted": true
+      },
+      {
+       "date": "2026-11-07",
+       "kcal": 2188,
+       "target": 2138,
+       "counted": true
+      },
+      {
+       "date": "2026-11-08",
+       "kcal": 2668,
+       "target": 2138,
+       "counted": true
+      },
+      {
+       "date": "2026-11-09",
+       "kcal": 2914,
+       "target": 1988,
+       "counted": true
+      },
+      {
+       "date": "2026-11-10",
+       "kcal": 2593,
+       "target": 1988,
+       "counted": true
+      },
+      {
+       "date": "2026-11-11",
+       "kcal": 2468,
+       "target": 1988,
+       "counted": true
+      },
+      {
+       "date": "2026-11-12",
+       "kcal": 2817,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-13",
+       "kcal": 2345,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-14",
+       "kcal": 3287,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-15",
+       "kcal": 1838,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-16",
+       "kcal": 1928,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-17",
+       "kcal": 2152,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-18",
+       "kcal": 2383,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-19",
+       "kcal": 642,
+       "target": 2210,
+       "counted": false
+      },
+      {
+       "date": "2026-11-20",
+       "kcal": 2417,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-21",
+       "kcal": 1882,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-22",
+       "kcal": 2008,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-23",
+       "kcal": 2196,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-24",
+       "kcal": 1670,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-25",
+       "kcal": 2221,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-26",
+       "kcal": 2204,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-27",
+       "kcal": 1762,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-28",
+       "kcal": 2076,
+       "target": 2210,
+       "counted": true
+      },
+      {
+       "date": "2026-11-29",
+       "kcal": 2691,
+       "target": 2210,
+       "counted": true
+      }
+     ],
+     "counted": 26,
+     "total": 27,
+     "avgIn": 2268,
+     "over": 101
+    },
+    "scale": {
+     "spanDays": 31,
+     "perWeek": -0.18,
+     "aim": -0.45,
+     "paceKcal": 500,
+     "fit": {
+      "from": {
+       "on": "2026-10-26",
+       "kg": 83.58
+      },
+      "to": {
+       "on": "2026-11-26",
+       "kg": 82.77
+      }
+     }
+    },
+    "burn": {
+     "observed": 2470,
+     "formula": 2860,
+     "assumed": 2710,
+     "curAdj": -150,
+     "newAdj": -300,
+     "bmr": 1845,
+     "floor": 2214,
+     "ceiling": 4059,
+     "deadBand": 100,
+     "step": 150,
+     "plausible": true
+    },
+    "water": {
+     "on": "2026-11-16",
+     "kg": 83.8,
+     "prevOn": "2026-11-12",
+     "prevKg": 82.8,
+     "rise": 1,
+     "days": 4,
+     "from": "2026-11-12",
+     "to": "2026-11-15",
+     "ate": 10287,
+     "burn": 2470,
+     "balance": 407,
+     "tissueKg": 0.05,
+     "unlogged": [],
+     "maxDay": {
+      "date": "2026-11-14",
+      "kcal": 3287
+     },
+     "next": {
+      "on": "2026-11-18",
+      "kg": 82.5,
+      "days": 2
+     }
+    },
+    "weightChange": null,
+    "next": {
+     "kcal": 2060,
+     "protein": 166,
+     "carbs": 201,
+     "fat": 66,
+     "dKcal": -150,
+     "dProtein": 0
+    },
+    "verdict": "propose",
+    "verified": "replay"
+   },
+   "record": {
+    "id": "b2348750",
+    "on": "2026-11-30",
+    "status": "retired",
+    "retiredBy": "2026-12-07",
+    "kcal": 2060,
+    "protein": 166,
+    "carbs": 201,
+    "fat": 66,
+    "deltaKcal": -150,
+    "why": "burn-down",
+    "canUndo": true
+   }
+  },
+  {
+   "on": "2026-11-16",
+   "verdict": "propose",
+   "figures": null,
+   "record": {
+    "id": "043442e3",
+    "on": "2026-11-16",
+    "status": "declined",
+    "retiredBy": null,
+    "kcal": 2310,
+    "protein": 166,
+    "carbs": 263,
+    "fat": 66,
+    "deltaKcal": 100,
+    "why": "burn-up",
+    "canUndo": false
+   }
+  }
+ ]
+}

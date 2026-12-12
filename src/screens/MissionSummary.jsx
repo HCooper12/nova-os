@@ -28,6 +28,7 @@ import { CountText, CountUp } from '../CountUp.jsx';
 import { ReviewMoment } from '../ReviewCard.jsx';
 import { StepMoment } from '../portal/StepCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
+import { CheckinHomeBody } from '../CheckinViews.jsx';
 
 // THE SUMMARY HOME (P2-B, 26 Sep 2026) — design/HOME-REDESIGN-PLAN.md, drawn
 // from mockup 56 (round 5, his pick). The third idiom of the same view model:
@@ -74,6 +75,8 @@ const ICONS = {
   spark: <path d="M12 3.5l1.7 5.8 5.8 1.7-5.8 1.7L12 18.5l-1.7-5.8-5.8-1.7 5.8-1.7Z" />,
   list: <path d="M9.5 7h10M9.5 12h10M9.5 17h7M5 7h.01M5 12h.01M5 17h.01" />,
   lead: <><path d="M6 20.5V4" /><path d="M6 4.5h11l-2.4 3.7L17 12H6" /></>,
+  // the Monday check-in's bathroom scale (mockup 136)
+  scale: <><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" /><path d="M8 10a4.6 4.6 0 0 1 8 0" /><path d="M12 10.2l1.7-2.1" /></>,
   day: <><circle cx="12" cy="12" r="3.6" /><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M5.6 18.4l1.7-1.7M16.7 7.3l1.7-1.7" /></>,
 };
 // exported with CardHead for the summary Train page (TrainSummary.jsx), which
@@ -176,6 +179,18 @@ function Moment({ k, v }) {
           <span style={{ flex: 1, minWidth: 0, font: `italic 400 17px/1.3 ${SERIF}`, color: 'var(--nv-ink)', textWrap: 'balance' }}>{a.text}</span>
           <span style={{ flex: 'none', font: `600 13px ${UI}`, color: 'var(--nv-gold)' }}>Look</span>
         </Interactive>
+      );
+    }
+    case 'checkin': {
+      // THE MONDAY CHECK-IN (mockup 136, approved 13 Dec 2026): the verdict
+      // in serif, the four weeks as a small chart, the week in one line, and
+      // the door to the page; the first Monday it says what it is
+      const c = v.checkinCard;
+      return (
+        <section className="nv-sum-card nv-sum-rise" style={{ '--i': 2, padding: '14px 16px 16px', ...lit('var(--nv-good)') }} aria-label="Check-in">
+          <CardHead icon="scale" label="Check-in" tile={['var(--nv-good)']} meta={c.model.latest.dayLabel} />
+          <CheckinHomeBody c={c} guide={c.guide} />
+        </section>
       );
     }
     case 'sleep': {
@@ -984,11 +999,14 @@ export function MissionSummary({ v }) {
         {S.standfirst ? <p className="nv-sum-rise nv-sum-stand" style={{ '--i': 1 }}>{S.standfirst}</p> : null}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: S.standfirst ? 0 : '12px' }}>
+          {/* the Monday check-in heads Home the morning it runs, directly
+              under the greeting, as its approved frame draws it (mockup 136) */}
+          {S.moments.includes('checkin') && <Moment key="checkin" k="checkin" v={v} />}
           {/* the Daily review leads while something is due (mockup 96 Part 3:
               "at the head of Home"), so its answers sit above the fold */}
           {S.moments.includes('review') && <Moment key="review" k="review" v={v} />}
           {S.yourDay && !S.yourDay.pinned && <YourDayCard d={S.yourDay} />}
-          {S.moments.filter((k) => k !== 'review').map((k) => <Moment key={k} k={k} v={v} />)}
+          {S.moments.filter((k) => k !== 'review' && k !== 'checkin').map((k) => <Moment key={k} k={k} v={v} />)}
         </div>
 
         <div style={{ height: S.moments.length || (S.yourDay && !S.yourDay.pinned) ? 12 : 0 }} />

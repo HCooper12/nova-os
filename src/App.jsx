@@ -50,6 +50,7 @@ import { savePinned } from './pinned.js';
 import { getFuelCards, saveFuelCards } from './fuelCards.js';
 import { logDate as viewedLogDate, loggedLine, dayWord, removalFor } from './fuelDay.js';
 import { depthOf, edgeDragInProgress, isStandalone } from './edgeBack.js';
+import { readGuidesSeen, markGuideSeen } from './guides.js';
 import { whereAmI, readWhereInputs } from './where.js';
 import { playPush, playPop } from './settingsNav.js';
 import { freeze, grow, shrink, noteTap, takeTap, scrollToTop } from './pageMotion.js';
@@ -310,6 +311,10 @@ const RECIPE_CLOSED = { openRecipeId: null, recipeRemovals: [], recipeRemovalPro
 // An unknown key is a bug in the caller, not something to render around. Send
 // him somewhere real, and say so in the console so the bad call is findable —
 // silence is what made the original take a screenshot to notice.
+// the pages pushed over Fuel, by their history entry (Recipes, the Monday check-in)
+const FUEL_VIEWS = { fuelRecipes: 'recipes', fuelCheckin: 'checkin' };
+const fuelViewOf = (hs) => FUEL_VIEWS[hs?.novaView] || null;
+
 export function resolveScreen(key) {
   if (SCREEN_KEYS.includes(key)) return key;
   console.warn(`navigate: no screen called "${key}" — falling back to mission`);
@@ -688,6 +693,10 @@ export default class App extends Component {
     // the summary Fuel page's Recipes list (mockup 59 A · 2): its own history
     // entry on the same #/recipes URL, so the back swipe returns to Fuel
     fuelView: null,
+    // THE MONDAY CHECK-IN (mockup 136): GET /api/fuel/checkin, read on Fuel and Home
+    fuelCheckin: null, fuelCheckinState: 'idle', fuelCheckinError: null, checkinBusy: false,
+    // the one-time feature guides (src/guides.js): which he has already tapped Got it on
+    guidesSeen: readGuidesSeen(),
     focusSession: (() => {
       try {
         const f = JSON.parse(localStorage.getItem('novaos.focus') || 'null');
@@ -1341,7 +1350,7 @@ export default class App extends Component {
       const leaderHop = !changed && this.state.screen === 'leader';
       // a page pushed over Fuel or Train slides itself back (getSnapshotBeforeUpdate)
       const hs = window.history.state;
-      const pageHop = !changed && ((this.state.screen === 'recipes' && (this.state.fuelView || null) !== (hs?.novaView === 'fuelRecipes' ? 'recipes' : null))
+      const pageHop = !changed && ((this.state.screen === 'recipes' && (this.state.fuelView || null) !== fuelViewOf(hs))
         || (this.state.screen === 'workouts' && (hs?.novaView === 'trainPage' || ['routine', 'history'].includes(this.state.workoutsView))));
       // the briefing folds back into the pill it grew from (src/motion/briefingGrow.js)
       const fold = changed && !dragged ? foldFrom(this.state.screen, screenFromHash()) : null;
@@ -2172,6 +2181,8 @@ export default class App extends Component {
     }
   }
   componentDidUpdate(prevProps, prevState, motion) {
+    // the Monday check-in: read as Fuel or Home comes up (at most every 10 minutes)
+    if (prevState.screen !== this.state.screen && (this.state.screen === 'recipes' || this.state.screen === 'mission')) this.loadFuelCheckin();
     // the read signal (src/readSignal.js): quiet, and only ever a stamp
     if (prevState.screen !== this.state.screen || prevState.liveInbox !== this.state.liveInbox) this.armReadSignal();
     if (prevState.inboxExpanded !== this.state.inboxExpanded) this.markRead(openedNow(this.state.inboxExpanded, prevState.inboxExpanded, this.state.liveInbox?.items));
@@ -2495,6 +2506,8 @@ export default class App extends Component {
       async () => this.setState({ liveTrainOverview: await api.trainOverview(conn) }),
       async () => this.setState({ liveTrainToday: (await api.trainToday(conn))?.today || null }),
       async () => this.setState({ liveFuelCross: await api.fuelCross(conn) }),
+      // the Monday check-in (mockup 136): Home's card the morning it runs
+      async () => { await this.loadFuelCheckin({ force: true }); },
       async () => this.setState({ liveShoppingList: await api.shoppingList(conn) }),
       async () => {
         const exercisesRes = await api.workoutExercises(conn);
@@ -2577,6 +2590,8 @@ export default class App extends Component {
         if (slices.practice === undefined) this.refreshPractice();
         // the Leader's growth record is not a snapshot slice either
         if (slices.leaderGrowth === undefined) this.refreshLeaderGrowth();
+        // nor the Monday check-in (mockup 136): read beside it, at most every 10 minutes
+        this.loadFuelCheckin();
         if (slices.calendar === undefined) {
           api.calendarToday(conn, { timeoutMs: 30_000 })
             .then((r) => this.setState({ liveCalendar: r.events }))
@@ -4850,12 +4865,71 @@ export default class App extends Component {
   }
   // On its own entry, closing IS going back; popH does the closing.
   closeFuelRecipes() {
-    if (typeof window !== 'undefined' && window.history.state?.novaView === 'fuelRecipes' && window.history.state?.novaOverlay == null) { window.history.back(); return; }
+    if (typeof window !== 'undefined' && ['fuelRecipes', 'fuelCheckin'].includes(window.history.state?.novaView) && window.history.state?.novaOverlay == null) { window.history.back(); return; }
     this.setState({ fuelView: null });
+  }
+  // THE MONDAY CHECK-IN (mockup 136, approved 13 Dec 2026): a page pushed
+  // over Fuel like Recipes, its own history entry, read fresh as it opens.
+  openFuelCheckin() {
+    if (typeof window !== 'undefined') {
+      const st = window.history.state;
+      if (st?.novaView !== 'fuelCheckin') window.history.pushState({ novaDepth: depthOf(st) + 1, novaView: 'fuelCheckin' }, '');
+    }
+    this.setState({ fuelView: 'checkin' });
+    this.loadFuelCheckin({ force: true });
+  }
+  // from Home's card: Fuel first, then the page over it
+  openCheckinFromHome() {
+    this.navigate('recipes');
+    let tries = 0;
+    const go = () => {
+      if (this.state.screen === 'recipes') this.openFuelCheckin();
+      else if (++tries < 40) setTimeout(go, 25);
+    };
+    setTimeout(go, 0);
+  }
+  dismissGuide(key) {
+    this.setState((s) => ({ guidesSeen: markGuideSeen(key, s.guidesSeen || []) }));
+  }
+  loadFuelCheckin({ force = false } = {}) {
+    const conn = getConnection();
+    if (!conn) return Promise.resolve(null);
+    const fresh = this.fuelCheckinAt && Date.now() - this.fuelCheckinAt < 10 * 60 * 1000;
+    if (!force && fresh && this.state.fuelCheckin) return Promise.resolve(this.state.fuelCheckin);
+    if (this.fuelCheckinLoading) return this.fuelCheckinLoading;
+    if (!this.state.fuelCheckin) this.setState({ fuelCheckinState: 'loading' });
+    this.fuelCheckinLoading = api.fuelCheckin(conn)
+      .then((data) => { this.fuelCheckinAt = Date.now(); this.setState({ fuelCheckin: data, fuelCheckinState: 'ready', fuelCheckinError: null }); return data; })
+      .catch((e) => { this.setState({ fuelCheckinState: this.state.fuelCheckin ? 'ready' : 'error', fuelCheckinError: e.message }); return null; })
+      .finally(() => { this.fuelCheckinLoading = null; });
+    return this.fuelCheckinLoading;
+  }
+  // his answer on a week that moves, on the inbox rails: yes applies the new
+  // numbers, no declines, Undo takes either back; a retired card reopens
+  checkinAnswer(id, kind) {
+    const conn = getConnection();
+    if (!conn || !id) return Promise.reject(new Error('offline'));
+    const rec = this.state.fuelCheckin?.latest?.record;
+    // Undo puts the card back to waiting, as the approved frame does: a yes
+    // is undone first (his old numbers come back), then it reopens. His last
+    // answer here is remembered, so an Undo never waits on the re-read.
+    const saidYes = this.checkinSaid?.id === id ? this.checkinSaid.kind === 'approve' : rec?.id === id && rec.status === 'approved';
+    const call = kind === 'approve' ? api.inboxApprove(conn, id)
+      : kind === 'discard' ? api.inboxDiscard(conn, id)
+        : kind === 'reopen' ? api.inboxReopen(conn, id)
+          : saidYes ? api.inboxUndo(conn, id).then(() => api.inboxReopen(conn, id)) : api.inboxReopen(conn, id);
+    this.setState({ checkinBusy: true });
+    return call.then(() => {
+      this.checkinSaid = kind === 'approve' || kind === 'discard' ? { id, kind } : null;
+      this.refreshInbox?.();
+      if (kind === 'approve' || kind === 'undo') api.profile(conn).then(({ profile }) => this.setState({ liveProfile: profile })).catch(() => {});
+      return this.loadFuelCheckin({ force: true });
+    }).catch((e) => { this.toastFail(`Could not ${kind === 'approve' ? 'change your numbers' : kind === 'discard' ? 'turn it down' : 'undo'}: ${e.message}`); throw e; })
+      .finally(() => this.setState({ checkinBusy: false }));
   }
   viewFromHistory() {
     const st = typeof window === 'undefined' ? null : window.history.state;
-    const want = st?.novaView === 'fuelRecipes' ? 'recipes' : null;
+    const want = fuelViewOf(st);
     // the Fuel page's Edit sheet is the other history level over Fuel
     // the Money page's sheet and pushed page are its other two levels (10 Oct 2026)
     return { ...wishlistFromHistory(this), ...this.settingsFromHistory(), ...codeFromHistory(this, screenFromHash()), ...((this.state.fuelView || null) === want ? {} : { fuelView: want }), ...this.trainPageFromHistory(), ...this.briefingReadFromHistory(), ...this.fuelCardsFromHistory(), ...this.moneyFromHistory(), ...stashFromHistory(this), ...this.shopFromHistory(), ...this.recipeNewFromHistory() };
@@ -10693,6 +10767,15 @@ export default class App extends Component {
     const where = w.over > 0 ? `I am ${w.over} kcal over the week's ${w.budget} budget` : `I have ${w.left} kcal left of the week's ${w.budget} budget, about ${w.perDay} a day`;
     this.navigate('voice');
     this.setState({ liveInput: `My calories this week: ${days}. ${where}, with ${w.remainingDays} ${w.remainingDays === 1 ? 'day' : 'days'} to go. Help me plan the rest of the week.` }, () => this.sendLiveTalk());
+  }
+  // "Talk it over" on a check-in that moves his numbers (mockup 136): the
+  // week's own figures as the question, so the answer starts from them
+  talkAboutCheckin(L) {
+    const p = L?.next?.proposal;
+    if (!p) return;
+    const why = (L.reason || []).map((s) => s.t).join('').trim();
+    this.navigate('voice');
+    this.setState({ liveInput: `Talk me through my Monday check-in. It says: "${L.headline}" ${why} It would take me from ${p.keep} to ${p.kcal} kcal a day. Should I say yes?` }, () => this.sendLiveTalk());
   }
   askAboutInsight(text) {
     if (!text) return;

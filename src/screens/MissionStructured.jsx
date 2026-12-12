@@ -31,6 +31,7 @@ import { Group, GRow, MetricTile, Pill } from '../AppleLayout.jsx';
 import { ReviewGroup } from '../ReviewCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
 import { StepMoment } from '../portal/StepCard.jsx';
+import { CheckinHomeBody } from '../CheckinViews.jsx';
 
 // Mission Control in the "Apple layout" — same view model as the classic
 // screen, rendered as a grouped stack whose ORDER follows the day:
@@ -46,10 +47,10 @@ const S = 'var(--nv-font-serif)';
 // One place for the three orders, so a new section is added to all three or
 // the dev assert below names the one it was left out of (audit [63]).
 const ORDERS = {
-  morning: ['working', 'hero', 'vitals', 'wrap', 'plan', 'stuck', 'lead', 'practice', 'focus', 'today', 'deck', 'projects', 'beliefs', 'review', 'noticed', 'shortcuts', 'agents'],
-  day: ['working', 'wrap', 'focus', 'lead', 'practice', 'plan', 'stuck', 'today', 'deck', 'projects', 'beliefs', 'hero', 'vitals', 'noticed', 'review', 'shortcuts', 'agents'],
+  morning: ['working', 'hero', 'vitals', 'checkin', 'wrap', 'plan', 'stuck', 'lead', 'practice', 'focus', 'today', 'deck', 'projects', 'beliefs', 'review', 'noticed', 'shortcuts', 'agents'],
+  day: ['working', 'wrap', 'checkin', 'focus', 'lead', 'practice', 'plan', 'stuck', 'today', 'deck', 'projects', 'beliefs', 'hero', 'vitals', 'noticed', 'review', 'shortcuts', 'agents'],
   // by evening the wrap IS the news — it leads, under anything still running
-  evening: ['working', 'wrap', 'focus', 'plan', 'stuck', 'lead', 'practice', 'today', 'deck', 'projects', 'beliefs', 'vitals', 'review', 'hero', 'noticed', 'shortcuts', 'agents'],
+  evening: ['working', 'wrap', 'checkin', 'focus', 'plan', 'stuck', 'lead', 'practice', 'today', 'deck', 'projects', 'beliefs', 'vitals', 'review', 'hero', 'noticed', 'shortcuts', 'agents'],
 };
 let ordersChecked = false;
 export function assertOrdersCover(sectionKeys, orders = ORDERS) {
@@ -319,6 +320,16 @@ export function MissionStructured({ v }) {
 
     // WRAP THE DAY — the evening's news, in the house objects: two rings,
     // the serif line, and the fix he can still act on tonight.
+    // THE MONDAY CHECK-IN (mockup 136): the same view model as the Summary
+    // card, as a group; the Monday it runs, and while a card it filed waits
+    checkin: v.checkinCard ? (
+      <Group key="checkin" label="Check-in" accent="--nv-good" trailing={<Meta tone="faint">{v.checkinCard.model.latest.dayLabel}</Meta>}>
+        <div style={{ padding: '6px 16px 12px' }}>
+          <CheckinHomeBody c={v.checkinCard} guide={v.checkinCard.guide} />
+        </div>
+      </Group>
+    ) : null,
+
     wrap: v.wrapCard ? (v.wrapCard.onlyTechnique ? (
       // the evening with nothing logged: the wrap is today's technique alone
       <Group key="wrap" label="Wrap the day" accent="--nv-mg" trailing={<Meta tone="faint">{v.wrapCard.note}</Meta>}>
@@ -581,13 +592,20 @@ export function MissionStructured({ v }) {
   // ORDERS entry, so the assert below still covers every section exactly once.
   // ...and the Daily review rises to the top in its hours (morning until 9,
   // evening 19 to 21; src/momentPriority.js), below the lead when both rise
+  // ...and the Monday check-in leads on the day it ran, under anything still
+  // running, as the Summary Home draws it (mockup 136); the card only exists
+  // that day, so its presence is the promotion
   const order = promoteLead(
     promoteLead(
-      morning ? ORDERS.morning : hour < 17 ? ORDERS.day : ORDERS.evening,
-      momentLeads('review', hour, { reviewState: v.review?.state }),
-      'review',
+      promoteLead(
+        morning ? ORDERS.morning : hour < 17 ? ORDERS.day : ORDERS.evening,
+        momentLeads('review', hour, { reviewState: v.review?.state }),
+        'review',
+      ),
+      v.leadFirst,
     ),
-    v.leadFirst,
+    !!v.checkinCard,
+    'checkin',
   );
   // a section key missing from ANY order array would vanish silently for
   // part of the day — the dev build says so the moment it happens

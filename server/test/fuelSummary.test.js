@@ -302,8 +302,11 @@ test('App renders the sheet only under summary, and the Fuel vals go last', () =
   // 2 Nov 2026: the composition moved to src/vals/compose.js (the memoised
   // view model); the reference keeps the spreads, STAGES keeps the order
   const compose = read('src/vals/compose.js');
-  assert.match(compose, /const withFuel = \{ \.\.\.withTrain, \.\.\.valsFuelSummary\(app, ctx, withTrain\) \};/);
-  assert.match(compose, /\['trainSummary', valsTrainSummary\],\s*\['fuelSummary', valsFuelSummary\],/);
+  // 13 Dec 2026: the Monday check-in's stage sits between them, so the
+  // summary Fuel can read its door (mockup 136)
+  assert.match(compose, /const withCheckin = \{ \.\.\.withTrain, \.\.\.valsCheckin\(app, ctx, withTrain\) \};/);
+  assert.match(compose, /const withFuel = \{ \.\.\.withCheckin, \.\.\.valsFuelSummary\(app, ctx, withCheckin\) \};/);
+  assert.match(compose, /\['trainSummary', valsTrainSummary\],[\s\S]*?\['checkin', valsCheckin\],\s*\['fuelSummary', valsFuelSummary\],/);
   // the Recipes list is its own history entry, and popstate closes it
   assert.match(app, /novaView: 'fuelRecipes'/);
   assert.match(app, /\.\.\.this\.pagesFromHistory\(\)/);

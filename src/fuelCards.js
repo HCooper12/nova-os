@@ -16,6 +16,8 @@ export const FUEL_CARDS = [
   ['history', 'Everything you’ve logged'],
   ['recipes', 'Recipes'],
   ['pick', 'Pick it up'],
+  // the Monday check-in (mockup 136, 13 Dec 2026): a door beside the other two
+  ['checkin', 'Check-in'],
 ];
 export const FUEL_CARDS_KEY = 'novaos.fuelCards';
 
@@ -53,15 +55,15 @@ export function saveFuelCards(list) {
 
 export const moveFuelCard = movePinned;
 
-// What the page draws, in order: the cards that are on, with the two doors
-// (Recipes, Pick it up) that sit next to each other sharing one grouped
+// What the page draws, in order: the cards that are on, with the doors
+// (Recipes, Pick it up, Check-in) that sit next to each other sharing one grouped
 // card, the way they always have. A door on its own is its own card.
 // `present` says which cards have something to draw right now.
 export function fuelCardRuns(list, present = {}) {
   const runs = [];
   for (const c of list || []) {
     if (!c.on || present[c.key] === false) continue;
-    const door = c.key === 'recipes' || c.key === 'pick';
+    const door = c.key === 'recipes' || c.key === 'pick' || c.key === 'checkin';
     const last = runs[runs.length - 1];
     if (door && last?.kind === 'doors') last.keys.push(c.key);
     else runs.push(door ? { kind: 'doors', keys: [c.key] } : { kind: 'card', key: c.key });

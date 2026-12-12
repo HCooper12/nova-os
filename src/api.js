@@ -623,6 +623,8 @@ export const api = {
   intakeApply: (conn, change) => post(conn, '/api/intake/apply', { change }),
   intakeReview: (conn) => call(conn, '/api/intake/review'),
   intakeReviewRun: (conn) => post(conn, '/api/intake/review'),
+  // THE MONDAY CHECK-IN (mockup 136): the latest week as figures, the weeks before it, the targets
+  fuelCheckin: (conn) => call(conn, '/api/fuel/checkin'),
   browseShotBlobUrl: async (conn, id, file) => {
     const res = await fetch(baseOf(conn) + `/api/browse/${encodeURIComponent(id)}/shot/${encodeURIComponent(file)}`, { headers: { Authorization: `Bearer ${conn.token}` } });
     if (!res.ok) return null;

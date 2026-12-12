@@ -59,6 +59,7 @@ export const FOLD_LABELS = {
   projects: 'Projects',
   beliefs: 'What Nova believes',
   review: 'Daily review',
+  checkin: 'Check-in',
   noticed: 'Nova noticed',
   shortcuts: 'Shortcuts',
   agents: 'Agents',
@@ -113,6 +114,12 @@ export function foldStatus(key, v = {}) {
     }
     case 'review':
       return v.review?.state === 'card' ? text(v.review.title) : v.review?.state === 'all-done' ? 'done for today' : 'nothing due today';
+    case 'checkin': {
+      // the Monday check-in's own verdict, as the open card says it (mockup 136)
+      const L = v.checkinCard?.model?.latest;
+      if (!L) return 'no check-in today';
+      return L.status === 'wait' ? `waiting on you · ${text(L.headline)}` : text(L.headline);
+    }
     case 'noticed': {
       const items = Array.isArray(v.healthInsightItems) ? v.healthInsightItems : [];
       if (v.usingLiveHealthInsight && items.length) return `${items.length} ${items.length === 1 ? 'thing' : 'things'} noticed overnight`;
@@ -201,6 +208,11 @@ export function foldInstrument(key, v = {}) {
     }
     case 'review':
       return { kind: 'count', hue: v.review?.pips ? 'vi' : faint, text: v.review?.pips ? `${v.review.pips.done}/${v.review.pips.total}` : '—' };
+    case 'checkin': {
+      // gold only while a change waits on his yes; otherwise the check-in's green
+      const L = v.checkinCard?.model?.latest;
+      return { kind: 'dot', hue: !L ? faint : L.status === 'wait' ? 'gold' : 'good' };
+    }
     case 'noticed': {
       const items = Array.isArray(v.healthInsightItems) ? v.healthInsightItems : [];
       const n = v.usingLiveHealthInsight ? items.length : 0;

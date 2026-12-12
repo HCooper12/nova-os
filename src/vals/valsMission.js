@@ -7,6 +7,7 @@ import { fixtureKind, makeFixture } from '../leader/fixture.js';
 import { pickOneThing, prMomentFor, ringState, pickFocalVital } from '../missionFocus.js';
 import { plainLabel, liveBlock, isLiveBlock, blockCta, blockDetail, minsLeft, pickTagline } from '../missionLine.js';
 import { localDateISO } from '../localDate.js';
+import { checkinCached } from '../checkinFacts.js';
 import { clampWords } from '../textClamp.js';
 import { dtf } from './fmt.js';
 import { groupFamilies, shapeReports } from '../repertoireBook.js';
@@ -1144,6 +1145,24 @@ const bodyMetrics = demoMode
     // colour is the verdict, a gap is dashed not zero) and the serif line
     // both screens use for news. Same view model feeds the classic HUD and
     // the Apple twin, so they can never drift apart.
+    // THE MONDAY CHECK-IN (mockup 136, approved 13 Dec 2026): on Home the
+    // Monday it runs, and any day a card it filed still waits on him. The
+    // first time, it says what it is (the feature guides, src/guides.js).
+    checkinCard: (() => {
+      if (demoMode || !st.fuelCheckin) return null;
+      const model = checkinCached(st.fuelCheckin, localDateISO());
+      if (!model?.latest || !model.homeToday) return null;
+      const seen = (st.guidesSeen || []).includes('checkin');
+      return {
+        model,
+        open: () => app.openCheckinFromHome(),
+        guide: {
+          show: !seen,
+          text: 'Every Monday, Nova lays the last four weeks of your weigh-ins over what you logged, and tells you whether your calories should move.',
+          dismiss: () => app.dismissGuide('checkin'),
+        },
+      };
+    })(),
     wrapCard: (() => {
       const w = st.liveWrap;
       const q = techniqueQuestion(app, st, demoMode);

@@ -352,6 +352,8 @@ export function valsFuelSummary(app, ctx, v) {
       open: () => app.openFuelRecipes(),
       sub: bank === 'demo' ? 'The demo bank, as a list' : 'Your bank, as a list',
     },
+    // the Monday check-in (mockup 136): its last verdict, gold while a card waits
+    checkin: v.checkinDoor || null,
     pickItUp: pickAvailable ? {
       open: k.open ? () => {} : k.toggle,
       sub: k.summaryLoaded && !k.countLine ? 'No catalogue yet' : 'What to buy with what’s left',
@@ -448,7 +450,7 @@ export function valsFuelSummary(app, ctx, v) {
   // Health-style sheet as Home's Pinned. A card with nothing to draw is
   // skipped, never drawn empty; a hidden one is one tap away in the sheet.
   const cardList = st.fuelCards || getFuelCards();
-  const present = { log: !!log, history: !!log && !relog, rotation: !!rotation, recipes: true, pick: !!doors.pickItUp };
+  const present = { log: !!log, history: !!log && !relog, rotation: !!rotation, recipes: true, pick: !!doors.pickItUp, checkin: !!doors.checkin };
   const cards = {
     runs: fuelCardRuns(cardList, present),
     hidden: cardList.filter((c) => !c.on).length,

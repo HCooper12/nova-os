@@ -279,6 +279,9 @@ function buildMoments(m) {
   // shorter than his usual, until he answers or puts it away; it leads,
   // because every sleep reading today waits on it
   if (m.sleepCheck) list.push('sleep');
+  // THE MONDAY CHECK-IN (mockup 136): the Monday it runs, and while a card
+  // it filed waits on him; it leads, as in the approved frame
+  if (m.checkinCard) list.push('checkin');
   // THE DAILY REVIEW (mockup 96): at the head of Home while something is
   // due (arriving over its skeleton, or read-only from the last sync while
   // the Mac is away), and once the day is done so "Draw one early" has

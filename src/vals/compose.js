@@ -73,6 +73,7 @@ import { valsInboxSummary } from './valsInboxSummary.js';
 import { valsSessionSummary } from './valsSessionSummary.js';
 import { valsSettings } from './valsSettings.js';
 import { valsNovaThread } from './valsNovaThread.js';
+import { valsCheckin } from './valsCheckin.js';
 import { lastEdgeGesture, depthOf } from '../edgeBack.js';
 import { artifactMeta } from '../artifactClient.js';
 
@@ -92,6 +93,9 @@ export const STAGES = [
   // out of valsMisc on 2 Nov so a tab switch does not rebuild all of misc
   ['miscScreens', valsMiscScreens],
   ['summary', valsSummary], ['index', valsIndex], ['trainSummary', valsTrainSummary],
+  // the Monday check-in's page and Fuel door (mockup 136), either idiom; the
+  // summary Fuel after it reads the door
+  ['checkin', valsCheckin],
   ['fuelSummary', valsFuelSummary], ['inboxSummary', valsInboxSummary],
   ['sessionSummary', valsSessionSummary], ['settings', valsSettings], ['novaThread', valsNovaThread],
 ];
@@ -139,7 +143,10 @@ export function composeVals(app, ctx) {
   // loops, the ladder and the proposals. Each takes the whole merged model
   // and spreads nothing another builder set; all three null off `summary`.
   const withTrain = { ...withIndex, ...valsTrainSummary(app, ctx, withIndex) };
-  const withFuel = { ...withTrain, ...valsFuelSummary(app, ctx, withTrain) };
+  // the Monday check-in's page and Fuel door (mockup 136), in either idiom;
+  // the summary Fuel below reads its door
+  const withCheckin = { ...withTrain, ...valsCheckin(app, ctx, withTrain) };
+  const withFuel = { ...withCheckin, ...valsFuelSummary(app, ctx, withCheckin) };
   const withInbox = { ...withFuel, ...valsInboxSummary(app, ctx, withFuel) };
   // the summary live session (Train round B, mockup 61) reshapes the
   // classic session's rows and the mid-session Coach fields; last of all,

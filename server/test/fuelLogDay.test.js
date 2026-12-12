@@ -236,7 +236,7 @@ test('rotationStrip: an empty rotation has no dishes and no next', () => {
 test('the cards reconcile: unknown keys drop, new ones append on, his order and his switches survive', () => {
   assert.deepEqual(reconcileFuelCards(null).map((c) => c.key), FUEL_CARDS.map(([k]) => k));
   const r = reconcileFuelCards({ order: ['pick', 'gone', 'log'], off: ['history'] });
-  assert.deepEqual(r.map((c) => c.key), ['pick', 'log', 'rotation', 'history', 'recipes']);
+  assert.deepEqual(r.map((c) => c.key), ['pick', 'log', 'rotation', 'history', 'recipes', 'checkin']);
   assert.equal(r.find((c) => c.key === 'history').on, false);
   assert.equal(r.find((c) => c.key === 'rotation').on, true);
   assert.deepEqual(reconcileFuelCards('garbage').map((c) => c.key), FUEL_CARDS.map(([k]) => k));
@@ -251,9 +251,9 @@ test('order and visibility persist in localStorage under novaos.fuelCards, and n
     list = moveFuelCard(list, list.findIndex((c) => c.key === 'rotation'), 0);
     list = list.map((c) => (c.key === 'pick' ? { ...c, on: false } : c));
     saveFuelCards(list);
-    assert.deepEqual(JSON.parse(store.get('novaos.fuelCards')), { order: ['rotation', 'log', 'history', 'recipes', 'pick'], off: ['pick'], v: 2 });
+    assert.deepEqual(JSON.parse(store.get('novaos.fuelCards')), { order: ['rotation', 'log', 'history', 'recipes', 'pick', 'checkin'], off: ['pick'], v: 2 });
     const back = getFuelCards();
-    assert.deepEqual(back.map((c) => [c.key, c.on]), [['rotation', true], ['log', true], ['history', true], ['recipes', true], ['pick', false]]);
+    assert.deepEqual(back.map((c) => [c.key, c.on]), [['rotation', true], ['log', true], ['history', true], ['recipes', true], ['pick', false], ['checkin', true]]);
     assert.equal(back.length, FUEL_CARDS.length, 'a hidden card is still in the list, one tap away in the sheet');
     store.set('novaos.fuelCards', '{not json');
     assert.equal(getFuelCards().length, FUEL_CARDS.length, 'a corrupt value falls back to the house order');
@@ -264,12 +264,14 @@ test('order and visibility persist in localStorage under novaos.fuelCards, and n
 
 test('the page draws only the cards that are on, in order, and the two doors share a card when they sit together', () => {
   const list = reconcileFuelCards({ order: ['rotation', 'recipes', 'pick', 'log', 'history'], off: ['history'], v: 2 });
+  // the check-in door (13 Dec 2026) is new to a saved order, so it appends at the end
   assert.deepEqual(fuelCardRuns(list), [
-    { kind: 'card', key: 'rotation' }, { kind: 'doors', keys: ['recipes', 'pick'] }, { kind: 'card', key: 'log' },
+    { kind: 'card', key: 'rotation' }, { kind: 'doors', keys: ['recipes', 'pick'] }, { kind: 'card', key: 'log' }, { kind: 'doors', keys: ['checkin'] },
   ]);
   const apart = reconcileFuelCards({ order: ['recipes', 'log', 'pick'], v: 2 });
-  assert.deepEqual(fuelCardRuns(apart).filter((r) => r.kind === 'doors'), [{ kind: 'doors', keys: ['recipes'] }, { kind: 'doors', keys: ['pick'] }]);
-  assert.deepEqual(fuelCardRuns(list, { log: false }).map((r) => r.key || r.keys.join()), ['rotation', 'recipes,pick'], 'a card with nothing to draw is skipped, never drawn empty');
+  assert.deepEqual(fuelCardRuns(apart).filter((r) => r.kind === 'doors'), [{ kind: 'doors', keys: ['recipes'] }, { kind: 'doors', keys: ['pick'] }, { kind: 'doors', keys: ['checkin'] }]);
+  assert.deepEqual(fuelCardRuns(list, { log: false }).map((r) => r.key || r.keys.join()), ['rotation', 'recipes,pick,checkin'], 'a card with nothing to draw is skipped, never drawn empty');
+  assert.deepEqual(fuelCardRuns(list, { log: false, checkin: false }).map((r) => r.key || r.keys.join()), ['rotation', 'recipes,pick'], 'no check-in yet: no door');
 });
 
 test('the view model carries the cards and the Edit sheet, and the sheet is the house one', () => {

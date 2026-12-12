@@ -29,6 +29,8 @@ const PATHS = {
   flame: <path fill="currentColor" stroke="none" d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.4 1.2-3.8 2.3-5 .3 1.6 1 2.6 2.2 3 0-3 .2-5.6.5-8z" />,
   drop: <path fill="currentColor" stroke="none" d="M12 3.5c3 3.8 6 7 6 10.5a6 6 0 0 1-12 0c0-3.5 3-6.7 6-10.5z" />,
   plate: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none" /></>,
+  // the Monday check-in's mark (mockup 136): a bathroom scale
+  scale: <><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" /><path d="M8 10a4.6 4.6 0 0 1 8 0" /><path d="M12 10.2l1.7-2.1" /></>,
 };
 export function FIcon({ n, className = '' }) {
   return <svg className={`nv-fs-ico ${className}`} viewBox="0 0 24 24" aria-hidden="true" focusable="false">{PATHS[n] || PATHS.right}</svg>;

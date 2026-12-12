@@ -12,6 +12,7 @@ import { Pill } from '../AppleLayout.jsx';
 import { PickItUpPanel } from './PickItUp.jsx';
 import { CrossBars } from './Recipes.jsx';
 import { FIcon } from '../FuelIcon.jsx';
+import { CheckinPage } from '../CheckinViews.jsx';
 import { PinnedEditSheet } from '../PinnedEditSheet.jsx';
 import { CountUp } from '../CountUp.jsx';
 import { useSearchMotion } from '../motion/useSearchMotion.js';
@@ -1020,7 +1021,15 @@ function Doors({ keys, F, i }) {
           <span className="cnt">{F.doors.recipes.count ?? ''}</span>
           <FIcon n="right" className="nv-fs-cv" />
         </Interactive>
-      ) : F.doors.pickItUp ? (
+      ) : k === 'checkin' ? (F.doors.checkin ? (
+        <Interactive key={k} as="div" className="nv-fs-door" onClick={F.doors.checkin.open} haptic="tick" activeStyle={PRESSED} focusStyle={NO_RING}
+          aria-label={`Check-in${F.doors.checkin.sub ? `, ${F.doors.checkin.sub}` : ''}`}>
+          <Tile n="scale" a="var(--nv-good)" />
+          <span className="nv-fs-lx"><span className="nv-fs-nm">Check-in</span><span className="nv-fs-sv">{F.doors.checkin.sub}</span></span>
+          {F.doors.checkin.wait ? <span className="cnt nv-ci-due" aria-label="1 waiting on you">1</span> : <span className="cnt" />}
+          <FIcon n="right" className="nv-fs-cv" />
+        </Interactive>
+      ) : null) : F.doors.pickItUp ? (
         <Interactive key={k} as="div" className="nv-fs-door" onClick={F.doors.pickItUp.open} haptic="tick" activeStyle={PRESSED} focusStyle={NO_RING}
           aria-label="Pick it up: takeaway and shop food that fits what is left">
           <Tile n="bag" a="var(--nv-fs-k)" />
@@ -1149,17 +1158,20 @@ export function FuelSummary({ v }) {
     plateRef,
   }), []);
   const page = F.recipesPage;
+  // the Monday check-in (mockup 136) is the other page pushed over Fuel
+  const ci = v.checkinPage;
+  const sub = page.open || !!ci?.open;
   return (
     <div className="nv-fs" style={v.wrapRecipes} data-screen-label="Recipes">
       <div style={{ maxWidth: '760px', margin: '0 auto' }}>
-        {page.open ? <RecipesPage key="recipes" page={page} /> : <FuelPage key="fuel" F={F} sheets={sheets} />}
+        {page.open ? <RecipesPage key="recipes" page={page} /> : ci?.open ? <CheckinPage key="checkin" c={ci} /> : <FuelPage key="fuel" F={F} sheets={sheets} />}
       </div>
       {weekOpen && F.plate && <WeekSheet week={F.week} onClose={() => setWeekOpen(false)} originEl={plateRef.current?.parentElement || null} />}
       {kitchenOpen && F.rotation && <KitchenSheet rot={F.rotation} onClose={() => setKitchenOpen(false)} openRecipes={F.doors.recipes.open} />}
       {addOpen && F.rotation?.addMeal && <AddSlotSheet taken={(F.rotation.slots || []).map((x) => x.name)} onAdd={(l) => { F.rotation.addMeal(l); setKitchenOpen(true); }} onClose={() => setAddOpen(false)} />}
-      {F.pickItUpSheet?.open && !page.open && <PickSheet s={F.pickItUpSheet} />}
-      {relogOpen && F.relog && !page.open && <RelogSheet r={F.relog} onClose={() => setRelogOpen(false)} runLog={F.relog.log} />}
-      {F.cards.edit.open && !page.open && (
+      {F.pickItUpSheet?.open && !sub && <PickSheet s={F.pickItUpSheet} />}
+      {relogOpen && F.relog && !sub && <RelogSheet r={F.relog} onClose={() => setRelogOpen(false)} runLog={F.relog.log} />}
+      {F.cards.edit.open && !sub && (
         <PinnedEditSheet edit={F.cards.edit} rows={F.cards.rows} title="Fuel" dialogLabel="Edit Fuel"
           listLabel="Fuel's cards, in order" showLabel={(l) => `Show ${l} on Fuel`} />
       )}
