@@ -706,8 +706,10 @@ function SessionView({ v }) {
                 <span>SET</span>
                 {!e.isBodyweight && <span>{e.weightLabel}</span>}
                 <span>{e.amountLabel}</span>
-                <span><Term k="RPE">RPE</Term></span>
-                <span><Term k="RIR">RIR</Term></span>
+                {/* his words (mockup 138, 16 Dec 2026): the columns are 37-44 px,
+                    so Reps left takes two lines and the header grows once */}
+                <span style={{ lineHeight: 1.15 }}><Term k="Effort">EFFORT</Term></span>
+                <span style={{ lineHeight: 1.15 }}><Term k="Reps left">REPS<br />LEFT</Term></span>
                 <span><Term k="SET TYPE">TYPE</Term></span>
                 <span></span>
                 <span></span>
@@ -719,9 +721,9 @@ function SessionView({ v }) {
                       tick — the app's most-repeated tap — at a 40px target */}
                   {!e.isBodyweight && <LocalInput type="number" inputMode="decimal" step="0.5" min="0" value={s.weight} onChange={s.onWeight} submitOnEnter={false} style={{ ...setInputStyle, width: '100%', minWidth: 0 }} />}
                   <LocalInput type="number" inputMode="numeric" min="0" value={s.reps} onChange={s.onReps} style={{ ...setInputStyle, width: '100%', minWidth: 0 }} submitOnEnter={false} />
-                  {/* optional effort — RPE 1-10; the best autoregulation signal the Coach can get */}
-                  <LocalInput type="number" inputMode="decimal" step="0.5" min="1" max="10" value={s.rpe || ''} onChange={s.onRpe} submitOnEnter={false} placeholder="RP" style={{ ...setInputStyle, width: '100%', minWidth: 0, opacity: s.rpe ? 1 : 0.65 }} />
-                  <LocalInput type="number" inputMode="decimal" step="0.5" min="0" max="6" value={s.rir} onChange={s.onRir} submitOnEnter={false} placeholder="R" style={{ ...setInputStyle, width: '100%', minWidth: 0, opacity: s.rir !== '' ? 1 : 0.55 }} />
+                  {/* optional effort (RPE 1-10) and reps left (RIR); no placeholder, the clipped "RF" and "R" went with mockup 138 */}
+                  <LocalInput type="number" inputMode="decimal" step="0.5" min="1" max="10" value={s.rpe || ''} onChange={s.onRpe} submitOnEnter={false} aria-label={`Set ${i + 1} effort`} style={{ ...setInputStyle, width: '100%', minWidth: 0, opacity: s.rpe ? 1 : 0.65 }} />
+                  <LocalInput type="number" inputMode="decimal" step="0.5" min="0" max="6" value={s.rir} onChange={s.onRir} submitOnEnter={false} aria-label={`Set ${i + 1} reps left`} style={{ ...setInputStyle, width: '100%', minWidth: 0, opacity: s.rir !== '' ? 1 : 0.55 }} />
                   {/* set type cycles working → backoff → warm-up; warm-ups are
                       excluded from volume counts and PRs */}
                   <Interactive as="span" onClick={s.cycleType} haptic="tick" title="Tap to cycle: working / backoff / drop / warm-up"

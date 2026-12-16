@@ -3655,8 +3655,14 @@ button.nv-ts-cd[disabled] { cursor: default; }
 .nv-ss-logged { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font: 400 13px var(--nv-font-ui); color: var(--nv-good); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nv-ss-rm { margin-left: auto; flex: none; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; cursor: pointer; font: 600 15px var(--nv-font-ui); color: var(--nv-warn); }
 .nv-ss-effort { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
-.nv-ss-mini { display: grid; grid-template-columns: auto 44px minmax(36px, 1fr) 44px; align-items: center; gap: 2px; text-align: center; }
-.nv-ss-mini .k { padding-right: 4px; font: 600 13px var(--nv-font-ui); color: var(--nv-ink60); text-align: left; }
+/* Effort and Reps left, in his words, under each number (mockup 138, option B,
+   his pick 16 Dec 2026). The words sit inside the stepper like "+kg" and
+   "reps" under the tiles above, so the row keeps its height at 390 px. */
+.nv-ss-mini { display: grid; grid-template-columns: 44px minmax(36px, 1fr) 44px; grid-template-rows: 1fr auto; align-items: center; gap: 2px; text-align: center; }
+.nv-ss-mini > button:first-of-type { grid-column: 1; grid-row: 1 / span 2; }
+.nv-ss-mini > b { grid-column: 2; grid-row: 1; align-self: end; line-height: 1.05; }
+.nv-ss-mini > button:last-of-type { grid-column: 3; grid-row: 1 / span 2; }
+.nv-ss-mini .k { grid-column: 2; grid-row: 2; align-self: start; padding: 1px 0 0; text-align: center; font: 600 11px var(--nv-font-ui); letter-spacing: .01em; color: var(--nv-ink60); white-space: nowrap; }
 .nv-ss-mini > button { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--nv-ink); background: var(--ss-quiet); }
 .nv-ss-mini > b { font: 700 20px var(--nv-font-round); font-variant-numeric: tabular-nums; color: var(--nv-ink); }
 .nv-ss-done { display: flex; align-items: center; gap: 12px; margin-top: 12px; }

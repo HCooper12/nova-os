@@ -612,18 +612,19 @@ function SetCard({ S, rs }) {
                 <Step label={`+${s.repInc}`} aria={`${s.reps.unit === 'sec' ? `${s.repInc} seconds more` : 'One rep more'}. Hold to repeat`} run={() => s.stepR(1)} />
               </span>
             </div>
-            {/* RPE and RIR always on the row (his call, 7 Oct 2026: behind a
-                toggle he never logged them) */}
+            {/* Effort (RPE) and Reps left (RIR) always on the row (his call,
+                7 Oct 2026: behind a toggle he never logged them), named in his
+                words under each number (mockup 138, his pick 16 Dec 2026) */}
               <div className="nv-ss-effort">
-                <span className="nv-ss-mini"><span className="k">RPE</span>
-                  <button type="button" onClick={s.rpe.down} aria-label="RPE down half a point"><Ico p={P.minus} size={14} cls="thick" /></button>
+                <span className="nv-ss-mini"><span className="k">Effort</span>
+                  <button type="button" onClick={s.rpe.down} aria-label="Effort down half a point"><Ico p={P.minus} size={14} cls="thick" /></button>
                   <b aria-live="polite">{s.rpe.text}</b>
-                  <button type="button" onClick={s.rpe.up} aria-label="RPE up half a point"><Ico p={P.plus} size={14} cls="thick" /></button>
+                  <button type="button" onClick={s.rpe.up} aria-label="Effort up half a point"><Ico p={P.plus} size={14} cls="thick" /></button>
                 </span>
-                <span className="nv-ss-mini"><span className="k">RIR</span>
-                  <button type="button" onClick={s.rir.down} aria-label="RIR down half a rep"><Ico p={P.minus} size={14} cls="thick" /></button>
+                <span className="nv-ss-mini"><span className="k">Reps left</span>
+                  <button type="button" onClick={s.rir.down} aria-label="Reps left down half a rep"><Ico p={P.minus} size={14} cls="thick" /></button>
                   <b aria-live="polite">{s.rir.text}</b>
-                  <button type="button" onClick={s.rir.up} aria-label="RIR up half a rep"><Ico p={P.plus} size={14} cls="thick" /></button>
+                  <button type="button" onClick={s.rir.up} aria-label="Reps left up half a rep"><Ico p={P.plus} size={14} cls="thick" /></button>
                 </span>
               </div>
               <div className="nv-ss-qrow">
