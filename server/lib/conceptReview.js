@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { backupFile } from './backup.js';
 import { doublingSchedule, pickDue } from './spacing.js';
 import { quoteContext, reviewRank, quoteFor } from './reviewQuote.js';
+import { rawSourceLabel } from './rawSourceLabel.js';
 
 // THE DAILY REVIEW, ON A FORGETTING CURVE (mockup 96, audit
 // design/audits/redesign-2026-09/27-daily-review.md). His intent: concepts
@@ -518,11 +519,23 @@ export function connectedNotes(page, pages, backlinkCounts, max = 4) {
 
 // The first `sources:` page, by its real url — never the concept's own
 // title as a stand-in (the honesty rule mockup 96 names explicitly).
+// A raw copy ("Original - <job id>") is named by what it is, read from its
+// own opening lines (rawSourceLabel.js, his ask 16 Dec): the job id is a file
+// name, never a title he should have to read.
+const ID_NAMED = /^Original - [0-9a-f]{6,}$/i;
 export function resolveSource(page, pages) {
   if (!page.sources?.length) return null;
   const byTitle = new Map(pages.map((p) => [p.title.toLowerCase(), p]));
   const [first, ...more] = page.sources;
-  const src = byTitle.get(first.title.toLowerCase());
+  const key = first.title.toLowerCase();
+  const src = byTitle.get(key)
+    || pages.find((p) => p.type === 'raw' && path.basename(p.relPath || '', '.md').toLowerCase() === key);
+  // only a copy named by its id is relabelled: a raw file with a human name
+  // (Raw/Jefferson Fisher/...) already says what it is
+  if (ID_NAMED.test(first.title)) {
+    const raw = rawSourceLabel(src, pages);
+    return { title: raw?.title || 'A source Nova saved', time: first.time || null, url: raw?.url || src?.url || null, extra: more.length };
+  }
   return { title: first.title, time: first.time || null, url: src?.url || null, extra: more.length };
 }
 
