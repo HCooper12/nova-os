@@ -356,7 +356,12 @@ test('no type in the summary session or its sheets is below 12px, and every sele
     if (!/^(from|to|\d+%)/.test(sel)) assert.match(sel, /nv-ss/, `a selector outside the namespace: ${sel}`);
   }
   assert.ok(sizes.length > 60, `expected to read the page's type, found ${sizes.length}`);
-  const small = sizes.filter((s) => s.px < 12).map((s) => `${s.where}: ${s.px}px`);
+  // ONE approved exception: the "Effort" / "Reps left" words under a set's
+  // stepper number are 11px because that is mockup 138 option B as he approved
+  // it (16 Dec 2026, "Under"); an approved mockup is built identically. They
+  // label a 20px number and the 44px buttons either side, never stand alone.
+  const APPROVED_SMALL = new Set(['index.css .nv-ss-mini .k:11']);
+  const small = sizes.filter((s) => s.px < 12 && !APPROVED_SMALL.has(`${s.where}:${s.px}`)).map((s) => `${s.where}: ${s.px}px`);
   assert.deepEqual(small, [], `below the floor:\n  ${small.join('\n  ')}`);
   assert.match(block, /prefers-reduced-motion/);
   assert.match(block, /prefers-reduced-transparency/);
