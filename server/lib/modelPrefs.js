@@ -245,6 +245,12 @@ export const LANES = [
     off: 'New exercises keep only the name and filing you gave them, and the weekly library pass is skipped.',
   },
   {
+    // one phase per cue from a closed list; code checks it (lib/cuePhases.js)
+    id: 'cue-phases', label: 'Cue phases', group: 'coach', def: 'haiku', defEffort: 'low',
+    hint: 'marks each researched cue set-up, lift, lower or throughout, so the steps light with the figure',
+    off: 'The exercise page still numbers every cue; the rep steps just stay unlit.',
+  },
+  {
     id: 'weekly-debrief', label: 'Weekly training debrief', group: 'coach', def: 'sonnet', defEffort: 'low',
     hint: 'the week held against what you said you were training for',
     off: 'No weekly debrief is drafted into your Inbox.',

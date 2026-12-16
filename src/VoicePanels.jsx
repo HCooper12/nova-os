@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { css } from './css.js';
 const Body3D = lazy(() => import('./Body3D.jsx'));
 import { BodyMap, MuscleLegend } from './BodyMap.jsx';
@@ -11,6 +11,7 @@ import { volumePoints, chartDay } from './motion/chartFigures.js';
 import { e1rmChange } from './e1rmChange.js';
 // "10 Oct", the way the rest of the card writes a day (it said 2026-10-10)
 import { fmtDay } from './searchModel.js';
+import { stepsView, lockToFigure } from './cueSteps.js';
 
 const M = "var(--nv-font-mono)";
 // the UI face — for prose inside a panel, where mono is a label voice
@@ -145,20 +146,22 @@ function Variations({ list, hue, researched }) {
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
   const sources = (researched?.sources || []).map((u) => ({ u, h: host(u) })).filter((x) => x.h);
   return (
-    <div style={css('margin:10px 0 4px')}>
+    // the spacing is mockup 139's frame (16 Dec 2026): 18px above, 9 under
+    // the heading, 8 between the ways, 8 before where it came from
+    <div style={css('margin:18px 0 4px')}>
       <Eyebrow>Ways to change it</Eyebrow>
-      <div style={css('margin-top:6px;display:flex;flex-direction:column;gap:6px')}>
+      <div style={css('margin-top:9px;display:flex;flex-direction:column;gap:8px')}>
         {list.map((v, i) => (
           <div key={v.name} style={{ ...css(`padding:7px 10px;border-radius:10px;background:color-mix(in srgb, ${hue} 6%, transparent);border-left:2px solid color-mix(in srgb, ${hue} 70%, transparent)`),
             animation: `fadeUp var(--nv-dur-base) var(--nv-ease) ${i * 50}ms backwards` }}>
             <div style={css('font:600 13px/1.3 var(--nv-font-ui);color:var(--nv-ink)')}>{v.name}</div>
             <div style={css('margin-top:2px;font:500 12.5px/1.4 var(--nv-font-ui);color:var(--nv-ink60)')}>{v.how}</div>
-            {v.why && <div style={css('margin-top:2px;font:400 11.5px/1.4 var(--nv-font-ui);color:var(--nv-ink50)')}>{v.why}</div>}
+            {v.why && <div style={css('margin-top:3px;font:400 11.5px/1.4 var(--nv-font-ui);color:var(--nv-ink50)')}>{v.why}</div>}
           </div>
         ))}
       </div>
       {sources.length > 0 && (
-        <div style={css('margin-top:6px;font:500 11px/1.4 var(--nv-font-ui);color:var(--nv-ink50)')}>
+        <div style={css('margin-top:8px;font:500 11.5px/1.4 var(--nv-font-ui);color:var(--nv-ink50)')}>
           From Coach's research{fmtDay(researched?.at) ? ` (${fmtDay(researched.at)})` : ''}:{' '}
           {sources.map((x, i) => (
             <span key={x.u}>{i ? ' · ' : ''}<a href={x.u} target="_blank" rel="noopener noreferrer" style={css('color:var(--nv-ink60);text-decoration:underline;text-underline-offset:2px')}>{x.h}</a></span>
@@ -166,6 +169,67 @@ function Variations({ list, hue, researched }) {
         </div>
       )}
     </div>
+  );
+}
+
+// HOW TO DO IT (mockup 139, approved 16 Dec 2026): the cues as numbered
+// steps on one line, set-up first, then every rep. While the 2D figure moves,
+// the rep step for the half it is in lights in the muscle's hue, on the
+// figure's own clock (cueSteps.lockToFigure). Under reduced motion, in 3D, or
+// for a lift whose figure stands still, nothing lights and the hint goes.
+function HowToDoIt({ view, hue, live, stepsRef }) {
+  const lit = live && view.lights;
+  const rows = [];
+  let seen = 0;
+  const total = view.groups.reduce((t, g) => t + g.items.length, 0);
+  for (const g of view.groups) {
+    if (g.label) {
+      // the line runs through a group's label only once a step is above it
+      rows.push(<span key={`r-${g.key}`} className={`rail ${seen ? 'thru' : 'none'}`} aria-hidden="true" />);
+      rows.push(
+        <div key={`l-${g.key}`} className={`gl${g.key === 'rep' ? ' rep' : ''}`}>
+          {g.label}{g.key === 'rep' && view.lights ? <em> · lights with the figure</em> : null}
+        </div>,
+      );
+    }
+    for (const it of g.items) {
+      seen += 1;
+      const cls = `st${it.rep ? ' r' : ''}${lit && it.half === 'first' ? ' a' : ''}${lit && it.half === 'second' ? ' b' : ''}`;
+      rows.push(
+        <div key={`s-${it.n}`} className={cls} role="listitem" style={{ display: 'contents' }}>
+          <span className={`rail${seen === total ? ' end' : ''}`}><span className="node">{it.n}</span></span>
+          <div className="txt">{it.tag && <span className="tag">{it.tag}</span>}{it.text}</div>
+        </div>,
+      );
+    }
+  }
+  return (
+    <>
+      <Eyebrow style={{ margin: '12px 0 9px' }}>How to do it</Eyebrow>
+      <div ref={stepsRef} className={`nv-steps${lit ? ' live' : ''}`} role="list" style={{ '--h': hue }}>{rows}</div>
+    </>
+  );
+}
+
+// COMMON MISTAKES (mockup 139): the form check's own list for this lift's
+// family, each fault joined to its fix by a dotted line (formCheck.mistakesFor),
+// so the fix he reads is the point his film is marked on.
+function CommonMistakes({ m }) {
+  return (
+    <>
+      <Eyebrow style={{ margin: '16px 0 9px' }}>Common mistakes</Eyebrow>
+      <div className="nv-mist" role="list" style={{ marginBottom: '3px' }}>
+        {m.pairs.map((p) => [
+          <span key={`x-${p.fault}`} className="g x" aria-hidden="true">✕</span>,
+          <div key={`f-${p.fault}`} className="f" role="listitem">{p.fault}<span className="nv-sr"> Fix: {p.fix}</span></div>,
+          <span key={`d-${p.fault}`} className="dl" aria-hidden="true" />,
+          <span key={`e-${p.fault}`} />,
+          <span key={`o-${p.fault}`} className="g ok" aria-hidden="true">✓</span>,
+          <div key={`k-${p.fault}`} className="fx" aria-hidden="true">{p.fix}</div>,
+        ])}
+        {m.source && <div className="src">{m.source}</div>}
+      </div>
+    </>
   );
 }
 
@@ -184,6 +248,14 @@ function Exercise({ d }) {
   // instruction, 12 Sep, against an anatomical reference — the detail the
   // model should have.
   const [layer, setLayer] = useState('skin');
+  const figureRef = useRef(null);
+  const stepsRef = useRef(null);
+  const steps = stepsView({ steps: d.steps, pattern: d.motion, name: d.name });
+  const live = !threeD && !!d.motion;
+  // the steps light on the figure's clock: re-locked whenever either remounts
+  useEffect(() => {
+    if (live && steps?.lights) lockToFigure(figureRef.current, stepsRef.current);
+  }, [live, steps?.lights, d.name]);
   return (
     <Card label={null} head={
       /* A MONO LABEL IN A CORNER ENDING IN AN ORPHAN `·` (review finding 5).
@@ -206,7 +278,7 @@ function Exercise({ d }) {
       {d.muscles && (
         <div style={css('margin-bottom:10px')}>
           <div style={css('display:flex;gap:14px;align-items:center')}>
-            {!threeD && <BodyMap muscles={d.muscles} height={118} pattern={d.motion} />}
+            {!threeD && <div ref={figureRef} style={{ display: 'contents' }}><BodyMap muscles={d.muscles} height={118} pattern={d.motion} /></div>}
             <div style={css('flex:1;min-width:0')}>
               {d.equipment && (
                 <Meta as="div" tone="faint">Equipment · {d.equipment}</Meta>
@@ -245,9 +317,10 @@ function Exercise({ d }) {
           })()}
         </div>
       )}
-      {d.cues && (
+      {steps ? <HowToDoIt view={steps} hue={muscleVar(d.muscleGroup)} live={live} stepsRef={stepsRef} /> : d.cues && (
         <Meta as="div" tone="gold" style={{ marginBottom: '6px', ...{ textTransform: 'none', letterSpacing: 0 } }}>Cues: {d.cues}</Meta>
       )}
+      {d.mistakes?.pairs?.length > 0 && <CommonMistakes m={d.mistakes} />}
       {d.resourceUrl && (
         <a href={d.resourceUrl} target="_blank" rel="noopener noreferrer" style={css(`display:block;margin-bottom:6px;font:var(--nv-micro-l);color:var(--nv-cy);text-decoration:underline;text-underline-offset:2px`)}>▶ form / technique resource</a>
       )}

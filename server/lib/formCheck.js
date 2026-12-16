@@ -110,87 +110,146 @@ export async function extractFormFrames(videoPath, outDir, seconds, { runner = e
 // it, and which camera angle can actually show it. Nothing here is a number
 // Nova could not see — "heels stay down" is visible; "35° of dorsiflexion"
 // is not.
-const GENERIC = {
-  key: 'generic',
+// ONE LIST, TWO READERS (mockup 139, approved 16 Dec 2026). Each point is the
+// question the form check asks of his film (`ask`, sent to the model word for
+// word), and the same point split into the fault and the fix the question
+// already names (`fault`, `fix`), which the exercise page shows as Common
+// mistakes. Nothing is added in the split, so the fix he reads is the point
+// he is marked on. `points` stays the list of questions every reader had.
+const C = (ask, fault, fix) => ({ ask, fault, fix });
+const rubric = (r) => ({ ...r, points: r.checks.map((c) => c.ask) });
+
+const GENERIC = rubric({
+  key: 'generic', label: 'general',
   angle: 'side',
-  points: [
-    'Range of motion — does each rep reach the same end position, and is the last rep as deep as the first?',
-    'Bar/limb path — does it travel a straight, repeatable line, or wander?',
-    'Bracing — does the ribcage stay down and the midsection stay tight through the hardest part?',
-    'Tempo — is the lowering controlled, or does it drop and bounce?',
-    'Rep-to-rep consistency — where does the pattern start to change as fatigue arrives?',
+  checks: [
+    C('Range of motion — does each rep reach the same end position, and is the last rep as deep as the first?',
+      'Later reps stop short of where the first one went', 'The same end position, the last rep as deep as the first'),
+    C('Bar/limb path — does it travel a straight, repeatable line, or wander?',
+      'The path wanders from rep to rep', 'A straight line you can repeat'),
+    C('Bracing — does the ribcage stay down and the midsection stay tight through the hardest part?',
+      'Your ribcage lifts or your middle softens at the hardest part', 'Ribcage down and midsection tight through the hardest part'),
+    C('Tempo — is the lowering controlled, or does it drop and bounce?',
+      'The weight drops and bounces', 'A controlled lowering'),
+    C('Rep-to-rep consistency — where does the pattern start to change as fatigue arrives?',
+      'The pattern changes as fatigue arrives', 'The same pattern from the first rep to the last'),
   ],
-};
+});
 
 export const RUBRICS = [
-  {
-    key: 'squat', match: /\b(back squat|front squat|goblet squat|squat)\b/i, angle: 'side (knee height) for depth; rear (hip height) for symmetry',
-    points: [
-      'Depth — does the hip crease pass below the top of the knee, and does it hold across reps?',
-      'Bar path — does the bar stay stacked over midfoot, or drift forward over the toes?',
-      'Knee travel — do the knees track over the feet, or collapse inward as he stands up?',
-      'Torso angle — does the chest fold forward out of the hole (a "good morning" squat)?',
-      'Heels — do they stay flat through the whole rep?',
-      'Tempo — is the descent controlled, or a drop into the bottom?',
+  rubric({
+    key: 'squat', label: 'squat', match: /\b(back squat|front squat|goblet squat|squat)\b/i, angle: 'side (knee height) for depth; rear (hip height) for symmetry',
+    checks: [
+      C('Depth — does the hip crease pass below the top of the knee, and does it hold across reps?',
+        'Your hip crease stays above the top of your knee, or depth fades across reps', 'Hip crease below the top of the knee, every rep'),
+      C('Bar path — does the bar stay stacked over midfoot, or drift forward over the toes?',
+        'The bar drifts forward over your toes', 'The bar stacked over midfoot'),
+      C('Knee travel — do the knees track over the feet, or collapse inward as he stands up?',
+        'Your knees collapse inward as you stand up', 'Knees tracking over your feet'),
+      C('Torso angle — does the chest fold forward out of the hole (a "good morning" squat)?',
+        'Your chest folds forward as you come out of the bottom', 'Your chest holds its angle out of the bottom'),
+      C('Heels — do they stay flat through the whole rep?',
+        'Your heels lift', 'Heels flat through the whole rep'),
+      C('Tempo — is the descent controlled, or a drop into the bottom?',
+        'You drop into the bottom', 'A controlled descent'),
     ],
-  },
-  {
-    key: 'deadlift', match: /\b(deadlift|rdl|romanian|stiff[- ]leg)\b/i, angle: 'side (hip height) for the back and the bar',
-    points: [
-      'Start position — are the hips set before the bar breaks the floor, or do they shoot up first?',
-      'Spine — does the lower back hold its position, or round as the bar leaves the floor?',
-      'Bar path — does the bar stay against the legs, or swing out in front?',
-      'Lockout — do the hips and knees finish together, without leaning back?',
-      'Hinge (RDL) — is it a hip hinge with soft knees, or a squat with a bar?',
-      'Reset — is each rep set up the same way, or do later reps get sloppier?',
+  }),
+  rubric({
+    key: 'deadlift', label: 'deadlift', match: /\b(deadlift|rdl|romanian|stiff[- ]leg)\b/i, angle: 'side (hip height) for the back and the bar',
+    checks: [
+      C('Start position — are the hips set before the bar breaks the floor, or do they shoot up first?',
+        'Your hips shoot up before the bar leaves the floor', 'Hips set before the bar breaks the floor'),
+      C('Spine — does the lower back hold its position, or round as the bar leaves the floor?',
+        'Your lower back rounds as the bar leaves the floor', 'Your lower back holds its position'),
+      C('Bar path — does the bar stay against the legs, or swing out in front?',
+        'The bar swings out in front of you', 'The bar stays against your legs'),
+      C('Lockout — do the hips and knees finish together, without leaning back?',
+        'Leaning back at the top, or the hips and knees finishing apart', 'Hips and knees finish together, with no lean back'),
+      C('Hinge (RDL) — is it a hip hinge with soft knees, or a squat with a bar?',
+        'It turns into a squat with a bar', 'A hip hinge with soft knees'),
+      C('Reset — is each rep set up the same way, or do later reps get sloppier?',
+        'Later reps get sloppier', 'Each rep set up the same way'),
     ],
-  },
-  {
-    key: 'bench', match: /\b(bench press|bench|chest press|floor press)\b/i, angle: 'side, level with the bench, whole bar visible',
-    points: [
-      'Touch point — does the bar meet the same spot on the chest each rep?',
-      'Bar path — a slight J back over the shoulders, or straight up and forward?',
-      'Elbows — tucked toward the ribs on the way down, or flared straight out toward the ears?',
-      'Contact — do the shoulder blades stay set and the feet stay planted?',
-      'Lockout — full extension without the bar drifting toward the face?',
-      'Bounce — does the bar rest on the chest, or bounce off it?',
+  }),
+  rubric({
+    key: 'bench', label: 'bench', match: /\b(bench press|bench|chest press|floor press)\b/i, angle: 'side, level with the bench, whole bar visible',
+    checks: [
+      C('Touch point — does the bar meet the same spot on the chest each rep?',
+        'The bar meets a different spot on your chest each rep', 'The same spot, every rep'),
+      C('Bar path — a slight J back over the shoulders, or straight up and forward?',
+        'The bar drifts forward, toward your feet', 'A slight J, back over your shoulders'),
+      C('Elbows — tucked toward the ribs on the way down, or flared straight out toward the ears?',
+        'Elbows flare straight out toward your ears', 'Tucked toward your ribs on the way down'),
+      C('Contact — do the shoulder blades stay set and the feet stay planted?',
+        'Shoulder blades come loose, or your feet move', 'Blades set and feet planted the whole set'),
+      C('Lockout — full extension without the bar drifting toward the face?',
+        'Stopping short, or the bar drifting toward your face', 'Full extension at the top'),
+      C('Bounce — does the bar rest on the chest, or bounce off it?',
+        'The bar bounces off your chest', 'Let it rest on your chest, then press'),
     ],
-  },
-  {
-    key: 'press', match: /\b(overhead press|shoulder press|ohp|push press|military)\b/i, angle: 'side, camera at chest height',
-    points: [
-      'Start — is the bar on the front delts with the elbows under it?',
-      'Path — does the head move back out of the way and the bar finish over the midfoot?',
-      'Ribcage — does the back arch to make room, or does the brace hold?',
-      'Lockout — biceps by the ears at the top, or a press that stops short?',
-      'Legs — is there a dip driving it (push press) when the set is meant to be strict?',
+  }),
+  rubric({
+    key: 'press', label: 'overhead press', match: /\b(overhead press|shoulder press|ohp|push press|military)\b/i, angle: 'side, camera at chest height',
+    checks: [
+      C('Start — is the bar on the front delts with the elbows under it?',
+        'The bar starts off your front delts, or your elbows are not under it', 'Bar on your front delts, elbows under it'),
+      C('Path — does the head move back out of the way and the bar finish over the midfoot?',
+        'Your head stays in the way, or the bar finishes in front of your midfoot', 'Head back out of the way, the bar finishing over midfoot'),
+      C('Ribcage — does the back arch to make room, or does the brace hold?',
+        'Your back arches to make room', 'The brace holds'),
+      C('Lockout — biceps by the ears at the top, or a press that stops short?',
+        'The press stops short', 'Biceps by your ears at the top'),
+      C('Legs — is there a dip driving it (push press) when the set is meant to be strict?',
+        'A dip in the legs drives a set meant to be strict', 'No leg drive when the set is strict'),
     ],
-  },
-  {
-    key: 'row', match: /\b(row|pulldown|pull[- ]?up|chin[- ]?up|pull down)\b/i, angle: 'side for the torso; rear for symmetry',
-    points: [
-      'Torso — does it stay still, or swing to move the weight?',
-      'Range — does each rep finish at the same point, and reach full stretch at the bottom?',
-      'Shoulder blades — do they move, or do the arms do all the work?',
-      'Symmetry (rear view) — do both sides pull the same distance at the same time?',
-      'Tempo — is the negative controlled, or a drop?',
+  }),
+  rubric({
+    key: 'row', label: 'row and pull', match: /\b(row|pulldown|pull[- ]?up|chin[- ]?up|pull down)\b/i, angle: 'side for the torso; rear for symmetry',
+    checks: [
+      C('Torso — does it stay still, or swing to move the weight?',
+        'Your torso swings to move the weight', 'Your torso stays still'),
+      C('Range — does each rep finish at the same point, and reach full stretch at the bottom?',
+        'Reps finish at different points, or stop short of the stretch', 'The same finish every rep, and a full stretch at the bottom'),
+      C('Shoulder blades — do they move, or do the arms do all the work?',
+        'Your arms do all the work', 'Your shoulder blades move'),
+      C('Symmetry (rear view) — do both sides pull the same distance at the same time?',
+        'One side pulls further or sooner than the other', 'Both sides pull the same distance at the same time'),
+      C('Tempo — is the negative controlled, or a drop?',
+        'The weight drops on the way back', 'A controlled negative'),
     ],
-  },
-  {
-    key: 'hinge-machine', match: /\b(hip thrust|glute bridge|leg press|hack squat|split squat|lunge|step[- ]?up)\b/i, angle: 'side, whole body and the machine path in frame',
-    points: [
-      'Range — does each rep reach the same end position?',
-      'Hip/knee sequence — does the intended joint do the work, or does the movement shift as it gets hard?',
-      'Symmetry — do both sides travel the same distance (single-leg work especially)?',
-      'Spine — does the lower back stay neutral at the top and bottom?',
-      'Tempo — controlled, or thrown and caught?',
+  }),
+  rubric({
+    key: 'hinge-machine', label: 'hip and leg', match: /\b(hip thrust|glute bridge|leg press|hack squat|split squat|lunge|step[- ]?up)\b/i, angle: 'side, whole body and the machine path in frame',
+    checks: [
+      C('Range — does each rep reach the same end position?',
+        'Reps end in different places', 'The same end position every rep'),
+      C('Hip/knee sequence — does the intended joint do the work, or does the movement shift as it gets hard?',
+        'The movement shifts as it gets hard', 'The intended joint does the work'),
+      C('Symmetry — do both sides travel the same distance (single-leg work especially)?',
+        'One side travels less than the other', 'Both sides travel the same distance'),
+      C('Spine — does the lower back stay neutral at the top and bottom?',
+        'Your lower back leaves neutral at the top or bottom', 'Lower back neutral at the top and bottom'),
+      C('Tempo — controlled, or thrown and caught?',
+        'The weight is thrown and caught', 'Controlled both ways'),
     ],
-  },
+  }),
 ];
 
 export function rubricFor(exerciseName = '') {
   const name = String(exerciseName || '');
   return RUBRICS.find((r) => r.match.test(name)) || GENERIC;
+}
+
+// Common mistakes for the exercise page: the same list the form check marks
+// his film on, as fault and fix (mockup 139).
+const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+export function mistakesFor(exerciseName = '') {
+  const r = rubricFor(exerciseName);
+  return {
+    key: r.key,
+    pairs: r.checks.map(({ fault, fix }) => ({ fault, fix })),
+    source: `The form check's ${r.label} list: the ${NUMBER[r.checks.length] || r.checks.length} points it marks your film on.`,
+  };
 }
 
 /* ------------------------------- the prompt ------------------------------ */

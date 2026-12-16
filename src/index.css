@@ -7613,3 +7613,53 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
 .nv-bw-gotit { display: flex; justify-content: flex-end; padding-top: 8px; }
 /* the part sheet's close for VoiceOver and the edge swipe, drawn nowhere */
 .nv-bw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; border: 0; }
+
+/* HOW TO DO IT and COMMON MISTAKES (mockup 139, approved 16 Dec 2026;
+   src/VoicePanels.jsx, src/cueSteps.js). Values are the mockup's. The steps
+   share one line: each step's rail draws it from under its node to the next,
+   so no node needs a painted background to hide it. --h is the lift's muscle
+   hue. A rep step lights for the half of the figure's rep it names: .a in the
+   first 2.6 s, .b in the second, on the figure's own clock. */
+.nv-steps { --nv-st-line: color-mix(in srgb, var(--nv-ink) 16%, transparent); display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; }
+.nv-steps .rail { position: relative; align-self: stretch; }
+.nv-steps .rail::before { content: ''; position: absolute; left: 10.25px; width: 1.5px; border-radius: 1px; background: var(--nv-st-line); top: 22px; bottom: 0; }
+.nv-steps .rail.thru::before { top: 0; }
+.nv-steps .rail.end::before, .nv-steps .rail.none::before { display: none; }
+.nv-steps .gl { grid-column: 2; font: 600 12.5px var(--nv-font-ui); color: color-mix(in srgb, var(--nv-ink) 52%, transparent); margin: 0 0 7px; }
+.nv-steps .gl.rep { margin-top: 2px; }
+.nv-steps .gl em { font-style: normal; font-weight: 500; color: color-mix(in srgb, var(--nv-ink) 34%, transparent); }
+.nv-steps:not(.live) .gl em { display: none; }
+.nv-steps .node { position: relative; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--nv-font-ui); font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--nv-ink) 76%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nv-ink) 30%, transparent); }
+.nv-steps .txt { font: 500 14px/1.38 var(--nv-font-ui); color: var(--nv-ink); padding: 1px 0 15px; }
+.nv-steps .tag { display: block; font: 700 10.5px/1.3 var(--nv-font-ui); letter-spacing: .08em; text-transform: uppercase; color: color-mix(in srgb, var(--nv-ink) 34%, transparent); margin-bottom: 1px; }
+.nv-steps .st.r .node { color: var(--h); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--h) 72%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .nv-steps.live .st.a .node { animation: nvStNodeA 5.2s linear infinite; }
+  .nv-steps.live .st.a .txt { animation: nvStTxtA 5.2s linear infinite; }
+  .nv-steps.live .st.a .tag { animation: nvStTagA 5.2s linear infinite; }
+  .nv-steps.live .st.b .node { animation: nvStNodeB 5.2s linear infinite; }
+  .nv-steps.live .st.b .txt { animation: nvStTxtB 5.2s linear infinite; }
+  .nv-steps.live .st.b .tag { animation: nvStTagB 5.2s linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .nv-steps .gl em { display: none; } }
+@keyframes nvStNodeA {
+  0%, 46%, 100% { background: var(--h); color: color-mix(in srgb, var(--h) 14%, #0b0000); box-shadow: inset 0 0 0 1.5px var(--h), 0 0 0 4px color-mix(in srgb, var(--h) 20%, transparent); }
+  50%, 96% { background: transparent; color: var(--h); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--h) 72%, transparent), 0 0 0 0 transparent; }
+}
+@keyframes nvStNodeB {
+  0%, 46%, 100% { background: transparent; color: var(--h); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--h) 72%, transparent), 0 0 0 0 transparent; }
+  50%, 96% { background: var(--h); color: color-mix(in srgb, var(--h) 14%, #0b0000); box-shadow: inset 0 0 0 1.5px var(--h), 0 0 0 4px color-mix(in srgb, var(--h) 20%, transparent); }
+}
+@keyframes nvStTxtA { 0%, 46%, 100% { color: var(--nv-ink); } 50%, 96% { color: color-mix(in srgb, var(--nv-ink) 50%, transparent); } }
+@keyframes nvStTxtB { 0%, 46%, 100% { color: color-mix(in srgb, var(--nv-ink) 50%, transparent); } 50%, 96% { color: var(--nv-ink); } }
+@keyframes nvStTagA { 0%, 46%, 100% { color: var(--h); } 50%, 96% { color: color-mix(in srgb, var(--nv-ink) 34%, transparent); } }
+@keyframes nvStTagB { 0%, 46%, 100% { color: color-mix(in srgb, var(--nv-ink) 34%, transparent); } 50%, 96% { color: var(--h); } }
+.nv-mist { display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; }
+.nv-mist .g { font: 700 13px/19px var(--nv-font-ui); text-align: center; }
+.nv-mist .x { color: color-mix(in srgb, var(--nv-ink) 34%, transparent); }
+.nv-mist .ok { color: var(--nv-good); }
+.nv-mist .f { font: 500 13.5px/19px var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-mist .fx { font: 600 13.5px/19px var(--nv-font-ui); color: var(--nv-ink); padding-bottom: 13px; }
+.nv-mist .dl { justify-self: center; height: 9px; border-left: 1.5px dotted color-mix(in srgb, var(--nv-ink) 34%, transparent); margin: 1px 0; }
+.nv-mist .src { grid-column: 1 / -1; font: 500 11.5px/1.4 var(--nv-font-ui); color: color-mix(in srgb, var(--nv-ink) 52%, transparent); margin-top: -3px; }
+.nv-mist .nv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

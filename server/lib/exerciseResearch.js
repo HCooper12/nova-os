@@ -42,6 +42,7 @@ import { MUSCLES, EQUIPMENT } from './muscles.js';
 import { MUSCLE_GROUPS, TRACKING_TYPES, loadExerciseLibrary, applyExerciseResearch, restoreExerciseRecords } from './exercises.js';
 import { atlasFor } from './data/exerciseAtlas.js';
 import { recordRun, fromEnvelope } from './modelSpend.js';
+import { splitCues, normalizePhases, isHold } from './cuePhases.js';
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN || path.join(os.homedir(), '.local/bin/claude');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -115,6 +116,9 @@ export function normalizeEntry(raw, { now = new Date(), model = null } = {}) {
   }
   if (!muscleGroup && anatomical) muscleGroup = anatomical;
   const trackingType = TRACKING_TYPES.includes(raw?.trackingType) ? raw.trackingType : null;
+  // each cue's phase, checked against the cue line it came with, and a hold
+  // (a stretch, anything timed) refused a lifting or lowering half (cuePhases.js)
+  const phases = cues.length >= 20 ? normalizePhases(splitCues(cues), raw?.cuePhases, { hold: isHold({ trackingType, muscleGroup }) }) : null;
 
   const research = {
     at: now.toISOString(),
@@ -123,6 +127,7 @@ export function normalizeEntry(raw, { now = new Date(), model = null } = {}) {
     ...(primary.length ? { primary } : {}),
     ...(secondary.length ? { secondary } : {}),
     ...(cues.length >= 20 ? { cues } : {}),
+    ...(phases ? { cuePhases: { for: cues, phases } } : {}),
     ...(repRange ? { repRange } : {}),
     ...(variations.length ? { variations } : {}),
     ...(sources.length ? { sources } : {}),
@@ -167,14 +172,15 @@ ${targets.map(describe).join('\n')}
 ${library.map((e) => e.name).join('; ')}
 ` : ''}
 For every exercise:
-- cues: the 2-4 form cues that matter most, short and imperative, in one line separated by " · " (under 400 characters)
+- cues: the 2-4 form cues that matter most, short and imperative, in one line separated by " · " (under 400 characters), set-up first, then the rep in the order it happens
+- cuePhases: one per cue, in the same order: "setup" (done once before the first rep), "lift" (the working half of the rep), "lower" (lowering the weight or letting it return), or "throughout" (held the whole rep)
 - repRange: {"low": n, "high": n}, the range the evidence supports for hypertrophy on this lift (seconds for a hold)
 - variations: up to 4 ways to change the stimulus of THIS SAME LIFT when it stalls, led by technique: a slower lowering (tempo, e.g. 3-4 seconds down), a pause (in the stretched position or at peak contraction), lengthened partials, then a grip, stance or angle change. Not a different piece of equipment and not a different exercise. Each {"name", "how", "why"}, "how" precise enough to do in the gym; only ones worth doing
 - sources: the URLs you used (up to 5)
 
 Output ONLY this JSON, no fences, no commentary:
-{"researched": [{"id": "...", "muscleGroup": "...", "trackingType": "...", "equipment": "...", "primary": [], "secondary": [], "cues": "...", "repRange": {"low": 0, "high": 0}, "variations": [], "sources": []}],
- "discovered": [{"name": "...", "why": "one sentence: the stimulus it adds that he lacks", "muscleGroup": "...", "trackingType": "...", "equipment": "...", "primary": [], "secondary": [], "cues": "...", "repRange": {"low": 0, "high": 0}, "variations": [], "sources": []}]}`;
+{"researched": [{"id": "...", "muscleGroup": "...", "trackingType": "...", "equipment": "...", "primary": [], "secondary": [], "cues": "...", "cuePhases": [], "repRange": {"low": 0, "high": 0}, "variations": [], "sources": []}],
+ "discovered": [{"name": "...", "why": "one sentence: the stimulus it adds that he lacks", "muscleGroup": "...", "trackingType": "...", "equipment": "...", "primary": [], "secondary": [], "cues": "...", "cuePhases": [], "repRange": {"low": 0, "high": 0}, "variations": [], "sources": []}]}`;
 }
 
 // The CLI, web-read-only, one JSON answer. Cost and failure are reported in
@@ -269,7 +275,7 @@ export function planWrites(answer, { exercises, targets, discover, now = new Dat
   return { updates, additions, notes };
 }
 
-async function fileRecord({ title, destination, undo, notes }) {
+export async function fileRecord({ title, destination, undo, notes }) {
   const { createRecord, updateRecord } = await import('./inboxStore.js');
   const now = new Date().toISOString();
   const record = await createRecord({
@@ -436,6 +442,14 @@ export function startExerciseResearchScheduler(vaultPath) {
       const r = await researchWeekly(vaultPath);
       if (r?.written) console.log(`exercise research (weekly): ${r.written} written${r.cost != null ? ` ($${r.cost.toFixed(2)})` : ''}`);
     } catch (e) { console.error('exercise research (weekly) failed:', e.message); }
+    // each researched cue marked set-up, lift, lower or throughout, so the
+    // exercise page's steps light with the figure (mockup 139); a model call
+    // only for a lift whose current cues have never been marked
+    if (laneSkipped('cue-phases', 'cue phases')) return;
+    try {
+      const r = await import('./cuePhases.js').then(({ phasePass }) => phasePass(vaultPath));
+      if (r?.written) console.log(`cue phases: ${r.written} lift(s) marked`);
+    } catch (e) { console.error('cue phases failed:', e.message); }
   };
   // not at boot: a restart mid-session must not start a web research pass
   setTimeout(tick, 10 * 60_000).unref?.();

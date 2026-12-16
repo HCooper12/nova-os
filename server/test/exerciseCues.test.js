@@ -46,5 +46,9 @@ test('the panel prefers HIS cue over the seed', async () => {
   const src = readFileSync(new URL('../lib/panels.js', import.meta.url), 'utf8');
   // his cue, then Coach's sourced research (lib/exerciseResearch.js, 25 Sep),
   // then the seed: his own words are never shadowed by either
-  assert.match(src, /cues:\s*ex\.cues\s*\|\|\s*r\?\.cues\s*\|\|\s*cuesFor\(ex\.id\)/, 'his vault cue must come first in the fallback chain');
+  // (since mockup 139 the chain is named once, as cueLine, so the steps and
+  // the plain line can never disagree about which cue won)
+  assert.match(src, /cueLine\s*=\s*ex\.cues\s*\|\|\s*r\?\.cues\s*\|\|\s*cuesFor\(ex\.id\)/, 'his vault cue must come first in the fallback chain');
+  assert.match(src, /cues:\s*cueLine,/, 'the card is handed the cue that won');
+  assert.match(src, /splitCues\(cueLine\)/, 'the steps are that same cue, split');
 });

@@ -2,6 +2,8 @@ import { loadExerciseLibrary } from './exercises.js';
 import { secondaryFor } from './muscleSecondary.js';
 import { atlasFor } from './data/exerciseAtlas.js';
 import { cuesFor } from './data/exerciseCues.js';
+import { splitCues, phasesFor } from './cuePhases.js';
+import { mistakesFor } from './formCheck.js';
 import { resolveMuscles } from './muscles.js';
 import { patternFor } from '../../src/exerciseMotion.js';
 import { loadRoutines } from './workouts.js';
@@ -119,6 +121,13 @@ async function buildExercise(vaultPath, name) {
   const a = atlasFor(ex.id);
   const r = ex.research || null;
   const anatomy = a ? resolveMuscles(a.primary, a.secondary) : (r?.primary ? resolveMuscles(r.primary, r.secondary || []) : null);
+  const cueLine = ex.cues || r?.cues || cuesFor(ex.id) || null;
+  // HOW TO DO IT, as numbered steps (mockup 139): the cue line split where
+  // research put its " · ", each step with the phase Coach marked for that
+  // exact wording, or none (his own cues and the seeds are never phased by
+  // guess, so their steps show unlit)
+  const phases = !ex.cues && r?.cues ? phasesFor(r, r.cues) : null;
+  const steps = splitCues(cueLine).map((text, i) => ({ text, phase: phases ? phases[i] : null }));
 
   return {
     name: ex.name,
@@ -134,8 +143,13 @@ async function buildExercise(vaultPath, name) {
     // written for himself is worth more than any default and must never be
     // shadowed by one.
     // his own first, then Coach's research (sourced, newer), then the seed
-    cues: ex.cues || r?.cues || cuesFor(ex.id) || null,
+    cues: cueLine,
     cuesAreHis: !!ex.cues,
+    steps,
+    // COMMON MISTAKES: the form check's own list for this lift's family, each
+    // point as its fault and fix (formCheck.js), so the fix he reads is the
+    // point his film is marked on
+    mistakes: mistakesFor(ex.name),
     resourceUrl: ex.resourceUrl || null,
     equipment: a?.equipment || r?.equipment || null,
     variations: r?.variations || [],
