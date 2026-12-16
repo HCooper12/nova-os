@@ -1,10 +1,10 @@
 // EACH AREA IN ITS OWN COLOUR (mockup 133, his pick 11 Dec 2026: Soft).
 //
-// Four screens are areas: Train, Fuel, the Leader and Practice. While he is
-// in one, the page root carries data-nv-area and src/index.css washes the sky,
+// Three screens are areas: Train, Fuel and Practice. While he is in one, the page root carries data-nv-area and src/index.css washes the sky,
 // the glass cards' fill and top edge, the screen title and the lit tab in that
 // area's own hue (the mockup's Soft block, unchanged). Home and every other
-// screen carry no area, so they keep Nova's own colours.
+// screen carry no area, so they keep Nova's own colours. The Leader was drawn
+// in magenta and left out (his pick, 16 Dec 2026): it keeps Nova's own colours.
 //
 // The hue itself lives in the stylesheet (--nv-area, from the theme's tokens),
 // never here: a theme change re-colours an area without touching this file.
@@ -12,7 +12,6 @@
 export const AREA_OF = Object.freeze({
   workouts: 'train',
   recipes: 'fuel',
-  leader: 'lead',
   practice: 'practice',
 });
 

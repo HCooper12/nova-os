@@ -20,12 +20,13 @@ function fakeRoot() {
   };
 }
 
-test('the four areas are Train, Fuel, the Leader and Practice, and each is a real screen', () => {
-  assert.deepEqual(AREA_OF, { workouts: 'train', recipes: 'fuel', leader: 'lead', practice: 'practice' });
+test('the three areas are Train, Fuel and Practice, and each is a real screen', () => {
+  assert.deepEqual(AREA_OF, { workouts: 'train', recipes: 'fuel', practice: 'practice' });
   for (const screen of Object.keys(AREA_OF)) assert.ok(SCREEN_KEYS.includes(screen), screen);
 });
 
-test('Home and every other screen carry no area', () => {
+test('Home, the Leader and every other screen carry no area', () => {
+  assert.equal(areaOf('leader'), null, 'the Leader keeps Nova\'s own colours (his pick, 16 Dec)');
   for (const screen of SCREEN_KEYS) {
     if (Object.hasOwn(AREA_OF, screen)) continue;
     assert.equal(areaOf(screen), null, screen);
@@ -50,10 +51,10 @@ test('the root is stamped on entering an area and cleared on leaving it, writing
   assert.equal(stampArea('practice', null), null);
 });
 
-test('each area takes its own theme token, Lead in magenta', () => {
+test('each area takes its own theme token, and the Leader none', () => {
   assert.match(css, /:root\[data-nv-area="train"\] \{ --nv-area: var\(--nv-cy\); \}/);
   assert.match(css, /:root\[data-nv-area="fuel"\] \{ --nv-area: var\(--nv-good\); \}/);
-  assert.match(css, /:root\[data-nv-area="lead"\] \{ --nv-area: var\(--nv-mg\); \}/);
+  assert.doesNotMatch(css, /data-nv-area="lead"/);
   assert.match(css, /:root\[data-nv-area="practice"\] \{ --nv-area: var\(--nv-or\); \}/);
 });
 
