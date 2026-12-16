@@ -286,3 +286,13 @@ test('hardSetsRing with indirect credit: segments fill by the total, the ring co
   const tri = r.segments.find((s) => s.muscle === 'Triceps');
   assert.deepEqual([tri.fill, tri.directFill], [0.15, 0]);
 });
+
+test('the lift sheet header styles only its own name and line, never the Also-works chips inside it', () => {
+  // since 15 Oct a bare `.nv-ts-shead span` / `b` made every chip's inner
+  // spans block lines and its ½ a 20px name: each chip broke in two (16 Dec)
+  const css = read('src/index.css');
+  assert.doesNotMatch(css, /\.nv-ts-shead (span|b)\b/, 'a descendant selector reaches into the chips');
+  assert.match(css, /\.nv-ts-shead > b \{/);
+  assert.match(css, /\.nv-ts-shead > span:not\(\.nv-also\) \{/);
+  assert.match(read('src/screens/TrainSummary.jsx'), /<span className="nv-ts-shead"><b>\{r\.name\}<\/b><span>.*<AlsoWorks /);
+});

@@ -1965,8 +1965,11 @@ body:has(.nv-fx[data-settled]:not(.leaving)) .nv-sky::after { animation-play-sta
 }
 .nv-ts-handle { position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: color-mix(in srgb, var(--nv-ink) 22%, transparent); }
 .nv-ts-shead { min-width: 0; }
-.nv-ts-shead b { display: block; font: 700 20px/1.2 var(--nv-font-ui); letter-spacing: -.015em; color: var(--nv-ink); overflow-wrap: anywhere; }
-.nv-ts-shead span { display: block; font: 400 13px/1.3 var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-ts-shead > b { display: block; font: 700 20px/1.2 var(--nv-font-ui); letter-spacing: -.015em; color: var(--nv-ink); overflow-wrap: anywhere; }
+/* the header's own name and line only: bare descendant `b` and `span`
+   also caught the Also-works chips' inner spans and their ½, stacking each
+   chip into two lines with a 20px ½ (since 15 Oct, found 16 Dec) */
+.nv-ts-shead > span:not(.nv-also) { display: block; font: 400 13px/1.3 var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nv-ts-ctile { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--nv-cy); background: color-mix(in srgb, var(--nv-cy) 20%, transparent); }
 .nv-ts-sbody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 2px 12px; }
 .nv-ts-hk { display: block; margin: 24px 4px 0; font: 600 13px var(--nv-font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--nv-ink60); }
