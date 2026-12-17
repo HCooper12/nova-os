@@ -216,13 +216,18 @@ test('no type on the Train page or its sheets is below 12px', () => {
   const end = css.indexOf('/* shared panes for the new components */');
   assert.ok(start > 0 && end > start, 'the .nv-ts-* block was not found where the summary floor reads');
   const block = css.slice(css.indexOf('*/', start) + 2, end).replace(/\/\*[\s\S]*?\*\//g, '');
+  // TWO approved exceptions: mockup 140 (approved 17 Dec 2026, "1. Yes")
+  // draws the rule row's "sessions" key and the lift sheet's "To move up"
+  // eyebrow at 11px; an approved mockup is built identically. Both are
+  // captions beside a larger figure, never text that stands alone.
+  const APPROVED_SMALL = new Set(['.nv-ts-rulekey:11', '.nv-ts-goaleb:11']);
   let seen = 0;
   for (const rule of block.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     for (const m of rule[2].matchAll(/font(?:-size)?:\s*([^;]+);/g)) {
       const px = /(\d+(?:\.\d+)?)px/.exec(m[1]);
       if (!px) continue;
       seen++;
-      if (Number(px[1]) < 12) small.push(`index.css ${rule[1].trim()}: ${px[1]}px`);
+      if (Number(px[1]) < 12 && !APPROVED_SMALL.has(`${rule[1].trim()}:${px[1]}`)) small.push(`index.css ${rule[1].trim()}: ${px[1]}px`);
     }
   }
   assert.ok(seen > 30, `expected to read the page's type, found ${seen}`);

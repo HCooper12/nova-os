@@ -2034,15 +2034,16 @@ body:has(.nv-fx[data-settled]:not(.leaving)) .nv-sky::after { animation-play-sta
 }
 @keyframes nvReachFill { from { opacity: 0; transform: scaleY(.4); } to { opacity: .9; transform: none; } }
 /* the rule, said once: the list's first row. The key and the sheet's
-   eyebrow are 12px, the page's floor (the approved frames drew them at 11) */
+   eyebrow are 11px as mockup 140 drew them (approved 17 Dec); the Train
+   floor test names them as its approved exceptions */
 .nv-ts-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 11px 14px 11px 16px; }
 .nv-ts-rule > p { margin: 0; font: 400 13px/17.5px var(--nv-font-ui); color: var(--nv-sum-ink2, var(--nv-ink60)); text-wrap: pretty; }
 .nv-ts-rule > p b { color: var(--nv-ink); font-weight: 600; }
-.nv-ts-rulekey { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 12px var(--nv-font-ui); letter-spacing: .01em; color: var(--nv-sum-ink3, var(--nv-ink50)); }
+.nv-ts-rulekey { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 11px var(--nv-font-ui); letter-spacing: .01em; color: var(--nv-sum-ink3, var(--nv-ink50)); }
 /* the lift sheet's card: the same answer, larger */
 .nv-ts-goal { margin: 4px 0 0; padding: 12px 14px 13px; border-radius: 16px; background: color-mix(in srgb, var(--nv-ink) 6%, transparent); }
 .nv-ts-goal + .nv-ts-xk { margin-top: 8px; }
-.nv-ts-goaleb { display: flex; justify-content: space-between; align-items: baseline; font: 700 12px var(--nv-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--nv-sum-ink3, var(--nv-ink50)); }
+.nv-ts-goaleb { display: flex; justify-content: space-between; align-items: baseline; font: 700 11px var(--nv-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--nv-sum-ink3, var(--nv-ink50)); }
 .nv-ts-goaleb b { font: 700 22px var(--nv-font-round); letter-spacing: -.01em; text-transform: none; color: var(--nv-ink); font-variant-numeric: tabular-nums; }
 .nv-ts-goaleb b small { margin-left: 2px; font: 600 13px var(--nv-font-ui); color: var(--nv-sum-ink3, var(--nv-ink50)); }
 .nv-ts-goalheld { font: 600 15px/1.35 var(--nv-font-ui); color: var(--nv-ink); }

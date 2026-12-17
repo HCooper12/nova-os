@@ -48,7 +48,10 @@ test('no type on the summary Home, the Index or the tab bar is below 12px — bu
   // 11px is the HIG's floor for the smallest text an iOS tab bar sets: the tab
   // names, the badge and the "Talk" caption may use it, and nothing else may
   const HIG_11 = /^\.nv-sum-(?:tab-lbl|tbadge|nova-cap)$/;
-  const floorOf = (s) => (s.selector && HIG_11.test(s.selector) ? 11 : 12);
+  // and mockup 140's two Train captions, approved 17 Dec 2026 and built as
+  // drawn (trainSummary.test.js names the same two)
+  const APPROVED_11 = /^\.nv-ts-(?:rulekey|goaleb)$/;
+  const floorOf = (s) => (s.selector && (HIG_11.test(s.selector) || APPROVED_11.test(s.selector)) ? 11 : 12);
   const small = sizes.filter((s) => s.px < floorOf(s)).map((s) => `${s.where}: ${s.px}px`);
   assert.deepEqual(small, [], `below the floor:\n  ${small.join('\n  ')}`);
   assert.ok(sizes.some((s) => s.selector === '.nv-sum-tab-lbl' && s.px === 11), 'the tab names are the 11px the HIG floor allows');
