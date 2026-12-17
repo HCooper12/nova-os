@@ -43,6 +43,9 @@ function bodyFor(session) {
 const GRACE_MS = Number(process.env.NOVA_VAULT_GRACE_MS ?? 10_000);
 let cachedSessions = null;
 let knownDirMtimeMs = null;
+// the vault the cache holds: a different vault always reads its own folder
+// (two folders can share an mtime; see sessionsCacheVault.test.js)
+let cachedVault = null;
 let lastWriteAt = 0;
 
 async function dirMtime(vaultPath) {
@@ -67,9 +70,10 @@ async function readAllFromDisk(vaultPath) {
 }
 
 async function getSessions(vaultPath) {
-  if (cachedSessions === null) {
+  if (cachedSessions === null || cachedVault !== vaultPath) {
     knownDirMtimeMs = await dirMtime(vaultPath);
     cachedSessions = await readAllFromDisk(vaultPath);
+    cachedVault = vaultPath;
     return cachedSessions;
   }
   if (Date.now() - lastWriteAt >= GRACE_MS) {
