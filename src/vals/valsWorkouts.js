@@ -15,6 +15,7 @@ import { NON_VOLUME } from '../muscleTaxonomy.js';
 import { daysUntil } from '../carryoverDue.js';
 import { joinsSession } from '../makeupJoin.js';
 import { bodyWeekModel } from './bodyWeekModel.js';
+import { reachFor } from '../reachView.js';
 
 // The next N days (today → today+N) as {iso, short} for day pickers.
 function nextDays(n) {
@@ -563,6 +564,8 @@ export function valsWorkouts(app, ctx) {
     targetUnit: targetUnit(e.trackingType),
     targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh,
     coachAdded: e.coachAdded ? { why: e.coachAdded.why, startWeightKg: e.coachAdded.startWeightKg } : null,
+    // WHAT MOVES IT UP (mockup 140): the same view model the Summary row reads
+    reach: reachFor((st.liveWorkoutReach || {})[`${openRoutine.id}:${e.exerciseId}`]),
     coachLabel: coachChipLabel(progressions[`${openRoutine.id}:${e.exerciseId}`]),
     coachEvidence: progressions[`${openRoutine.id}:${e.exerciseId}`]?.evidence || null,
     coachOpen: coachSheet(e.name, progressions[`${openRoutine.id}:${e.exerciseId}`], e.coachAdded),
@@ -749,6 +752,8 @@ export function valsWorkouts(app, ctx) {
     // not a silent replacement of what he actually lifted
     lastLabel: e.last?.sets?.length ? `Last${e.last.date ? ` (${e.last.date})` : ''}: ${e.last.sets.map((s) => `${s.weight || 0}×${s.reps || 0}`).join(', ')}` : null,
     focusNote: e.focusNote || null,
+    // WHAT MOVES IT UP (mockup 140): the Summary live card's line, same model
+    reachLive: e.skipped || e.adhoc || e.todayOnly ? null : reachFor((st.liveWorkoutReach || {})[`${session.routineId}:${e.exerciseId}`])?.live || null,
     adhoc: !!e.adhoc, // this session only — his 21-Aug ask, a temporary extra lift
     todayOnly: e.todayOnly || null, // a Coach card he said yes to, for this session only (src/trainToday.js)
     isTime: isTimeTracking(e.trackingType), isBodyweight: isBodyweightTracking(e.trackingType),

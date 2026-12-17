@@ -23,6 +23,7 @@ import { weekTrayOf } from '../muscleWeekView.js';
 import { muscleVar } from '../muscleHue.js';
 import { rubberband, velocityFrom } from '../sheetPhysics.js';
 import { settleTo, catchSettle, reducedMotion } from '../settleSpring.js';
+import { ReachDots } from '../ReachMarks.jsx';
 
 // THE LIVE SESSION, SUMMARY — Train round B (28 Sep 2026), drawn from
 // design/mockups/61-redesign-train-session-r2.html and approved with his
@@ -400,6 +401,11 @@ function RailCard({ S, ofbRef }) {
                 ? <Interactive as="button" type="button" className="nv-ss-last nv-ss-hist" onClick={L.openHistory} aria-label={`History of ${L.name}`}>{words}<Ico p={P.right} size={13} cls="cv" /></Interactive>
                 : <p className="nv-ss-last">{words}</p>;
             })()}
+          {L.reach && (
+            <p className="nv-ss-reach" role="img" aria-label={L.reach.label}>
+              {'To move up '}<b>{L.reach.reps}</b>{` ${L.reach.times} `}<span>→</span>{' '}<b>{L.reach.to}</b><ReachDots on={L.reach.dots.on} of={L.reach.dots.of} />
+            </p>
+          )}
           {L.focus && !L.skipped && <p className="nv-ss-focus">{L.focus}</p>}
           {L.cue && <CueLine c={L.cue} />}
           <div className="nv-ss-lacts">

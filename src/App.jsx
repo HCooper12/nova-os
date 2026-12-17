@@ -2363,7 +2363,7 @@ export default class App extends Component {
     apply('beliefsHome', (r) => this.setState({ liveBeliefsHome: r }));
     apply('shoppingList', (r) => this.setState({ liveShoppingList: r }));
     apply('workoutExercises', (r) => this.setState({ liveWorkoutExercises: r.exercises, liveWorkoutMuscleGroups: r.muscleGroups, liveWorkoutTrackingTypes: r.trackingTypes }));
-    apply('workoutRoutines', (r) => this.setState({ liveWorkoutRoutines: r.routines, liveWorkoutArchived: r.archived || [], liveWorkoutSchedule: r.schedule, liveWorkoutWeekdays: r.weekdays, liveWorkoutProgressions: r.progressions || {} }));
+    apply('workoutRoutines', (r) => this.setState({ liveWorkoutRoutines: r.routines, liveWorkoutArchived: r.archived || [], liveWorkoutSchedule: r.schedule, liveWorkoutWeekdays: r.weekdays, liveWorkoutProgressions: r.progressions || {}, liveWorkoutReach: r.reach || {}, liveWorkoutReachRule: r.reachRule || null }));
     apply('workoutGoals', (r) => this.setState({ liveWorkoutGoals: r.goals, liveGoalBoard: r.board || null }));
     apply('graph', (r) => { this.setState({ liveGraph: r }); this.gNodes = null; });
     apply('repertoire', (r) => this.setState({ liveRepertoire: r }));
@@ -2522,7 +2522,7 @@ export default class App extends Component {
         const exercisesRes = await api.workoutExercises(conn);
         this.setState({ liveWorkoutExercises: exercisesRes.exercises, liveWorkoutMuscleGroups: exercisesRes.muscleGroups, liveWorkoutTrackingTypes: exercisesRes.trackingTypes });
         const routinesRes = await api.workoutRoutines(conn);
-        this.setState({ liveWorkoutRoutines: routinesRes.routines, liveWorkoutArchived: routinesRes.archived || [], liveWorkoutSchedule: routinesRes.schedule, liveWorkoutWeekdays: routinesRes.weekdays, liveWorkoutProgressions: routinesRes.progressions || {} });
+        this.setState({ liveWorkoutRoutines: routinesRes.routines, liveWorkoutArchived: routinesRes.archived || [], liveWorkoutSchedule: routinesRes.schedule, liveWorkoutWeekdays: routinesRes.weekdays, liveWorkoutProgressions: routinesRes.progressions || {}, liveWorkoutReach: routinesRes.reach || {}, liveWorkoutReachRule: routinesRes.reachRule || null });
         api.workoutGoals(conn).then(({ goals, board }) => this.setState({ liveWorkoutGoals: goals, liveGoalBoard: board || null })).catch(() => {});
       },
       async () => {
@@ -2777,7 +2777,7 @@ export default class App extends Component {
     if (!conn) return Promise.resolve();
     this.loadCarryovers();
     return api.workoutRoutines(conn).then((r) => {
-      this.setState({ liveWorkoutRoutines: r.routines, liveWorkoutArchived: r.archived || [], liveWorkoutSchedule: r.schedule, liveWorkoutWeekdays: r.weekdays, liveWorkoutProgressions: r.progressions || {} });
+      this.setState({ liveWorkoutRoutines: r.routines, liveWorkoutArchived: r.archived || [], liveWorkoutSchedule: r.schedule, liveWorkoutWeekdays: r.weekdays, liveWorkoutProgressions: r.progressions || {}, liveWorkoutReach: r.reach || {}, liveWorkoutReachRule: r.reachRule || null });
     }).catch(() => {});
   }
   // ROTATION v2 (7 Sep 2026): a slot holds OPTIONS. The recipe card's slot

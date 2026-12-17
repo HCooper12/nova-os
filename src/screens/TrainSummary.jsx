@@ -18,6 +18,7 @@ import { WalkCard } from '../WalkCard.jsx';
 import { NumberRoll } from '../NumberRoll.jsx';
 import { BodyWeekCard, LastWorkedCard, PartSheet } from '../BodyWeek.jsx';
 import { useBodyTap } from '../useBodyTap.js';
+import { ReachLine, ReachBar, ReachDots } from '../ReachMarks.jsx';
 
 // THE SUMMARY TRAIN PAGE — redesign round 1, variation A, his pick (27 Sep
 // 2026): "Train: let's go option A" on design/mockups/58-redesign-train.html.
@@ -882,7 +883,8 @@ function RoutinePage({ d, v, parts }) {
         <p className="nv-ts-cap">No lifts yet. Add the first one below.</p>
       ) : (
         <ul className="nv-sum-card nv-sum-rise nv-ts-xlist" style={{ '--i': 2 }} aria-label={`${d.name}: its lifts, in order. Swipe right to move a lift, left to remove it`}>
-          {d.rows.map((r) => <LiftRow key={r.id} r={r} />)}
+          {d.rule && <ReachRule rule={d.rule} />}
+          {d.rows.map((r, i) => <LiftRow key={r.id} r={r} i={i} />)}
         </ul>
       )}
       {d.removed && (
@@ -906,7 +908,7 @@ function RoutinePage({ d, v, parts }) {
 // sheet with the prescription, the numbers and Form check. Swipe right to
 // move it, left to remove it — and the sheet has both as buttons too, so
 // every capability has a pixel he can tap.
-function LiftRow({ r }) {
+function LiftRow({ r, i = 0 }) {
   return (
     <li className="nv-ts-xitem">
       <SwipeRow radius={0}
@@ -915,9 +917,10 @@ function LiftRow({ r }) {
         <div className="nv-ts-xrow">
           <button type="button" className="nv-ts-f3d" style={{ '--h': r.hue }} onClick={r.open} aria-label={`${r.name} in 3D`}><Ico p={P.fig} /></button>
           <Interactive as="div" className="nv-ts-lx" onClick={r.open} base={{ cursor: 'pointer', minWidth: 0 }} activeStyle={{}}
-            aria-label={`${r.name}: ${r.scheme}, ${r.last}${r.coach ? `, ${r.coach}` : ''}. Open the lift`}>
+            aria-label={`${r.name}: ${r.scheme}, ${r.last}${r.coach ? `, ${r.coach}` : ''}${r.reach ? `. ${r.reach.held ? r.reach.held.line : r.reach.label}` : ''}. Open the lift`}>
             <span className="nv-ts-nm one">{r.name}</span>
             <span className="nv-ts-sv">{r.scheme} · {r.last}{r.coach ? <> · <span className="nv-ts-cw">{r.coach}</span></> : null}{r.added ? <> · <span className="nv-ts-cw">Coach added</span></> : null}</span>
+            <ReachLine x={r.reach} row={i} hue={r.hue} />
           </Interactive>
           <button type="button" className="nv-ts-dots" onClick={r.more} aria-label={`More for ${r.name}`}><Dots /></button>
         </div>
@@ -931,6 +934,45 @@ function LiftRow({ r }) {
       )}
       {r.formCheck && <div className="nv-ts-fc"><FormCheckPanel fc={r.formCheck} /></div>}
     </li>
+  );
+}
+
+// THE RULE, SAID ONCE (mockup 140): the list's first row, content rather
+// than a banner, with the two sessions it takes drawn as the rows draw them
+function ReachRule({ rule }) {
+  return (
+    <li className="nv-ts-rule">
+      <p><b>{rule.lead}</b>{rule.rest}</p>
+      <span className="nv-ts-rulekey"><ReachDots on={rule.dots.on} of={rule.dots.of} /><span>sessions</span></span>
+    </li>
+  );
+}
+
+// TO MOVE UP (mockup 140): the sheet's card, the row's line said in full,
+// each set's bar with its reps now and the reps it needs
+function ReachGoal({ g, hue }) {
+  if (g.held) {
+    return (
+      <div className="nv-ts-goal" style={{ '--h': hue }}>
+        <div className="nv-ts-goalheld">{g.held.line}</div>
+        {g.held.note && <p className="nv-ts-gwhy">“{g.held.note}”</p>}
+      </div>
+    );
+  }
+  const s = g.sheet;
+  return (
+    <div className="nv-ts-goal" style={{ '--h': hue }} role="group" aria-label={s.label}>
+      <div className="nv-ts-goaleb" aria-hidden="true">To move up <b>{s.to}<small>kg</small></b></div>
+      {s.sets.map((x) => (
+        <div key={x.label} className="nv-ts-gset" aria-hidden="true">
+          <span>{x.label}</span>
+          <ReachBar n={x.n} of={x.of} big />
+          <span className="nv-ts-gn">{x.met ? x.from : <>{x.from} <span>→</span> {x.of}</>}</span>
+        </div>
+      ))}
+      <div className="nv-ts-gsess"><ReachDots on={g.dots.on} of={g.dots.of} big /><span>{s.sessions}</span></div>
+      <p className="nv-ts-gwhy">At <b>{s.effort}</b>{s.gate}{s.last ? ` ${s.last}` : ''}</p>
+    </div>
   );
 }
 
@@ -984,7 +1026,10 @@ function LiftSheet({ s }) {
         background: 'color-mix(in srgb, var(--nv-void) 62%, transparent)', animation: 'fadeIn var(--nv-dur-base) var(--nv-ease)' }}>
       <div ref={(el) => { drag.sheetRef.current = el; exit.panelRef.current = el; panelRef.current = el; }}
         data-sheet="" className="nv-liquid nv-liquid-thick nv-sum-sheet nv-materialize nv-ts-sheet" tabIndex={-1} onClick={(e) => e.stopPropagation()}
-        style={{ maxHeight: '86vh' }}>
+        // it rises to fit what it holds (mockup 140: the reach card made it
+        // taller than 86% of the screen, and Form check and Remove belong in
+        // view), stopping short of the status bar
+        style={{ maxHeight: 'calc(100dvh - max(env(safe-area-inset-top, 0px), 20px) - 24px)' }}>
         <div {...drag.handleProps} onPointerDown={(e) => { if (!onControl(e.target)) drag.handleProps.onPointerDown(e); }}
           className="nv-ts-grab" style={{ ...drag.handleProps.style, gridTemplateColumns: '44px minmax(0,1fr) auto' }}>
           <span className="nv-ts-handle" aria-hidden="true" />
@@ -993,6 +1038,7 @@ function LiftSheet({ s }) {
           <TextAction tone="accent" onClick={exit.close}>Done</TextAction>
         </div>
         <div className="nv-ts-sbody">
+          {r.reach && <ReachGoal g={r.reach} hue={r.hue} />}
           {(r.coach || r.added) && (
             <div className="nv-ts-xk">
               {r.coach && <p><b>{r.coach}</b>{r.coachLines.length ? ` · ${r.coachLines.join(' ')}` : ''}</p>}

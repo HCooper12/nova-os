@@ -3,6 +3,7 @@ import { muscleVar } from '../muscleHue.js';
 import { parseRestText } from '../restText.js';
 import { sessionMinutes, isPaused } from '../sessionClock.js';
 import { recordPhrase } from '../recordKit.js';
+import { reachFor } from '../reachView.js';
 import {
   shownKg, fmtKg, fmtThousands, isTimeLift, isBodyweightLift, liftIncrement, repIncrement,
   recordCandidates, liveRecord, voicePreview, commitOps, padKey, restStart, getRestTimer, saveRestTimer,
@@ -242,6 +243,9 @@ export function valsSessionSummary(app, ctx, v) {
     target: `${e.targetSets} × ${e.targetRepsLow === e.targetRepsHigh ? e.targetRepsLow : `${e.targetRepsLow}–${e.targetRepsHigh}`}${time ? ' s' : ''}`,
     last: lastWords(tt, e.last?.sets),
     startFrom: e.last?.sets?.length ? null : e.startFrom || null,
+    // WHAT MOVES IT UP (mockup 140): the routine row's answer, one line under
+    // Last time; none once it is earned, for a lift added today, or skipped
+    reach: e.skipped || e.adhoc || e.todayOnly ? null : reachFor((st.liveWorkoutReach || {})[`${session.routineId}:${e.exerciseId}`])?.live || null,
     focus: (ownRest(e.exerciseId) ? coachRestOf(e).without : e.focusNote) || null,
     cue: cueView,
     adhoc: !!e.adhoc,

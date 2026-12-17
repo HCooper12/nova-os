@@ -26,6 +26,7 @@ import { useSearchMotion } from '../motion/useSearchMotion.js';
 import { SearchCount } from '../motion/SearchCount.jsx';
 import { DayPlanSheet } from '../DayPlanSheet.jsx';
 import { RoutineEditor, RoutineTitleEdit } from '../RoutineEditor.jsx';
+import { ReachLine, ReachDots } from '../ReachMarks.jsx';
 
 // THE MATERIAL PASS (5 Sep 2026, "Nova feels stiff"): labels and tap targets
 // on this screen are set through src/Controls.jsx — sentence case in the UI
@@ -541,6 +542,7 @@ function RoutineDetailView({ v }) {
                   {e.coachAdded && <Tag tone="gold" title={e.coachAdded.why || ''}>◆ Coach{e.coachAdded.startWeightKg ? ` · start ~${e.coachAdded.startWeightKg}kg` : ''}</Tag>}
                 </div>
                 <Meta as="div" tone="faint" style={{ marginTop: '2px' }}>{e.muscleGroup} · last: {e.lastLabel}</Meta>
+                {e.reach && <span className="nv-reach-classic" role="img" aria-label={e.reach.held ? e.reach.held.line : `${e.name}: ${e.reach.label}`}><ReachLine x={e.reach} hue={muscleVar(e.muscleGroup)} /></span>}
                 <AlsoWorks muscles={e.also} style={{ marginTop: '4px' }} />
                 {e.coachEvidence && <Meta as="div" tone="color-mix(in srgb, var(--nv-cy) 70%, transparent)" style={{ marginTop: '2px' }}>Coach: {e.coachEvidence} — next session prefills the step up.</Meta>}
               </div>
@@ -684,6 +686,11 @@ function SessionView({ v }) {
                   <Tag tone="gold" dashed title="Added mid-session — not part of your program">Extra · today only</Tag>
                 )}
                 {e.lastLabel && <span>{e.lastLabel}</span>}
+              </div>
+            )}
+            {!e.skipped && e.reachLive && (
+              <div className="nv-ss-reach nv-reach-classic" role="img" aria-label={e.reachLive.label}>
+                {'To move up '}<b>{e.reachLive.reps}</b>{` ${e.reachLive.times} `}<span>→</span>{' '}<b>{e.reachLive.to}</b><ReachDots on={e.reachLive.dots.on} of={e.reachLive.dots.of} />
               </div>
             )}
             {/* THE RECORD BANNER (15 Oct, his ask): the summary session's moment

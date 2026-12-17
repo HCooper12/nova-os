@@ -1912,7 +1912,9 @@ body:has(.nv-fx[data-settled]:not(.leaving)) .nv-sky::after { animation-play-sta
 .nv-ts-xlist > li + li { border-top: 1px solid var(--nv-sum-sep); }
 .nv-ts-xrow {
   display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 10px; align-items: center;
-  box-sizing: border-box; min-height: 52px; padding: 4px 6px 4px 8px;
+  /* 7px over and under (mockup 140): a row with no reach line stays 52px,
+     one with it is 73 */
+  box-sizing: border-box; min-height: 52px; padding: 7px 6px 7px 8px;
 }
 /* a lift sliding sideways takes a body, so the action underneath never
    reads through its words (swipeAction.js marks it while it is off rest) */
@@ -2001,6 +2003,63 @@ body:has(.nv-fx[data-settled]:not(.leaving)) .nv-sky::after { animation-play-sta
 .nv-ts-xk > p + p { margin-top: 6px; }
 .nv-ts-xk b { font-weight: 600; color: var(--nv-cy); }
 .nv-ts-steps { margin-top: 6px; }
+
+/* WHAT MOVES EACH LIFT UP (mockup 140, his yes 17 Dec 2026). The reach line:
+   a bar per set, a cell per rep that counts, filled to last time's reps in the
+   lift's hue and the rest outlined; the weight it moves to; the two sessions
+   it takes. Values are the approved frames'. */
+.nv-reach { display: flex; align-items: center; gap: 8px; margin-top: 5px; height: 16px; min-width: 0; }
+.nv-reach.held { display: block; font: 400 13px/16px var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the bars give way first when a lift has more sets than fit (three logged
+   sets on a 2 x 6-12): each cell narrows from 3px, nothing else moves */
+.nv-reach-bars { display: flex; gap: 5px; flex: 0 1 auto; min-width: 0; }
+.nv-reach-bar { display: grid; grid-template-columns: repeat(var(--n, 12), minmax(1.4px, 3px)); gap: 1.2px; height: 11px; flex: 0 1 auto; min-width: 0; }
+.nv-reach-bar i { border-radius: 1px; background: var(--h); opacity: .9; }
+.nv-reach-bar i.o { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 46%, transparent); opacity: 1; }
+.nv-reach-bar.big { grid-template-columns: repeat(var(--n, 12), minmax(0, 1fr)); gap: 2.5px; height: 16px; }
+.nv-reach-bar.big i { border-radius: 3px; }
+.nv-reach-to { font: 600 13px/16px var(--nv-font-ui); color: var(--nv-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nv-reach-to span { color: var(--nv-sum-ink3, var(--nv-ink50)); font-weight: 500; margin-right: 3px; }
+.nv-reach-ses { display: flex; align-items: center; flex: none; margin-left: auto; }
+.nv-reach-ses i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.3px color-mix(in srgb, var(--nv-ink) 34%, transparent); }
+.nv-reach-ses i + i { margin-left: 5px; position: relative; }
+.nv-reach-ses i + i::before { content: ''; position: absolute; right: 100%; top: 50%; width: 5px; height: 1.3px; margin-top: -.65px; background: color-mix(in srgb, var(--nv-ink) 34%, transparent); }
+.nv-reach-ses i.on { background: var(--nv-good); box-shadow: none; }
+.nv-reach-ses.big i { width: 9px; height: 9px; }
+.nv-reach-ses.big i + i { margin-left: 7px; }
+.nv-reach-ses.big i + i::before { width: 7px; }
+/* the cells fill once, left to right, set by set, as the line arrives */
+@media (prefers-reduced-motion: no-preference) {
+  .nv-reach-bar i:not(.o) { animation: nvReachFill .42s cubic-bezier(.23, 1, .32, 1) both; animation-delay: calc(var(--k, 0) * 18ms + var(--r, 0) * 40ms); }
+}
+@keyframes nvReachFill { from { opacity: 0; transform: scaleY(.4); } to { opacity: .9; transform: none; } }
+/* the rule, said once: the list's first row. The key and the sheet's
+   eyebrow are 12px, the page's floor (the approved frames drew them at 11) */
+.nv-ts-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 11px 14px 11px 16px; }
+.nv-ts-rule > p { margin: 0; font: 400 13px/17.5px var(--nv-font-ui); color: var(--nv-sum-ink2, var(--nv-ink60)); text-wrap: pretty; }
+.nv-ts-rule > p b { color: var(--nv-ink); font-weight: 600; }
+.nv-ts-rulekey { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 12px var(--nv-font-ui); letter-spacing: .01em; color: var(--nv-sum-ink3, var(--nv-ink50)); }
+/* the lift sheet's card: the same answer, larger */
+.nv-ts-goal { margin: 4px 0 0; padding: 12px 14px 13px; border-radius: 16px; background: color-mix(in srgb, var(--nv-ink) 6%, transparent); }
+.nv-ts-goal + .nv-ts-xk { margin-top: 8px; }
+.nv-ts-goaleb { display: flex; justify-content: space-between; align-items: baseline; font: 700 12px var(--nv-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--nv-sum-ink3, var(--nv-ink50)); }
+.nv-ts-goaleb b { font: 700 22px var(--nv-font-round); letter-spacing: -.01em; text-transform: none; color: var(--nv-ink); font-variant-numeric: tabular-nums; }
+.nv-ts-goaleb b small { margin-left: 2px; font: 600 13px var(--nv-font-ui); color: var(--nv-sum-ink3, var(--nv-ink50)); }
+.nv-ts-goalheld { font: 600 15px/1.35 var(--nv-font-ui); color: var(--nv-ink); }
+.nv-ts-gset { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 10px; }
+.nv-ts-gset > span:first-child { font: 600 13px var(--nv-font-ui); color: var(--nv-sum-ink2, var(--nv-ink60)); }
+.nv-ts-gn { font: 600 15px var(--nv-font-round); font-variant-numeric: tabular-nums; color: var(--nv-ink); white-space: nowrap; }
+.nv-ts-gn span { font: 500 13px var(--nv-font-ui); color: var(--nv-sum-ink3, var(--nv-ink50)); }
+.nv-ts-gsess { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--nv-sum-sep); font: 400 13px/17px var(--nv-font-ui); color: var(--nv-sum-ink2, var(--nv-ink60)); }
+.nv-ts-gsess .nv-reach-ses { margin-left: 0; }
+.nv-ts-gwhy { margin: 7px 0 0; font: 400 12.5px/17px var(--nv-font-ui); color: var(--nv-sum-ink3, var(--nv-ink50)); text-wrap: pretty; }
+.nv-ts-gwhy b { color: var(--nv-sum-ink2, var(--nv-ink60)); font-weight: 600; }
+/* the live card: one line under Last time */
+.nv-ss-reach { display: flex; align-items: center; gap: 7px; height: 26px; margin: 2px 0 0; font: 400 15px/20px var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; }
+.nv-ss-reach b { color: var(--nv-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* the cupertino rows and live card wear the same line */
+.nv-reach-classic { display: block; }
+div.nv-reach-classic.nv-ss-reach { display: flex; margin-top: 6px; font-size: 13px; }
 .nv-ts-dropnote { margin: 4px 4px 0; font: 400 13px/1.45 var(--nv-font-ui); color: var(--nv-ink60); text-wrap: pretty; }
 .nv-ts-srow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; }
 .nv-ts-srow + .nv-ts-srow { border-top: 1px solid var(--nv-sum-sep); }

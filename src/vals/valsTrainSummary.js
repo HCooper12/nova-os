@@ -9,6 +9,7 @@ import { dayDoneText } from '../doneToday.js';
 import { staleLine } from '../coachSuggestions.js';
 import { makeupsToday, joinsSession, isoOf } from '../makeupJoin.js';
 import { bodyWeekModel } from './bodyWeekModel.js';
+import { reachFor, reachRuleFor } from '../reachView.js';
 
 // THE SUMMARY TRAIN PAGE'S VIEW MODEL — redesign round 1, variation A, his
 // pick (27 Sep 2026, design/mockups/58-redesign-train.html; the audit it
@@ -552,6 +553,7 @@ export function valsTrainSummary(app, ctx, v) {
   const openRoutine = st.workoutsView === 'routine' ? byId.get(st.openRoutineId) || null : null;
   const detail = openRoutine ? (() => {
     const progressions = st.liveWorkoutProgressions || {};
+    const reachOf = st.liveWorkoutReach || {};
     const rows = (v.routineDetailExercises || []).map((e) => {
       const raw = openRoutine.exercises.find((x) => x.exerciseId === e.exerciseId) || {};
       const prog = progressions[`${openRoutine.id}:${e.exerciseId}`] || null;
@@ -571,6 +573,8 @@ export function valsTrainSummary(app, ctx, v) {
         coach: prog ? (prog.kind === 'weight' ? `Coach +${prog.delta} kg` : prog.kind === 'reps' ? `Coach +${plural(prog.delta, 'rep')}` : prog.kind === 'quality' ? 'Coach: hold and control' : 'Coach: outgrown') : null,
         coachLines: prog ? [prog.focus, prog.evidence].filter(Boolean) : [],
         coachWhy: e.coachOpen || null,
+        // WHAT MOVES IT UP (mockup 140): the rule's own answer for this lift
+        reach: reachFor(reachOf[`${openRoutine.id}:${e.exerciseId}`]),
         added: e.coachAdded ? { why: e.coachAdded.why || null, start: e.coachAdded.startWeightKg || null } : null,
         open: e.onOpen,
         more: () => app.setState({ trainSumRow: e.exerciseId, trainSumMoving: null }),
@@ -615,6 +619,8 @@ export function valsTrainSummary(app, ctx, v) {
       // routine, so this is the one no on the page without a receipt
       deleting: v.routineDeleteConfirm ? { text: `Delete ${openRoutine.name} and take it off the week? Its history stays.`, confirm: v.confirmDeleteRoutine, cancel: v.cancelDeleteRoutine } : null,
       rows,
+      // the rule, said once above the lifts, when any of them has a line
+      rule: reachRuleFor(st.liveWorkoutReachRule, openRoutine.exercises.map((x) => reachOf[`${openRoutine.id}:${x.exerciseId}`])),
       sheet: sheetRow ? {
         row: sheetRow,
         close: () => app.setState({ trainSumRow: null }),
