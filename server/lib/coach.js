@@ -40,6 +40,9 @@ export const WEIGHT_STEP_KG = 2.5;
 // what to prescribe once we know it is NOT moving.
 export const GRIND_RPE = 10; // his true ceiling — failure, not "hard"
 export const READY_RPE = 9; // his normal hard working set — load is earned here
+// reps left on his hardest set that open the load gate by his own count,
+// whatever the effort read (see the double-progression gate below)
+export const ROOM_LEFT = 2;
 // A best-set drop larger than this is a REGRESSION, not a sticking point. The
 // cause is different (recovery, a deload, a logging change), so the advice
 // must be different — telling him to "add tempo" when he went backwards is
@@ -61,7 +64,7 @@ const BODYWEIGHT_TYPES = new Set(['bodyweight_reps']);
 // reps left could open the gate for the working weight. He has logged none
 // yet; the first one must not change what the lift earns.
 const NOT_WORK = new Set(['drop', 'warmup']);
-const workOnly = (ex) => ((ex.sets || []).some((s) => NOT_WORK.has(s.setType)) ? { ...ex, sets: ex.sets.filter((s) => !NOT_WORK.has(s.setType)) } : ex);
+export const workOnly = (ex) => ((ex.sets || []).some((s) => NOT_WORK.has(s.setType)) ? { ...ex, sets: ex.sets.filter((s) => !NOT_WORK.has(s.setType)) } : ex);
 
 // REPS LEFT COUNTS (13 Dec 2026, his answer). He logs two numbers on a set
 // and means two things: effort (RPE) is how hard it felt, and reps left (RIR)
@@ -296,6 +299,10 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
           kind: 'quality',
           delta: 0,
           note: lastNote.note || null,
+          // what holds it and when, for the lines that say so in his words
+          // (mockup 140: a held lift shows the reason in place of its reach)
+          heldBy: painSaid ? 'pain' : 'form',
+          heldOn: painDate || null,
           focus: 'same weight, strict form — own the rep before you own the load',
           evidence: `Holding ${lastWeight ? `${lastWeight}kg` : 'this weight'} because ${why}. Adding load to a lift you are already fighting buys worse reps, not more muscle — clean this up at the same weight first and the step is yours.`,
         };
@@ -336,7 +343,7 @@ export async function computeProgressions(vaultPath, routines, { now = new Date(
       // rather than jumping the load and losing three.
       // reps left can open this gate, never close it: 2 or more left on his
       // hardest set is room for load by his own count, whatever the effort read
-      const roomByLeft = left != null && left >= 2;
+      const roomByLeft = left != null && left >= ROOM_LEFT;
       if (WEIGHTED_TYPES.has(entry.trackingType) && topRpe != null && topRpe > READY_RPE && !roomByLeft) {
         out[`${routine.id}:${entry.exerciseId}`] = {
           kind: 'reps',

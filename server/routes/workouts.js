@@ -234,7 +234,15 @@ export function workoutsRouter(vaultPath) {
         completedCountByRoutine(vaultPath),
       ]);
       // Coach: earned progression suggestions, keyed `${routineId}:${exerciseId}`
-      const progressions = await computeProgressions(vaultPath, routines).catch(() => ({}));
+      // (one read of his sessions serves the rule and the reach below)
+      const sessions = await loadSessions(vaultPath).catch(() => null);
+      let progressionsOk = true;
+      const progressions = await computeProgressions(vaultPath, routines, sessions ? { sessions } : {}).catch(() => { progressionsOk = false; return {}; });
+      // WHAT MOVES EACH LIFT UP (mockup 140): the same rule, asked about the
+      // sessions that would move each lift; same keys. Optional: a failure
+      // leaves the lines off, never the routines.
+      const { computeReach, REACH_RULE } = await import('../lib/progressionReach.js');
+      const reach = await computeReach(vaultPath, routines, { ...(sessions ? { sessions } : {}), ...(progressionsOk ? { progressions } : {}) }).catch(() => ({}));
       // his standing tunes ride along so the session view can show a FOCUS
       // prescription ("3s eccentric") next to the exercise it belongs to
       const { getTunes } = await import('../lib/progressionTunes.js');
@@ -252,7 +260,7 @@ export function workoutsRouter(vaultPath) {
           return mk ? { ...e, coachAdded: { at: mk.at, why: mk.why || null, startWeightKg: mk.startWeightKg || null } } : e;
         }),
       }));
-      res.json({ routines: annotated, schedule, weekdays, progressions, archived: await loadArchivedRoutines(vaultPath) });
+      res.json({ routines: annotated, schedule, weekdays, progressions, reach, reachRule: REACH_RULE, archived: await loadArchivedRoutines(vaultPath) });
     } catch (err) {
       next(err);
     }
