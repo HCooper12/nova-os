@@ -347,6 +347,12 @@ export async function profileContext(vaultPath, { only = null } = {}) {
   let intro = '';
   try { intro = introOf(matter(await readFile(path.join(vaultPath, PROFILE_REL), 'utf8')).content); } catch { intro = ''; }
   const want = (key) => !Array.isArray(only) || only.includes(key);
+  // a break in the food log (mockup 143): said as one, so no agent reads
+  // the silent days as zero; a failed read says nothing rather than guess
+  let gap = null;
+  if (want('fuel')) {
+    try { const { foodGapNow, gapLine } = await import('./foodGapNow.js'); gap = gapLine(await foodGapNow()); } catch { gap = null; }
+  }
   const flat = (t) => t.split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean).join('; ');
   const sectionLine = (s) => {
     if (!s.text) return `- ${s.title}: (not told yet; ask him if it matters, never guess)`;
@@ -367,6 +373,7 @@ export async function profileContext(vaultPath, { only = null } = {}) {
     ...sections.filter((s) => want(s.key)).map(sectionLine),
     !only && intro ? `- Context & constraints: ${intro}` : null,
     want('fuel') ? intakeLine(p.intake) : null,
+    gap,
     `- Nova knows ${p.knows.confirmed} of ${p.knows.total} sections confirmed (${p.knows.filled} filled). When a section he is asking about is empty or drafted, ask him about it rather than guess.`,
   ].filter(Boolean).join('\n');
 }

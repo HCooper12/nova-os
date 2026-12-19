@@ -26,3 +26,31 @@ test('a break with no last log to follow is refused, and the kept one stands', a
   assert.equal((await readBreak()).over, '2026-12-10');
   await clearBreak();
 });
+
+test('the agents read a break in the log as not logged, never as zero', async () => {
+  const { gapLine } = await import('../lib/foodGapNow.js');
+  const { foodGap } = await import('../../src/foodGap.js');
+  const recent = [{ date: '2026-12-10', entries: [{ name: 'x', time: '23:35', macros: { kcal: 500 } }] }];
+  const line = gapLine(foodGap({ recent, todayLog: { entries: [] }, today: '2026-12-19' }));
+  assert.match(line, /NOTHING LOGGED since Thursday 10 Dec \(last entry 10 Dec, 11:35 pm\), 9 days/);
+  assert.match(line, /never days he ate nothing/);
+  assert.doesNotMatch(line, /taking a break/);
+  assert.match(gapLine(foodGap({ recent, today: '2026-12-19', brk: { over: '2026-12-10' } })), /taking a break from logging/);
+  assert.equal(gapLine(foodGap({ recent, today: '2026-12-11' })), null, 'one quiet day says nothing');
+  assert.equal(gapLine(foodGap({ recent, todayLog: { entries: [{ macros: { kcal: 600 } }] }, today: '2026-12-19' })), null, 'a log today ends it');
+  assert.equal(gapLine(null), null);
+});
+
+test('the gap is read from the log files and the break, by the same model as the phone', async () => {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const dir = path.join(process.env.NOVA_DATA_DIR, 'food-log');
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, '2026-12-10.json'), JSON.stringify({ date: '2026-12-10', entries: [{ id: 'a', name: 'Omelette', time: '23:35', macros: { p: 30, c: 5, f: 20, kcal: 320 } }] }));
+  await setBreak('2026-12-10');
+  const { foodGapNow } = await import('../lib/foodGapNow.js');
+  const g = await foodGapNow(new Date('2026-12-19T12:00:00'));
+  assert.equal(g.active, true);
+  assert.equal(g.onBreak, true);
+  assert.equal(g.lastLog.label, '10 Dec, 11:35 pm');
+  await clearBreak();
+});
