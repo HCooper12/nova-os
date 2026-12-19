@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
 import { Glyph } from '../Glyph.jsx';
-import { GlassButton, MenuButton } from '../GlassButton.jsx';
+import { GlassButton, GoLink, MenuButton } from '../GlassButton.jsx';
 import { useLongPress } from '../longPress.js';
 import { TextAction, Rail } from '../Controls.jsx';
 import { CardHead } from './MissionSummary.jsx';
@@ -306,7 +306,7 @@ function Recovery({ r }) {
           <span className="nv-ts-sv wrap">{d.sets} set{d.sets === 1 ? '' : 's'} logged · {d.replaced ? 'replaced' : 'discarded'} {d.when} · still recoverable</span>
           <div className="nv-ts-racts">
             <button type="button" className="nv-ts-tint" onClick={d.restore}>Restore it</button>
-            <TextAction tone="quiet" onClick={d.dismiss}>Dismiss</TextAction>
+            <GlassButton glyph="x" size={30} label="Dismiss" onClick={d.dismiss} />
           </div>
         </div>
       </section>,
@@ -325,7 +325,7 @@ function Recovery({ r }) {
               {f.dayOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
             <button type="button" className="nv-ts-tint" onClick={f.push}>Push them forward</button>
-            <TextAction tone="quiet" onClick={f.dismiss}>No thanks</TextAction>
+            <GlassButton glyph="x" size={30} label="No thanks" onClick={f.dismiss} />
           </div>
         </div>
       </section>,
@@ -352,8 +352,11 @@ function Recovery({ r }) {
             ) : (
               <>
                 <button type="button" className="nv-ts-tint" onClick={c.start}>Do it now</button>
-                <TextAction tone="quiet" onClick={c.startReschedule}>Reschedule</TextAction>
-                <TextAction tone="quiet" onClick={c.remove}>Remove</TextAction>
+                {/* managing is a ⋯; what deletes sits at its foot in red (mockup 144) */}
+                <MenuButton glyph="more" size={30} label={`More for ${c.title.replace(/ — makeup$/, ' make-up')}`} width={220} items={[
+                  { key: 'move', label: 'Reschedule', glyph: 'clock', run: c.startReschedule },
+                  { key: 'rm', label: 'Remove', glyph: 'trash', danger: true, run: c.remove },
+                ]} />
               </>
             )}
           </div>
@@ -768,7 +771,7 @@ function HardSetsCard({ hs }) {
       </div>
       <Uncounted u={hs.uncounted} compact />
       {hs.model && <span className="nv-ts-foot">The week<Ico p={P.right} size={15} cls="thick" /></span>}
-      {!hs.model && hs.ask && <span className="nv-ts-foot">Ask Coach<Ico p={P.right} size={15} cls="thick" /></span>}
+      {!hs.model && hs.ask && <span className="nv-ts-foot coach">Ask Coach<Ico p={P.right} size={15} cls="thick" /></span>}
     </>
   );
   // the wrapper is the sheet's origin: the week grows out of the card tapped
@@ -1043,7 +1046,7 @@ function LiftSheet({ s }) {
           <span className="nv-ts-handle" aria-hidden="true" />
           <button type="button" className="nv-ts-f3d" style={{ '--h': r.hue }} onClick={r.open} aria-label={`${r.name} in 3D`}><Ico p={P.fig} /></button>
           <span className="nv-ts-shead"><b>{r.name}</b><span>{r.muscle || 'Muscle not mapped'} · {r.lastFull === 'Not yet performed' ? 'not yet done' : `last ${r.lastFull}`}</span><AlsoWorks muscles={r.also} style={{ marginTop: '3px' }} /></span>
-          <TextAction tone="accent" onClick={exit.close}>Done</TextAction>
+          <GlassButton glyph="x" size={34} label="Close" onClick={exit.close} />
         </div>
         <div className="nv-ts-sbody">
           {r.reach && <ReachGoal g={r.reach} hue={r.hue} />}
@@ -1129,7 +1132,7 @@ function CoachSheet({ s, v, parts }) {
             {/* the deck below says what waits and where; the head says what the door holds */}
             <span>Changes, goals and the conversation</span>
           </span>
-          <TextAction tone="accent" onClick={exit.close}>Done</TextAction>
+          <GlassButton glyph="x" size={34} label="Close" onClick={exit.close} />
         </div>
         <div className="nv-ts-sbody">
           {s.deck ? (
@@ -1144,7 +1147,7 @@ function CoachSheet({ s, v, parts }) {
               <button type="button" className="nv-ts-undo" onClick={s.receipt.undo}>Undo</button>
             </div>
           )}
-          {s.openBeliefs ? <div style={{ margin: '8px 0 0 -8px' }}><TextAction onClick={s.openBeliefs}>What Nova believes ›</TextAction></div> : null}
+          {s.openBeliefs ? <div style={{ margin: '8px 0 0 4px' }}><GoLink onClick={s.openBeliefs}>What Nova believes</GoLink></div> : null}
           <span className="nv-ts-hk">Goals and the conversation</span>
           <Pane v={paneV} />
         </div>

@@ -22,6 +22,7 @@ const P = {
   scale: <path d="M12 4v16M8 20h8M5.5 7.5h13M5.5 7.5L3 13a2.6 2.6 0 0 0 5 0zM18.5 7.5L16 13a2.6 2.6 0 0 0 5 0z" />,
   stop: <><circle cx="12" cy="12" r="8.2" /><path d="M8.2 12h7.6" /></>,
   talk: <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3.2V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />,
+  skip: <path d="M7 6l7 6-7 6M17 6v12" />,
   play: <path d="M7 4.5l13 7.5-13 7.5z" fill="currentColor" stroke="none" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   trash: <><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9L17.5 7" /><path d="M10.2 10.5v5.5M13.8 10.5v5.5" /></>,

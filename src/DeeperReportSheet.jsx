@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Interactive } from './Interactive.jsx';
-import { Eyebrow, TextAction } from './Controls.jsx';
+import { Eyebrow } from './Controls.jsx';
+import { GlassButton } from './GlassButton.jsx';
 import { useSheetDrag } from './useSheetDrag.js';
 import { useExit } from './useExit.js';
 import { Ico, Tile } from './InboxSumIcons.jsx';
@@ -75,7 +76,7 @@ export function DeeperReportSheet({ r }) {
           <div className="nv-sum-ib-shead">
             <Tile tile={{ tone: 'new', glyph: 'doc' }} title="Nova's report" />
             <span className="sx"><b>{r.title}</b>{r.meta && <span>{r.meta}</span>}</span>
-            <TextAction onClick={exit.close}>Done</TextAction>
+            <GlassButton glyph="x" size={34} label="Close" onClick={exit.close} />
           </div>
         </div>
         <div className="nv-sum-ib-rbody">

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { css } from './css.js';
-import { TextAction } from './Controls.jsx';
+import { GlassButton } from './GlassButton.jsx';
 import { StageCard } from './StageCard.jsx';
 import { useSheetDrag } from './useSheetDrag.js';
 import { buildIn } from './handoff.js';
@@ -127,7 +127,8 @@ export function GlassSheet({ card, originEl, onClose, label, children, scrollRef
           <span />
           <span aria-hidden="true" style={css('width:36px;height:5px;border-radius:3px;background:color-mix(in srgb, var(--nv-ink) 22%, transparent)')} />
           <span style={{ justifySelf: 'end' }}>
-            <TextAction tone="quiet" onClick={close} ariaLabel="Close">Close</TextAction>
+            {/* a sheet closes with × (mockup 144) */}
+            <GlassButton glyph="x" size={34} label="Close" onClick={close} />
           </span>
         </div>
         <div ref={bodyRef} style={css('padding-bottom:10px')}>

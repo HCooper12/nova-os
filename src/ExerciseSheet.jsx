@@ -2,7 +2,7 @@ import { css } from './css.js';
 import { VoicePanel } from './VoicePanels.jsx';
 import { useSheetDrag } from './useSheetDrag.js';
 import { useExit } from './useExit.js';
-import { TextAction } from './Controls.jsx';
+import { GlassButton } from './GlassButton.jsx';
 import { SkeletonBar } from './Skeleton.jsx';
 import { vtStyle } from './vtName.js';
 
@@ -88,7 +88,8 @@ export function ExerciseSheet({ v }) {
           <span />
           <span aria-hidden="true" style={css('width:36px;height:5px;border-radius:3px;background:color-mix(in srgb, var(--nv-ink) 22%, transparent)')} />
           <span style={{ justifySelf: 'end' }}>
-            <TextAction tone="quiet" onClick={exit.close} ariaLabel="Close">Close</TextAction>
+            {/* a sheet closes with × (mockup 144) */}
+            <GlassButton glyph="x" size={34} label="Close" onClick={exit.close} />
           </span>
         </div>
         {s.loading && <SheetSkeleton name={s.name} />}

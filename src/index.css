@@ -1883,6 +1883,11 @@ body:has(.nv-fx[data-settled]:not(.leaving)) .nv-sky::after { animation-play-sta
 @keyframes nvTsSegIn { from { stroke-dasharray: 0 var(--c); } }
 .nv-ts-seg { animation: nvTsSegIn .9s cubic-bezier(.2,.8,.2,1) .15s backwards; }
 .nv-ts-foot { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 2px; font: 600 15px var(--nv-font-ui); color: var(--nv-acc); }
+/* mockup 144: going somewhere is grey with a grey chevron; asking Coach is his coral */
+.nv-ts-foot { font-weight: 500; color: var(--nv-ink60); }
+.nv-ts-foot svg { color: var(--nv-ink40); }
+.nv-ts-foot.coach { font-weight: 600; color: color-mix(in srgb, var(--nv-m-chest) 82%, white); }
+.nv-ts-foot.coach svg { color: inherit; }
 .nv-ts-plan { margin-top: 12px; padding: 14px 16px 16px; }
 .nv-ts-plist { margin: 10px 0 0; padding: 0 0 0 18px; font: 400 15px/1.45 var(--nv-font-ui); color: var(--nv-ink); }
 
@@ -2386,7 +2391,7 @@ div.nv-reach-classic.nv-ss-reach { display: flex; margin-top: 6px; font-size: 13
 .nv-fs-rt-tk:focus-visible, .nv-fs-rt-body:focus-visible, .nv-fs-rt.empty:focus-visible { outline: 2px solid var(--nv-acc-border); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .nv-fs-rt-tk .nv-fs-ico { transition: none; } }
 /* the foot: Edit, and how many cards are hidden behind it */
-.nv-fs-foot { display: flex; justify-content: center; margin: 18px 0 4px; }
+.nv-fs-foot { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 18px 0 4px; }
 .nv-fs-hid { margin-left: 6px; font: 400 13px var(--nv-font-ui); color: var(--nv-ink60); }
 
 
@@ -8011,3 +8016,4 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
   font: 600 14px var(--nv-font-ui); background: var(--nv-vi); color: #0d0a24; box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--nv-vi) 80%, transparent); -webkit-tap-highlight-color: transparent; }
 /* the recipe sheet's ⋯ and × (mockup 144 frame 7), centred on the name row */
 .nv-fs-rhead-b { display: inline-flex; align-items: center; gap: 8px; margin: 5px 2px 0 0; }
+.nv-plan-ans.one { min-height: 0; padding: 2px 0; }

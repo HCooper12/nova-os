@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
+import { GoLink } from '../GlassButton.jsx';
 import { SwipeRow } from '../SwipeRow.jsx';
 import { SkeletonBar } from '../Skeleton.jsx';
 import { Eyebrow, Segmented, TextAction } from '../Controls.jsx';
@@ -262,7 +263,7 @@ function WaitNote({ w }) {
     <div className="nv-sum-ib-waitnote" role="note">
       <span className="h">Waiting on another card</span>
       <p>{w.line}</p>
-      {w.go && <TextAction onClick={w.go} style={{ marginLeft: '-4px' }}>Go to that card</TextAction>}
+      {w.go && <GoLink onClick={w.go} style={{ marginTop: '4px' }}>Go to that card</GoLink>}
     </div>
   );
 }

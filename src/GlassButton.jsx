@@ -258,3 +258,15 @@ export function AgentAsk({ who = 'coach', text, label, onClick, className = '', 
     </Interactive>
   );
 }
+
+// ------------------------------------------------------ going somewhere --
+/** Going somewhere (mockup 144's rule): the words in grey and a grey
+ *  chevron, never a blue word, so blue is left to the main button. */
+export function GoLink({ children, onClick, label, count, className = '', style }) {
+  return (
+    <Interactive as="span" role="link" className={`nv-go${count ? ' n' : ''} ${className}`} style={style}
+      onClick={onClick} aria-label={label} haptic="tick" activeStyle={{ opacity: 0.6 }} focusStyle={{}}>
+      {children}<Glyph n="right" size={13} stroke={2.4} />
+    </Interactive>
+  );
+}

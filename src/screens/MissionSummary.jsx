@@ -2,7 +2,7 @@ import { OfflineCard } from '../OfflineCard.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Interactive } from '../Interactive.jsx';
-import { GlassButton } from '../GlassButton.jsx';
+import { GlassButton, GoLink } from '../GlassButton.jsx';
 import { NovaCore } from '../NovaCore.jsx';
 import { StepsHistory } from '../StepsHistory.jsx';
 import { RepertoireBook } from '../RepertoireBook.jsx';
@@ -380,7 +380,7 @@ function Moment({ k, v }) {
             <MomentHead icon="sleep" label="Wrap the day" tint="var(--nv-mg)" meta={<Meta tone="faint">{w.note}</Meta>} />
             <div style={{ marginTop: '10px' }}><TechniqueCheck q={w.technique} label={false} /></div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
-              <TextAction tone="faint" onClick={w.dismiss}>Dismiss</TextAction>
+              <GlassButton glyph="x" size={30} label="Dismiss" onClick={w.dismiss} />
             </div>
           </section>
         );
@@ -401,7 +401,8 @@ function Moment({ k, v }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '9px', marginTop: '13px' }}>
             <Pill label="Read it to me" onClick={w.speak} />
             {w.fix && <Pill label="Open Fuel" onClick={w.openFuel} tone="quiet" />}
-            <TextAction tone="faint" onClick={w.dismiss}>Dismiss</TextAction>
+            {/* a small move is a glyph in glass (mockup 144); a hold says Dismiss */}
+            <GlassButton glyph="x" size={30} label="Dismiss" onClick={w.dismiss} style={{ marginLeft: 'auto' }} />
           </div>
           <TechniqueCheck q={w.technique} divided />
         </section>
@@ -723,7 +724,7 @@ function ScheduleRow({ s }) {
 
 function TodayCard({ card, cls, style }) {
   const right = card.openCalendar
-    ? <TextAction compact tone="accent" onClick={card.openCalendar}>Calendar ›</TextAction>
+    ? <GoLink onClick={card.openCalendar} label="Open the calendar">Calendar</GoLink>
     : card.stale ? <Meta tone="warn">{card.stale}</Meta> : null;
   return (
     <section className={`${cls} nv-sum-tile`} style={style} aria-label="Today">
@@ -772,9 +773,11 @@ function PlanCard({ card, cls, style }) {
           </div>
         )}
         {card.kind === 'one' && card.marks && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 4px', margin: '0 -8px' }}>
-            <TextAction compact onClick={card.marks.done}>Done</TextAction>
-            <TextAction compact tone="quiet" onClick={card.marks.skip}>Skip</TextAction>
+          // the day's one thing: Done is the card's main button, in the
+          // plan's violet; Skip is a small move in glass (mockup 144's rules)
+          <div className="nv-plan-ans one">
+            <Interactive as="button" type="button" className="nv-vpill" onClick={card.marks.done} haptic="commit" activeStyle={{ transform: 'scale(.96)' }} focusStyle={{}}>Done</Interactive>
+            <GlassButton glyph="skip" size={30} label="Skip it today" onClick={card.marks.skip} />
           </div>
         )}
         {card.kind === 'state' && card.approve && (

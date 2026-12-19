@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
 import { Glyph } from '../Glyph.jsx';
+import { GlassButton } from '../GlassButton.jsx';
 import { useSheetDrag } from '../useSheetDrag.js';
 import { haptic } from '../haptics.js';
 import {
@@ -251,7 +252,7 @@ export function RelogSheet({ r, onClose, runLog }) {
         <div {...drag.handleProps} className="nv-rl-grabzone"><span className="nv-rl-grab" /></div>
         <div className="nv-rl-sh">
           <b>Log again</b>
-          <Interactive as="span" className="nv-rl-done" onClick={close} haptic="tick" focusStyle={{}} aria-label="Done">Done</Interactive>
+          <GlassButton glyph="x" size={34} label="Close" onClick={close} />
         </div>
         <label className="nv-rl-find">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>

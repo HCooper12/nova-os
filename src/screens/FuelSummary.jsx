@@ -1209,9 +1209,10 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
       {F.read && <ReadCard r={F.read} />}
 
       <div className="nv-fs-foot nv-sum-rise" style={{ '--i': 5 + C.runs.length }}>
-        <Act onClick={C.edit.show} label={`Edit the cards on Fuel${C.hidden ? `, ${C.hidden} hidden` : ''}`}>
-          Edit{C.hidden ? <span className="nv-fs-hid">{C.hidden} hidden</span> : null}
-        </Act>
+        {/* managing is a ⋯ (mockup 144); with one thing to manage it opens
+            the card editor straight away, and a hold names it */}
+        <GlassButton glyph="more" size={34} label={`Edit the cards on Fuel${C.hidden ? `, ${C.hidden} hidden` : ''}`} onClick={C.edit.show} />
+        {C.hidden ? <span className="nv-fs-hid" aria-hidden="true">{C.hidden} hidden</span> : null}
       </div>
     </>
   );
