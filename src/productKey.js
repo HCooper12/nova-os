@@ -19,8 +19,17 @@ const UNITS = new Set(['g', 'kg', 'mg', 'ml', 'l', 'x', 'tbsp', 'tsp', 'tablespo
 const NOT_THE_THING = new Set(['of', 'the', 'a', 'an', 'and', 'or', 'about', 'approx', 'approximately', 'roughly', 'per', 'worth', 'large', 'small', 'medium', 'fresh', 'free', 'range', 'raw', 'cooked', 'drained', 'sliced', 'chopped', 'diced', 'grated', 'shredded', 'minced', 'crushed', 'torn', 'peeled', 'halved', 'beaten', 'melted', 'softened', 'drizzled', 'caramelised', 'caramelized', 'optional']);
 const singular = (w) => w.replace(/ies$/, 'y').replace(/(oes|ches|shes|sses|xes)$/, (x) => x.slice(0, -2)).replace(/([^s])s$/, '$1');
 // one thing written two ways in his own recipes ("2 whole eggs"; the carton
-// of "liquid egg whites" that other recipes call "egg whites")
-const SAME_THING = { 'whole egg': 'egg', 'liquid egg white': 'egg white' };
+// of "liquid egg whites" that other recipes call "egg whites"; "lean mince",
+// which in an Australian recipe is beef)
+const SAME_THING = { 'whole egg': 'egg', 'liquid egg white': 'egg white', mince: 'beef mince' };
+// ONE MINCE, EVERY RECIPE (19 Dec 2026, mockup 141, his yes). His recipes
+// named his one mince five ways ("lean mince", "extra lean beef mince",
+// "Woolworths Lean Beef Mince", "Dovers beef mince", "beef mince"), so his
+// mince label reached none of them. The shop and the grade are not the
+// ingredient: the product he links says which shop and which grade, and a
+// meal that wants another keeps its own ("Only this meal").
+const SHOPS = new Set(['woolworth', 'woolworths', 'woolie', 'woolies', 'coles', 'cole', 'aldi', 'iga', 'dover', 'dovers']);
+const GRADES = new Set(['lean']);
 export const ingredientKey = (line) => {
   const k = ingredientWords(line);
   return SAME_THING[k] || k;
@@ -28,10 +37,15 @@ export const ingredientKey = (line) => {
 const ingredientWords = (line) => {
   const s = String(line || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\([^)]*\)/g, ' ').split(',')[0];
   const out = [];
-  for (const raw of s.replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/)) {
+  const raws = s.replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/);
+  for (let i = 0; i < raws.length; i++) {
+    const raw = raws[i];
     if (!raw || /^\d/.test(raw)) continue;
     const w = singular(raw);
     if (UNITS.has(w) || NOT_THE_THING.has(w) || NOT_THE_THING.has(raw)) continue;
+    if (SHOPS.has(raw) || SHOPS.has(w) || GRADES.has(w)) continue;
+    // "extra lean" is a grade; "extra virgin olive oil" keeps its "extra"
+    if (w === 'extra' && raws[i + 1] === 'lean') continue;
     if (!out.includes(w)) out.push(w);
   }
   return out.join(' ') || lineKey(line);

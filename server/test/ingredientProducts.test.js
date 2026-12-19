@@ -93,10 +93,121 @@ test('one name for one ingredient, whatever the amount, the brackets or the plur
   assert.equal(ingredientKey('300ml egg whites'), 'egg white');
   assert.equal(ingredientKey('honey (15 g, about 1 tbsp), drizzled'), 'honey');
   assert.equal(ingredientKey('1 small banana, sliced (about 100 g peeled)'), 'banana');
-  assert.equal(ingredientKey('500g extra lean beef mince'), 'extra lean beef mince');
   // different things stay different
   assert.notEqual(ingredientKey('2 eggs'), ingredientKey('100g egg whites'));
-  assert.notEqual(ingredientKey('lean mince'), ingredientKey('extra lean beef mince'));
+});
+
+// ONE MINCE (19 Dec 2026, mockup 141, his yes): his recipes named his one
+// mince five ways, so his Woolworths label reached none of them
+test('every way his recipes name beef mince is one ingredient; the shop and the grade are not part of it', () => {
+  for (const t of ['2 kg Dovers beef mince', '250g lean mince (cooked, drained)', '500g extra lean beef mince', '1.5kg Woolworths Lean Beef Mince', '3kg lean mince', '700g Extra lean beef mince', '1 kg beef mince', 'Woolworths Lean Beef Mince 1 kg (90% meat 10% fat)']) assert.equal(ingredientKey(t), 'beef mince', t);
+  assert.equal(ingredientKey('500g lean chicken mince'), 'chicken mince');
+  assert.equal(ingredientKey('500g pork mince'), 'pork mince');
+  assert.equal(ingredientKey('2 tbsp extra virgin olive oil'), 'extra virgin olive oil');
+  assert.equal(ingredientKey('1.2 kg Coles frozen mixed veg'), 'frozen mixed veg');
+  // a name already made is made again the same (stored names are read through it)
+  for (const k of ['beef mince', 'egg', 'egg white', 'sourdough bread', 'corn thin', 'honey', 'chicken mince']) assert.equal(ingredientKey(k), k);
+});
+
+test('a choice stored under an old name is read under the new one, and counts in every mince recipe', async () => {
+  const mince = (id, line) => ({ id, name: id, servings: 4, macros: { p: 40, c: 30, f: 10, kcal: 370 }, ingredients: [{ qty: '', name: line }, { qty: '', name: '40g butter' }], alternates: [] });
+  reset([mince('lasagna', '500g extra lean beef mince'), mince('chilli', '250g lean mince (cooked, drained)'), mince('kibble', '2 kg Dovers beef mince')]);
+  const woolies = await P.saveProduct({ name: 'Woolworths Lean Beef Mince 1 kg (90% meat 10% fat)', per100: { p: 20, c: 0, f: 10, kcal: 170 }, source: 'label' });
+  // as it was stored before: his usual, under the old name
+  writeFileSync(path.join(process.env.NOVA_DATA_DIR, 'ingredient-products.json'), JSON.stringify({ links: { 'woolworth lean beef mince': { productId: woolies.id, at: '2026-12-01T00:00:00Z' } } }));
+  mkdirSync(path.join(process.env.NOVA_DATA_DIR, 'recipe-lines'), { recursive: true });
+  writeFileSync(path.join(process.env.NOVA_DATA_DIR, 'recipe-lines', 'chilli.json'), JSON.stringify({ lines: {}, overrides: { 'lean mince': { productId: null, at: 'x' } }, counted: { 'lean mince': null }, calibratedKeys: ['lean mince', 'butter'] }));
+  const links = await P.readLinks();
+  assert.deepEqual(Object.keys(links), ['beef mince']);
+  const chilli = await P.readLines('chilli');
+  assert.deepEqual(Object.keys(chilli.overrides), ['beef mince']);
+  assert.deepEqual(chilli.counted, { 'beef mince': null });
+  assert.deepEqual(chilli.calibratedKeys, ['beef mince', 'butter']);
+  // the label is the product for every mince line; the chilli has its own (none)
+  const state = await P.sheetState(book[0], book);
+  assert.equal(Object.values(state.lines)[0].productId, woolies.id);
+  assert.equal(state.ingredients['beef mince'].uses, 3);
+  assert.equal(state.ingredients['beef mince'].own, 1);
+});
+
+// 19 Dec, the rehearsal on his data: "Makes: 14 sliders = 7 meals", numbers per meal
+test('a recipe whose numbers are per meal but whose lines make sliders keeps its numbers, and says why', async () => {
+  const sliders = { id: 'thick-beef-sliders', name: 'Thick Beef Sliders', servings: 14, makes: '14 sliders = 7 meals', macros: { p: 58, c: 42, f: 32, kcal: 689 }, ingredients: [{ qty: '', name: '1.5kg Woolworths Lean Beef Mince' }, { qty: '', name: '40g butter' }], alternates: [] };
+  reset([sliders]);
+  const woolies = await P.saveProduct({ name: 'Woolworths Lean Beef Mince', per100: { p: 20, c: 0, f: 10, kcal: 170 }, source: 'label' });
+  const out = await P.setIngredientProduct('/vault', { recipeId: 'thick-beef-sliders', line: '1.5kg Woolworths Lean Beef Mince', productId: woolies.id, scope: 'all' });
+  assert.equal(written.length, 0);
+  assert.deepEqual(book[0].macros, { p: 58, c: 42, f: 32, kcal: 689 });
+  assert.equal(out.versions[0].status, 'skip');
+  assert.match(out.versions[0].why, /one of 7 meals.*14 sliders/);
+});
+
+// 19 Dec, the rehearsal on his data: "250g lean mince (cooked, drained)"
+test('a line weighed cooked keeps Nova’s cooked estimate, and the recipe says why', async () => {
+  const chilli = { id: 'chilli-beef-rice', name: 'Chilli Beef & Rice', servings: 1, macros: { p: 60, c: 76, f: 14, kcal: 666 }, ingredients: [{ qty: '', name: '250g lean mince (cooked, drained)' }, { qty: '', name: '250g microwave rice' }], alternates: [] };
+  const lasagna = { id: 'lasagna', name: 'Lasagna', servings: 4, macros: { p: 49, c: 38, f: 12, kcal: 456 }, ingredients: [{ qty: '', name: '500g extra lean beef mince' }, { qty: '', name: '115g lasagna sheets' }], alternates: [] };
+  reset([chilli, lasagna]);
+  const woolies = await P.saveProduct({ name: 'Woolworths Lean Beef Mince', per100: { p: 20, c: 0, f: 10, kcal: 170 }, source: 'label' });
+  const out = await P.setIngredientProduct('/vault', { recipeId: 'lasagna', line: '500g extra lean beef mince', productId: woolies.id, scope: 'all' });
+  assert.equal(out.versions[0].status, 'move');
+  const job = await P.applyElsewhere('/vault', { keys: ['beef mince'], recipeIds: ['chilli-beef-rice'] });
+  assert.equal(job.updated.length, 0);
+  assert.match(job.skipped[0].why, /mince is weighed cooked.*cooked estimate/);
+  const lines = await P.lineState(chilli);
+  assert.deepEqual(Object.keys(lines), []);
+  // and the lasagna's page counts the chilli out of where the label counts
+  const sheet = await P.sheetState(lasagna, [chilli, lasagna]);
+  assert.deepEqual([sheet.ingredients['beef mince'].uses, sheet.ingredients['beef mince'].cooked], [2, 1]);
+  // his own choice for the meal is his, cooked or not
+  assert.equal(P.productFor('beef mince', { overrides: { 'beef mince': { productId: woolies.id } } }, {}, '250g lean mince (cooked)').scope, 'meal');
+});
+
+// THE EDITOR'S COUNT (mockup 141): each line, his label or Nova's estimate
+test('the editor counts each line: his label where he has one, the estimate otherwise, seasonings marked, nothing scaled', async () => {
+  reset([{ id: 'kibble', name: 'Beef mince boy-kibble', servings: 6, macros: null, ingredients: [{ qty: '', name: '2 kg Dovers beef mince' }], alternates: [] }]);
+  P._setProductDepsForTest({
+    breakdown: async (prompt) => {
+      const lines = String(prompt).split('Lines:\n')[1].split('\n\n')[0].split('\n').map((l) => /^(\d+)\.\s+(.+)$/.exec(l)).filter(Boolean);
+      return { lines: lines.map(([, n, t]) => ({ n: Number(n), grams: /paprika/.test(t) ? 5 : /rice/.test(t) ? 450 : 2000, food: /rice/.test(t) ? 'rice, white, raw' : /paprika/.test(t) ? 'paprika' : 'beef, ground', per100: { p: 7, c: 80, f: 1, kcal: 357 } })) };
+    },
+    lookup: async (food) => (food === 'rice, white, raw' ? { matched: 'Rice, white, long-grain, raw', per100g: { p: 7.1, c: 80, f: 0.7 } } : null),
+    recipes: { loadRecipeData: async () => ({ recipes: book }), editMacrosMany: many, editRecipe: async () => {} },
+  });
+  const woolies = await P.saveProduct({ name: 'Woolworths Lean Beef Mince', per100: { p: 20, c: 0, f: 10, kcal: 170 }, source: 'label' });
+  writeFileSync(path.join(process.env.NOVA_DATA_DIR, 'ingredient-products.json'), JSON.stringify({ links: { 'beef mince': { productId: woolies.id, at: 'x' } } }));
+  // the editor's lines, one of them not saved yet
+  const c = await P.countLines('/vault', { recipeId: 'kibble', ingredients: ['2 kg Dovers beef mince', '450 g jasmine rice', 'paprika'], servings: 6 });
+  assert.equal(c.servings, 6);
+  const [mince, rice, paprika] = c.rows;
+  assert.equal(mince.from, 'product');
+  assert.equal(mince.product.id, woolies.id);
+  assert.deepEqual(mince.whole, { p: 400, c: 0, f: 200, kcal: 3400 });
+  assert.equal(rice.from, 'estimate');
+  assert.equal(rice.source, 'Rice, white, long-grain, raw');
+  assert.equal(rice.seasoning, false);
+  assert.equal(paprika.from, 'estimate');
+  assert.equal(paprika.source, 'no database match');
+  assert.equal(paprika.seasoning, true);
+  assert.equal(c.labels, 1);
+  assert.equal(c.estimates, 2);
+  // the sums are code's: whole recipe, then per meal
+  // (each row is rounded for show; the sum is of the exact amounts)
+  const kcal = 3400 + rice.whole.kcal + paprika.whole.kcal;
+  near(c.whole.kcal, kcal, 'whole kcal');
+  near(c.perServing.kcal, kcal / 6, 'kcal a meal');
+  assert.equal(c.perServing.p, Math.round((400 + 450 * 0.071 + 5 * 0.07) / 6));
+});
+
+test('a label chosen in the editor for a line not saved yet is kept for its ingredient, and writes no numbers', async () => {
+  reset([{ id: 'kibble', name: 'Beef mince boy-kibble', servings: 6, macros: null, ingredients: [{ qty: '', name: '2 kg Dovers beef mince' }], alternates: [] }]);
+  const rice = await P.saveProduct({ name: 'SunRice Jasmine', per100: { p: 7, c: 79, f: 0.5, kcal: 350 }, source: 'label' });
+  const out = await P.setIngredientProduct('/vault', { recipeId: 'kibble', line: '450 g jasmine rice', productId: rice.id, scope: 'meal' });
+  assert.equal(out.key, 'jasmine rice');
+  assert.equal(written.length, 0);
+  assert.equal((await P.readLines('kibble')).overrides['jasmine rice'].productId, rice.id);
+  const all = await P.setIngredientProduct('/vault', { recipeId: 'kibble', line: '450 g jasmine rice', productId: rice.id, scope: 'all' });
+  assert.equal((await P.readLinks())['jasmine rice'].productId, rice.id);
+  assert.deepEqual(all.versions, []);
 });
 
 test('his four-egg version counts four eggs: two more than the original, exactly, from his egg label', async () => {
@@ -337,7 +448,7 @@ test('his condition: choosing "Every recipe" never touches a meal he set as "Onl
   assert.equal((await P.lineState(book[1])).eggs.product, 'Woolworths Cage Free Eggs');
   // the sheet says how many use their own, so "all" is never claimed
   const sh = await P.sheetState(book[0], book);
-  assert.deepEqual(sh.ingredients.egg, { uses: 3, own: 2, usual: { id: third.id, name: 'Woolworths Cage Free Eggs' } });
+  assert.deepEqual(sh.ingredients.egg, { uses: 3, own: 2, cooked: 0, usual: { id: third.id, name: 'Woolworths Cage Free Eggs' } });
 });
 
 test('a version saved from a tweak already counts his products: carrying them again moves nothing', async () => {
@@ -405,7 +516,7 @@ test('the sheet: each line\'s grams, where it counts, its photo, and the ingredi
   assert.equal(sh.lines['egg 90 g'].scope, 'all');
   assert.equal(sh.lines['egg 90 g'].photo, false);
   assert.equal(sh.lines['egg 90 g'].source, 'label');
-  assert.deepEqual(sh.ingredients.egg, { uses: 2, own: 0, usual: { id: eggs.id, name: 'Eggs (carton, edible portion)' } });
+  assert.deepEqual(sh.ingredients.egg, { uses: 2, own: 0, cooked: 0, usual: { id: eggs.id, name: 'Eggs (carton, edible portion)' } });
   const om = await P.sheetState(book[1], book);
   assert.equal(om.lines.eggs.grams, 180, 'a count line takes the breakdown\'s grams: 4 eggs');
 });
@@ -456,4 +567,18 @@ test('the vault tells the products module when a recipe\'s food changes, after t
   assert.equal(heard[0].id, 'egg-bowl');
   assert.equal(heard[1].altId, 'four-eggs');
   assert.ok(heard[3].demotedId, 'the demoted recipe is named');
+});
+
+// 19 Dec: how a label and a database food read (mockup 141's frames 2 and 4)
+test('a saved label reads without its pack size, and a database food reads the way he says it', async () => {
+  const { shelfName, plainFood } = await import('../../src/labelNames.js');
+  assert.equal(shelfName('Woolworths Lean Beef Mince 1 kg (90% meat 10% fat)'), 'Woolworths Lean Beef Mince');
+  assert.equal(shelfName('Bramwells Honey'), 'Bramwells Honey');
+  assert.equal(shelfName('(odd)'), '(odd)');
+  assert.equal(plainFood('Rice, white, long-grain, regular, raw, enriched'), 'white rice, raw');
+  assert.equal(plainFood('Vegetables, mixed, frozen, unprepared'), 'mixed vegetables, frozen');
+  assert.equal(plainFood('Spices, paprika'), 'paprika');
+  assert.equal(plainFood('Oil, olive, salad or cooking'), 'olive oil');
+  assert.equal(plainFood('Chicken, broilers or fryers, breast, meat only, raw'), 'chicken, raw');
+  assert.equal(plainFood(''), '');
 });

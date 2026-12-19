@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import {
   listProducts, matchProducts, searchProducts, setIngredientProduct,
   holdLabelPhoto, renameHeldPhoto, productPhotoFile, applyElsewhere, repairVersions, readLinks,
-  cleanCells, sheetState, keepOrSaveProduct,
+  cleanCells, sheetState, keepOrSaveProduct, countLines,
 } from '../lib/products.js';
 
 const IMAGE_DATA_URL = /^data:image\/(jpeg|jpg|png|webp|gif);base64,(.+)$/;
@@ -24,6 +24,28 @@ function fail(res, e) {
 // the work that carries his usual product to his other recipes, by job id
 const jobs = new Map();
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// WHAT MOVED THIS RECIPE (mockup 141 frame 5): the newest choice of his, in
+// the last three days and not undone, that moved this recipe's own numbers,
+// while the recipe still says what that choice made it. The page shows what
+// each number was and one Undo for the whole choice.
+const MOVED_DAYS = 3;
+export async function movedBy(recipe, state, { now = Date.now(), list = null } = {}) {
+  const { listRecords } = await import('../lib/inboxStore.js');
+  const records = list || await listRecords();
+  for (const r of records) {
+    if (r.kind !== 'recipe-products' || r.status !== 'filed') continue;
+    if (now - Date.parse(r.createdAt || 0) > MOVED_DAYS * 86400000) break;
+    const edit = (r.undoData?.edits || []).find((e) => e.id === recipe.id && !e.altId);
+    if (!edit?.was || !edit?.now) continue;
+    const same = recipe.macros && ['p', 'c', 'f', 'kcal'].every((k) => Number(recipe.macros[k]) === Number(edit.now[k]));
+    if (!same) return null;
+    const key = r.undoData?.key || r.decision?.payload?.key || null;
+    const ing = key ? state?.ingredients?.[key] || null : null;
+    return { recordId: r.id, at: r.createdAt, was: edit.was, now: edit.now, key, uses: ing?.uses ?? null, own: ing?.own ?? 0, cooked: ing?.cooked ?? 0 };
+  }
+  return null;
+}
 
 export function productsRouter(vaultPath) {
   const router = Router();
@@ -96,7 +118,18 @@ export function productsRouter(vaultPath) {
       const { recipes } = await loadRecipeData(vaultPath);
       const recipe = recipes.find((r) => r.id === req.params.id);
       if (!recipe) return res.status(404).json({ error: 'recipe not found' });
-      res.json(await sheetState(recipe, recipes));
+      const state = await sheetState(recipe, recipes);
+      res.json({ ...state, moved: await movedBy(recipe, state) });
+    } catch (e) { fail(res, e); }
+  });
+
+  // what each line of the editor counts (mockup 141): his labels where he
+  // has one, Nova's estimates for the rest, and the sums. Writes nothing but
+  // the breakdown cache; the four boxes are filled on the phone, Save is his.
+  router.post('/recipes/:id/count', async (req, res) => {
+    try {
+      const ingredients = Array.isArray(req.body?.ingredients) ? req.body.ingredients : [];
+      res.json(await countLines(vaultPath, { recipeId: req.params.id, ingredients, servings: req.body?.servings ?? null }));
     } catch (e) { fail(res, e); }
   });
 
@@ -118,7 +151,7 @@ export function productsRouter(vaultPath) {
       const record = await createRecord({
         id: randomUUID().slice(0, 8), kind: 'recipe-products', source: 'capture', mode: 'auto', status: 'filed',
         text: `${name ? `${name}, ` : ''}${where}: ${req.params.id}`, createdAt: new Date().toISOString(), filedAt: new Date().toISOString(), auto: true,
-        destination: `Recipe macros: ${out.macros?.p ?? '?'} g protein, ${out.macros?.kcal ?? '?'} kcal per serving${moved ? `, and ${plural(moved, 'version')}` : ''}`,
+        destination: out.macros ? `Recipe macros: ${out.macros.p} g protein, ${out.macros.kcal} kcal per serving${moved ? `, and ${plural(moved, 'version')}` : ''}` : 'Its macros are not set yet: they count this when you fill them in',
         decision: { route: 'recipe-products', confidence: 'high', title: 'Recalculated from your products', reason: `${out.linked} of ${out.total} lines from your products.${was}`, payload: { recipeId: req.params.id, key: out.key, scope, macros: out.macros, was: out.was, versions: out.versions } },
         undoData: out.undo,
       });

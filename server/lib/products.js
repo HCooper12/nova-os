@@ -54,6 +54,7 @@ import { modelFor, effortArgs, laneEnabled, laneOffError } from './modelPrefs.js
 import { parseEnvelope } from './modelSpend.js';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { lineKey, leadingCount, ingredientKey } from '../../src/productKey.js';
+import { portionsOf } from '../../src/recipeScale.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataRoot = () => process.env.NOVA_DATA_DIR || path.join(__dirname, '..', 'data');
@@ -313,8 +314,36 @@ const linesFile = (id) => {
 };
 export async function readLines(recipeId) {
   const d = await readJson(linesFile(recipeId), { lines: {} });
-  return d && typeof d.lines === 'object' ? d : { lines: {} };
+  return d && typeof d.lines === 'object' ? rekeyStore(d) : { lines: {} };
 }
+
+// THE NAMES MOVED (19 Dec 2026, mockup 141): an ingredient's name no longer
+// carries the shop or the grade ("woolworth lean beef mince" is now "beef
+// mince"). What was stored under an old name is read under the new one, so a
+// choice he made, a meal's own product and what a recipe counts all carry
+// over; the next write keeps the new names. Two old names that are now one
+// keep the newest choice (links), the meal's own product, and what the
+// numbers counted where one of them counted a product. Pure.
+function rekey(obj, pick) {
+  if (!obj || typeof obj !== 'object') return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const nk = ingredientKey(k);
+    out[nk] = Object.prototype.hasOwnProperty.call(out, nk) ? pick(out[nk], v) : v;
+  }
+  return out;
+}
+const counts = (a, b) => a ?? b;
+export function rekeyStore(store) {
+  if (!store || typeof store !== 'object') return store;
+  const next = { ...store };
+  if (store.overrides) next.overrides = rekey(store.overrides, (a, b) => a || b);
+  if (store.counted) next.counted = rekey(store.counted, counts);
+  if (store.countedVersions) next.countedVersions = Object.fromEntries(Object.entries(store.countedVersions).map(([alt, c]) => [alt, rekey(c, counts)]));
+  if (Array.isArray(store.calibratedKeys)) next.calibratedKeys = [...new Set(store.calibratedKeys.map(ingredientKey))];
+  return next;
+}
+export const rekeyLinks = (links) => rekey(links, (a, b) => ((a?.at || '') >= (b?.at || '') ? a : b));
 
 // ---- his usual product for each ingredient -----------------------------------
 
@@ -363,14 +392,24 @@ async function doMigrate() {
 export async function readLinks() {
   await migrateLegacy();
   const d = await readJson(LINKS(), { links: {} });
-  return d && typeof d.links === 'object' && d.links ? d.links : {};
+  return d && typeof d.links === 'object' && d.links ? rekeyLinks(d.links) : {};
 }
 async function writeLinks(links) { await writeJson(LINKS(), { links }); }
 
-/** Which product prices an ingredient in this recipe, and why. Pure. */
-export function productFor(key, store, links) {
+// "250g lean mince (cooked, drained)": a weight AFTER cooking. A label is per
+// 100 g as sold, so his label for every recipe does not count a cooked weight
+// (19 Dec, the rehearsal on his data: the chilli's fat went 14 g to 26 g on a
+// raw label laid over 250 g of cooked mince); that line keeps Nova's cooked
+// estimate. A meal's own choice (Only this meal) is his, and is kept.
+export const COOKED_WEIGHT = /\b(cooked|drained)\b/i;
+export const cookedLine = (t) => COOKED_WEIGHT.test(String(t || ''));
+
+/** Which product prices an ingredient in this recipe, and why. `text`, the
+ * line itself, when known: a cooked weight never takes the usual label. Pure. */
+export function productFor(key, store, links, text = null) {
   const o = store?.overrides?.[key];
   if (o) return { productId: o.productId || null, scope: 'meal' };
+  if (text != null && cookedLine(text)) return null;
   const l = links?.[key];
   return l?.productId ? { productId: l.productId, scope: 'all' } : null;
 }
@@ -500,7 +539,7 @@ export function computeRecipe(recipe, store, products, { links = {}, resolve = n
   const rows = lines.map((t) => {
     const s = store.lines?.[lineKey(t)] || {};
     const key = ingredientKey(t);
-    const src = resolve ? { productId: resolve(key), scope: null } : productFor(key, store, links);
+    const src = resolve ? (cookedLine(t) && !store.overrides?.[key] ? null : { productId: resolve(key), scope: null }) : productFor(key, store, links, t);
     const product = src?.productId ? byId.get(src.productId) || null : null;
     const named = product ? { id: product.id, name: product.name } : null;
     // the weight: on the line itself, else the breakdown's, moved with the count
@@ -565,7 +604,7 @@ export function choiceOf(recipe, store, links) {
   const out = {};
   for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
     const key = ingredientKey(t);
-    out[key] = productFor(key, store, links)?.productId || null;
+    out[key] = out[key] || productFor(key, store, links, t)?.productId || null;
   }
   return out;
 }
@@ -578,14 +617,19 @@ export function choiceOf(recipe, store, links) {
  * outright (the repair of what the old calibration got wrong), never the
  * recipe's own numbers.
  */
-export function planRecipe(recipe, store, products, links, { full = false } = {}) {
+export function planRecipe(recipe, store, products, links, { full = false, keys = null } = {}) {
   const versions = versionsOf(recipe);
   const calib = store.calibration || null;
   const mainAfter = computeRecipe(recipe, store, products, { links, texts: versions[0].texts });
   const out = [];
+  // "14 sliders = 7 meals" with numbers per meal: Nova's sums divide by the
+  // 14, so a move would be per slider laid on a meal's numbers (19 Dec, the
+  // rehearsal: 58 g protein to 35, when his mince alone is 43 g a meal)
+  const portions = portionsOf(recipe);
   for (const v of versions) {
     const base = { altId: v.altId, label: v.label, was: v.macros };
     if (!v.macros) { out.push({ ...base, status: 'skip', why: 'its macros are not set yet' }); continue; }
+    if (portions?.clash) { out.push({ ...base, status: 'skip', why: `its numbers are for one of ${portions.n} ${portions.noun}, and Nova counts its lines as ${portions.of} ${portions.ofNoun}, so it left them as written` }); continue; }
     if (!calib && !store.wrote) { out.push({ ...base, status: 'skip', why: 'Nova could not account for its numbers from its lines' }); continue; }
     if (!SANE(recipe, calib)) { out.push({ ...base, status: 'skip', why: 'its numbers and its lines are too far apart for Nova to move them' }); continue; }
     const a = v.altId ? computeRecipe(recipe, store, products, { links, texts: v.texts }) : mainAfter;
@@ -602,6 +646,8 @@ export function planRecipe(recipe, store, products, links, { full = false } = {}
     }
     const now = Object.fromEntries(MACROS.map((k) => [k, roundLike(v.macros[k], Number(v.macros[k]) + delta[k])]));
     const same = MACROS.every((k) => Number(now[k]) === Number(v.macros[k]));
+    const cooked = same && keys ? v.texts.find((t) => keys.includes(ingredientKey(t)) && cookedLine(t) && !store.overrides?.[ingredientKey(t)] && links?.[ingredientKey(t)]) : null;
+    if (cooked) { out.push({ ...base, status: 'skip', why: `its ${ingredientKey(cooked).split(' ').pop()} is weighed cooked, and your label is per 100 g as sold, so that line keeps Nova’s cooked estimate` }); continue; }
     out.push({ ...base, status: same ? 'same' : 'move', delta, now });
   }
   return out;
@@ -637,7 +683,7 @@ export async function lineState(recipe) {
   const out = {};
   for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
     const key = ingredientKey(t);
-    const src = productFor(key, store, links);
+    const src = productFor(key, store, links, t);
     const p = src?.productId ? byId.get(src.productId) : null;
     if (p) out[lineKey(t)] = { productId: p.id, product: p.name, scope: src.scope, ingredient: key, per100: p.per100, source: p.source, photo: !!p.photo };
   }
@@ -676,15 +722,19 @@ export async function setIngredientProduct(vaultPath, { recipeId, line, productI
   if (!recipe) throw Object.assign(new Error('recipe not found'), { code: 'recipe' });
   const all = versionsOf(recipe).flatMap((v) => v.texts);
   const text = all.find((t) => lineKey(t) === lineKey(line)) || all.find((t) => ingredientKey(t) === ingredientKey(line));
-  if (!text) throw Object.assign(new Error('that line is not in the recipe'), { code: 'recipe' });
+  // A line he has typed in the editor and not saved yet (mockup 141): his
+  // choice is kept for its ingredient, and this recipe's numbers wait for
+  // his Save, which counts it.
+  const unsaved = !text;
+  if (unsaved && !lineKey(line)) throw Object.assign(new Error('that line is not in the recipe'), { code: 'recipe' });
   if (!['all', 'meal', 'usual'].includes(scope)) scope = 'all';
-  const key = ingredientKey(text);
+  const key = ingredientKey(text || line);
   const wasMacros = recipe.macros ? { ...recipe.macros } : null;
   const products = await listProducts();
   if (productId && !products.some((p) => p.id === productId)) throw Object.assign(new Error('no such product'), { code: 'product' });
 
   const linksBefore = await readLinks();
-  const store = await ensureAll(recipe);
+  const store = unsaved ? await readLines(recipe.id) : await ensureAll(recipe);
   const links = { ...linksBefore };
   const chosen = { ...store, overrides: { ...(store.overrides || {}) } };
   const at = new Date().toISOString();
@@ -696,11 +746,11 @@ export async function setIngredientProduct(vaultPath, { recipeId, line, productI
   } else {
     delete chosen.overrides[key];
   }
-  const own = computeRecipe(recipe, chosen, products, { links });
+  const own = unsaved ? { linked: 0, total: 0, unresolved: [] } : computeRecipe(recipe, chosen, products, { links });
   if (own.unresolved.length) {
     throw Object.assign(new Error(`Nova could not work out ${own.unresolved.length === 1 ? 'a line' : `${own.unresolved.length} lines`} (${own.unresolved.slice(0, 2).join('; ')}), so the numbers were left as they are`), { code: 'unresolved' });
   }
-  const plan = planRecipe(recipe, chosen, products, links);
+  const plan = unsaved ? [] : planRecipe(recipe, chosen, products, links, { keys: [key] });
   const edits = editsOf(recipe.id, plan);
   if (scope === 'all') await writeLinks(links);
   await writeJson(linesFile(recipe.id), settle(chosen, recipe, links, plan));
@@ -757,7 +807,7 @@ export async function applyElsewhere(vaultPath, { keys, recipeIds = null, stillW
     onStage(`Working out ${recipe.name} (${i} of ${targets.length})`);
     let store;
     try { store = await ensureAll(recipe); } catch (e) { skipped.push({ id: recipe.id, name: recipe.name, why: `Nova could not break it down (${e.message})` }); continue; }
-    const plan = planRecipe(recipe, store, products, links);
+    const plan = planRecipe(recipe, store, products, links, { keys: [...want] });
     for (const x of plan) {
       const v = versionsOf(recipe).find((y) => y.altId === x.altId);
       if (x.status === 'skip' && v?.texts.some((t) => want.has(ingredientKey(t)))) skipped.push({ id: recipe.id, name: recipe.name, label: x.label, why: x.why });
@@ -801,12 +851,64 @@ export async function repairVersions(vaultPath, { write = true } = {}) {
   return { edits: done, skipped, undo: done.map(undoOf) };
 }
 
+// ---- the editor's count (mockup 141) ------------------------------------------------------
+
+// A line with no amount written and a few grams at most is a seasoning: the
+// editor folds them into one row ("6 seasonings, about 20 g in all").
+const SEASONING_MAX_G = 30;
+const isSeasoning = (text, grams) => gramsOnLine(text) == null && leadingCount(text) == null && grams > 0 && grams <= SEASONING_MAX_G;
+
+/**
+ * What each line of the editor counts (19 Dec 2026, mockup 141, his yes):
+ * his product where the ingredient has one (his usual, or this meal's own),
+ * Nova's estimate otherwise, and what the whole recipe and each serving come
+ * to. The lines are the ones in the editor, saved or not; a line Nova has not
+ * seen is broken down once. The estimates are NOT scaled to the recipe's own
+ * numbers here: this is the count from the lines, which is the point of
+ * working them out. Nothing is written but the breakdown cache.
+ * → { servings, rows:[{text, key, grams, from, product, scope, source, seasoning, whole}], whole, perServing, labels, estimates, unresolved }
+ */
+export async function countLines(vaultPath, { recipeId, ingredients, servings = null }) {
+  const { loadRecipeData } = deps?.recipes || await import('./recipes.js');
+  const { recipes } = await loadRecipeData(vaultPath);
+  const recipe = recipes.find((r) => r.id === recipeId);
+  if (!recipe) throw Object.assign(new Error('recipe not found'), { code: 'recipe' });
+  const texts = linesOf((ingredients || []).map((t) => String(t || '').slice(0, 200))).slice(0, 80);
+  if (!texts.length) return { servings: 1, rows: [], whole: { p: 0, c: 0, f: 0, kcal: 0 }, perServing: { p: 0, c: 0, f: 0, kcal: 0 }, labels: 0, estimates: 0, unresolved: [] };
+  const n = Number(servings) > 0 ? Number(servings) : Number(recipe.servings) > 0 ? Number(recipe.servings) : 1;
+  const store = await ensureLines(recipe, { reference: false, texts });
+  const products = await listProducts();
+  const sourceOf = new Map(products.map((p) => [p.id, p.source || null]));
+  const c = computeRecipe({ ...recipe, servings: n }, store, products, { links: await readLinks(), texts, calibration: null, calibratedKeys: null });
+  const rows = c.rows.map((r) => {
+    const whole = r.per100 && r.grams > 0 ? Object.fromEntries(MACROS.map((m) => [m, r.per100[m] * (r.grams / 100)])) : null;
+    return {
+      text: r.text, key: r.key, grams: r.grams > 0 ? Math.round(r.grams) : null,
+      from: whole ? r.from : 'unresolved',
+      product: r.product ? { ...r.product, source: sourceOf.get(r.product.id) || null } : null, scope: r.scope,
+      // what the estimate is of: the database food, or Nova's own guess
+      source: r.from !== 'estimate' ? null : /^USDA:/.test(r.estimate || '') ? String(r.estimate).replace(/^USDA:\s*/, '') : 'no database match',
+      seasoning: !!whole && r.from === 'estimate' && isSeasoning(r.text, r.grams),
+      whole: whole ? { p: round1(whole.p), c: round1(whole.c), f: round1(whole.f), kcal: Math.round(whole.kcal) } : null,
+    };
+  });
+  const whole = Object.fromEntries(MACROS.map((m) => [m, c.exact[m] * n]));
+  return {
+    servings: n, rows,
+    whole: { p: Math.round(whole.p), c: Math.round(whole.c), f: Math.round(whole.f), kcal: Math.round(whole.kcal) },
+    perServing: c.perServing,
+    labels: rows.filter((r) => r.from === 'product').length,
+    estimates: rows.filter((r) => r.from === 'estimate').length,
+    unresolved: c.unresolved,
+  };
+}
+
 // ---- the product sheet (mockup 135) ------------------------------------------------------
 
 async function overridesByKey() {
   const out = {};
   for (const f of (await readdir(LINES_DIR()).catch(() => [])).filter((x) => x.endsWith('.json'))) {
-    const s = await readJson(path.join(LINES_DIR(), f), null);
+    const s = rekeyStore(await readJson(path.join(LINES_DIR(), f), null));
     for (const [k, v] of Object.entries(s?.overrides || {})) if (v) (out[k] ||= new Set()).add(f.replace(/\.json$/, ''));
   }
   return out;
@@ -825,7 +927,7 @@ export async function sheetState(recipe, recipes = []) {
   const lines = {};
   for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
     const key = ingredientKey(t);
-    const src = productFor(key, store, links);
+    const src = productFor(key, store, links, t);
     const p = src?.productId ? byId.get(src.productId) : null;
     if (!p) continue;
     const s = store.lines?.[lineKey(t)] || {};
@@ -840,7 +942,11 @@ export async function sheetState(recipe, recipes = []) {
     for (const key of keys) {
       const uses = recipes.filter((r) => versionsOf(r).some((v) => v.texts.some((t) => ingredientKey(t) === key))).map((r) => r.id);
       const usual = links[key]?.productId ? byId.get(links[key].productId) : null;
-      ingredients[key] = { uses: uses.length, own: uses.filter((id) => own[key]?.has(id)).length, usual: usual ? { id: usual.id, name: usual.name } : null };
+      // a recipe whose every line of it is weighed cooked keeps Nova's cooked
+      // estimate, so the label does not count there (a meal's own aside)
+      const cooked = recipes.filter((r) => uses.includes(r.id) && !own[key]?.has(r.id)
+        && versionsOf(r).flatMap((v) => v.texts).filter((t) => ingredientKey(t) === key).every(cookedLine)).length;
+      ingredients[key] = { uses: uses.length, own: uses.filter((id) => own[key]?.has(id)).length, cooked, usual: usual ? { id: usual.id, name: usual.name } : null };
     }
   }
   return { lines, ingredients };

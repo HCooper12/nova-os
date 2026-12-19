@@ -156,6 +156,21 @@ export function servingsOf(recipe) {
 }
 
 /**
+ * The portion the recipe's macros are for (19 Dec 2026). Usually what
+ * servingsOf says; but "Makes: 14 sliders = 7 meals" scales by the 14 sliders
+ * while its macros are "per 2-slider meal", one of the 7. → { n, noun } or
+ * null. `clash` is true when the two differ, so a sum per serving would be
+ * per slider, not per meal. Pure.
+ */
+export function portionsOf(recipe) {
+  const makes = String(recipe?.makes || '').replace(/\*+/g, '').trim();
+  const eq = /(\d+)\s*([A-Za-z]+)\s*=\s*(\d+)\s*([A-Za-z]+)/.exec(makes);
+  const base = servingsOf(recipe);
+  if (eq && Number(eq[3]) > 0) return { n: Number(eq[3]), noun: eq[4].toLowerCase(), clash: base != null && base !== Number(eq[3]), of: base, ofNoun: eq[2].toLowerCase() };
+  return base ? { n: base, noun: null, clash: false, of: base, ofNoun: null } : null;
+}
+
+/**
  * The recipe's ingredient lines for `servings` portions.
  * factor = servings / servingsOf(recipe); a recipe that does not say how
  * many it makes cannot be scaled honestly, so its lines come back unchanged
