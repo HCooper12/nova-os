@@ -34,6 +34,7 @@ test('the rules around them hold, and two that stood still now move', () => {
   // fell through the singular rule and stood still until 19 Dec
   assert.equal(patternFor('Skull Crushers'), 'overhead-extension');
   assert.equal(patternFor('Carter Extension'), 'overhead-extension', 'as the flat figure draws it');
+  assert.equal(equipmentFor('Carter Extension', 'overhead-extension'), 'cable-high', 'on a cable, not a dumbbell');
   assert.equal(patternFor('Plank'), null, 'a hold still stands still');
   assert.equal(equipmentFor('Dumbbell Bench Press', 'press-horizontal'), 'bench-flat-db');
 });

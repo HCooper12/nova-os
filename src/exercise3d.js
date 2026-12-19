@@ -353,6 +353,10 @@ export function equipmentFor(name = '', pattern = null) {
   if (/\btrap[- ]?bar\b|\bhex[- ]?bar\b/.test(n)) return 'trap-bar';
   if (/\bsmith\b/.test(n)) return 'smith-bar';
   if (/\brope\b/.test(n)) return 'cable-rope';
+  // a Carter extension is a cable lift by definition (exerciseAtlas), from
+  // high behind him like any overhead cable extension, whether or not the
+  // name says "cable"
+  if (/\bcarter\b/.test(n)) return 'cable-high';
   if (/\bcable\b/.test(n)) {
     // where the cable LEAVES the machine is the whole shape of the exercise:
     // a pushdown comes from above, a curl and a kickback from the floor
