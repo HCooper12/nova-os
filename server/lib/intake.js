@@ -148,8 +148,21 @@ export function compute(f) {
   const pPerKg = f.goal === 'lose' ? 2.0 : 1.8;
   const proteinG = Math.round(w * pPerKg);
   lines.push(`Protein floor: ${w} kg × ${pPerKg} g/kg = ${proteinG} g`);
-  const fatG = Math.round(w * 0.8);
-  lines.push(`Fat floor: ${w} kg × 0.8 g/kg = ${fatG} g`);
+  // fat: 0.8 g/kg, then held inside the share of calories the evidence
+  // supports (his ask, 19 Dec 2026: "whatever expert information... is best
+  // for my current goals"). Never below 20%: the ACSM / AND / DC position
+  // (Thomas, Erdman & Burke 2016) says athletes should not chronically eat
+  // under 20% of energy as fat, and low-fat diets lower men's testosterone
+  // (Whittaker & Wu 2021). The top is 35% for that position, 30% on a cut
+  // (Helms, Aragon & Fitschen 2014: 15-30% in contest prep), so a deficit
+  // keeps its carbs for training. A floor: he aims to reach it, not stay under.
+  const fatTop = f.goal === 'lose' ? 0.30 : 0.35;
+  const fatRaw = Math.round(w * 0.8);
+  const fatG = Math.min(Math.floor(targetKcal * fatTop / 9), Math.max(Math.ceil(targetKcal * 0.20 / 9), fatRaw));
+  const fatPct = Math.round(fatG * 9 / targetKcal * 100);
+  lines.push(fatG === fatRaw
+    ? `Fat floor: ${w} kg × 0.8 g/kg = ${fatG} g, ${fatPct}% of calories (the evidence supports 20–${fatTop * 100}%${f.goal === 'lose' ? ' on a cut' : ''})`
+    : `Fat floor: ${w} kg × 0.8 g/kg = ${fatRaw} g, held to ${fatG} g so it stays ${fatPct}% of calories (the evidence supports 20–${fatTop * 100}%${f.goal === 'lose' ? ' on a cut' : ''})`);
   const carbsG = Math.max(0, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4));
   lines.push(`Carbs, the remainder: (${targetKcal} − ${proteinG}×4 − ${fatG}×9) ÷ 4 = ${carbsG} g`);
   const waterL = Math.round(w * 0.035 * 10) / 10;

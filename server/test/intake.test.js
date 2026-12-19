@@ -43,6 +43,26 @@ test('the arithmetic is Mifflin-St Jeor, printed line by line', () => {
   assert.match(p.lines[2], /− 500/);
 });
 
+test('fat is 0.8 g/kg held to 20-30% of calories on a cut, 20-35% otherwise', () => {
+  // his own figures (14 Dec review): 82.8 kg, 16-19% fat, moderate, lose steady
+  const him = compute({ sex: 'male', age: 30, heightCm: 180, weightKg: 82.8, bodyFatPct: 17.5, activity: 'moderate', goal: 'lose', pace: 'steady' });
+  assert.equal(him.fatG, Math.round(82.8 * 0.8), '66 g already sits inside the band, so it is unchanged');
+  const pct = him.fatG * 9 / him.targetKcal;
+  assert.ok(pct >= 0.2 && pct <= 0.3, `fat is ${Math.round(pct * 100)}% of calories`);
+  assert.match(him.lines.find((l) => l.startsWith('Fat floor')), /% of calories \(the evidence supports 20–30% on a cut\)/);
+  // a heavy man on a low target: 0.8 g/kg would be over 30% of a cut's calories
+  const heavy = compute({ sex: 'male', age: 50, heightCm: 170, weightKg: 140, activity: 'sedentary', goal: 'lose', pace: 'aggressive' });
+  assert.ok(heavy.fatG * 9 <= heavy.targetKcal * 0.30 + 9, 'held under 30%');
+  assert.ok(heavy.fatG < Math.round(140 * 0.8));
+  assert.match(heavy.lines.find((l) => l.startsWith('Fat floor')), /held to \d+ g/);
+  // a light lifter bulking: 0.8 g/kg would be under 20% of calories
+  const bulk = compute({ sex: 'male', age: 22, heightCm: 190, weightKg: 70, activity: 'athlete', goal: 'gain', pace: 'aggressive' });
+  assert.ok(bulk.fatG * 9 >= bulk.targetKcal * 0.20 - 9, 'held at 20% or more');
+  assert.ok(bulk.fatG > Math.round(70 * 0.8));
+  // carbs stay the remainder of whatever fat became
+  assert.equal(bulk.carbsG, Math.round((bulk.targetKcal - bulk.proteinG * 4 - bulk.fatG * 9) / 4));
+});
+
 test('maintain has no deficit and says so; female uses the −161 constant; the floor is never below 1200', () => {
   const m = compute({ sex: 'female', age: 40, heightCm: 165, weightKg: 60, activity: 'light', goal: 'maintain' });
   assert.equal(m.bmr, Math.round(10 * 60 + 6.25 * 165 - 5 * 40 - 161));
