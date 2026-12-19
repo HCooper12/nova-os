@@ -113,20 +113,37 @@ export function RecipeFigures({ page }) {
     );
   }
   if (!page.macros) return null;
-  return <Figures key={page.id} m={page.macros} />;
+  return (
+    <>
+      <Figures key={page.id} m={page.macros} was={page.was} />
+      {page.productReceipt && <ProductReceipt r={page.productReceipt} />}
+    </>
+  );
 }
 
-function Figures({ m }) {
+// his label's choice, said on the page it moved (mockup 141 frame 5): the
+// cupertino twin of the Summary sheet's receipt, same words, one Undo
+function ProductReceipt({ r }) {
+  return (
+    <div className={`nv-fs-receipt nv-deck-rise${r.tone === 'moved' ? ' moved' : ''}`} role="status">
+      {r.tone === 'moved' && r.undo && <button type="button" onClick={r.undo}>Undo</button>}
+      <span>{r.lead && <b>{r.lead} </b>}{r.text}</span>
+      {r.tone !== 'moved' && r.undo && <button type="button" onClick={r.undo}>Undo</button>}
+    </div>
+  );
+}
+
+function Figures({ m, was = null }) {
   // the page arrives counting from 0 (CountUp's fromZero), with no second render
   const kc = (n) => Math.round(n).toLocaleString('en-AU');
   return (
     <div className="nv-rp-figs-w">
       <span className="nv-rp-eyebrow">Per serving</span>
       <div className="nv-rp-figs" role="img" aria-label={`Per serving: ${m.p} grams protein, ${m.kcal} kilocalories, ${m.c} grams carbs, ${m.f} grams fat`}>
-        <div className="p"><b><CountUp value={m.p} fromZero /></b><span>g protein</span></div>
-        <div className="k"><b><CountUp value={m.kcal} format={kc} fromZero /></b><span>kcal</span></div>
-        <div><b><CountUp value={m.c} fromZero /></b><span>g carbs</span></div>
-        <div><b><CountUp value={m.f} fromZero /></b><span>g fat</span></div>
+        <div className="p"><b><CountUp value={m.p} fromZero /></b><span>g protein</span>{was?.p && <span className="nv-fs-was">was {was.p}</span>}</div>
+        <div className="k"><b><CountUp value={m.kcal} format={kc} fromZero /></b><span>kcal</span>{was?.kcal && <span className="nv-fs-was">was {was.kcal}</span>}</div>
+        <div><b><CountUp value={m.c} fromZero /></b><span>g carbs</span>{was?.c && <span className="nv-fs-was">was {was.c}</span>}</div>
+        <div><b><CountUp value={m.f} fromZero /></b><span>g fat</span>{was?.f && <span className="nv-fs-was">was {was.f}</span>}</div>
       </div>
     </div>
   );

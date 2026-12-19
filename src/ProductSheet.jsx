@@ -50,7 +50,7 @@ function Seg({ seg, busy }) {
       <div className="nv-ps-seg" data-on={seg.on} aria-busy={busy || undefined}>
         <span className="nv-ps-pill" aria-hidden="true" />
         <button type="button" aria-pressed={seg.on === 'all'} onClick={() => seg.set('all')}>Every recipe<small>{seg.allSub}</small></button>
-        <button type="button" aria-pressed={seg.on === 'meal'} onClick={() => seg.set('meal')}>Only this meal<small>and its versions</small></button>
+        <button type="button" aria-pressed={seg.on === 'meal'} onClick={() => seg.set('meal')}>Only this meal{seg.mealSub !== null && <small>{seg.mealSub || 'and its versions'}</small>}</button>
       </div>
       <p className="nv-ps-why" aria-live="polite">{seg.why}</p>
     </div>
@@ -160,6 +160,7 @@ export function ProductSheet({ s }) {
     </label>
   );
   const heading = s.stage === 'current' && s.current ? s.current.title
+    : s.stage === 'which' ? 'Which label?'
     : s.stage === 'label' && s.read ? 'Read from your label' : s.stage === 'search' ? 'Find it' : s.stage === 'type' ? 'Type it in' : 'Which one do you use?';
   return (
     <div role="dialog" aria-modal="true" aria-label={`Your product for ${s.line}`} className="nv-ps-scrim" data-sheet-close="" onClick={s.close}>
@@ -172,10 +173,41 @@ export function ProductSheet({ s }) {
           </div>
           {s.stage === 'current' && s.current
             ? <Interactive as="button" type="button" className="nv-ps-text" onClick={s.close}>Done</Interactive>
-            : s.back && <Interactive as="button" type="button" className="nv-ps-text" onClick={s.back}>Back</Interactive>}
+            : s.stage === 'which' ? <Interactive as="button" type="button" className="nv-ps-text" onClick={s.close}>Cancel</Interactive>
+              : s.back && <Interactive as="button" type="button" className="nv-ps-text" onClick={s.back}>Back</Interactive>}
         </div>
 
         {s.stage === 'current' && s.current && <Current c={s.current} busy={s.busy} />}
+
+        {/* WHICH LABEL (mockup 141 frame 4): from the recipe editor, his saved
+            labels for one line, the ones that fit first; then the camera */}
+        {s.stage === 'which' && s.which && (
+          <>
+            <label className="nv-ps-find">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
+              <input type="search" value={s.which.query} onChange={s.which.setQuery} aria-label="Search your saved labels" enterKeyHint="search" />
+            </label>
+            {s.which.loading && <div className="nv-ps-skel" aria-label="Looking through your labels" />}
+            {s.which.note && <p className="nv-ps-whichnote">{s.which.note}</p>}
+            {s.which.rows.length > 0 && (
+              <div className="nv-ps-lrows">
+                {s.which.rows.map((r) => (
+                  <Interactive key={r.id} as="button" type="button" className={`nv-ps-lrow${r.best ? ' best' : ''}`} onClick={s.busy ? undefined : r.use} haptic="tick" aria-label={`Use ${r.name}`}>
+                    <span className={`nv-ps-lth${r.photo == null ? ' none' : ''}`} aria-hidden="true">{r.photo ? <img src={r.photo} alt="" /> : null}</span>
+                    <span className="nv-ps-ltx"><span className="nv-ps-lname">{r.name}</span><span className="nv-ps-lper">{r.per}</span></span>
+                    <span className="nv-ps-luse">Use</span>
+                  </Interactive>
+                ))}
+              </div>
+            )}
+            {s.which.more && <Interactive as="button" type="button" className="nv-ps-text" onClick={s.which.more.run}>{s.which.more.label}</Interactive>}
+            <label className="nv-ps-primary" aria-busy={s.busy || undefined}>
+              <input type="file" accept="image/*" capture="environment" onChange={s.photo} style={{ display: 'none' }} />
+              {s.which.photoLabel}
+            </label>
+            <Seg seg={s.which.seg} busy={s.busy} />
+          </>
+        )}
 
         {s.stage === 'pick' && (
           <>

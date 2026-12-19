@@ -347,6 +347,8 @@ export const api = {
   productLabel: (conn, image) => post(conn, '/api/products/label', { image }),
   productLabelJob: (conn, jobId) => call(conn, `/api/products/label/${encodeURIComponent(jobId)}`),
   recipeProducts: (conn, id) => call(conn, `/api/recipes/${encodeURIComponent(id)}/products`),
+  // what each line of the editor counts (mockup 141); the first time a line is seen the Mac breaks it down once
+  recipeCount: (conn, id, ingredients, servings) => post(conn, `/api/recipes/${encodeURIComponent(id)}/count`, { ingredients, servings }, { timeoutMs: 90_000 }),
   recipeProductLink: (conn, id, line, productId, scope = 'all') => post(conn, `/api/recipes/${encodeURIComponent(id)}/products`, { line, productId, scope }),
   productApplyJob: (conn, jobId) => call(conn, `/api/products/apply/${encodeURIComponent(jobId)}`),
   // the label photo kept with a product (mockup 135): fetched with his token, shown as a blob

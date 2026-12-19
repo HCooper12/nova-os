@@ -9,7 +9,8 @@ import { dtf } from './fmt.js';
 import { scaleMacros, portionName, validPortion, PORTIONS } from '../portion.js';
 import { offPlanTotals, recipeBankState, RECIPE_BANK_COPY } from '../fuelFacts.js';
 import { rotationTickedIn, loggedLine, dayWord } from '../fuelDay.js';
-import { servingsOf, scaleRecipe, parseAmount, formatQuarter, shortSourceLabel } from '../recipeScale.js';
+import { shelfName, plainFood } from '../labelNames.js';
+import { servingsOf, portionsOf, scaleRecipe, parseAmount, formatQuarter, shortSourceLabel } from '../recipeScale.js';
 import { revealFor } from '../motion/recipeReveal.js';
 
 // The rename UI keys off a variant id. The version IN USE has none — it is
@@ -234,6 +235,143 @@ function currentOf(app, ps, info, ing, { activeAlt, photoUrl }) {
   };
 }
 
+// A RECIPE HIS CHOICE MOVED (mockup 141 frame 5): for three days after a
+// label of his moved this recipe's numbers, the page says what each was and
+// where the label now counts, with one Undo for the whole choice. The Mac
+// says which choice and only while the recipe still holds its numbers.
+const movedOf = (st, id) => (st.recipeLineProducts?.id === id ? st.recipeLineProducts.moved || null : null);
+export function movedReceipt(app, st, id) {
+  const m = movedOf(st, id);
+  if (!m) return null;
+  const noun = lastWord(m.key || 'ingredient');
+  const line = Object.values(st.recipeLineProducts?.lines || {}).find((l) => l.ingredient === m.key);
+  const what = line?.source === 'label' ? 'label' : 'product';
+  // the recipes it really counts in: not a meal with its own, nor one that
+  // weighs it cooked (that line keeps Nova's cooked estimate)
+  const counts = m.uses ? m.uses - (m.own || 0) - (m.cooked || 0) : 0;
+  const where = m.uses ? (counts < m.uses ? `${counts} of the ${m.uses} ${noun} recipes` : `all ${m.uses} ${noun} recipes`) : `every ${noun} recipe`;
+  return {
+    id, recordId: m.recordId, tone: 'moved',
+    lead: `Your ${noun} ${what} now counts in ${where}.`,
+    text: 'Each one that moved is listed, and any Nova couldn’t move says why.',
+    undo: () => app.undoProductLink(id, m.recordId),
+  };
+}
+export function movedWas(st, id) {
+  const m = movedOf(st, id);
+  if (!m) return null;
+  const r1 = (n) => Math.round(Number(n));
+  const out = {};
+  for (const k of ['p', 'c', 'f', 'kcal']) if (r1(m.was[k]) !== r1(m.now[k])) out[k] = k === 'kcal' ? r1(m.was[k]).toLocaleString('en-AU') : String(r1(m.was[k]));
+  return Object.keys(out).length ? out : null;
+}
+
+// WHAT EACH LINE COUNTS (mockup 141, approved 19 Dec 2026). The editor's
+// macros, worked out from what Nova already knows: his saved label where the
+// ingredient has one (first, tinted), Nova's estimate otherwise with where it
+// came from and "Use a label", the seasonings folded into one row, the sums
+// for the whole recipe and each serving, and one button that fills the four
+// boxes. Every number is the Mac's (products.countLines). Pure.
+const kcalText = (n) => Math.round(Number(n) || 0).toLocaleString('en-AU');
+const lastWord = (noun) => String(noun || '').split(' ').pop();
+export function editCountOf(app, e) {
+  if (!e?.recipeId) return null;
+  const c = e.count;
+  if (!c) return null;
+  if (c.status === 'off' && !c.rows) return { state: 'off', note: 'Nova counts the lines when your Mac is reachable.' };
+  if (c.status === 'error' && !c.rows) return { state: 'error', note: `Nova couldn’t count the lines: ${c.error}` };
+  if (!c.rows) return { state: 'busy' };
+  const row = (r) => ({
+    key: `${r.text}|${r.from}`,
+    text: r.text,
+    kcal: r.whole ? kcalText(r.whole.kcal) : '—',
+    from: r.from,
+    mine: r.from === 'product' ? `${shelfName(r.product.name)} · ${r.scope === 'meal' ? 'this meal’s own' : r.product.source === 'label' ? 'your label' : 'yours'}` : null,
+    estimate: r.from === 'estimate' ? `Nova’s estimate · ${(r.source && plainFood(r.source)) || 'no database match'}` : r.from === 'unresolved' ? 'Nova couldn’t work this one out' : null,
+    pick: r.from === 'product' ? null : () => app.openEditLabelPick(r.text),
+  });
+  const mine = c.rows.filter((r) => r.from === 'product');
+  const seasonings = c.rows.filter((r) => r.seasoning);
+  const rest = c.rows.filter((r) => r.from !== 'product' && !r.seasoning);
+  const seasoningG = seasonings.reduce((a, r) => a + (r.grams || 0), 0);
+  const filledAll = ['p', 'c', 'f', 'kcal'].every((k) => e.filled?.[k]);
+  const labelNoun = mine.length === 1 ? `your ${lastWord(ingredientNoun(mine[0].text))} label` : `${mine.length} of your labels`;
+  const est = c.estimates || 0;
+  const left = (c.unresolved || []).length;
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const servings = Number(c.servings) > 0 ? Number(c.servings) : 1;
+  return {
+    state: 'ready',
+    busy: c.status === 'busy',
+    rows: [...mine, ...rest].map(row),
+    fold: seasonings.length ? {
+      label: `${plural(seasonings.length, 'seasoning')}, about ${Math.max(1, Math.round(seasoningG))} g in all`,
+      kcal: kcalText(seasonings.reduce((a, r) => a + (r.whole?.kcal || 0), 0)),
+      open: !!e.showSeasonings,
+      toggle: () => app.toggleRecipeEditSeasonings(),
+      rows: seasonings.map(row),
+    } : null,
+    total: filledAll ? null : {
+      whole: c.whole,
+      wholeKcal: kcalText(c.whole.kcal),
+      each: servings === 1 ? 'Each serving' : `Each of ${servings} ${e.servingsNoun || 'servings'}`,
+      per: c.perServing,
+      perKcal: kcalText(c.perServing.kcal),
+    },
+    fill: filledAll || !c.rows.length ? null : {
+      run: () => app.fillRecipeEditFromCount(),
+      meta: [mine.length ? plural(mine.length, 'label') : null, est ? plural(est, 'estimate') : null, left ? `${left} left out` : null].filter(Boolean).join(', '),
+    },
+    photograph: !filledAll,
+    // the line over the boxes once Nova filled them
+    filledNote: Object.values(e.filled || {}).some(Boolean)
+      ? `Filled in from ${mine.length ? labelNoun : ''}${mine.length && est ? ' and ' : ''}${est ? plural(est, 'estimate') : ''}${left ? `, leaving out ${plural(left, 'line')}` : ''}. Save to keep them.`
+      : null,
+  };
+}
+
+// WHICH LABEL (mockup 141 frame 4, approved 19 Dec 2026): from the recipe
+// editor, a line's "Use a label" opens his saved labels. The search starts
+// on the line's own word; the labels that fit come first; when none fits the
+// sheet says so and lists the rest, and the camera is the next step. Past
+// eight, the rest sit behind "Show all". Pure over the sheet's state.
+const WHICH_MAX = 8;
+const per100Text = (p, unit) => `${p.p} P · ${p.c} C · ${p.f} F · ${p.kcal}${unit ? ' kcal /100 g' : ''}`;
+export function whichOf(app, ps, st) {
+  const noun = ingredientNoun(ps.line);
+  const q = String(ps.query ?? '').trim().toLowerCase();
+  // one row for one product: two saved copies of the same label show once
+  const seen = new Set();
+  const all = (ps.all || []).filter((p) => { const k = `${String(p.name).trim().toLowerCase()}|${p.per100?.p}|${p.per100?.c}|${p.per100?.f}|${p.per100?.kcal}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const words = q.split(/\s+/).filter((w) => w.length >= 3).map((w) => w.replace(/s$/, ''));
+  const fits = (p) => words.length > 0 && words.some((w) => String(p.name).toLowerCase().includes(w));
+  const fitIds = new Set(all.filter(fits).map((p) => p.id));
+  const ordered = [...all.filter((p) => fitIds.has(p.id)), ...all.filter((p) => !fitIds.has(p.id))];
+  const shown = ps.showAll ? ordered : ordered.slice(0, WHICH_MAX);
+  const none = ps.all != null && fitIds.size === 0;
+  return {
+    query: ps.query ?? '',
+    setQuery: (e) => app.patchProductSheet({ query: e.target.value }),
+    loading: ps.all == null,
+    note: ps.all == null ? null : !all.length ? 'You have no saved labels yet.'
+      : none ? `${q ? `None of your saved labels is ${q}. ` : ''}Your ${all.length} ${all.length === 1 ? 'label' : 'labels'}:`
+        : `Your ${all.length} ${all.length === 1 ? 'label' : 'labels'}, closest first:`,
+    rows: shown.map((p, i) => ({
+      id: p.id, name: shelfName(p.name), best: fitIds.has(p.id),
+      per: per100Text(p.per100, i === 0),
+      photo: p.photo ? (st?.productPhotoUrls?.[p.id] || '') : null,
+      use: () => app.useProduct(p.id),
+    })),
+    more: !ps.showAll && ordered.length > WHICH_MAX ? { label: `Show all ${ordered.length}`, run: () => app.patchProductSheet({ showAll: true }) } : null,
+    photoLabel: `Photograph the ${(q.split(/\s+/).pop()) || noun} label`,
+    seg: {
+      on: ps.scope === 'meal' ? 'meal' : 'all', allSub: `with ${noun}`, mealSub: null,
+      set: (v) => app.patchProductSheet({ scope: v === 'meal' ? 'meal' : 'all', error: null }),
+      why: ps.scope === 'meal' ? 'Only this meal: your other recipes keep what they count.' : 'Every recipe is the default, as on the recipe page. A meal set to Only this meal keeps its own.',
+    },
+  };
+}
+
 export function productSheetOf(app, ps, id, live, { st = null, activeAlt = null } = {}) {
   const lp = st?.recipeLineProducts?.id === id ? st.recipeLineProducts : null;
   const info = lp?.lines?.[lineKey(ps.line)] || null;
@@ -255,7 +393,8 @@ export function productSheetOf(app, ps, id, live, { st = null, activeAlt = null 
     error: ps.error || null,
     close: () => app.closeProductSheet(),
     // from the list, back to the product the line counts; from a read or a search, back to the list
-    back: ps.stage === 'current' ? null : ps.stage === 'pick' ? (info ? () => app.productStage('current') : null) : () => app.productStage(info && ps.replaces ? 'current' : 'pick'),
+    back: ps.stage === 'current' || ps.stage === 'which' ? null : ps.stage === 'pick' ? (info ? () => app.productStage('current') : null) : () => app.productStage(ps.fromEditor ? 'which' : info && ps.replaces ? 'current' : 'pick'),
+    which: ps.stage === 'which' ? whichOf(app, ps, st) : null,
     current: ps.stage === 'current' && info ? currentOf(app, ps, info, ing, { activeAlt, photoUrl }) : null,
     viewer: ps.viewer && info?.photo ? {
       from: ps.viewer.from || null,
@@ -338,7 +477,7 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
     const linked = live && st.recipeLineProducts?.id === id ? st.recipeLineProducts.lines?.[lineKey(name)] || null : null;
     return {
       key: `${i}-${name}`, line, amount, item, raw: name, dropped, shop, drop,
-      product: linked ? linked.product : null,
+      product: linked?.product ? shelfName(linked.product) : null,
       // every version's lines too (8 Dec: his eggs could not be seen or
       // changed on the four-egg version)
       openProduct: live ? () => app.openProductSheet(id, name) : null,
@@ -409,7 +548,10 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
       return { line: `Per ${unit} · ${n} of ${lns.length} ${lns.length === 1 ? 'line' : 'lines'} from your products${n < lns.length ? `, ${lns.length - n} estimated` : ''}`, linked: n, total: lns.length };
     })() : null,
     productSheet: live && st.productSheet?.recipeId === id ? productSheetOf(app, st.productSheet, id, live, { st, activeAlt }) : null,
-    productReceipt: live && st.productReceipt?.id === id ? { ...st.productReceipt, undo: st.productReceipt.recordId ? () => app.undoProductLink(id) : null } : null,
+    productReceipt: live && st.productReceipt?.id === id ? { ...st.productReceipt, undo: st.productReceipt.recordId ? () => app.undoProductLink(id) : null }
+      : live && !activeAlt ? movedReceipt(app, st, id) : null,
+    // what each number was before his choice moved it (mockup 141 frame 5)
+    was: live && !activeAlt ? movedWas(st, id) : null,
     method,
     shopping: live ? {
       count: extra.wholeItem ? 1 : buyable.length,
@@ -681,14 +823,20 @@ export function valsRecipes(app, ctx) {
   // the version on screen has no macros yet — shown as "not set", never as 0
   const orMacrosPending = !!liveOr && !effMacros;
   const startMealEdit = () => app.startRecipeEdit({
+    // the recipe the editor counts its lines against (mockup 141)
+    recipeId: liveOr ? liveOr.id : null,
     ingredients: effIngredients.map((i) => (i.qty ? `${i.qty} ${i.name}` : i.name)),
     method: effMethod,
     macros: effMacros,
     // live recipes carry no servings field — the description often says "4 servings"; otherwise he types it
-    servings: Number((String(liveOr?.description || liveOr?.desc || liveOr?.summary || '').match(/(\d+)\s*serv/i) || [])[1])
+    servings: (portionsOf(liveOr)?.clash ? portionsOf(liveOr).n : 0)
+      || (Number(liveOr?.servings) > 0 ? Number(liveOr.servings) : 0)
+      || Number((String(liveOr?.description || liveOr?.desc || liveOr?.summary || '').match(/(\d+)\s*serv/i) || [])[1])
       || (orMacrosPending ? Number((String(liveOr?.makes || '').match(/(\d+)/) || [])[1]) : 0) || 1,
     // blank macro fields mean "still not set", never zero (commitRecipeEdit)
     pending: orMacrosPending,
+    // what one serving is called ("6 meals"), for the editor's sums
+    servingsNoun: portionsOf(liveOr)?.clash ? portionsOf(liveOr).noun : liveOr?.makes ? scaleNoun(liveOr.makes, 2) : null,
   });
   const effIngredients = activeAlt ? activeAlt.ingredients.map((name) => ({ qty: '', name })) : (liveOr ? liveOr.ingredients : []);
   const effMethod = activeAlt ? activeAlt.method : (liveOr ? liveOr.method : []);
@@ -1485,6 +1633,9 @@ export function valsRecipes(app, ctx) {
     } : null,
     addEditLabels: (files) => app.addRecipeEditLabels(files),
     computeFromLabels: () => app.computeRecipeEditFromLabels(),
+    // WHAT EACH LINE COUNTS (mockup 141, approved 19 Dec 2026)
+    orEditCount: editCountOf(app, st.recipeEdit),
+    orEditFilled: st.recipeEdit?.filled || {},
     startEdit: startMealEdit,
     // "Add macros" on a recipe whose macros are not set: the same editor,
     // opened on the same version (the label helper lives inside it)

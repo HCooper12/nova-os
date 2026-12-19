@@ -64,7 +64,7 @@ import { startSkyRest } from './skyRest.js';
 import { EdgeBack } from './EdgeBack.jsx';
 import { NOTE_TYPE_COLOR } from './vals/shared.js';
 import { wishChip } from './vals/quickCapture.js';
-import { CURRENT_VERSION, eatOutParams, eatOutHasBudget } from './vals/valsRecipes.js';
+import { CURRENT_VERSION, eatOutParams, eatOutHasBudget, ingredientNoun } from './vals/valsRecipes.js';
 import { startDecision, tickedSets } from './sessionGuard.js';
 import { PRACTICE_SCENE_KEY, stripPracticeDirective, stillPreparing, shorten as shortenPractice } from './vals/valsPractice.js';
 import { parseBriefingVoice, explainQuestion } from './briefingVoice.js';
@@ -1881,11 +1881,89 @@ export default class App extends Component {
         servings: String(seed.servings || 1), labels: [], labelBusy: false, labelResult: null, labelError: null,
         // the recipe's macros are not set yet: four blank fields keep them unset
         pending: !!seed.pending,
+        // WHAT EACH LINE COUNTS (mockup 141): the Mac's count of the lines as
+        // they stand in the editor, and which of the four boxes Nova filled
+        recipeId: seed.recipeId || null, servingsNoun: seed.servingsNoun || null, count: null, filled: {}, showSeasonings: false,
       },
       recipeEditError: null, recipeEditBusy: false,
     });
+    if (seed.recipeId) this.countRecipeEdit();
   }
-  cancelRecipeEdit() { this.stopPoll('labelMacros'); this.setState({ recipeEdit: null, recipeEditError: null, recipeEditBusy: false }); }
+  cancelRecipeEdit() { this.stopPoll('labelMacros'); clearTimeout(this.editCountTimer); this.editCountTimer = null; this.setState({ recipeEdit: null, recipeEditError: null, recipeEditBusy: false }); }
+  // ---- what each line counts (mockup 141, approved 19 Dec 2026) ----
+  // His ask: the labels he has already given should fill a recipe's macros,
+  // without photographing them again. The Mac counts every line in the
+  // editor: his label where the ingredient has one, Nova's estimate
+  // otherwise. It runs when the editor opens and again a moment after he
+  // stops changing the lines. The count only says; "Fill in these numbers"
+  // fills the four boxes, and Save is still his.
+  countRecipeEdit({ delay = 0 } = {}) {
+    clearTimeout(this.editCountTimer);
+    this.editCountTimer = setTimeout(() => {
+      this.editCountTimer = null;
+      const e = this.state.recipeEdit;
+      if (!e?.recipeId) return;
+      const conn = getConnection();
+      const setCount = (count) => this.setState((s) => (s.recipeEdit && s.recipeEdit.recipeId === e.recipeId ? { recipeEdit: { ...s.recipeEdit, count } } : null));
+      const lines = String(e.ingredients || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) return setCount(null);
+      if (!conn) return setCount({ status: 'off' });
+      const text = e.ingredients;
+      const servings = Number(e.servings) > 0 ? Number(e.servings) : null;
+      // the last count stays on screen while the new one is worked out
+      setCount({ ...(e.count || {}), status: 'busy' });
+      api.recipeCount(conn, e.recipeId, lines, servings).then((r) => {
+        this.setState((s) => {
+          const cur = s.recipeEdit;
+          if (!cur || cur.recipeId !== e.recipeId || cur.ingredients !== text) return null;
+          // the lines moved after a fill: the boxes keep their numbers, the edge goes
+          const moved = cur.count?.status === 'ready' && cur.count.text !== text;
+          return { recipeEdit: { ...cur, count: { status: 'ready', text, ...r }, filled: moved ? {} : cur.filled } };
+        });
+      }).catch((err) => setCount({ status: isOfflineError(err) ? 'off' : 'error', error: err?.message || String(err) }));
+    }, delay);
+  }
+  // the four numbers roll into the boxes (keynote-motion §1, as a count),
+  // then keep a cyan edge until he saves or types over one
+  fillRecipeEditFromCount() {
+    const e = this.state.recipeEdit;
+    const per = e?.count?.status === 'ready' ? e.count.perServing : null;
+    if (!per) return;
+    const keys = ['p', 'c', 'f', 'kcal'];
+    const filled = { p: true, c: true, f: true, kcal: true };
+    haptic('commit');
+    if (prefersReducedMotion()) {
+      this.setState((s) => (s.recipeEdit ? { recipeEdit: { ...s.recipeEdit, ...Object.fromEntries(keys.map((k) => [k, String(per[k])])), filled }, recipeEditError: null } : null));
+      return;
+    }
+    const from = Object.fromEntries(keys.map((k) => [k, Number(e[k]) || 0]));
+    const t0 = performance.now();
+    const ms = 520;
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / ms);
+      const k1 = 1 - Math.pow(1 - t, 3);
+      this.setState((s) => (s.recipeEdit ? { recipeEdit: { ...s.recipeEdit, ...Object.fromEntries(keys.map((k) => [k, String(t < 1 ? Math.round(from[k] + (per[k] - from[k]) * k1) : per[k])])), filled }, recipeEditError: null } : null));
+      if (t < 1 && this.state.recipeEdit) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  toggleRecipeEditSeasonings() { this.setState((s) => (s.recipeEdit ? { recipeEdit: { ...s.recipeEdit, showSeasonings: !s.recipeEdit.showSeasonings } } : null)); }
+  // "Use a label" on a line: the product sheet, opened on his saved labels
+  // (mockup 141 frame 4); a label used there is his for that ingredient, as
+  // on the recipe page, and the editor counts again
+  openEditLabelPick(line) {
+    const conn = getConnection();
+    const e = this.state.recipeEdit;
+    if (!conn || !e?.recipeId) return;
+    const noun = ingredientNoun(line);
+    this.setState({ productSheet: { recipeId: e.recipeId, line, stage: 'which', fromEditor: true, scope: 'all', viewer: null, matches: null, all: null, showAll: false, busy: false, error: null, results: [], query: noun.split(' ').pop(), read: null, form: { name: '', p: '', c: '', f: '', kcal: '' } } });
+    api.products(conn, line)
+      .then((r) => {
+        this.setState((s) => (s.productSheet?.line === line && s.productSheet.stage === 'which' ? { productSheet: { ...s.productSheet, all: r.products || [], matches: r.matches || [] } } : null));
+        for (const p of r.products || []) if (p.photo) this.loadProductPhoto(p.id);
+      })
+      .catch((err) => this.patchProductSheet({ all: [], matches: [], error: isOfflineError(err) ? 'Your saved labels are on your Mac, which isn’t reachable right now.' : err.message }));
+  }
   // ---- macros from nutrition labels (the editor's label pass) ----
   // Each label is downscaled like every other photo path; grams default to
   // blank so he has to say how much the recipe uses — a guessed weight would
@@ -1930,7 +2008,11 @@ export default class App extends Component {
     }).catch((err) => setEdit({ labelBusy: false, labelError: err.message }));
   }
   setRecipeEditField(field, value) {
-    this.setState((s) => ({ recipeEdit: { ...s.recipeEdit, [field]: value }, recipeEditError: null }));
+    this.setState((s) => {
+      const filled = ['p', 'c', 'f', 'kcal'].includes(field) && s.recipeEdit?.filled?.[field] ? { ...s.recipeEdit.filled, [field]: false } : s.recipeEdit?.filled;
+      return { recipeEdit: { ...s.recipeEdit, [field]: value, filled }, recipeEditError: null };
+    });
+    if (field === 'ingredients' || field === 'servings') this.countRecipeEdit({ delay: 1100 });
   }
   commitRecipeEdit(recipeId, altId) {
     const conn = getConnection();
@@ -4587,7 +4669,7 @@ export default class App extends Component {
   loadRecipeLineProducts(id) {
     const conn = getConnection();
     if (!conn || !id) return;
-    api.recipeProducts(conn, id).then((r) => { if (this.state.openRecipeId === id) this.setState({ recipeLineProducts: { id, lines: r.lines || {}, ingredients: r.ingredients || {} } }); }).catch(() => {});
+    api.recipeProducts(conn, id).then((r) => { if (this.state.openRecipeId === id) this.setState({ recipeLineProducts: { id, lines: r.lines || {}, ingredients: r.ingredients || {}, moved: r.moved || null } }); }).catch(() => {});
   }
   // the line's product as the Mac last said (mockup 135): what it counts, where
   lineProductOf(recipeId, line) {
@@ -4666,6 +4748,19 @@ export default class App extends Component {
           liveRecipes: (s.liveRecipes || []).map((x) => (x.id === ps.recipeId ? { ...x, macros: r.macros } : x)),
         }));
         this.loadRecipeLineProducts(ps.recipeId);
+        // from the editor (mockup 141): it counts again, and boxes still
+        // holding the numbers the recipe just moved from take the new ones
+        if (this.state.recipeEdit?.recipeId === ps.recipeId) {
+          if (r.was && r.macros) {
+            this.setState((s) => {
+              const e = s.recipeEdit;
+              if (!e) return null;
+              const same = ['p', 'c', 'f', 'kcal'].every((k) => Number(e[k]) === Number(r.was[k]));
+              return same ? { recipeEdit: { ...e, p: String(r.macros.p), c: String(r.macros.c), f: String(r.macros.f), kcal: String(r.macros.kcal) } } : null;
+            });
+          }
+          this.countRecipeEdit();
+        }
         const reload = () => api.recipes(conn).then((d) => { if (d?.recipes?.length) this.setState({ liveRecipes: d.recipes }); }).catch(() => {});
         reload();
         if (r.jobId) {
@@ -4737,18 +4832,21 @@ export default class App extends Component {
       .then((r) => this.patchProductSheet({ busy: false, results: r.results || [], searched: q }))
       .catch((e) => this.patchProductSheet({ busy: false, error: e.message || 'Search did not answer' }));
   }
-  undoProductLink(recipeId) {
-    const rec = this.state.productReceipt;
+  // `recordId`: a choice made on ANOTHER recipe's page (mockup 141 frame 5,
+  // "Your mince label now counts in…"), which has no receipt in memory here
+  undoProductLink(recipeId, recordId = null) {
+    const rec = this.state.productReceipt || { id: recipeId, recordId };
     const conn = getConnection();
-    if (!conn || !rec?.recordId) return;
-    api.inboxUndo(conn, rec.recordId)
+    const rid = recordId || rec?.recordId;
+    if (!conn || !rid) return;
+    api.inboxUndo(conn, rid)
       .then(() => {
         this.setState({ productReceipt: null });
         // the recipe's numbers as the Mac now has them
         api.recipes?.(conn).then((d) => { if (d?.recipes) this.setState({ liveRecipes: d.recipes }); }).catch(() => {});
         this.loadRecipeLineProducts(recipeId);
       })
-      .catch((e) => this.setState({ productReceipt: { ...rec, text: `Undo did not go through: ${e.message}` } }));
+      .catch((e) => this.setState({ productReceipt: { ...rec, id: recipeId, lead: null, tone: null, text: `Undo did not go through: ${e.message}` } }));
   }
   // On its own entry, closing IS going back: popH closes it, and no dead
   // entry is left behind for the next swipe to spend itself on.

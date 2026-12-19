@@ -7,6 +7,7 @@ import { TypeText } from './TypeText.jsx';
 import { Eyebrow, TextAction, Chip, Meta, Button, Tag } from './Controls.jsx';
 import { RGlyph, RecipeMetaRow, RecipeFigures, RecipeScale, RecipeIngredients, RecipeMethod, RecipeMenu, RecipeShopAsk } from './RecipePage.jsx';
 import { PhotoReveal } from './motion/PhotoReveal.jsx';
+import { ProductSheet } from './ProductSheet.jsx';
 // the material pass (6 Sep 2026): labels and controls through Controls.jsx
 const cap = (s) => String(s || '').toLowerCase().replace(/[a-z]/, (c) => c.toUpperCase());
 
@@ -154,7 +155,7 @@ export function RecipeOverlay({ v }) {
 
           {P.description && <p className="nv-rp-desc">{P.description}</p>}
 
-          {v.orEditing ? <MealEditor v={v} /> : (
+          {v.orEditing ? <MealEditor v={v} sheet /> : (
             <>
               <RecipeScale key={id} page={P} onSetServings={P.setMeta ? () => openDetail('servings') : null} />
 
@@ -343,13 +344,65 @@ function AskPanel({ v }) {
   );
 }
 
+// one line of the editor's count: what it is, its kcal across the recipe,
+// and what it counts (his label, tinted; or Nova's estimate and "Use a label")
+function CountLine({ r }) {
+  return (
+    <div className={`nv-ec-ln${r.mine ? ' mine' : ''}`}>
+      <span className="nv-ec-what">{r.text}</span>
+      <span className="nv-ec-kc">{r.kcal}</span>
+      <span className="nv-ec-src">
+        {r.mine ? <span className="nv-ec-mine"><i aria-hidden="true" /><span>{r.mine}</span></span> : <span className="nv-ec-est">{r.estimate}</span>}
+        {r.pick && <Interactive as="button" type="button" className="nv-ec-pick" onClick={r.pick} haptic="tick" aria-label={`Use a saved label for ${r.text}`}>Use a label ›</Interactive>}
+      </span>
+    </div>
+  );
+}
+
+function EditCount({ c }) {
+  const n = (x) => Math.round(Number(x) || 0);
+  return (
+    <div className="nv-ec" aria-busy={c.state === 'busy' || c.busy || undefined}>
+      <div className="nv-ec-head"><Eyebrow>What each line counts</Eyebrow><Meta tone="faint" style={{ textTransform: 'none', letterSpacing: 0 }}>kcal</Meta></div>
+      {c.state === 'busy' && <div className="nv-ec-lines" aria-label="Counting the lines">{[0, 1, 2].map((i) => <span key={i} className="nv-ec-skel" />)}</div>}
+      {(c.state === 'off' || c.state === 'error') && <p className={`nv-ec-note${c.state === 'error' ? ' err' : ''}`}>{c.note}</p>}
+      {c.state === 'ready' && (
+        <>
+          <div className="nv-ec-lines">
+            {c.rows.map((r) => <CountLine key={r.key} r={r} />)}
+            {c.fold && (
+              <div className="nv-ec-fold">
+                <span>{c.fold.label}</span>
+                <span><span className="nv-ec-kc">{c.fold.kcal}</span> · <Interactive as="button" type="button" className="nv-ec-show" onClick={c.fold.toggle} aria-expanded={c.fold.open}>{c.fold.open ? 'Hide' : 'Show'}</Interactive></span>
+              </div>
+            )}
+            {c.fold?.open && c.fold.rows.map((r) => <CountLine key={r.key} r={r} />)}
+          </div>
+          {c.total && (
+            <div className="nv-ec-total">
+              <div className="nv-ec-t"><span>Whole recipe</span><span className="nv-ec-n"><span className="p">{n(c.total.whole.p)}P</span> · <span className="c">{n(c.total.whole.c)}C</span> · <span className="f">{n(c.total.whole.f)}F</span> · <span className="k">{c.total.wholeKcal}</span></span></div>
+              <div className="nv-ec-t each"><span>{c.total.each}</span><span className="nv-ec-n"><span className="p">{n(c.total.per.p)}P</span> · <span className="c">{n(c.total.per.c)}C</span> · <span className="f">{n(c.total.per.f)}F</span> · <span className="k">{c.total.perKcal}</span></span></div>
+            </div>
+          )}
+          {c.fill && (
+            <div className="nv-ec-fill">
+              <Interactive as="button" type="button" className="nv-ec-chip" onClick={c.busy ? undefined : c.fill.run} haptic="commit">Fill in these numbers</Interactive>
+              <span className="nv-ec-meta">{c.busy ? 'Counting again…' : c.fill.meta}</span>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 const EDIT_FIELD = "width:100%;box-sizing:border-box;background:var(--nv-well);border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent);border-radius:9px;padding:10px 13px;color:var(--nv-ink);font:400 13px/1.7 var(--nv-font-ui);outline:none;resize:vertical";
 
 // One line per ingredient, one per step — the same shape the file stores, so
 // what he types is what lands in the vault. Macros sit alongside because
 // changing what's in a meal without correcting them would leave the numbers
 // lying, and Nova doesn't do that.
-export function MealEditor({ v }) {
+export function MealEditor({ v, sheet = false }) {
   return (
     <div style={css("margin-top:16px;border:1px solid color-mix(in srgb, var(--nv-cy) 24%, transparent);border-radius:12px;padding:16px;background:color-mix(in srgb, var(--nv-cy) 04%, transparent)")}>
       <div style={css("display:flex;justify-content:space-between;align-items:baseline;gap:10px")}>
@@ -373,7 +426,9 @@ export function MealEditor({ v }) {
 
       <div style={css("margin-top:14px")}>
         <Eyebrow>Macros</Eyebrow>
-        {v.orEditPending && <Meta as="div" tone="gold" style={{ marginTop: '6px', textTransform: 'none', letterSpacing: 0 }}>Not set yet. Fill in all four, or leave all four blank for now.</Meta>}
+        {v.orEditCount?.filledNote
+          ? <Meta as="div" tone="var(--nv-cy)" style={{ marginTop: '6px', textTransform: 'none', letterSpacing: 0 }}>{v.orEditCount.filledNote}</Meta>
+          : v.orEditPending && <Meta as="div" tone="gold" style={{ marginTop: '6px', textTransform: 'none', letterSpacing: 0 }}>{v.orEditCount?.state === 'ready' ? 'Not set yet. Nova has counted every line below.' : 'Not set yet. Fill in all four, or leave all four blank for now.'}</Meta>}
         <div style={css("margin-top:8px;display:grid;grid-template-columns:repeat(4, minmax(0,1fr));gap:8px")}>
           {[['p', 'P', 'var(--nv-cy)'], ['c', 'C', 'var(--nv-gold)'], ['f', 'F', 'var(--nv-vi)'], ['kcal', 'kcal', 'var(--nv-good)']].map(([key, label, colour]) => (
             <label key={key} style={css("display:flex;flex-direction:column;gap:5px")}>
@@ -382,7 +437,7 @@ export function MealEditor({ v }) {
                 value={key === 'p' ? v.orEditP : key === 'c' ? v.orEditC : key === 'f' ? v.orEditF : v.orEditKcal}
                 placeholder={v.orEditPending ? '—' : undefined}
                 onChange={v.setEditField(key)}
-                base="width:100%;box-sizing:border-box;background:var(--nv-well);border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent);border-radius:9px;padding:9px 11px;color:var(--nv-ink);font:400 13px var(--nv-font-mono);font-variant-numeric:tabular-nums;outline:none"
+                base={`width:100%;box-sizing:border-box;background:var(--nv-well);border:1px solid ${v.orEditFilled?.[key] ? 'color-mix(in srgb, var(--nv-cy) 45%, transparent)' : 'color-mix(in srgb, var(--nv-ink) 12%, transparent)'};border-radius:9px;padding:9px 11px;color:var(--nv-ink);font:400 13px var(--nv-font-mono);font-variant-numeric:tabular-nums;outline:none`}
                 focusStyle="border-color:color-mix(in srgb, var(--nv-cy) 50%, transparent)" />
             </label>
           ))}
@@ -394,16 +449,31 @@ export function MealEditor({ v }) {
           the grams the recipe uses, and have Nova do the sums. The model reads
           the per-100g column, the server scales/sums/divides by servings, and
           the result only fills the four fields above — Save is still his. */}
+      {/* WHAT EACH LINE COUNTS (mockup 141, approved 19 Dec 2026): his saved
+          labels and Nova's estimates, counted on the Mac; one tap fills the
+          four boxes above. The label photos below stay for a label Nova
+          doesn't have yet. */}
       <div style={css("margin-top:14px;border-top:1px solid color-mix(in srgb, var(--nv-ink) 08%, transparent);padding-top:12px")}>
-        <div style={css("display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap")}>
-          <Eyebrow>Or work them out from the labels</Eyebrow>
-          <label style={css("cursor:pointer;font:600 12px var(--nv-font-ui);color:var(--nv-cy)")}>
-            ＋ Add label photos
-            <input type="file" accept="image/*" multiple style={css("display:none")} onChange={(e) => { v.addEditLabels(e.target.files); e.target.value = ''; }} />
-          </label>
-        </div>
+        {v.orEditCount && <EditCount c={v.orEditCount} />}
+        {v.orEditCount ? (v.orEditCount.photograph !== false && (
+          <div className="nv-ec-shoot">
+            <Meta tone="faint" style={{ textTransform: 'none', letterSpacing: 0 }}>A label Nova doesn't have yet?</Meta>
+            <label style={css("cursor:pointer;font:600 12px var(--nv-font-ui);color:var(--nv-cy)")}>
+              ＋ Photograph a label
+              <input type="file" accept="image/*" multiple style={css("display:none")} onChange={(e) => { v.addEditLabels(e.target.files); e.target.value = ''; }} />
+            </label>
+          </div>
+        )) : (
+          <div style={css("display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap")}>
+            <Eyebrow>Or work them out from the labels</Eyebrow>
+            <label style={css("cursor:pointer;font:600 12px var(--nv-font-ui);color:var(--nv-cy)")}>
+              ＋ Add label photos
+              <input type="file" accept="image/*" multiple style={css("display:none")} onChange={(e) => { v.addEditLabels(e.target.files); e.target.value = ''; }} />
+            </label>
+          </div>
+        )}
         {v.orEditLabels.length === 0 ? (
-          <Meta tone="faint" style={{ display: 'block', marginTop: '6px', textTransform: 'none', letterSpacing: 0 }}>One photo per ingredient's nutrition panel, then the grams this recipe uses of it.</Meta>
+          !v.orEditCount && <Meta tone="faint" style={{ display: 'block', marginTop: '6px', textTransform: 'none', letterSpacing: 0 }}>One photo per ingredient's nutrition panel, then the grams this recipe uses of it.</Meta>
         ) : (
           <div style={css("display:flex;flex-direction:column;gap:8px;margin-top:10px")}>
             {v.orEditLabels.map((l) => (
@@ -449,6 +519,8 @@ export function MealEditor({ v }) {
       {v.orEditError && (
         <div style={css("margin-top:12px;font-size:12px;color:var(--nv-warn)")}>{v.orEditError}</div>
       )}
+      {/* the summary sheet draws the product sheet itself; this page does not */}
+      {sheet && v.recipePage?.productSheet && <ProductSheet s={v.recipePage.productSheet} />}
 
       <div style={css("margin-top:16px;display:flex;gap:9px;align-items:center;flex-wrap:wrap")}>
         <Button onClick={v.saveEdit} disabled={v.orEditBusy}>

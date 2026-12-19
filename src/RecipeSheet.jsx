@@ -98,6 +98,8 @@ export function RecipeSheet({ v }) {
   const valid = validPortion(f);
   const m = R.macros ? (valid ? scaleMacros(R.macros.raw, f) : R.macros) : null;
   const one = Math.abs(f - 1) < 0.001;
+  // what each number was before his label moved it (mockup 141 frame 5); a portion of it says none
+  const was = one && P?.was ? P.was : null;
   const pick = (x) => { setFactor(x); setCustom(''); };
   const extra = PORTIONS.filter((p) => !MAIN.includes(p.label));
   const vers = R.versions.list;
@@ -133,19 +135,21 @@ export function RecipeSheet({ v }) {
           {m && (
             <div className="nv-fs-m4" role="img" aria-label={`${one ? 'One portion' : `${portionLabel(f)} of a portion`}: ${m.p} grams protein, ${m.kcal} kilocalories, ${m.c} grams carbs, ${m.f} grams fat`}>
               {/* a recalculation rolls the numbers to their new values (NumberRoll) */}
-              <div className="p"><b><NumberRoll value={m.p} /></b>g protein</div>
-              <div className="k"><b><NumberRoll value={m.kcal} format={kc} /></b>kcal</div>
-              <div className="plain"><b><NumberRoll value={m.c} /></b>g carbs</div>
-              <div className="plain"><b><NumberRoll value={m.f} /></b>g fat</div>
+              <div className="p"><b><NumberRoll value={m.p} /></b>g protein{was?.p && <span className="nv-fs-was">was {was.p}</span>}</div>
+              <div className="k"><b><NumberRoll value={m.kcal} format={kc} /></b>kcal{was?.kcal && <span className="nv-fs-was">was {was.kcal}</span>}</div>
+              <div className="plain"><b><NumberRoll value={m.c} /></b>g carbs{was?.c && <span className="nv-fs-was">was {was.c}</span>}</div>
+              <div className="plain"><b><NumberRoll value={m.f} /></b>g fat{was?.f && <span className="nv-fs-was">was {was.f}</span>}</div>
             </div>
           )}
 
           {/* HIS PRODUCTS (mockup 109): how many lines are his, said once;
               after a change, what it was and Undo */}
           {P?.productReceipt && (
-            <div className="nv-fs-receipt nv-deck-rise" role="status">
-              <span>{P.productReceipt.text}</span>
-              {P.productReceipt.undo && <button type="button" onClick={P.productReceipt.undo}>Undo</button>}
+            <div className={`nv-fs-receipt nv-deck-rise${P.productReceipt.tone === 'moved' ? ' moved' : ''}`} role="status">
+              {/* the moved receipt floats its Undo so the words run under it (mockup 141 frame 5) */}
+              {P.productReceipt.tone === 'moved' && P.productReceipt.undo && <button type="button" onClick={P.productReceipt.undo}>Undo</button>}
+              <span>{P.productReceipt.lead && <b>{P.productReceipt.lead} </b>}{P.productReceipt.text}</span>
+              {P.productReceipt.tone !== 'moved' && P.productReceipt.undo && <button type="button" onClick={P.productReceipt.undo}>Undo</button>}
             </div>
           )}
           {m && P?.products && <p className="nv-fs-prodline">{P.products.line}</p>}
