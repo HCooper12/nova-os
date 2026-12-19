@@ -28,9 +28,12 @@ test('both pullovers move, each its own way, on a bench with one dumbbell', () =
   assert.ok(poseAt('pullover-triceps', 0.2).elbow > top.elbow);
 });
 
-test('the rules around them hold', () => {
+test('the rules around them hold, and two that stood still now move', () => {
   assert.equal(patternFor('Kelso Shrug'), 'shrug');
   assert.equal(patternFor('Skull Crusher'), 'overhead-extension');
+  // fell through the singular rule and stood still until 19 Dec
+  assert.equal(patternFor('Skull Crushers'), 'overhead-extension');
+  assert.equal(patternFor('Carter Extension'), 'overhead-extension', 'as the flat figure draws it');
   assert.equal(patternFor('Plank'), null, 'a hold still stands still');
   assert.equal(equipmentFor('Dumbbell Bench Press', 'press-horizontal'), 'bench-flat-db');
 });

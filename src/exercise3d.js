@@ -321,7 +321,9 @@ const RULES = [
   [/\blateral raise\b|\bside raise\b|\blat raise\b/i, 'raise-lateral'],
   [/\bfront raise\b/i, 'raise-front'],
   [/\bshrug\b/i, 'shrug'],
-  [/\bskull ?crusher\b|\boverhead (tricep|extension)|\btricep extension\b/i, 'overhead-extension'],
+  // plural too: "Skull Crushers" fell through \bcrusher\b and stood still.
+  // A Carter extension is drawn as the flat figure draws it (exerciseMotion.js)
+  [/\bskull ?crushers?\b|\boverhead (tricep|extension)|\btricep extension\b|\bcarter\b/i, 'overhead-extension'],
   [/\bpushdown\b|\bpress[- ]?down\b|\bkickback\b/i, 'pushdown'],
   [/\bcurls?\b/i, 'curl'],
   [/\bcrunch\b|\bsit[- ]?up\b|\bab wheel\b/i, 'crunch'],
