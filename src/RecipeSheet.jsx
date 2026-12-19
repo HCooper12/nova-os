@@ -12,6 +12,7 @@ import { PORTIONS, portionLabel, scaleMacros, validPortion } from './portion.js'
 import { RecipeMetaRow, RecipeScale, RecipeIngredients, RecipeMethod, RecipeMenu, RecipeShopAsk } from './RecipePage.jsx';
 import { ShopReceipt, noteReceiptOrigin } from './ShopReceipt.jsx';
 import { PhotoReveal } from './motion/PhotoReveal.jsx';
+import { RecipeEditReceipt } from './RecipeEditReceipt.jsx';
 
 // THE RECIPE, AS A SHEET — mockup 59, variation A · 3. Under the `summary`
 // style App renders this in place of RecipeOverlay, on the same state and
@@ -93,6 +94,9 @@ export function RecipeSheet({ v }) {
   // a new recipe in the same sheet starts at one portion, everything folded
   useEffect(() => { setFactor(1); setCustom(''); setMorePortions(false); setOpen(null); setEditing(null); setMenu(null); }, [R.id]);
   useEffect(() => { panelRef.current?.focus({ preventScroll: true }); }, []);
+  // Save folds the editor into its receipt: the Edit row's panel goes with it
+  const receiptKey = R.editReceipt?.key || null;
+  useEffect(() => { if (receiptKey) setOpen((o) => (o === 'edit' ? null : o)); }, [receiptKey]);
 
   const typed = custom.trim();
   const f = typed ? Number(typed) : factor;
@@ -307,6 +311,8 @@ export function RecipeSheet({ v }) {
           )}
 
           <div className="nv-sum-card nv-fs-rows">
+            {/* what the edit changed, where the editor was (mockup 143 frame 10) */}
+            {R.editReceipt && <RecipeEditReceipt key={R.editReceipt.key} rc={R.editReceipt} />}
             {vers.length > 0 && (
               <>
                 <Row label="Versions" count={vers.length} open={open === 'versions'} onClick={() => toggle('versions')} />

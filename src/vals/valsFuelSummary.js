@@ -586,6 +586,7 @@ function buildRecipeSheet(app, st, v, { live }) {
     },
     notes: v.orNotes || [],
     edit: v.orCanEdit ? { editing: v.orEditing, start: v.startEdit, target: v.orEditTarget } : null,
+    editReceipt: v.recipeEditReceipt || null,
     remove: v.orDelete ? { armed: !!v.orDeleteArmed, run: v.orDelete } : null,
     close: v.closeRecipe,
   };

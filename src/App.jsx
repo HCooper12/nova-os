@@ -302,7 +302,7 @@ const WAKE_WORD = true;
 // one definition of "the recipe is closed", for the ✕ and for a back
 // the Coach sheet's own asking state (summary Train), let go when it closes
 const TRAIN_COACH_CLOSED = { trainSumAskWhy: null, trainSumWhyPick: null, trainSumWhyText: '', trainSumPassed: null };
-const RECIPE_CLOSED = { openRecipeId: null, recipeRemovals: [], recipeRemovalPrompt: false, recipeEdit: null, recipeEditError: null, shopReceipt: null };
+const RECIPE_CLOSED = { openRecipeId: null, recipeRemovals: [], recipeRemovalPrompt: false, recipeEdit: null, recipeEditError: null, recipeReceipt: null, shopReceipt: null };
 // the shopping list's writes, one family in the Outbox: a tick or an Undo
 // never overtakes the add it belongs to (mockup 142)
 const SHOP_KINDS = new Set(['shopping', 'shopTick', 'shopRemove', 'shopQty']);
@@ -671,7 +671,7 @@ export default class App extends Component {
     recipeFilter: 'All', openRecipeId: null, servings: 1, recipeInput: '', recipeChat: [],
     recipeAltSelected: null,
     recipeTweakInput: '', recipeTweakBusy: false, recipeTweakError: null, recipeTweakPreview: null, recipeTweakPhotos: [],
-    recipeEdit: null, recipeEditBusy: false, recipeEditError: null,
+    recipeEdit: null, recipeEditBusy: false, recipeEditError: null, recipeReceipt: null,
     coachInput: '', planNote: null,
     // DOCUMENTS (28 Sep 2026): the list loads when the screen opens, never at
     // boot; the viewer is open exactly when artifactOpenId is set
@@ -1943,7 +1943,7 @@ export default class App extends Component {
         // they stand in the editor, and which of the four boxes Nova filled
         recipeId: seed.recipeId || null, servingsNoun: seed.servingsNoun || null, count: null, filled: {}, showSeasonings: false,
       },
-      recipeEditError: null, recipeEditBusy: false,
+      recipeEditError: null, recipeEditBusy: false, recipeReceipt: null,
     });
     if (seed.recipeId) this.countRecipeEdit();
   }
@@ -2094,20 +2094,80 @@ export default class App extends Component {
       return this.setState({ recipeEditError: 'Macros must be numbers.' });
     }
     this.setState({ recipeEditBusy: true, recipeEditError: null });
+    const macros = leaveUnset ? null : { p: nums[0], c: nums[1], f: nums[2], kcal: nums[3] };
+    const servings = Number(e.servings) > 0 ? Number(e.servings) : null;
+    const servingsNoun = e.servingsNoun || null;
     api.editRecipe(conn, recipeId, {
       ingredients,
       // no steps is legitimate — a variant is cooked like its parent
       method: method.length ? method : undefined,
-      macros: leaveUnset ? undefined : { p: nums[0], c: nums[1], f: nums[2], kcal: nums[3] },
+      macros: macros || undefined,
       alt: altId || undefined,
-    }).then(({ recipe, warning }) => {
+    }).then(({ recipe, warning, receipt }) => {
+      // THE RECEIPT (mockup 143 frame 10): the editor folds into a receipt in
+      // the page, with what changed and its way back. The server files the
+      // write on the Inbox, so Undo outlives the ring; with the receipt there
+      // is nothing for the island to say. A save that changed nothing, or a
+      // Mac too old to send one, keeps the old toasts.
+      const recipeReceipt = receipt?.recordId ? {
+        key: `${receipt.recordId}:${Date.now()}`, recordId: receipt.recordId, recipeId, altId: altId || null, at: Date.now(),
+        name: recipe.name, servings, noun: servingsNoun,
+        before: receipt.before || { ingredients: [], method: [], macros: null },
+        after: { ingredients, method: method.length ? method : (receipt.before?.method || []), macros: macros || receipt.before?.macros || null },
+        held: warning && macros ? { busy: false, error: null } : null,
+      } : null;
       this.setState((s) => ({
         liveRecipes: (this.noteLocalWrite('recipes'), s.liveRecipes.map((r) => (r.id === recipe.id ? recipe : r))),
-        recipeEdit: null, recipeEditBusy: false, recipeEditError: null,
+        recipeEdit: null, recipeEditBusy: false, recipeEditError: null, recipeReceipt,
       }));
+      if (recipeReceipt) { haptic('commit'); return; }
       if (warning) this.toastMsg(warning); // ingredients moved, numbers didn't
       this.toastMsg('Saved to the vault');
     }).catch((err) => this.setState({ recipeEditBusy: false, recipeEditError: err.message }));
+  }
+
+  // "Recount" on the receipt's gold line: count the lines with 141's rules
+  // (his label where the ingredient has one, Nova's estimate otherwise) and
+  // save the four numbers through the same edit route, as a second change on
+  // the SAME receipt (the Inbox record is joined, so one Undo takes back both).
+  // Nova never writes a count he could not finish: lines he could not work
+  // out leave the numbers as they were and say so.
+  recountRecipeEdit() {
+    const conn = getConnection();
+    const rc = this.state.recipeReceipt;
+    if (!conn || !rc?.held || rc.held.busy) return;
+    const setHeld = (held, extra = {}) => this.setState((s) => (s.recipeReceipt && s.recipeReceipt.key === rc.key ? { recipeReceipt: { ...s.recipeReceipt, ...extra, held } } : null));
+    setHeld({ busy: true, error: null });
+    api.recipeCount(conn, rc.recipeId, rc.after.ingredients, rc.servings).then((r) => {
+      const per = r?.perServing;
+      const left = (r?.unresolved || []).length;
+      if (!per || !(Number(per.kcal) > 0)) return setHeld({ busy: false, error: 'Nova couldn’t count these lines, so the numbers stay as they were.' });
+      if (left) return setHeld({ busy: false, error: `Nova couldn’t work out ${left} line${left === 1 ? '' : 's'}, so the numbers stay as they were.` });
+      const macros = { p: Number(per.p), c: Number(per.c), f: Number(per.f), kcal: Number(per.kcal) };
+      return api.editRecipe(conn, rc.recipeId, { macros, alt: rc.altId || undefined, receipt: rc.recordId }).then(({ recipe }) => {
+        this.setState((s) => ({
+          liveRecipes: (this.noteLocalWrite('recipes'), s.liveRecipes.map((x) => (x.id === recipe.id ? recipe : x))),
+          recipeReceipt: s.recipeReceipt && s.recipeReceipt.key === rc.key ? { ...s.recipeReceipt, after: { ...s.recipeReceipt.after, macros }, held: null } : s.recipeReceipt,
+        }));
+        haptic('commit');
+      });
+    }).catch((err) => setHeld({ busy: false, error: isOfflineError(err) ? 'Your Mac isn’t reachable, so it can’t be counted yet.' : err.message }));
+  }
+
+  // Undo on the receipt: the Inbox's own undo for the record the save filed,
+  // then the recipe is read again so the page shows what the file holds.
+  undoRecipeEditReceipt() {
+    const conn = getConnection();
+    const rc = this.state.recipeReceipt;
+    if (!conn || !rc) return;
+    api.inboxUndo(conn, rc.recordId)
+      .then(() => api.recipes(conn))
+      .then((d) => {
+        this.noteLocalWrite('recipes');
+        this.setState((s) => ({ liveRecipes: d?.recipes?.length ? d.recipes : s.liveRecipes, recipeReceipt: s.recipeReceipt?.key === rc.key ? null : s.recipeReceipt }));
+        haptic('tick');
+      })
+      .catch((err) => this.toastMsg(`Couldn’t undo that: ${err.message}`));
   }
 
   // ---------- THE RECIPE PAGE (29 Sep 2026): serves · prep · cook, set in place ----
@@ -5511,7 +5571,7 @@ export default class App extends Component {
   }
   selectAlternate(altId) {
     // an open edit belongs to the variant it was started from — drop it
-    this.setState({ recipeAltSelected: altId, recipeTweakPreview: null, recipeTweakError: null, recipeEdit: null, recipeEditError: null });
+    this.setState({ recipeAltSelected: altId, recipeTweakPreview: null, recipeTweakError: null, recipeEdit: null, recipeEditError: null, recipeReceipt: null });
   }
   submitRecipeTweak(byVoice = false, said = null) {
     const conn = getConnection();

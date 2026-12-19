@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { RecipeEditReceipt } from './RecipeEditReceipt.jsx';
 import { css } from './css.js';
 import { Interactive } from './Interactive.jsx';
 import { LocalInput } from './LocalInput.jsx';
@@ -167,6 +168,10 @@ export function RecipeOverlay({ v }) {
 
           {P.description && <p className="nv-rp-desc">{P.description}</p>}
 
+          {/* what the edit changed, where the editor was (mockup 143 frame 10) */}
+          {v.recipeEditReceipt && !v.orEditing && (
+            <div style={{ marginTop: '14px' }}><RecipeEditReceipt key={v.recipeEditReceipt.key} rc={v.recipeEditReceipt} /></div>
+          )}
           {v.orEditing ? <MealEditor v={v} sheet /> : (
             <>
               <RecipeScale key={id} page={P} onSetServings={P.setMeta ? () => openDetail('servings') : null} />

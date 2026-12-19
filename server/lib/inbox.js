@@ -1444,6 +1444,10 @@ async function undoRoute(vaultPath, undo) {
     const { undoProjectDecision } = await import('./novaProjects.js');
     return undoProjectDecision(vaultPath, undo);
   }
+  if (undo.route === 'recipe-edit') {
+    const { undoRecipeEdit } = await import('./recipes.js');
+    return undoRecipeEdit(vaultPath, undo);
+  }
   if (undo.route === 'recipe-products') {
     const { undoLink } = await import('./products.js');
     return undoLink(vaultPath, undo);

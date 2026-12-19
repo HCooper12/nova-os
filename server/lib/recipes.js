@@ -1132,20 +1132,28 @@ function validateEdit(edit) {
 
 const hasMetaEdit = (edit) => ['servings', 'prepMin', 'cookMin', 'source'].some((k) => edit[k] !== undefined);
 
+// Where one recipe's section sits in the collection file: from its "## n."
+// heading up to the next heading of its level. null when there is none.
+export function recipeBlockRange(raw, id) {
+  const headingRe = /^##\s+\d+\.\s+(.+)$/gm;
+  let m;
+  while ((m = headingRe.exec(raw))) {
+    if (slugify(m[1].trim()) === id) {
+      const afterHeading = m.index + m[0].length;
+      const nextHeading = raw.slice(afterHeading).match(/\n#{1,2}(?!#)\s/);
+      return { start: m.index, end: nextHeading ? afterHeading + nextHeading.index + 1 : raw.length };
+    }
+  }
+  return null;
+}
+
 // Pure: rewrite one recipe's, or one variant's, ingredients / method / macros.
 export function editRecipeInRaw(raw, id, rawEdit, altId = null) {
   const edit = validateEdit(rawEdit);
 
-  const headingRe = /^##\s+\d+\.\s+(.+)$/gm;
-  let m;
-  let start = -1;
-  while ((m = headingRe.exec(raw))) {
-    if (slugify(m[1].trim()) === id) { start = m.index; break; }
-  }
-  if (start === -1) throw new Error('recipe not found');
-  const afterHeading = start + m[0].length;
-  const nextHeading = raw.slice(afterHeading).match(/\n#{1,2}(?!#)\s/);
-  const end = nextHeading ? afterHeading + nextHeading.index + 1 : raw.length;
+  const range = recipeBlockRange(raw, id);
+  if (!range) throw new Error('recipe not found');
+  const { start, end } = range;
   const block = raw.slice(start, end);
 
   const altAt = block.search(/\n####\s+Alternative:/);
@@ -1252,13 +1260,13 @@ async function editMacrosManyUnlocked(vaultPath, edits) {
   return { written: list.length, applied };
 }
 
-export async function editRecipe(vaultPath, id, edit, altId = null) {
-  const run = editRecipeLock.catch(() => {}).then(() => editRecipeUnlocked(vaultPath, id, edit, altId));
+export async function editRecipe(vaultPath, id, edit, altId = null, capture = null) {
+  const run = editRecipeLock.catch(() => {}).then(() => editRecipeUnlocked(vaultPath, id, edit, altId, capture));
   editRecipeLock = run.catch(() => {});
   return run;
 }
 
-async function editRecipeUnlocked(vaultPath, id, rawEdit, altId) {
+async function editRecipeUnlocked(vaultPath, id, rawEdit, altId, capture = null) {
   const full = path.join(vaultPath, RECIPES_REL_PATH);
   const raw = await readFile(full, 'utf8');
   const before = parseRecipeCollection(raw);
@@ -1306,8 +1314,84 @@ async function editRecipeUnlocked(vaultPath, id, rawEdit, altId) {
     }
   }
 
+  // THE WAY BACK (mockup 143 frame 10): what the file held before and after,
+  // exactly, so an Undo restores the bytes and not a re-typed approximation
+  if (capture) {
+    const rb = recipeBlockRange(raw, id);
+    const ra = recipeBlockRange(newRaw, id);
+    const rowOf = (text) => quickRefRow(text, target.name);
+    capture.written = true;
+    capture.beforeBlock = rb ? raw.slice(rb.start, rb.end) : null;
+    capture.afterBlock = ra ? newRaw.slice(ra.start, ra.end) : null;
+    capture.beforeRow = rowOf(raw);
+    capture.afterRow = rowOf(newRaw);
+    capture.name = target.name;
+  }
+
   await backupFile(full);
   await writeFile(full, newRaw, 'utf8');
   if (edit.ingredients) foodChanged(vaultPath, { kind: 'edit', id, altId: altId || null });
   return updated;
+}
+
+// the quick-reference table row a recipe's macros live in too (null when none)
+function quickRefRow(raw, name) {
+  if (!name) return null;
+  const m = new RegExp(`^\\|\\s*${escapeRe(name)}\\s*\\|[^\\n]*$`, 'm').exec(raw);
+  return m ? m[0] : null;
+}
+
+// The fields of one version as the editor holds them: a line per ingredient
+// ("qty name"), a line per step, and the four numbers.
+export function editableFields(recipe, altId = null) {
+  const subject = altId ? (recipe.alternates || []).find((a) => a.id === altId) : recipe;
+  if (!subject) return null;
+  return {
+    ingredients: altId ? [...subject.ingredients] : subject.ingredients.map((i) => (i.qty ? `${i.qty} ${i.name}` : i.name)),
+    method: [...(subject.method || [])],
+    macros: subject.macros ? { p: subject.macros.p, c: subject.macros.c, f: subject.macros.f, kcal: subject.macros.kcal } : null,
+  };
+}
+
+// UNDO OF A RECIPE EDIT. Exact first: when the recipe's section still reads
+// as the edit left it, the section (and its quick-reference row) goes back as
+// the bytes it was, so the file equals the file before the edit. When it has
+// moved since (another edit, by hand in Obsidian), that is not overwritten:
+// the three fields he changed go back through the ordinary edit instead, and
+// the summary says so.
+export async function undoRecipeEdit(vaultPath, undo) {
+  const run = editRecipeLock.catch(() => {}).then(() => undoRecipeEditUnlocked(vaultPath, undo));
+  editRecipeLock = run.catch(() => {});
+  return run;
+}
+
+async function undoRecipeEditUnlocked(vaultPath, undo) {
+  const full = path.join(vaultPath, RECIPES_REL_PATH);
+  const raw = await readFile(full, 'utf8');
+  const range = recipeBlockRange(raw, undo.recipeId);
+  if (!range) throw new Error('that recipe has been removed or renamed since');
+  const name = undo.name || '';
+  if (undo.beforeBlock != null && raw.slice(range.start, range.end) === undo.afterBlock) {
+    let next = raw.slice(0, range.start) + undo.beforeBlock + raw.slice(range.end);
+    if (undo.afterRow && undo.beforeRow && quickRefRow(next, name) === undo.afterRow) next = next.replace(undo.afterRow, () => undo.beforeRow);
+    if (next === raw) return `${name || 'the recipe'} was already as it was`;
+    const before = parseRecipeCollection(raw);
+    const after = parseRecipeCollection(next);
+    if (after.length !== before.length) throw new Error('Undo failed a sanity check, so the file is unchanged');
+    await backupFile(full);
+    await writeFile(full, next, 'utf8');
+    foodChanged(vaultPath, { kind: 'edit', id: undo.recipeId, altId: undo.altId || null });
+    return `put ${name || 'the recipe'} back exactly as it was`;
+  }
+  const f = undo.fields;
+  if (!f) throw new Error('that recipe has changed since, and this edit kept nothing to put back');
+  const edit = {};
+  // only what this receipt changed; anything touched since is his
+  const touched = undo.touched || ['ingredients', 'method', 'macros'];
+  if (touched.includes('ingredients') && f.ingredients?.length) edit.ingredients = f.ingredients;
+  if (touched.includes('method') && f.method?.length) edit.method = f.method;
+  if (touched.includes('macros') && f.macros) edit.macros = f.macros;
+  if (!Object.keys(edit).length) throw new Error('that recipe has changed since, and this edit kept nothing to put back');
+  await editRecipeUnlocked(vaultPath, undo.recipeId, edit, undo.altId || null);
+  return `put ${name || 'the recipe'}'s lines, method and macros back (it had changed again since, so the rest of the page is as it is now)`;
 }

@@ -1,3 +1,4 @@
+import { editReceiptView } from '../recipeEditDiff.js';
 import { isQueuedId, QUEUED_WORDS } from '../outboxOverlay.js';
 import { mono } from './shared.js';
 import { earnedOn, earnedWords } from '../fuelSummaryFacts.js';
@@ -1619,6 +1620,8 @@ export function valsRecipes(app, ctx) {
     // prose-only entries that have no sections yet — those grow them on save.
     orCanEdit: usingLiveRecipes && !!liveOr,
     orEditing: !!st.recipeEdit,
+    // the edit's receipt, in the page where the editor was (mockup 143 frame 10)
+    recipeEditReceipt: liveOr && st.recipeReceipt?.recipeId === liveOr.id ? editReceiptView(app, st.recipeReceipt) : null,
     orEditTarget: activeAlt ? activeAlt.label : (liveOr ? liveOr.name : ''),
     orEditIngredients: st.recipeEdit?.ingredients ?? '',
     orEditMethod: st.recipeEdit?.method ?? '',

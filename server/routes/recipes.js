@@ -3,7 +3,7 @@ import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { loadRecipeData, addRecipe, addAlternate, promoteAlternate, editRecipe, recipeMetaError } from '../lib/recipes.js';
+import { loadRecipeData, addRecipe, addAlternate, promoteAlternate, editRecipe, recipeMetaError, editableFields } from '../lib/recipes.js';
 import { loadRotation, setRotationSlot, setSlotConsumed, setSlotVariant, addSlotOption, removeSlotOption, setSlotFocus, setOptionEaten, addCustomSlot, removeCustomSlot, renameCustomSlot } from '../lib/rotation.js';
 import { getPortions, setPortions, adjustPortions, clearPortions } from '../lib/portions.js';
 import { recordTodaySnapshot, recordDaySnapshot } from '../lib/nutritionSnapshot.js';
@@ -342,20 +342,64 @@ export function recipesRouter(vaultPath) {
   router.post('/recipes/:id/edit', async (req, res) => {
     try {
       // snapshot before, so we can tell whether the numbers moved with the food
-      const prior = req.body?.ingredients
-        ? (await loadRecipeData(vaultPath)).recipes.find((r) => r.id === req.params.id)
+      const priorAll = (req.body?.ingredients || req.body?.method || req.body?.macros)
+        ? (await loadRecipeData(vaultPath)).recipes
         : null;
+      const prior = req.body?.ingredients && priorAll ? priorAll.find((r) => r.id === req.params.id) : null;
       const priorSubject = prior && req.body?.alt ? (prior.alternates || []).find((a) => a.id === req.body.alt) : prior;
       const priorIng = priorSubject ? (req.body?.alt ? priorSubject.ingredients : priorSubject.ingredients.map((i) => i.name)) : null;
 
       const metaError = recipeMetaError(metaFrom(req.body));
       if (metaError) return res.status(400).json({ error: metaError });
+      const touchesFood = !!(req.body?.ingredients || req.body?.method || req.body?.macros);
+      const capture = touchesFood ? {} : null;
+      const beforeFields = touchesFood
+        ? (() => { const r = (priorAll || []).find((x) => x.id === req.params.id); return r ? editableFields(r, req.body?.alt || null) : null; })()
+        : null;
       const updated = await editRecipe(vaultPath, req.params.id, {
         ingredients: req.body?.ingredients,
         method: req.body?.method,
         macros: req.body?.macros,
         ...metaFrom(req.body),
-      }, req.body?.alt || null);
+      }, req.body?.alt || null, capture);
+
+      // EVERY EDIT IS UNDOABLE (mockup 143 frame 10): the write is filed on
+      // the Inbox rails with the section as it was, so Undo outlives the
+      // receipt's ring. A Recount names the receipt it belongs to and joins
+      // it, so one Undo takes back both changes.
+      let recordId = null;
+      if (capture?.written) {
+        const { createRecord, updateRecord, getRecord } = await import('../lib/inboxStore.js');
+        const altId = req.body?.alt || null;
+        const joined = req.body?.receipt ? await getRecord(String(req.body.receipt)) : null;
+        const joinable = joined && joined.kind === 'recipe-edit' && joined.status === 'filed'
+          && joined.undoData?.recipeId === req.params.id && (joined.undoData?.altId || null) === altId;
+        if (joinable) {
+          await updateRecord(joined.id, {
+            undoData: {
+              ...joined.undoData, afterBlock: capture.afterBlock, afterRow: capture.afterRow,
+              touched: [...new Set([...(joined.undoData.touched || []), ...['ingredients', 'method', 'macros'].filter((k) => req.body?.[k])])],
+            },
+            text: `${joined.text.replace(/ \(\d+ changes\)$/, '')} (${(joined.changes || 1) + 1} changes)`, changes: (joined.changes || 1) + 1,
+          });
+          recordId = joined.id;
+        } else {
+          const now = new Date().toISOString();
+          const what = [req.body?.ingredients && 'ingredients', req.body?.method && 'method', req.body?.macros && 'macros'].filter(Boolean).join(', ');
+          const rec = await createRecord({
+            id: randomUUID().slice(0, 8), kind: 'recipe-edit', source: 'capture', mode: 'auto', status: 'filed', auto: true,
+            text: `Edited ${capture.name}${altId ? ` (${altId})` : ''}: ${what}`, changes: 1,
+            destination: `Recipe bank: ${capture.name}`, createdAt: now, filedAt: now,
+            undoData: {
+              route: 'recipe-edit', recipeId: req.params.id, altId, name: capture.name,
+              beforeBlock: capture.beforeBlock, afterBlock: capture.afterBlock, beforeRow: capture.beforeRow, afterRow: capture.afterRow,
+              fields: beforeFields,
+              touched: ['ingredients', 'method', 'macros'].filter((k) => req.body?.[k]),
+            },
+          });
+          recordId = rec.id;
+        }
+      }
 
       // Macros are never derived from ingredients — they're whatever was typed
       // or estimated. Changing the food while the numbers stand still is an
@@ -367,6 +411,7 @@ export function recipesRouter(vaultPath) {
       const macrosStood = !m || (pm && m.p === pm.p && m.c === pm.c && m.f === pm.f && m.kcal === pm.kcal);
       res.json({
         recipe: updated,
+        ...(recordId ? { receipt: { recordId, before: beforeFields } } : {}),
         ...(ingredientsMoved && macrosStood ? { warning: 'Ingredients changed but the macros did not — update them if the change affects the numbers.' } : {}),
       });
     } catch (err) {
