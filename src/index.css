@@ -2287,6 +2287,7 @@ div.nv-reach-classic.nv-ss-reach { display: flex; margin-top: 6px; font-size: 13
    names the slot (the cupertino cards' map), green is fuel arriving: the
    tick, and nothing else. A tick fills with a pop; reduced motion just fills. */
 .nv-fs-rhd { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 22px 4px 8px 14px; }
+.nv-fs-rright { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .nv-fs-rcount { font: 400 13px var(--nv-font-ui); color: var(--nv-ink60); font-variant-numeric: tabular-nums; }
 .nv-fs-strip { position: relative; display: flex; gap: 10px; margin: 0 -16px; padding: 2px 16px 10px; overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }

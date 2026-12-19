@@ -13,6 +13,7 @@ import { SkeletonGrid } from '../Skeleton.jsx';
 import { FuelSummary } from './FuelSummary.jsx';
 import { CheckinPage } from '../CheckinViews.jsx';
 import { FIcon } from '../FuelIcon.jsx';
+import { ShopWeekCart, ShopWeekReceipt } from '../ShopWeek.jsx';
 import { useSearchMotion } from '../motion/useSearchMotion.js';
 import { SearchCount } from '../motion/SearchCount.jsx';
 
@@ -550,10 +551,15 @@ function RecipesPage({ v }) {
               <TextAction compact tone="accent" ariaLabel="Scroll the rotation back" onClick={() => nudgeRotation(-1)} style={{ fontSize: '15px', minWidth: '34px', marginLeft: '6px' }}>‹</TextAction>
               <TextAction compact tone="accent" ariaLabel="Scroll the rotation on" onClick={() => nudgeRotation(1)} style={{ fontSize: '15px', minWidth: '34px' }}>›</TextAction>
             </span>
-            <span style={css("font:var(--nv-micro-m);color:color-mix(in srgb, var(--nv-ink) 55%, transparent)")}>
-              <span style={css("color:var(--nv-cy)")}><NumberRoll value={Number(v.rotationTotals.p) || 0} />P</span> · <span style={css("color:var(--nv-gold)")}><NumberRoll value={Number(v.rotationTotals.c) || 0} />C</span> · <span style={css("color:var(--nv-vi)")}><NumberRoll value={Number(v.rotationTotals.f) || 0} />F</span> · <span style={css("color:var(--nv-good)")}><NumberRoll value={Number(v.rotationTotals.kcal) || 0} /></span>
+            <span style={css("display:inline-flex;align-items:center;gap:4px")}>
+              <span style={css("font:var(--nv-micro-m);color:color-mix(in srgb, var(--nv-ink) 55%, transparent)")}>
+                <span style={css("color:var(--nv-cy)")}><NumberRoll value={Number(v.rotationTotals.p) || 0} />P</span> · <span style={css("color:var(--nv-gold)")}><NumberRoll value={Number(v.rotationTotals.c) || 0} />C</span> · <span style={css("color:var(--nv-vi)")}><NumberRoll value={Number(v.rotationTotals.f) || 0} />F</span> · <span style={css("color:var(--nv-good)")}><NumberRoll value={Number(v.rotationTotals.kcal) || 0} /></span>
+              </span>
+              <ShopWeekCart shop={v.rotationShop} />
             </span>
           </div>
+          {/* SHOP THIS WEEK (mockup 143 frame 9): the receipt grows under the heading */}
+          {v.rotationShop?.receipt && <ShopWeekReceipt rc={v.rotationShop.receipt} glass={false} />}
           {/* THE PEEK IS ALREADY REAL, and the trailing 12px is what keeps
               it honest at the end of the run. Five slots at 172-196px plus
               gaps is ~900px of content: at 375 and at 1280 the rail always

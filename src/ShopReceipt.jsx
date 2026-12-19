@@ -79,7 +79,7 @@ export function ShopReceipt({ rc }) {
     leaveT.current = setTimeout(rc.undo, 200);
   };
   return (
-    <div className={`nv-rc${leaving ? ' leaving' : ''}`} style={{ '--n': rc.rows.length }}>
+    <div className={`nv-rc${leaving ? ' leaving' : ''}`} style={{ '--n': (rc.rows || rc.dishes || []).length }}>
       <div className="nv-rc-in">
         <div className="nv-rc-head">
           <svg ref={ringRef} className="nv-rc-ring" viewBox="0 0 54 54" aria-hidden="true">
@@ -91,7 +91,7 @@ export function ShopReceipt({ rc }) {
             <b aria-label={`${rc.count} of ${rc.of}`}>
               <NumberRoll value={rc.count} from={reduced ? null : 0} /> of {rc.of}
             </b>
-            <span>on your shopping list</span>
+            <span>{rc.line || 'on your shopping list'}</span>
           </div>
         </div>
         <div className={`nv-rc-path${vault ? '' : ' half'}`} aria-label={rc.steps.map((s) => `${s.label}${s.done ? '' : s.wait ? `, ${s.wait}` : ', sending'}`).join(', ')}>
@@ -106,7 +106,8 @@ export function ShopReceipt({ rc }) {
         </div>
         {rc.note && <div className="nv-rc-note">{rc.note}</div>}
         <div className="nv-rc-lns">
-          {rc.rows.map((x, k) => <Line key={x.key} x={x} k={k} onShow={rc.show} />)}
+          {/* the week's receipt (mockup 143) draws its own rows: a row per dish */}
+          {rc.body || rc.rows.map((x, k) => <Line key={x.key} x={x} k={k} onShow={rc.show} />)}
         </div>
       </div>
       <div className="nv-rc-foot">

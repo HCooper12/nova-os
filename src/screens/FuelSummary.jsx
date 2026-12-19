@@ -4,6 +4,7 @@ import { Interactive } from '../Interactive.jsx';
 import { LocalInput } from '../LocalInput.jsx';
 import { useDictation } from '../useDictation.js';
 import { SwipeRow } from '../SwipeRow.jsx';
+import { ShopWeekCart, ShopWeekReceipt } from '../ShopWeek.jsx';
 import { GlassSheet } from '../GlassSheet.jsx';
 import { SafeVisual } from '../SafeVisual.jsx';
 import { VoicePanel } from '../VoicePanels.jsx';
@@ -1119,8 +1120,12 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
             <section key="rotation" aria-label="Rotation">
               <div className="nv-fs-rhd nv-sum-rise" style={{ '--i': i }}>
                 <span className="nv-fs-hk" style={{ margin: 0 }}>Rotation</span>
-                {F.rotation.tiles?.line && <span className="nv-fs-rcount">{F.rotation.tiles.line}</span>}
+                <span className="nv-fs-rright">
+                  {F.rotation.tiles?.line && <span className="nv-fs-rcount">{F.rotation.tiles.line}</span>}
+                  <ShopWeekCart shop={F.rotation.shop} />
+                </span>
               </div>
+              {F.rotation.shop?.receipt && <ShopWeekReceipt rc={F.rotation.shop.receipt} />}
               <SlotRail rot={F.rotation} onOpen={sheets.openKitchen} onAdd={sheets.openAdd} i={i} />
               {rr && !receiptUp && <Receipt key={rr.key} tone="fuel" icon="check" r={rr} />}
             </section>

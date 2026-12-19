@@ -36,6 +36,7 @@ import { queuedPatch, historyWithQueued, isQueuedId, queuedItemId, localDay } fr
 import { photosToAsk, pruneRecipePhotos } from './artCache.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
 import { planAdd } from './shopReceipt.js';
+import { planWeek, nextBatches } from './shopWeek.js';
 import { OfflineMark } from './OfflineCard.jsx';
 import { loadOutbox, saveOutbox, isOfflineError, macUnreachable, makeOutboxItem, newIdempotencyKey, drainItems, idemSafe } from './outbox.js';
 import { snapshotPass } from './syncPass.js';
@@ -1534,6 +1535,8 @@ export default class App extends Component {
     // the one exception to the rise is a Home card growing into its page.
     const { instant: _instant, ...extraState } = extra;
     const changed = this.state.screen !== screen;
+    // the week's receipt belongs to the page it grew on (mockup 143)
+    if (changed && this.state.shopWeek) this.setState({ shopWeek: null });
     // LEAVING THE BRIEF'S QUESTIONS (12 Oct, his report): walking away from
     // the conversation while a brief question waits ends the queue, so its
     // card stops riding over every other screen. Each question is an Inbox
@@ -5728,14 +5731,32 @@ export default class App extends Component {
   shopReceiptStage(outboxId, what, err = null) {
     this.setState((s) => {
       const r = s.shopReceipt;
-      if (!r) return null;
-      if (what === 'offline') {
-        const waiting = s.outbox.some((i) => i.id === r.outboxId && i.status === 'queued');
-        return waiting && r.stage !== 'vault' ? { shopReceipt: { ...r, offline: true } } : null;
+      let out = null;
+      if (r) {
+        if (what === 'offline') {
+          const waiting = s.outbox.some((i) => i.id === r.outboxId && i.status === 'queued');
+          if (waiting && r.stage !== 'vault') out = { shopReceipt: { ...r, offline: true } };
+        } else if (r.outboxId === outboxId) {
+          out = what === 'sent'
+            ? { shopReceipt: { ...r, stage: 'vault', offline: false, error: null } }
+            : { shopReceipt: { ...r, offline: false, error: plainCause(err) } };
+        }
       }
-      if (r.outboxId !== outboxId) return null;
-      if (what === 'sent') return { shopReceipt: { ...r, stage: 'vault', offline: false, error: null } };
-      return { shopReceipt: { ...r, offline: false, error: plainCause(err) } };
+      // the week's receipt (mockup 143): in the vault when every write it
+      // made has been filed by the Mac
+      const w = s.shopWeek;
+      if (w) {
+        if (what === 'offline') {
+          const waiting = s.outbox.some((i) => w.pending.includes(i.id) && i.status === 'queued');
+          if (waiting && w.stage !== 'vault') out = { ...out, shopWeek: { ...w, offline: true } };
+        } else if (w.pending.includes(outboxId)) {
+          const pending = what === 'sent' ? w.pending.filter((x) => x !== outboxId) : w.pending;
+          out = { ...out, shopWeek: what === 'sent'
+            ? { ...w, pending, stage: pending.length ? w.stage : 'vault', offline: false, error: null }
+            : { ...w, offline: false, error: plainCause(err) } };
+        }
+      }
+      return out;
     });
   }
   // UNDO ON THE RECEIPT: exactly what this tap added comes off, and the
@@ -5767,6 +5788,94 @@ export default class App extends Component {
     }
     return ids.length;
   }
+  // SHOP THIS WEEK, ONE TAP (mockup 143 frame 9, his yes 19 Dec 2026). The
+  // cart on the rotation's heading plans every dish with 142's own rules
+  // (src/shopWeek.js) and files the whole tap as ONE Outbox write, so with
+  // no signal it all lands on the list at once and files when the Mac is
+  // back. A dish's batches (x1 to x3), taking a dish off, and Add again each
+  // re-plan that dish alone: its lines come off by their ids and the new ones
+  // go on, both through the Outbox.
+  shopWeekId(tap) { return (slot, gen, n) => `w${tap}${slot.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}${gen}x${n}`; }
+  shopThisWeek(dishes) {
+    if (this.state.shopWeek) { haptic('tick'); return; }
+    const conn = getConnection();
+    if (!conn || !dishes?.length) return;
+    const list = this.state.liveShoppingList;
+    const tap = (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`).slice(0, 8);
+    const w0 = { key: tap, tap, dishes, base: list?.items || [], memory: list?.aisles || {}, cfg: {}, filed: {}, pending: [], stage: 'list', offline: false, error: null };
+    const plan = planWeek(w0, this.shopWeekId(tap));
+    haptic('commit');
+    if (!plan.items.length) { this.setState({ shopWeek: { ...w0, stage: 'vault' } }); return; }
+    const offlineNow = this.state.connectionStatus === 'offline' || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const item = this.fileWeekItems(plan.items);
+    const filed = {};
+    for (const d of plan.dishes) if (d.items.length) filed[d.key] = { outboxId: item.id, ids: d.items.map((i) => i.id) };
+    this.setState({ shopWeek: { ...w0, filed, pending: [item.id], offline: offlineNow } });
+  }
+  fileWeekItems(items) {
+    const payload = {
+      planned: true,
+      items: items.map((it) => ({ id: it.id, name: it.name, amount: it.amount, source: it.source, qty: it.qty || 1, ...(it.sure ? { category: it.category } : { plannedCategory: it.category }) })),
+    };
+    const label = `${items[0].name}${items.length > 1 ? ` +${items.length - 1}` : ''}`;
+    return this.enqueueOutbox('shopping', label, payload, null, { quiet: true, silent: true, drain: true });
+  }
+  // some of an add's lines come off: still waiting in the Outbox, they simply
+  // never go; already sent, they come off by their ids behind it
+  retractWeekItems(outboxId, ids) {
+    const waiting = this.state.outbox.find((i) => i.id === outboxId && i.status === 'queued');
+    if (waiting && !this.outboxDraining) {
+      const mine = new Set(ids);
+      const own = (i) => i.status === 'queued' && ((i.kind === 'shopTick' && (i.payload?.ids || []).every((x) => mine.has(x))) || (i.kind === 'shopQty' && mine.has(i.payload?.id)));
+      this.setState((s) => {
+        const outbox = s.outbox.flatMap((i) => {
+          if (own(i)) return [];
+          if (i.id !== outboxId) return [i];
+          const left = (i.payload?.items || []).filter((x) => !mine.has(x.id));
+          return left.length ? [{ ...i, payload: { ...i.payload, items: left } }] : [];
+        });
+        saveOutbox(outbox);
+        return { outbox, shopWeek: s.shopWeek ? { ...s.shopWeek, pending: s.shopWeek.pending.filter((x) => outbox.some((i) => i.id === x)) } : null };
+      }, () => { this.applyQueuedRows(); this.saveOfflineCopy(); });
+    } else {
+      this.enqueueOutbox('shopRemove', `Undo ${ids.length}`, { ids, via: 'undo' }, null, { quiet: true, silent: true, drain: true });
+    }
+  }
+  editShopWeek(slot, patch) {
+    const w = this.state.shopWeek;
+    if (!w) return;
+    haptic('tick');
+    const was = w.cfg[slot] || {};
+    const cfg = { ...w.cfg, [slot]: { ...was, ...patch, gen: (was.gen || 0) + 1 } };
+    const plan = planWeek({ ...w, cfg }, this.shopWeekId(w.tap));
+    const filed = { ...w.filed };
+    const old = filed[slot];
+    if (old) { this.retractWeekItems(old.outboxId, old.ids); delete filed[slot]; }
+    const d = plan.dishes.find((x) => x.key === slot);
+    let added = null;
+    if (d?.items.length) {
+      const item = this.fileWeekItems(d.items);
+      filed[slot] = { outboxId: item.id, ids: d.items.map((i) => i.id) };
+      added = item.id;
+    }
+    // queued after the retract's own update, so `pending` is already trimmed
+    this.setState((s) => (s.shopWeek ? { shopWeek: { ...s.shopWeek, cfg, filed, pending: added ? [...s.shopWeek.pending, added] : s.shopWeek.pending, ...(added ? { stage: 'list' } : null) } } : null));
+  }
+  shopWeekBatches(slot) { const c = this.state.shopWeek?.cfg?.[slot]; this.editShopWeek(slot, { batches: nextBatches(c?.batches || 1), again: c?.again || false }); }
+  shopWeekAgain(slot) { this.editShopWeek(slot, { again: true, batches: this.state.shopWeek?.cfg?.[slot]?.batches || 1 }); }
+  shopWeekTakeOff(slot) { this.editShopWeek(slot, { removed: true }); }
+  undoShopWeek() {
+    const w = this.state.shopWeek;
+    if (!w) return;
+    haptic('commit');
+    const by = new Map();
+    for (const f of Object.values(w.filed || {})) by.set(f.outboxId, [...(by.get(f.outboxId) || []), ...f.ids]);
+    let n = 0;
+    for (const [id, ids] of by) { this.retractWeekItems(id, ids); n += ids.length; }
+    this.setState({ shopWeek: null });
+    if (n) tickReceipt({ key: `shop-week-undo:${w.tap}`, title: `${n === 1 ? 'The line is' : `All ${n} are`} off your list again` });
+  }
+  openListFromWeek() { haptic('tick'); this.navigate('shopping'); }
   expandShopReceipt() { this.setState((s) => (s.shopReceipt ? { shopReceipt: { ...s.shopReceipt, expanded: true } } : null)); }
   // Open the list › : the recipe closes the way it came, then the list
   openListFromReceipt() {

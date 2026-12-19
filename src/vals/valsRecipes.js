@@ -6,6 +6,7 @@ import { localDateISO } from '../localDate.js';
 import { lineKey } from '../productKey.js';
 import { alreadyOn } from '../shopAsk.js';
 import { receiptView } from '../shopReceipt.js';
+import { weekDishes, weekReceipt, MAX_BATCHES } from '../shopWeek.js';
 import { kcalFromMacros } from '../fuelRead.js';
 import { dtf } from './fmt.js';
 import { scaleMacros, portionName, validPortion, PORTIONS } from '../portion.js';
@@ -726,6 +727,32 @@ export function valsRecipes(app, ctx) {
       } : null,
     };
   });
+  // SHOP THIS WEEK, ONE TAP (mockup 143 frame 9, his yes 19 Dec 2026): the
+  // cart on the rotation's heading, and the receipt that grows under it.
+  // Both idioms read this one view model. The cart only draws with his live
+  // recipes and a connection: a week's lines are his recipes' own, never demo.
+  const shopWeek = st.shopWeek;
+  const rotationShop = usingLiveRecipes && rotationSlots.some((s) => s.recipeName) ? {
+    open: !!shopWeek,
+    tap: () => app.shopThisWeek(weekDishes({ slots: rotationSlots, rotation, recipes: st.liveRecipes })),
+    receipt: (() => {
+      const r = shopWeek ? weekReceipt(shopWeek, app.shopWeekId(shopWeek.tap)) : null;
+      return r && {
+        key: shopWeek.key,
+        ...r,
+        dishes: r.dishes.map((d) => ({
+          ...d,
+          cycle: d.state === 'planned' && d.canScale ? () => app.shopWeekBatches(d.key) : null,
+          again: d.state === 'skipped' ? () => app.shopWeekAgain(d.key) : null,
+          takeOff: () => app.shopWeekTakeOff(d.key),
+          maxBatches: MAX_BATCHES,
+        })),
+        open: () => app.openListFromWeek(),
+        undo: () => app.undoShopWeek(),
+      };
+    })(),
+  } : null;
+
   const rotTot = rotation?.totals || { p: 0, c: 0, f: 0, kcal: 0 };
   // TODAY's log always feeds the gauges — the retro view below never does.
   // Rotation meals now WRITE into the food log when ticked (source:
@@ -1182,6 +1209,7 @@ export function valsRecipes(app, ctx) {
     // the old + 4TH MEAL button is retired (7 Sep): ADD A MEAL below covers it and names the meal; the legacy extra slot still shows once it holds something
     rotationShowExtraButton: false,
     // v2: a meal beyond the five — the button is on the strip itself, so he can find it
+    rotationShop,
     rotationAddMeal: usingLiveRecipes ? (label) => app.addRotationSlot(label) : null,
     showExtraMealSlot: () => app.setState({ rotationShowExtra: true }),
 

@@ -340,6 +340,8 @@ export function valsFuelSummary(app, ctx, v) {
     openDish: tonight ? () => app.openRecipe(tonight.id) : null,
     slots: v.rotationSlots || [],
     addMeal: v.rotationAddMeal,
+    // the cart on the heading and the week's receipt (mockup 143 frame 9)
+    shop: v.rotationShop || null,
     tiles,
     eatenLine: filled.length ? `${filled.filter((s) => s.consumed).length} of ${filled.length} eaten today` : 'Nothing planned for today',
   } : null;

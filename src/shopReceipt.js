@@ -87,6 +87,27 @@ const namesOf = (rows) => up(rows.map((r) => r.name).join(', '));
 
 const MAX = 5;
 
+/** The three steps (on this phone, on your list, in your vault) and the
+ * note under them, for a receipt at its stage. Shared by the recipe page's
+ * receipt and the week's (src/shopWeek.js): one reading of "where is it". Pure. */
+export function stagesOf(r, { all, joins }) {
+  const vault = r.stage === 'vault';
+  const waiting = !vault && (r.offline || r.error);
+  const them = all === 1 ? 'it' : `all ${all}`;
+  const sorted = `sorted${joins ? ' and joined' : ''} on this phone, so you can shop from it.`;
+  return {
+    steps: [
+      { key: 'phone', label: 'On this phone', done: true },
+      { key: 'list', label: 'On your list', done: true },
+      { key: 'vault', label: 'In your vault', done: vault, wait: waiting ? (r.offline ? 'when your Mac is back' : 'when your Mac can write it') : null, sending: !vault && !waiting },
+    ],
+    half: !vault,
+    note: !waiting ? null : r.offline
+      ? `No signal. Your list has ${them} now, ${sorted}`
+      : `${r.error}. Your list has ${them} now, ${sorted}`,
+  };
+}
+
 /** What the recipe page draws for a receipt (App state shopReceipt):
  * { plan, stage: 'list' | 'vault', offline, error, expanded, already }.
  * Pure. */
@@ -132,23 +153,11 @@ export function receiptView(r) {
   if (r.expanded) shown = shown.flatMap((x) => (x.rows ? x.rows : [x]));
   if (already) shown.push({ key: 'already', kind: 'already', label: `${already} already on`, why: up(r.already.names || '') || null });
 
-  const vault = r.stage === 'vault';
-  const waiting = !vault && (r.offline || r.error);
-  const all = n + already;
-  const them = all === 1 ? 'it' : `all ${all}`;
-  const sorted = `sorted${joins ? ' and joined' : ''} on this phone, so you can shop from it.`;
+  const { steps, half, note } = stagesOf(r, { all: n + already, joins });
   return {
-    count: all,
-    of: all,
-    steps: [
-      { key: 'phone', label: 'On this phone', done: true },
-      { key: 'list', label: 'On your list', done: true },
-      { key: 'vault', label: 'In your vault', done: vault, wait: waiting ? (r.offline ? 'when your Mac is back' : 'when your Mac can write it') : null, sending: !vault && !waiting },
-    ],
-    half: !vault,
-    note: !waiting ? null : r.offline
-      ? `No signal. Your list has ${them} now, ${sorted}`
-      : `${r.error}. Your list has ${them} now, ${sorted}`,
+    count: n + already,
+    of: n + already,
+    steps, half, note,
     rows: shown,
     canShow: !r.expanded && shown.some((x) => x.rows),
     undone: !!r.undone,
