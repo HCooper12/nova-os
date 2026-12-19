@@ -406,7 +406,11 @@ test('the compact contexts are smaller than the full ones and carry the stand-in
   assert.ok(r.compact.length <= r.full.length);
   const p = await plan.buildPlanContexts(vault, new Date('2026-07-19T07:00:00'));
   assert.ok(p.compact.length <= p.full.length);
-  assert.equal(await review.buildReviewContext(vault, new Date('2026-07-19T08:00:00')), r.full, 'the old export still returns the full context');
+  // The targets block stamps the wall clock to the hour, so two builds either
+  // side of an hour differ by that stamp alone (CI on 19 Dec straddled 07:00
+  // UTC and failed the deploy). Compare without it.
+  const unstamped = (s) => String(s).replace(/code-computed, [^)]*? local/g, 'code-computed');
+  assert.equal(unstamped(await review.buildReviewContext(vault, new Date('2026-07-19T08:00:00'))), unstamped(r.full), 'the old export still returns the full context');
 });
 
 test('laneVia on a lane result is the Inbox shape these records carry', () => {
