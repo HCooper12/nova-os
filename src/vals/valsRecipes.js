@@ -8,6 +8,7 @@ import { alreadyOn } from '../shopAsk.js';
 import { receiptView } from '../shopReceipt.js';
 import { weekDishes, weekReceipt, MAX_BATCHES } from '../shopWeek.js';
 import { kcalFromMacros } from '../fuelRead.js';
+import { readFacts } from '../foodReadFacts.js';
 import { dtf } from './fmt.js';
 import { scaleMacros, portionName, validPortion, PORTIONS } from '../portion.js';
 import { offPlanTotals, recipeBankState, RECIPE_BANK_COPY } from '../fuelFacts.js';
@@ -1336,6 +1337,28 @@ export function valsRecipes(app, ctx) {
     foodLogBusy: st.foodLogBusy,
     foodLogError: st.foodLogError,
     submitFoodLog: () => app.submitFoodLog(),
+    // THE READ AS ONE CARD (mockup 143, frame 8): the facts the card says,
+    // the four boxes it can fold open, and Add, which resolves with the real
+    // outcome of the write ('ok' | 'queued' | 'failed'). Null when nothing is read.
+    foodRead: (() => {
+      const facts = readFacts({
+        name: st.foodLogName, p: st.foodLogP, c: st.foodLogC, f: st.foodLogF, kcal: st.foodLogKcal,
+        fillSource: st.foodLogFillSource, extra: st.foodLogExtra, lineCount: st.foodLogItems?.length || 0,
+      });
+      if (!facts) return null;
+      return {
+        ...facts,
+        add: () => app.submitFoodLog(),
+        nameField: { value: st.foodLogName, set: (e) => app.setFoodLogField('foodLogName', e) },
+        fields: [
+          { key: 'p', label: 'Protein', value: st.foodLogP, set: (e) => app.setFoodLogField('foodLogP', e) },
+          { key: 'c', label: 'Carbs', value: st.foodLogC, set: (e) => app.setFoodLogField('foodLogC', e) },
+          { key: 'f', label: 'Fat', value: st.foodLogF, set: (e) => app.setFoodLogField('foodLogF', e) },
+          { key: 'kcal', label: 'kcal', value: st.foodLogKcal, set: (e) => app.setFoodLogField('foodLogKcal', e) },
+        ],
+        error: st.foodLogError || null,
+      };
+    })(),
     // describe-it search — words instead of photos, same preview path
     foodDescribeInput: st.foodDescribeInput || '',
     setFoodDescribeInput: (e) => app.setState({ foodDescribeInput: typeof e === 'string' ? e : e.target.value }),

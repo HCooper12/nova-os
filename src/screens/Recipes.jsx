@@ -11,6 +11,7 @@ import { PickItUp } from './PickItUp.jsx';
 import { NumberRoll } from '../NumberRoll.jsx';
 import { SkeletonGrid } from '../Skeleton.jsx';
 import { FuelSummary } from './FuelSummary.jsx';
+import { FoodReadSlot } from '../FoodReadCard.jsx';
 import { CheckinPage } from '../CheckinViews.jsx';
 import { FIcon } from '../FuelIcon.jsx';
 import { ShopWeekCart, ShopWeekReceipt } from '../ShopWeek.jsx';
@@ -829,7 +830,7 @@ function RecipesPage({ v }) {
           )}
           {/* manual macros are the fallback, not the feature — folded away
               (mockup: one bar, four senses; numbers only when he wants them) */}
-          {manualVisible && <div style={css("margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center")}>
+          {manualVisible && !v.foodRead && <div style={css("margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center")}>
             <LocalInput submitOnEnter={false} value={v.foodLogName} onChange={v.setFoodLogName} placeholder="What did you eat?"
               autoCorrect="on" autoCapitalize="sentences" spellCheck
               style={css("flex:1;min-width:140px;box-sizing:border-box;background:var(--nv-well);border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent);border-radius:8px;padding:8px 12px;color:var(--nv-ink);font-size:12.5px;font-family:var(--nv-font-ui);outline:none")} />
@@ -839,13 +840,17 @@ function RecipesPage({ v }) {
             <Interactive as="input" type="number" inputMode="numeric" value={v.foodLogKcal} onChange={v.setFoodLogKcal} placeholder={v.foodLogKcalHint} base="width:62px;box-sizing:border-box;background:var(--nv-well);border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent);border-radius:8px;padding:8px 8px;color:var(--nv-good);font-size:12.5px;font-family:var(--nv-font-mono);outline:none" focusStyle="border-color:color-mix(in srgb, var(--nv-good) 50%, transparent)" />
             <Button onClick={v.submitFoodLog} disabled={v.foodLogBusy} tone="good" style={{ flex: 'none' }}>{v.foodLogBusy ? 'Adding…' : '+ Add'}</Button>
           </div>}
-          {v.canSaveScanToRecipe && (
+          {v.canSaveScanToRecipe && !v.foodRead && (
             <div style={css("margin-top:8px")}>
               <Interactive as="span" onClick={v.saveScanToRecipe} base="cursor:pointer;font-size:11px;color:var(--nv-gold)" hoverStyle="text-decoration:underline">＋ Save this to my recipe bank</Interactive>
             </div>
           )}
           {v.foodLogError && <div style={css("margin-top:8px;font-size:12px;color:#e08f6f")}>{v.foodLogError}</div>}
-          {v.foodLogPending && (
+          {/* THE READ AS ONE CARD (mockup 143, frame 8): name, numbers, lines, Add.
+              Always mounted, it holds the card while Add's write is in flight. */}
+          <FoodReadSlot read={v.foodRead} pending={v.foodLogPending} refine={v.foodRefine}
+            saveToRecipe={v.canSaveScanToRecipe ? v.saveScanToRecipe : null} error={v.foodLogError} />
+          {!v.foodRead && v.foodLogPending && (
             <div style={css("margin-top:10px;border:1px solid color-mix(in srgb, var(--nv-good) 30%, transparent);border-radius:11px;padding:11px 13px;background:color-mix(in srgb, var(--nv-good) 05%, transparent)")}>
               <Eyebrow tone="good">Broken down into {v.foodLogPending.count} lines</Eyebrow>
               <div style={css("margin-top:7px;display:flex;flex-direction:column;gap:3px")}>
@@ -867,7 +872,7 @@ function RecipesPage({ v }) {
               words, as many times as he likes, before anything is logged. Each
               turn is acted out: what left the plate is struck, what arrived is
               lit, and the calorie shift is a figure. */}
-          {v.foodRefine && (
+          {!v.foodRead && v.foodRefine && (
             <div style={css("margin-top:10px;border:1px solid color-mix(in srgb, var(--nv-cy) 26%, transparent);border-radius:12px;padding:11px 13px;background:color-mix(in srgb, var(--nv-cy) 04%, transparent)")}>
               {v.foodRefine.thread.length > 0 && (
                 <div style={css("display:flex;flex-direction:column;gap:9px;margin-bottom:10px")}>

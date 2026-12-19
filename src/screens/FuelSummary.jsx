@@ -20,6 +20,7 @@ import { useSearchMotion } from '../motion/useSearchMotion.js';
 import { SearchCount } from '../motion/SearchCount.jsx';
 import { AgainRail, RelogSheet, RelogReceipt, AmountTray } from './RelogSheet.jsx';
 import { actionWord } from '../recipeRecentView.js';
+import { FoodReadSlot } from '../FoodReadCard.jsx';
 
 // THE SUMMARY FUEL PAGE — mockup 59, variation A ("Fuel is the plate"), his
 // pick on 27 Sep 2026. Recipes.jsx returns this under the `summary` style;
@@ -156,6 +157,7 @@ function Composer({ c, likely, likelyReceipt, again }) {
   const [holding, setHolding] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const manualVisible = manualOpen || c.manual.hasData;
+  const [readHeld, setReadHeld] = useState(false); // the read card is still on screen while Add writes
   const sending = c.canSend && !dict.on;
   return (
     <>
@@ -240,10 +242,13 @@ function Composer({ c, likely, likelyReceipt, again }) {
       )}
 
       {/* the slower way in, typing the macros by hand, a quiet word under the rail */}
-      <div style={{ display: 'flex', margin: '2px 0 -12px -6px' }}>
-        <Act tone="quiet" onClick={() => setManualOpen((o) => !o)}>{manualVisible ? 'Hide the macros' : 'Type the macros'}</Act>
-      </div>
-      <InProgress c={c} manualVisible={manualVisible} />
+      {/* with a read on the page the same words sit under its card instead */}
+      {!c.read && !readHeld && (
+        <div style={{ display: 'flex', margin: '2px 0 -12px -6px' }}>
+          <Act tone="quiet" onClick={() => setManualOpen((o) => !o)}>{manualVisible ? 'Hide the macros' : 'Type the macros'}</Act>
+        </div>
+      )}
+      <InProgress c={c} manualVisible={manualVisible} onHold={setReadHeld} />
     </>
   );
 }
@@ -251,7 +256,7 @@ function Composer({ c, likely, likelyReceipt, again }) {
 // WHAT GROWS UNDER THE WELL, and only while a log is in progress: the
 // photos waiting to be read, Nova's question, the lines it found, "say
 // what's different", the macros by hand. Each is the view model's own.
-function InProgress({ c, manualVisible }) {
+function InProgress({ c, manualVisible, onHold }) {
   return (
     <>
       {c.photoCount > 0 && (
@@ -287,7 +292,11 @@ function InProgress({ c, manualVisible }) {
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Act tone="quiet" onClick={c.question.dismiss}>Keep it as it is</Act></div>
         </div>
       )}
-      {c.pending && (
+      {/* always mounted: it holds the card while Add's write is in flight */}
+      <FoodReadSlot read={c.read} pending={c.pending} refine={c.refine} saveToRecipe={c.saveToRecipe} error={c.error}
+        cardClass="nv-sum-card nv-fs-work" onHold={onHold}
+        renderQuiet={(toggle, open) => <div className="nv-fr-quiet"><Act tone="quiet" onClick={toggle}>{open ? 'Hide the macros' : 'Type the macros'}</Act></div>} />
+      {!c.read && c.pending && (
         <div className="nv-sum-card nv-fs-work nv-deck-rise">
           <span className="nv-fs-work-h" style={{ color: 'var(--nv-fs-k)' }}>Found {c.pending.count} lines</span>
           <div className="nv-fs-lines">
@@ -301,7 +310,7 @@ function InProgress({ c, manualVisible }) {
           <Meta as="div" tone="faint" style={{ marginTop: '6px' }}>They ride with the entry. Any one of them can go after it is logged.</Meta>
         </div>
       )}
-      {c.refine && (
+      {!c.read && c.refine && (
         <div className="nv-sum-card nv-fs-work nv-deck-rise">
           <span className="nv-fs-work-h">Say what’s different</span>
           {c.refine.thread.map((t) => (
@@ -324,7 +333,7 @@ function InProgress({ c, manualVisible }) {
           <Meta as="div" tone="faint" style={{ marginTop: '6px' }}>Correct it as often as you like. Nothing is logged until Add.</Meta>
         </div>
       )}
-      {manualVisible && (
+      {manualVisible && !c.read && (
         <div className="nv-sum-card nv-fs-work nv-deck-rise">
           <span className="nv-fs-work-h">The macros, by hand</span>
           <input className="nv-fs-field" style={{ marginTop: '8px' }} value={c.manual.name} onChange={c.manual.setName} placeholder="What did you eat?" aria-label="What you ate" />

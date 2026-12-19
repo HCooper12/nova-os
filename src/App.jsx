@@ -3511,7 +3511,7 @@ export default class App extends Component {
     const name = this.state.foodLogName.trim();
     const macros = { p: Number(this.state.foodLogP) || 0, c: Number(this.state.foodLogC) || 0, f: Number(this.state.foodLogF) || 0, kcal: Number(this.state.foodLogKcal) || kcalFromMacros(this.state.foodLogP, this.state.foodLogC, this.state.foodLogF) };
     const date = this.logDate();
-    if (!conn || !name) return;
+    if (!conn || !name) return Promise.resolve('skipped');
     const source = this.state.foodLogFillSource || 'manual';
     // the plate's lines, when a scan or a description produced them
     const items = this.state.foodLogItems || undefined;
@@ -3540,13 +3540,15 @@ export default class App extends Component {
     this.setState({ ...clearForm, foodLogBusy: true, foodLogError: null });
     // one key for the try AND any replay: a timed-out log that landed is not filed twice
     const idemKey = newIdempotencyKey('food');
-    withIdempotencyKey(idemKey, () => api.addFoodLogEntry(conn, { name, macros, source, date, items, ...extra })).then((day) => {
+    // resolves 'ok' | 'queued' | 'failed' so the read card can act out the real outcome
+    return withIdempotencyKey(idemKey, () => api.addFoodLogEntry(conn, { name, macros, source, date, items, ...extra })).then((day) => {
       this.noteLocalWrite('foodLog');
       this.applyFoodLogDay(day); // whole-day replace — the temp row is gone
       this.setState({ foodLogBusy: false });
       // a past day says where it landed, with its Undo; today the row itself is the receipt
       if (date) this.loggedReceipt(name, day, date);
       this.loadFoodHistory(); // the rail is always on screen, so it always re-reads
+      return 'ok';
     }).catch((e) => {
       // the optimistic row goes either way — it was never real
       if (previousDay) this.applyFoodLogDay(previousDay);
@@ -3557,10 +3559,11 @@ export default class App extends Component {
         // read — the form has already been cleared by this point.
         this.setState({ foodLogBusy: false });
         this.enqueueOutbox('food', name, { name, macros, source, date, items, ...extra }, idemKey);
-        return;
+        return 'queued';
       }
       // a real rejection: give him his numbers back so nothing typed is lost
       this.setState({ ...previousForm, foodLogBusy: false, foodLogError: e.message });
+      return 'failed';
     });
   }
   deleteFoodLogEntry(id) {

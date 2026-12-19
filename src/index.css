@@ -2092,10 +2092,12 @@ div.nv-reach-classic.nv-ss-reach { display: flex; margin-top: 6px; font-size: 13
    this page is waiting on his call. Carbs and fat carry no target, so
    they are plain ink and no ring. A ring with no target is dashed.
    ================================================================ */
-.nv-fs { --nv-fs-p: var(--nv-cy); --nv-fs-k: var(--nv-good); --nv-fs-rm: var(--nv-warn);
+.nv-fs, .nv-fr { --nv-fs-p: var(--nv-cy); --nv-fs-k: var(--nv-good); --nv-fs-rm: var(--nv-warn);
   /* mockup 101 (13 Oct): "held back" is amber, never red (red is Nova pushing
      back); fat is a fact with no target, so its own warm, unjudging hue */
   --nv-fs-hold: #ffad5c; --nv-fs-f: #ffc46b;
+  /* mockup 143 (frame 8): carbs a cool silver beside fat's warm */
+  --nv-fs-c: #c3cdf2;
   /* a swiped row's own ground while it travels (see .nv-fs-swipe) */
   --nv-fs-row: color-mix(in srgb, color-mix(in srgb, var(--nv-void) 85%, var(--nv-vi)) 90%, var(--nv-ink)); }
 .nv-fs-title { margin: 2px 4px 4px; font: 700 34px/1.1 var(--nv-font-ui); letter-spacing: -.025em; color: var(--nv-ink); }
@@ -2214,6 +2216,69 @@ div.nv-reach-classic.nv-ss-reach { display: flex; margin-top: 6px; font-size: 13
 .nv-fs-turn .gone { font: 400 13px var(--nv-font-ui); color: var(--nv-ink60); text-decoration: line-through; text-decoration-color: var(--nv-fs-rm); }
 .nv-fs-turn .came { font: 600 13px var(--nv-font-ui); color: var(--nv-fs-k); }
 .nv-fs-err { margin: 8px 6px 0; font: 400 13px/1.4 var(--nv-font-ui); color: var(--nv-fs-rm); }
+/* ---- THE READ AS ONE CARD (mockup 143, frame 8) -------------------------
+   FoodReadCard.jsx. Heading, name, four numbers, lines, Add with its calories,
+   two quiet doors under it. Add morphs to a circle with a ring while the real
+   write runs, snaps to a tick, then the card leaves (keynote-motion section 4). */
+.nv-fr-plain { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--nv-void) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nv-ink) 10%, transparent); }
+.nv-fr-h { display: flex; justify-content: space-between; gap: 10px; font: 600 12.5px var(--nv-font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--nv-ink60); }
+.nv-fr-h em { font-style: normal; letter-spacing: 0; text-transform: none; font: 500 13px var(--nv-font-ui); }
+.nv-fr-name { margin-top: 8px; font: 600 19px/1.25 var(--nv-font-ui); letter-spacing: -.012em; text-wrap: balance; color: var(--nv-ink); }
+.nv-fr-mac { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font: 500 14px var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-fr-mac b { font: 700 16px var(--nv-font-round); font-variant-numeric: tabular-nums; }
+.nv-fr-mac .n-p { color: var(--nv-fs-p); } .nv-fr-mac .n-kcal { color: var(--nv-fs-k); }
+.nv-fr-mac .n-c { color: var(--nv-fs-c); } .nv-fr-mac .n-f { color: var(--nv-fs-f); }
+.nv-fr-lines { margin-top: 10px; }
+.nv-fr-lines > div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--nv-ink) 9%, transparent); font: 400 14.5px var(--nv-font-ui); color: var(--nv-ink); }
+.nv-fr-lines > div > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-fr-lines > div > span:last-child { flex: none; color: var(--nv-ink50); font-size: 13px; }
+.nv-fr-lines > div.fresh > span:first-child { color: var(--nv-fs-k); font-weight: 600; }
+.nv-fr-addw { display: flex; justify-content: center; margin-top: 12px; }
+.nv-fr-add { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 50px; padding: 0; border: 0; border-radius: 25px;
+  background: var(--nv-good); color: var(--nv-void); font: 700 17px var(--nv-font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--nv-good) 60%, transparent);
+  transition: width var(--nv-spring-snappy-ms) var(--nv-spring-snappy), border-radius var(--nv-spring-snappy-ms) var(--nv-spring-snappy), transform var(--nv-spring-snappy-ms) var(--nv-spring-snappy), background .2s ease; }
+.nv-fr-add:active { transform: scale(.96); }
+.nv-fr-add .lab { display: inline-flex; align-items: baseline; gap: 8px; transition: opacity .12s ease; }
+.nv-fr-add .lab small { font: 600 15px var(--nv-font-round); opacity: .72; }
+.nv-fr-add .busylab, .nv-fr-add .failab, .nv-fr-add .ring, .nv-fr-add .tick { position: absolute; opacity: 0; pointer-events: none; }
+.nv-fr-add .busylab { display: none; }
+.nv-fr-add .ring, .nv-fr-add .tick { width: 50px; height: 50px; inset: 0; margin: auto; }
+.nv-fr-add .ring circle { fill: none; stroke: var(--nv-void); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 38 94; }
+.nv-fr-add .tick path { fill: none; stroke: var(--nv-void); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; }
+.nv-fr-add.busy, .nv-fr-add.done, .nv-fr-add.leave { width: 50px; border-radius: 50%; pointer-events: none; }
+.nv-fr-add.busy .lab, .nv-fr-add.done .lab, .nv-fr-add.leave .lab { opacity: 0; }
+.nv-fr-add.busy .ring { opacity: 1; animation: nvFrSpin .9s linear infinite; }
+.nv-fr-add.done .tick, .nv-fr-add.leave .tick { opacity: 1; }
+.nv-fr-add.done .tick path, .nv-fr-add.leave .tick path { animation: nvFrTick .25s var(--nv-ease) both; }
+.nv-fr-add.done::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--nv-good); animation: nvFrRipple .5s var(--nv-ease) both; pointer-events: none; }
+.nv-fr-add.fail { background: color-mix(in srgb, var(--nv-warn) 22%, transparent); color: var(--nv-warn); box-shadow: none; animation: nvFrShake .3s ease-in-out; pointer-events: none; padding: 0 16px; }
+.nv-fr-add.fail .lab { opacity: 0; }
+.nv-fr-add.fail .failab { position: static; opacity: 1; font: 600 15px var(--nv-font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.nv-fr.leaving { animation: nvFrLeave .3s var(--nv-ease-exit) both; pointer-events: none; }
+.nv-fr-under { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; padding: 0 4px; }
+.nv-fr-q { display: inline-flex; align-items: center; min-height: 44px; font: 600 15px var(--nv-font-ui); color: var(--nv-fs-p); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nv-fr-q.dim { color: var(--nv-ink60); font-weight: 500; }
+.nv-fr-panel { margin-top: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--nv-ink) 9%, transparent); }
+.nv-fr-note { font: 400 13px/1.4 var(--nv-font-ui); color: var(--nv-ink50); }
+.nv-fr-delta { font: 600 13px var(--nv-font-ui); color: var(--nv-fs-k); }
+.nv-fr-quiet { margin: 4px 4px 0; }
+@keyframes nvFrSpin { to { transform: rotate(360deg); } }
+@keyframes nvFrTick { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
+@keyframes nvFrRipple { from { transform: scale(1); opacity: .35; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes nvFrShake { 0%, 100% { transform: translateX(0); } 17% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 83% { transform: translateX(-6px); } }
+@keyframes nvFrLeave { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
+/* Reduce Motion: no morph, no ring, no ripple. The button stays a pill, says
+   "Adding..." while the write runs, and the tick simply appears. */
+@media (prefers-reduced-motion: reduce) {
+  .nv-fr-add, .nv-fr-add.busy, .nv-fr-add.done, .nv-fr-add.leave { transition: none; width: 100%; border-radius: 25px; }
+  .nv-fr-add.busy .busylab { display: inline; position: static; opacity: 1; }
+  .nv-fr-add.busy .ring, .nv-fr-add.done::after { display: none; animation: none; }
+  .nv-fr-add.done .tick path, .nv-fr-add.leave .tick path { animation: none; stroke-dashoffset: 0; }
+  .nv-fr-add.fail { animation: none; }
+  .nv-fr.leaving { animation: nvFadeOut .2s ease both; }
+}
 
 /* THE LOG — one grouped list; a row swipes right to log again and left to
    delete, which leaves the receipt below with its 30 seconds of Undo */

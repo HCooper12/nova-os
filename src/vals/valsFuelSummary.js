@@ -192,6 +192,7 @@ export function valsFuelSummary(app, ctx, v) {
       send: v.answerFoodScan, dismiss: v.dismissFoodScanQuestion,
     } : null,
     pending: v.foodLogPending,
+    read: v.foodRead || null,
     refine: v.foodRefine,
     manual: {
       hasData: manualHasData,
