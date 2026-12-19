@@ -7876,6 +7876,7 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
 .nv-fg-d small { font: 500 10.5px var(--nv-font-ui); color: var(--nv-ink50); }
 .nv-fg-d.t small { color: var(--nv-cy); font-weight: 700; }
 .nv-fg-railx { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font: 400 11.5px var(--nv-font-ui); color: var(--nv-ink50); }
+.nv-fg-fine, .nv-fg-ask, .nv-fg-railx { text-align: left; }
 .nv-fg-fine { margin: 12px 0 0; font: 400 13px/1.45 var(--nv-font-ui); color: var(--nv-ink60); text-wrap: pretty; }
 .nv-fg-ask { margin: 12px 0 0; font: 500 16px/1.4 var(--nv-font-ui); color: var(--nv-ink); }
 .nv-fg-pills { margin-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -7888,7 +7889,6 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
 .nv-fs-ring-c b.unk, .nv-fs-kv.unk, .nv-fs-mf b.unk { color: var(--nv-ink40); }
 .nv-fs-kbar.unk { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nv-ink) 20%, transparent);
   background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--nv-ink) 8%, transparent) 0 3px, transparent 3px 7px); }
-.nv-fs-kbar.unk::after { display: none; }
 .nv-fs-wdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 4px; }
 .nv-fs-wdays span { display: grid; justify-items: center; gap: 4px; font: 500 11px var(--nv-font-ui); color: var(--nv-ink50); }
 .nv-fs-wdays span i { width: 100%; height: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1.2px color-mix(in srgb, var(--nv-ink) 22%, transparent);
@@ -7907,5 +7907,12 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
 .nv-fs-mm .bar .floor { position: absolute; right: -2px; top: -3px; width: 2px; height: 11px; border-radius: 1px; background: var(--nv-ink60); }
 .nv-fs-mm.c .v, .nv-fs-mm.c .l em { color: var(--nv-fs-c); } .nv-fs-mm.c .bar i { background: var(--nv-fs-c); }
 .nv-fs-mm.f .v, .nv-fs-mm.f .l em { color: var(--nv-fs-f); } .nv-fs-mm.f .bar i { background: var(--nv-fs-f); }
-.nv-fs-back .nv-fs-receipt { margin-top: 0; }
+.nv-fs-backlog { margin-top: 10px; }
+.nv-fs-backlog .nv-fs-receipt { margin-top: 0; }
+/* mockup 143's receipt: flat, tinted with what it confirms, the line in full */
+.nv-fs-receipt.note { padding: 8px 6px 8px 12px; border-radius: 18px; text-align: left;
+  background: color-mix(in srgb, var(--nv-fs-k) 7%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--nv-fs-k) 28%, transparent);
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.nv-fs-receipt.note .nv-fs-rx > b { line-height: 1.3; }
+.nv-fs-receipt.note .nv-fs-rx > span { white-space: normal; line-height: 1.4; text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) { .nv-fs-mm .bar i { transition: none; } }

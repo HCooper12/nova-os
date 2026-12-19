@@ -314,7 +314,7 @@ function foodGapCard(app, ctx) {
   if (!g?.lastLog) return null;
   const br = st.fuelBreakReceipt;
   const receipt = g.onBreak && br && br.over === g.lastLog.date
-    ? { at: br.at, title: `On a break since ${shortDate(g.lastLog.date)}`, sub: 'Nothing will ask again until you log.', undo: () => app.undoFoodBreak(), icon: 'check', tone: 'fuel' }
+    ? { at: br.at, title: `On a break since ${shortDate(g.lastLog.date)}`, sub: 'Nothing will ask again until you log.', undo: () => app.undoFoodBreak(), icon: 'check', tone: 'fuel', note: true }
     : null;
   if (!(g.active && !g.onBreak) && !receipt) return null;
   const target = g.railTarget;

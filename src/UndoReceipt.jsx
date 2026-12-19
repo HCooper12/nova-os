@@ -23,7 +23,8 @@ export function Countdown({ at, icon, tone }) {
 
 export function UndoReceipt({ r, icon = r.icon || 'trash', tone = r.tone }) {
   return (
-    <div className="nv-fs-receipt" role="status">
+    // `note` is mockup 143's flat tinted receipt, its line wrapping in full
+    <div className={`nv-fs-receipt${r.note ? ' note' : ''}`} role="status">
       <Countdown at={r.at} icon={icon} tone={tone} />
       <span className="nv-fs-rx"><b>{r.title}</b><span>{r.sub}</span></span>
       <Interactive as="span" className="nv-fs-ta" onClick={r.undo} haptic="tick" aria-label={`Undo: ${r.title}`} focusStyle={NO_RING}>Undo</Interactive>

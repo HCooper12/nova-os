@@ -3146,6 +3146,10 @@ export default class App extends Component {
     this.setState({ rotationReceipt: rec });
     clearTimeout(this.rotationReceiptT);
     this.rotationReceiptT = setTimeout(() => this.setState((s) => (s.rotationReceipt === rec ? { rotationReceipt: null } : null)), 30000);
+    // the first log after a gap already has its receipt under the plate,
+    // with the Undo (mockup 143 frame 7): one log, one Undo, no island too
+    const back = this.state.foodBackReceipt;
+    if (r.kind === 'tick' && back?.first && Date.now() - back.at < 30000) return;
     const word = dayWord(r.date);
     const title = r.kind === 'tick' ? loggedLine(r.name, r.date) : `Took ${r.name} off ${word || 'today'}`;
     tickReceipt({ key: `rot:${r.slot}:${r.recipeId}:${r.date || ''}`, label: r.name, done: r.kind === 'tick', title,
@@ -11413,6 +11417,8 @@ export default class App extends Component {
     if (!g || !(g.active || g.onBreak) || !g.lastLog) return;
     const first = firstFoodToday(now);
     const rec = { since: g.sinceLong, at: Date.now(), first };
+    // one log, one Undo: the island's own "Logged …" for it steps aside
+    if (first?.kind === 'entry' && first.entry?.id) dismissIsland(`food-logged:${first.entry.id}`);
     this.setState({ foodBackReceipt: rec });
     clearTimeout(this.foodBackT);
     this.foodBackT = setTimeout(() => this.setState((s) => (s.foodBackReceipt === rec ? { foodBackReceipt: null } : null)), 30000);
@@ -11422,8 +11428,22 @@ export default class App extends Component {
     if (!r?.first) return;
     clearTimeout(this.foodBackT);
     this.setState({ foodBackReceipt: null });
-    if (r.first.kind === 'entry') this.removeFoodLogRow(r.first.entry);
-    else this.tickRotation(r.first.slot, r.first.recipeId, false);
+    haptic('tick');
+    // silent, as the house's other Undos are: the plate going back to its
+    // dashes is the answer, never a second receipt with an Undo of its own
+    const e = r.first.kind === 'entry' ? r.first.entry : null;
+    const plan = e ? removalFor(e) : { kind: 'untick', slot: r.first.slot, recipeId: r.first.recipeId };
+    const rot = this.state.rotationReceipt;
+    if (rot && rot.slot === plan.slot && rot.recipeId === plan.recipeId) { clearTimeout(this.rotationReceiptT); this.setState({ rotationReceipt: null }); }
+    if (plan.kind === 'untick' && plan.slot && plan.recipeId) { this.tickRotation(plan.slot, plan.recipeId, false, { receipt: false }); return; }
+    if (isQueuedId(e?.id)) { this.discardOutboxItem(queuedItemId(e.id)); return; }
+    const conn = getConnection();
+    if (!conn || !e?.id) return;
+    if (this.state.foodLoggedReceipt?.entry?.id === e.id) { clearTimeout(this.foodLoggedT); this.setState({ foodLoggedReceipt: null }); }
+    dismissIsland(`food-logged:${e.id}`);
+    api.deleteFoodLogEntry(conn, e.id, localDay())
+      .then((day) => { this.noteLocalWrite('foodLog'); this.applyFoodLogDayIfShown(day); this.loadFoodHistory(); })
+      .catch((err) => this.toastFail('Could not undo that: ' + plainCause(err)));
   }
   askAboutWeekCalories(w) {
     if (!w || w.budget == null) return;

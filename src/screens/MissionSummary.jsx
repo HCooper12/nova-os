@@ -447,8 +447,8 @@ function Highlight({ h, cls, style }) {
 // receipt; the card goes when its 30 seconds are up.
 function FoodGapCard({ g, cls, style }) {
   return (
-    <section className={`${cls || 'nv-sum-card nv-sum-rise'} nv-fg`} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow('var(--nv-sum-c1)', 'var(--nv-cy)') }} aria-label={`Food log: nothing logged since ${g.since}`}>
-      <CardHead icon="protein" label="Food log" tile={['var(--nv-sum-c1)', 'var(--nv-cy)']} meta={g.meta} />
+    <section className={`${cls || 'nv-sum-card nv-sum-rise'} nv-fg`} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow('var(--nv-cy)') }} aria-label={`Food log: nothing logged since ${g.since}`}>
+      <CardHead icon="protein" label="Food log" tile={['var(--nv-cy)', 'color-mix(in srgb, var(--nv-cy) 72%, #000 28%)']} meta={g.meta} />
       <p className="nv-fg-line">Nothing logged since <b>{g.since}</b>.</p>
       <div className="nv-fg-rail" role="img" aria-label={g.railLabel}>
         {g.target && <span className="nv-fg-tgt"><i>{g.target}</i></span>}

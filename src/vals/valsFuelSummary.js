@@ -88,7 +88,7 @@ export function valsFuelSummary(app, ctx, v) {
   // THE FIRST LOG BACK (frame 7): directly under the plate, with its Undo
   const fb = st.foodBackReceipt;
   const backReceipt = live && fb?.first ? {
-    key: `back-${fb.at}`, at: fb.at, tone: 'fuel', icon: 'check', title: fb.first.name,
+    key: `back-${fb.at}`, at: fb.at, tone: 'fuel', icon: 'check', note: true, title: fb.first.name,
     sub: `First log since ${fb.since}. The days between stay out of your averages.`,
     undo: () => app.undoFirstLogBack(),
   } : null;

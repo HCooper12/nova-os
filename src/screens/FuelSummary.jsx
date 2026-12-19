@@ -1089,7 +1089,11 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
   const [likelyAt, setLikelyAt] = useState(0);
   const likely = (F.likely || []).map((it) => ({ ...it, log: () => { setLikelyAt(Date.now()); it.log(); } }));
   const rr = F.rotation?.receipt || null;
-  const receiptUp = rr && likelyAt && rr.at >= likelyAt - 50 ? rr : null;
+  // the first log after a gap has its receipt under the plate (mockup 143
+  // frame 7); a rail's own receipt for that same log steps aside: one Undo
+  const back = F.backReceipt;
+  const sameLog = (at) => !!(back && at && Math.abs(at - back.at) < 5000);
+  const receiptUp = rr && likelyAt && rr.at >= likelyAt - 50 && !sameLog(rr.at) ? rr : null;
   // LOG AGAIN's rail (mockup 110): a tap logs at the amount he had last and
   // leaves its receipt under the rail, the amount still changeable
   const R = F.relog;
@@ -1100,11 +1104,11 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
     const t = setTimeout(() => setRailRc((x) => (x === railRc ? null : x)), 30000);
     return () => clearTimeout(t);
   }, [railRc]);
-  const toRc = (food, amount, res) => (res?.entry ? setRailRc({ key: `${food.key}-${Date.now()}`, food, amount, entries: [res.entry], date: res.date, day: res.day, title: food.base, dayWord: R?.logsTo }) : null);
+  const toRc = (food, amount, res) => (res?.entry ? setRailRc({ key: `${food.key}-${Date.now()}`, at: Date.now(), food, amount, entries: [res.entry], date: res.date, day: res.day, title: food.base, dayWord: R?.logsTo }) : null);
   const railR = R ? { ...R, rail: R.rail.map((it) => ({ ...it, tap: () => R.log(it.food, it.amount).then((res) => toRc(it.food, it.amount, res)).catch(() => {}) })) } : null;
   const again = railR?.rail.length ? (
     <AgainRail r={railR} onAll={sheets.openRelog} onHold={(it) => setRailTray({ food: it.food, amt: it.amount, mode: 'log' })}
-      receipt={railRc ? (
+      receipt={railRc && !sameLog(railRc.at) ? (
         <RelogReceipt key={railRc.key} rc={railRc} targetKcal={R.targetKcal}
           onAmount={() => setRailTray({ food: railRc.food, amt: railRc.amount, mode: 'change' })}
           onUndo={() => { R.undo(railRc.entries, railRc.date); setRailRc(null); }} />
@@ -1116,7 +1120,7 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
 
       {live && <Plate p={F.plate} onOpen={sheets.openWeek} openRef={sheets.plateRef} />}
       {/* the first log after a gap, directly under the plate (mockup 143 frame 7) */}
-      {F.backReceipt && <div className="nv-fs-back"><Receipt key={F.backReceipt.key} r={F.backReceipt} /></div>}
+      {F.backReceipt && <div className="nv-fs-backlog"><Receipt key={F.backReceipt.key} r={F.backReceipt} /></div>}
       {F.state === 'loading' && (
         <div className="nv-sum-card" style={{ padding: '6px 0' }} aria-label="Loading today's plate">
           {[0, 1, 2].map((i) => <div key={i} className="nv-fs-sk" aria-hidden="true"><span><i /><i /></span><b /></div>)}
@@ -1162,7 +1166,7 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
               </div>
               {F.rotation.shop?.receipt && <ShopWeekReceipt rc={F.rotation.shop.receipt} />}
               <SlotRail rot={F.rotation} onOpen={sheets.openKitchen} onAdd={sheets.openAdd} i={i} />
-              {rr && !receiptUp && <Receipt key={rr.key} tone="fuel" icon="check" r={rr} />}
+              {rr && !receiptUp && !sameLog(rr.at) && <Receipt key={rr.key} tone="fuel" icon="check" r={rr} />}
             </section>
           );
         }
