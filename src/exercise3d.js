@@ -23,6 +23,22 @@
 
 export const JOINTS = ['spine', 'chest', 'neck', 'shoulder', 'elbow', 'hip', 'knee', 'ankle'];
 
+// THE REAR-DELT SWEEP, shared by the two- and one-arm reverse fly. Solved on
+// the rig, 19 Dec 2026: the grip held at shoulder height (within 1 cm) on
+// an arc of the arm's length about the shoulder, at 0, 30, 60 and 90
+// degrees of horizontal abduction, the elbow soft at 12 and the knuckles
+// within 20 degrees of vertical for the vertical handle. The roll climbs at
+// the end because this rig's flexion-then-abduction turns the arm about
+// itself on the way to a T, and without it the handle lay flat at the finish.
+const REAR_DELT_START = { shoulder: 100.5, shoulderAbduct: -0.5, shoulderRoll: -3, elbow: 12 };
+const REAR_DELT_VIA = [
+  { u: 1 / 3, shoulder: 84, shoulderAbduct: 36.5, shoulderRoll: -2, elbow: 12 },
+  { u: 2 / 3, shoulder: 57.5, shoulderAbduct: 71, shoulderRoll: 12, elbow: 12 },
+];
+const REAR_DELT_END = { shoulder: -21.5, shoulderAbduct: 80.5, shoulderRoll: 77, elbow: 12 };
+// the braced arm of the single-arm one: the right, held where the rep starts
+const REAR_DELT_BRACE = { shoulder_R: 100.5, shoulderAbduct_R: -0.5, shoulderRoll_R: -3, elbow_R: 12 };
+
 // Every pattern: the pose at the START of the rep and at the END (the working
 // position). The renderer eases between them, so one entry is a whole rep.
 export const PATTERNS = {
@@ -287,6 +303,82 @@ export const PATTERNS = {
     start: { hip: 0, knee: 15, shoulder: 170, elbow: 5, spine: 0 },
     end: { hip: -95, knee: 90, shoulder: 170, elbow: 5, spine: 15 },
   },
+  // FOUR OF HIS LIFTS stood still until 19 Dec 2026: no rule matched them,
+  // and a lift with no pattern is drawn as a hold. Every angle below was
+  // SOLVED on the rig rather than guessed (the elbow and the grip placed
+  // against targets measured from his own head and shoulders), because on
+  // this rig `shoulder: 90` does not put an arm level: the scapula's share
+  // of the elevation leaves it 17 degrees low (measured 19 Dec).
+  //
+  // Seated hip adduction. Hips and knees at about ninety, the pads on the
+  // inside of the knees; only the thighs move, from wide to together, about
+  // a vertical axis through each hip, which is where the machine's arms
+  // pivot. The hands hold the handles beside the seat. It starts open, so
+  // the squeeze comes first. It closes to where the two knee pads meet
+  // (1 cm apart, measured), not to thighs touching: on the machine the pads
+  // are between the knees, so the knees stop about a pad's width apart.
+  'hip-adduction': {
+    label: 'Hip adduction: the thighs squeeze together from wide',
+    stance: 'seated',
+    equipment: 'machine-adductor',
+    seated: true,
+    cue: 'Sit tall against the pad; squeeze the knees together, then let them back out under control.',
+    // the hands hold the side handles: closed, thumbs up
+    gripStyle: 'full', grip: 0.9, forearmTwist: -14,
+    start: { hip: -88, knee: 90, ankle: 0, hipAbduct: 34, shoulder: 4, shoulderAbduct: 22, elbow: 20 },
+    end: { hip: -88, knee: 90, ankle: 0, hipAbduct: 3, shoulder: 4, shoulderAbduct: 22, elbow: 20 },
+  },
+  // Standing, a rope at face height in front of him. The elbows lead, back
+  // and out, and stay level with his shoulders the whole way (3 to 7 cm
+  // under the joint, measured), with the forearms pointing in at the rope.
+  // The path has two waypoints because eased straight from start to finish
+  // the elbows dropped toward his ribs, which is a row.
+  // It finishes with the elbows straight out to his sides and the hands at
+  // eye height, just in front of his face and outside it. On this rig the
+  // forearm and grip are 39 cm, so with the elbows at shoulder height a
+  // ninety-degree bend stands the hands level with the crown of his head (it
+  // did, and from the side it read as a pull-apart over the head). Bringing
+  // the hands down beside the face takes the deeper bend used here.
+  'face-pull': {
+    label: 'Face pull: the elbows drive back high and wide, the rope comes to the face',
+    equipment: 'cable-face-rope',
+    cue: 'Pull the rope to your face, elbows high and wide; finish with the hands beside your head.',
+    start: { shoulder: 104, shoulderAbduct: -6, shoulderRoll: 0, elbow: 8 },
+    via: [
+      { u: 0.33, shoulder: 87.5, shoulderAbduct: 32.5, shoulderRoll: -60.5, elbow: 56 },
+      { u: 0.66, shoulder: 69, shoulderAbduct: 68, shoulderRoll: -66.5, elbow: 107 },
+    ],
+    end: { shoulder: -21, shoulderAbduct: 85, shoulderRoll: -8, elbow: 140 },
+  },
+  // Seated FACING the machine, chest on the pad: the arms sweep back from in
+  // front to a T, level with the shoulders the whole way. A fly run
+  // backwards, so it must never borrow the fly (see RULES). Vertical
+  // handles: the palms face each other at the start and forward at the T,
+  // and the elbows stay soft and fixed.
+  'reverse-fly': {
+    label: 'Reverse fly: the arms sweep back level to a T',
+    stance: 'seated',
+    equipment: 'machine-pecdeck',
+    seated: true,
+    cue: 'Chest on the pad, elbows soft; sweep back at shoulder height until the arms are in line with the shoulders.',
+    gripStyle: 'full', grip: 0.95, forearmTwist: -14,
+    start: { ...REAR_DELT_START, hip: -88, knee: 88, ankle: 0 },
+    via: REAR_DELT_VIA,
+    end: { ...REAR_DELT_END, hip: -88, knee: 88, ankle: 0 },
+  },
+  // The same, ONE arm: the left sweeps (the side the camera sees) while the
+  // right holds its own handle where the rep starts, which is how he braces.
+  'reverse-fly-single': {
+    label: 'Single-arm reverse fly: one arm sweeps back, the other holds its handle',
+    stance: 'seated',
+    equipment: 'machine-pecdeck',
+    seated: true,
+    cue: 'Chest on the pad, the free hand holding the other handle; sweep one arm back level to the shoulder.',
+    gripStyle: 'full', grip: 0.95, forearmTwist: -14,
+    start: { ...REAR_DELT_START, ...REAR_DELT_BRACE, hip: -88, knee: 88, ankle: 0 },
+    via: REAR_DELT_VIA,
+    end: { ...REAR_DELT_END, ...REAR_DELT_BRACE, hip: -88, knee: 88, ankle: 0 },
+  },
 };
 
 // Which pattern a lift uses. FIRST match wins, so the specific rules come
@@ -305,15 +397,26 @@ const RULES = [
   [/\bdeadlift\b/i, 'deadlift'],
   [/\bleg curls?\b|\bhamstring curls?\b/i, 'leg-curl'],
   [/\bleg extension\b/i, 'leg-extension'],
+  // the adductor, not the abductor: they are opposite lifts
+  [/\badductor\b/i, 'hip-adduction'],
   [/\bcalf\b|\bcalve\b/i, 'calf-raise'],
   [/\bpull[- ]?up\b|\bchin[- ]?up\b/i, 'pull-up'],
   [/\bknee raise\b|\bleg raise\b|\bhanging\b/i, 'hanging-knee-raise'],
+  [/\bface ?pulls?\b/i, 'face-pull'],
   [/\bpulldown\b|\bpull[- ]?down\b/i, 'pulldown'],
   [/\bbent[- ]?over row\b|\bbarbell row\b|\bpendlay\b/i, 'row-bent'],
   [/\brow\b/i, 'row'],
   [/\bincline\b[^\n]*\b(press|bench)\b|\bbench\b[^\n]*\bincline\b/i, 'press-incline'],
   [/\b(bench|chest) press\b|\bfloor press\b|\bpush[- ]?up\b|\bdip\b/i, 'press-horizontal'],
   [/\boverhead press\b|\bshoulder press\b|\bmilitary\b|\bpush press\b|\barnold\b/i, 'press-overhead'],
+  // A REVERSE pec deck is the opposite motion of a fly, so it is caught
+  // first: the arms open from in front to a T instead of closing.
+  [/^(?=.*\breverse\b)(?=.*\b(single|one)[- ]?arm\b)(?=.*\bpec ?deck?\b)/i, 'reverse-fly-single'],
+  [/^(?=.*\breverse\b)(?=.*\bpec ?deck?\b)/i, 'reverse-fly'],
+  // A plain "Pec Deck Machine" (his library) is NOT widened into `fly`: that
+  // pattern lies him on a bench with dumbbells, a wrong machine, and a lift
+  // stands still rather than borrow a wrong shape (c0e893c1). Moving it onto
+  // the pec deck is his call (19 Dec 2026).
   [/\bfly\b|\bflye\b|\bpec dec\b|\bcross[- ]?over\b/i, 'fly'],
   // the PJR first: it is a pullover by name and a triceps lift by motion
   [/\bpjr\b/i, 'pullover-triceps'],
@@ -352,6 +455,10 @@ export function equipmentFor(name = '', pattern = null) {
   if (/\bez[- ]?bar\b|\bpreacher\b/.test(n)) return 'barbell-ez';
   if (/\btrap[- ]?bar\b|\bhex[- ]?bar\b/.test(n)) return 'trap-bar';
   if (/\bsmith\b/.test(n)) return 'smith-bar';
+  // a face pull is a ROPE at face height in FRONT of him, whatever the name
+  // says: the high pulley stands behind him, and a "Cable Face Pull" drawn
+  // from it was a pulldown with a straight bar (19 Dec 2026)
+  if (/\bface ?pulls?\b/.test(n)) return 'cable-face-rope';
   if (/\brope\b/.test(n)) return 'cable-rope';
   // a Carter extension is a cable lift by definition (exerciseAtlas), from
   // high behind him like any overhead cable extension, whether or not the
@@ -360,7 +467,7 @@ export function equipmentFor(name = '', pattern = null) {
   if (/\bcable\b/.test(n)) {
     // where the cable LEAVES the machine is the whole shape of the exercise:
     // a pushdown comes from above, a curl and a kickback from the floor
-    if (/pull ?down|pushdown|push ?down|overhead|face ?pull|crossover/.test(n)) return 'cable-high';
+    if (/pull ?down|pushdown|push ?down|overhead|crossover/.test(n)) return 'cable-high';
     if (/curl|kick ?back|lateral|side|shrug|row|pull ?through|abduction/.test(n)) return 'cable-low';
     return 'cable-mid';
   }
@@ -424,7 +531,7 @@ export function gripFor(pattern, equipment = '') {
 function lerpPose(a, b, t) {
   const out = {};
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (k === 'at') continue;
+    if (k === 'at' || k === 'u') continue;
     const x = a[k] ?? 0; const y = b[k] ?? 0;
     if (typeof x === 'number' && typeof y === 'number') out[k] = x + (y - x) * t;
   }
@@ -457,7 +564,30 @@ const DRIVE_FIRST = new Set([
   'pull-up', 'row', 'row-bent', 'curl', 'pushdown', 'overhead-extension', 'fly',
   'raise-lateral', 'raise-front', 'shrug', 'leg-curl', 'leg-extension',
   'hip-thrust', 'calf-raise', 'crunch', 'hanging-knee-raise',
+  // each starts stretched, at the machine's rest or arms out to the rope
+  'hip-adduction', 'face-pull', 'reverse-fly', 'reverse-fly-single',
 ]);
+
+/* A ROUTE, for the lifts whose start and end do not say how to get between.
+ *
+ * Eased in a straight line from arms-forward to a T, a reverse fly's hands
+ * dipped a hand's width below the shoulder at mid-sweep (the angles of this
+ * rig do not add up to a level arc), and a face pull's elbows sank to his
+ * ribs. `via` names poses part-way along the range, each at the progress
+ * `u` it belongs to; the rep keeps its timing and only the route bends. A
+ * channel a waypoint leaves out is read off the straight line, so a
+ * waypoint names only what it changes.
+ */
+function poseOnPath(p, u) {
+  if (!p.via || !p.via.length) return lerpPose(p.start, p.end, u);
+  const pts = [{ u: 0, ...p.start }];
+  for (const v of p.via) pts.push({ ...lerpPose(p.start, p.end, v.u), ...v });
+  pts.push({ u: 1, ...p.end });
+  let i = 0;
+  while (i < pts.length - 2 && pts[i + 1].u <= u) i += 1;
+  const a = pts[i]; const b = pts[i + 1];
+  return lerpPose(a, b, Math.max(0, Math.min(1, (u - a.u) / Math.max(1e-6, b.u - a.u))));
+}
 
 export function keyframes(pattern) {
   const p = PATTERNS[pattern];
@@ -465,7 +595,7 @@ export function keyframes(pattern) {
   if (p.keys && p.keys.length >= 2) return p.keys;
   const shape = p.shape
     || (DRIVE_FIRST.has(pattern) ? REP_CONCENTRIC_FIRST : REP_ECCENTRIC_FIRST);
-  return shape.map(([at, u]) => ({ at, ...lerpPose(p.start, p.end, u) }));
+  return shape.map(([at, u]) => ({ at, u, ...poseOnPath(p, u) }));
 }
 
 export function poseAt(pattern, phase) {
@@ -479,7 +609,12 @@ export function poseAt(pattern, phase) {
   const u = Math.max(0, Math.min(1, (t - (a.at ?? 0)) / span));
   // eased within each leg, so the turnarounds are smooth and the middle of a
   // leg moves at speed — a rep is not one long ease
-  return lerpPose(a, b, u * u * (3 - 2 * u));
+  const e = u * u * (3 - 2 * u);
+  // a lift with a route follows it between keys too; a straight line
+  // between two keys would cut the corner the route was written to make
+  const p = PATTERNS[pattern];
+  if (p.via && a.u != null && b.u != null) return poseOnPath(p, a.u + (b.u - a.u) * e);
+  return lerpPose(a, b, e);
 }
 
 /* A SET IS NOT ONE REP REPEATED.

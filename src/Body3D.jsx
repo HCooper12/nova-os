@@ -130,6 +130,31 @@ const RIG = {
   },
   'machine-legcurl': () => ({ obj: GYM.legCurl(), prop: true }),
   'machine-legext': () => ({ obj: GYM.legExtension(), prop: true }),
+  // The three machines whose moving parts ride the body: each turns its arms
+  // to the limb every frame (`update`, below), from pivots where the real
+  // machine has them.
+  'machine-adductor': () => {
+    const m = GYM.adductorMachine();
+    return { obj: m, prop: true, update: ({ bones, gripPoint, root }) => m.userData.follow(bones, gripPoint, root) };
+  },
+  'machine-pecdeck': () => {
+    const m = GYM.pecDeck();
+    return { obj: m, prop: true, update: ({ bones, gripPoint }) => m.userData.follow(bones, gripPoint) };
+  },
+  // a face pull's rope, on a pulley at face height IN FRONT of him (the
+  // stations above all stand behind); the cable ends on the rope's clip
+  'cable-face-rope': () => {
+    const st = GYM.cableStation(1.66);
+    st.position.set(0, 0, 1.55);
+    st.rotation.y = Math.PI;
+    st.updateMatrixWorld(true);
+    const rope = GYM.faceRope();
+    const from = st.localToWorld(st.userData.anchor.clone());
+    return {
+      obj: st, prop: true, extraProp: rope, cableFrom: from, wheel: st.userData.wheel,
+      update: ({ gripPoint }) => rope.userData.aim(from, gripPoint('L'), gripPoint('R')),
+    };
+  },
   'machine-legpress': () => {
     const m = GYM.legPress();
     // the machine is placed against the BODY, not the other way round: the
@@ -211,59 +236,73 @@ function applyPose(bones, rest, frames, pose, restAbduct = { L: 0, R: 0 }) {
 
   for (const side of ['L', 'R']) {
     const s = side === 'L' ? 1 : -1;
+    // THIS side's channels: a single-arm lift poses each arm on its own
+    // (`elbow_R` overrides `elbow` on the right only; see rig3d sidePose)
+    const sp = JOINT.sidePose(pose, side);
     // the scapula takes its share of the elevation; the humerus takes the rest
-    const { scap, keep } = JOINT.scapularShare(pose);
+    const { scap, keep } = JOINT.scapularShare(sp);
     // sign MEASURED, not assumed: as the arm went up the shoulder joint fell
     // ten centimetres, so the scapula's share was being subtracted from the
     // elevation instead of added to it, and an overhead press topped out at
     // ear height. See the note above hinge() about clamping the anatomy first.
     JOINT.hinge(bones[`clavicle${side}`], rest[`clavicle${side}`], F(`clavicle${side}`),
       'anterior', s * scap, null);
-    const abd = ((pose.shoulderAbduct != null ? pose.shoulderAbduct : 0) * keep) - restAbduct[side];
+    const abd = ((sp.shoulderAbduct != null ? sp.shoulderAbduct : 0) * keep) - restAbduct[side];
 
     // SHOULDER — a ball joint, composed the way a clinician measures it:
     // flexion, then abduction, then rotation about the arm itself.
     const spec = [
-      ['lateral', -JOINT.clampTo((pose.shoulder || 0) * keep, JOINT.ROM.shoulder), null],
+      ['lateral', -JOINT.clampTo((sp.shoulder || 0) * keep, JOINT.ROM.shoulder), null],
       ['anterior', s * abd, null],
-      ['long', s * JOINT.clampTo(pose.shoulderRotate || 0, JOINT.ROM.shoulderRotate), null],
+      ['long', s * JOINT.clampTo(sp.shoulderRotate || 0, JOINT.ROM.shoulderRotate), null],
     ];
     JOINT.ball(bones[`upperarm${side}`], rest[`upperarm${side}`], F(`upperarm${side}`), spec);
     // the deltoid helper takes half the rotation — the cap follows the arm,
     // the chest and trap stay where they belong
     JOINT.ball(bones[`deltoid${side}`], rest[`deltoid${side}`], F(`deltoid${side}`),
       spec.map(([ax, d, r]) => [ax, d * 0.5, r]));
+    // ...and the humerus turned about its OWN length, which none of the three
+    // above is (see ROM.shoulderRoll). The rear-delt sweep needs it to keep a
+    // vertical handle vertical as the arm goes back to a T, and the face pull
+    // to keep the forearms pointing in at the rope as the elbows flare. Sign
+    // MEASURED: +60 on the bone turned a T-pose forearm DOWN, so external is
+    // the negative turn.
+    if (sp.shoulderRoll) {
+      const roll = JOINT.clampTo(sp.shoulderRoll, JOINT.ROM.shoulderRoll);
+      JOINT.roll(bones[`upperarm${side}`], -s * roll, null);
+      JOINT.roll(bones[`deltoid${side}`], -s * roll * 0.5, null);
+    }
 
     // ELBOW — a hinge on the humerus, and the reason rig3d.js exists
-    j(`forearm${side}`, 'lateral', pose.elbow || 0, JOINT.ROM.elbow);
+    j(`forearm${side}`, 'lateral', sp.elbow || 0, JOINT.ROM.elbow);
     // pronation is progressive along a real forearm; all of it at the elbow
     // corkscrews the mesh, so it is split with the wrist
-    JOINT.roll(bones[`forearm${side}`], s * (pose.forearmTwist || 0) * 0.45, JOINT.ROM.forearmTwist);
-    j(`hand${side}`, 'lateral', pose.wrist || 0, JOINT.ROM.wrist);
-    JOINT.roll(bones[`hand${side}`], s * (pose.forearmTwist || 0) * 0.55, JOINT.ROM.forearmTwist);
-    JOINT.closeHand(bones, rest, frames, side, pose.grip, pose.gripStyle, pose.gripSpread);
+    JOINT.roll(bones[`forearm${side}`], s * (sp.forearmTwist || 0) * 0.45, JOINT.ROM.forearmTwist);
+    j(`hand${side}`, 'lateral', sp.wrist || 0, JOINT.ROM.wrist);
+    JOINT.roll(bones[`hand${side}`], s * (sp.forearmTwist || 0) * 0.55, JOINT.ROM.forearmTwist);
+    JOINT.closeHand(bones, rest, frames, side, sp.grip, sp.gripStyle, sp.gripSpread);
 
     // HIP — a ball joint like the shoulder. The data writes flexion NEGATIVE
     // here, so the range is read against its opposite.
-    const back = side === 'R' && pose.hipBack != null;
-    const hipFlex = -(back ? (pose.hipBack || 0) : (pose.hip || 0));
+    const back = side === 'R' && sp.hipBack != null;
+    const hipFlex = -(back ? (sp.hipBack || 0) : (sp.hip || 0));
     JOINT.ball(bones[`thigh${side}`], rest[`thigh${side}`], F(`thigh${side}`), [
       ['lateral', -JOINT.clampTo(hipFlex, JOINT.ROM.hip), null],
-      ['anterior', s * JOINT.clampTo(pose.hipAbduct || 0, JOINT.ROM.hipAbduct), null],
-      ['long', s * JOINT.clampTo(pose.hipRotate || 0, JOINT.ROM.hipRotate), null],
+      ['anterior', s * JOINT.clampTo(sp.hipAbduct || 0, JOINT.ROM.hipAbduct), null],
+      ['long', s * JOINT.clampTo(sp.hipRotate || 0, JOINT.ROM.hipRotate), null],
     ]);
     // KNEE and ANKLE — hinges on the bone above, so they bend in the leg's
     // own plane however the leg is turned
-    j(`shin${side}`, 'lateral', back ? (pose.kneeBack || 0) : (pose.knee || 0), JOINT.ROM.knee, 1);
+    j(`shin${side}`, 'lateral', back ? (sp.kneeBack || 0) : (sp.knee || 0), JOINT.ROM.knee, 1);
     // Sign MEASURED, not assumed: with +1 a plantarflexed foot turned toes-UP,
     // and a calf raise sank him two centimetres instead of lifting him.
-    j(`foot${side}`, 'lateral', pose.ankle || 0, JOINT.ROM.ankle, -1);
+    j(`foot${side}`, 'lateral', sp.ankle || 0, JOINT.ROM.ankle, -1);
 
     // the shrug is a translation, not a rotation — and absent means back to
     // rest, not "leave it"
     const c = bones[`clavicle${side}`];
     if (c && rest[`clavicle${side}_pos`]) {
-      c.position.y = rest[`clavicle${side}_pos`].y + 0.035 * (pose.shoulderShrug || 0);
+      c.position.y = rest[`clavicle${side}_pos`].y + 0.035 * (sp.shoulderShrug || 0);
       c.updateMatrixWorld(true);
     }
   }
@@ -1322,7 +1361,7 @@ export default function Body3D({ muscles, pattern, name = '', height = 260,
             else if (pad) rest_on(root, bones, pad);
             else if (spec.hangAt) hangFrom(root, bones, spec.hangAt, gripPoint);
             JOINT.levelGaze(bones, frames);
-            for (const side of ['L', 'R']) JOINT.plumbUpperArm(bones, frames, side, po);
+            for (const side of ['L', 'R']) JOINT.plumbUpperArm(bones, frames, side, JOINT.sidePose(po, side));
           }
           box.union(new THREE.Box3().setFromObject(root));
           // ...and what the hands are holding. Framed on the body alone, an
@@ -1448,7 +1487,7 @@ export default function Body3D({ muscles, pattern, name = '', height = 260,
           else if (spec.hangAt) hangFrom(root, bones, spec.hangAt, gripPoint);
           // last, because they answer to where the trunk ACTUALLY ended up
           JOINT.levelGaze(bones, frames);
-          for (const side of ['L', 'R']) JOINT.plumbUpperArm(bones, frames, side, pose);
+          for (const side of ['L', 'R']) JOINT.plumbUpperArm(bones, frames, side, JOINT.sidePose(pose, side));
         }
 
         // put whatever is held where the hands are
@@ -1517,11 +1556,16 @@ export default function Body3D({ muscles, pattern, name = '', height = 260,
             }
           }
         }
+        // a machine whose parts ride the body moves them now that the hands
+        // are placed: an adductor's knee pads, a rear-delt machine's arms, a
+        // face-pull rope spread between the fists (which says where its
+        // cable ends)
+        const cableEnd = spec.update ? spec.update({ bones, gripPoint, root }) : null;
         // the cable follows the hands, and the pulley turns with it
         if (cableMesh && spec.cableFrom) {
           const l = bones.handL; const r = bones.handR;
           if (l && r) {
-            const to = l.getWorldPosition(new THREE.Vector3())
+            const to = cableEnd || l.getWorldPosition(new THREE.Vector3())
               .add(r.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
             GYM.aimCable(cableMesh, spec.cableFrom, to);
             if (spec.wheel) spec.wheel.rotation.x = -to.y * 6;

@@ -589,6 +589,311 @@ export function legPress() {
   return g;
 }
 
+/* SEATED MACHINES WHOSE MOVING PARTS RIDE THE BODY.
+ *
+ * A pad or a handle that stayed where it was built while the knees or the
+ * hands moved away from it would be furniture beside a man waving his
+ * limbs. So each of these publishes `follow(bones, grip, body)`, called
+ * every frame once the figure is posed: the moving arm turns about its pivot
+ * to wherever the limb actually is (the adductor also reads the skin, to
+ * rest its pads on it). The pivots are where the real machines put
+ * them, which is why turning to the limb is honest: an adductor's leg arms
+ * swing about a vertical axis under each hip, and a rear-delt machine's
+ * handles hang from pivots above the shoulders.
+ */
+const _v = new THREE.Vector3();
+
+function boneAt(bones, name) {
+  const b = bones[name];
+  return b ? b.getWorldPosition(new THREE.Vector3()) : null;
+}
+
+/* WHERE A SEATED BODY'S PELVIS GOES, against a cushion's top. With the hips
+ * flexed to ninety this model's glutes hang 19 cm under the hip joint, so
+ * the shared seated depth (9.5 cm) sank them 7 cm into an 8 cm cushion,
+ * which is through it (measured 19 Dec; the leg extension does the same).
+ * Published this far above the cushion they sink about 2.5 cm, which is
+ * what a loaded seat looks like. */
+const SEAT_GIVE = 0.07;
+
+/* The adductor (inner-thigh) machine. Seat 620 mm up so his feet rest on
+ * the pegs, an upright back pad, the stack behind him, a handle at each
+ * side of the seat, and a swinging arm per leg carrying the pad that presses
+ * on the INSIDE of the knee and a peg under the foot. */
+export function adductorMachine() {
+  const g = new THREE.Group();
+  const TOP = 0.62;
+  const seat = box(0.40, 0.10, 0.44, pad(), 0, TOP - 0.05, 0.15);
+  seat.name = 'seat';
+  g.add(seat);
+  g.userData.pad = { p: new THREE.Vector3(0, TOP + SEAT_GIVE, 0.15), n: new THREE.Vector3(0, 1, 0) };
+  g.add(box(0.34, 0.05, 0.40, powder(), 0, TOP - 0.125, 0.15));
+  // the back pad, upright, its face where his back is (measured: -0.01)
+  const back = box(0.38, 0.60, 0.08, pad(), 0, TOP + 0.36, -0.054);
+  back.name = 'backpad';
+  g.add(back);
+  g.add(box(0.06, 0.70, 0.05, powder(), 0, TOP + 0.10, -0.13));
+  // the column under the seat and the base it stands on
+  g.add(box(0.08, TOP - 0.13, 0.08, powder(), 0, (TOP - 0.13) / 2, 0.06));
+  g.add(box(0.50, 0.05, 0.80, powder(), 0, 0.026, -0.05));
+  // the stack it drives, behind the back pad
+  const st = cableStation(1.24, { stackHeight: 0.62, selected: 4 });
+  st.position.set(0, 0, -0.52);
+  st.scale.set(0.9, 0.72, 0.9);
+  g.add(st);
+
+  // a leg arm: built along its own +Z (the thigh's direction), turned about
+  // the vertical through the hip every frame
+  const PAD = { t: 0.045, h: 0.15, l: 0.15, y: 0.01, z: -0.02 };
+  const legArm = (side) => {
+    const s = side === 'L' ? 1 : -1;
+    const arm = new THREE.Group();
+    const beam = box(0.05, 0.05, 1, powder()); // length set by follow()
+    const post = box(0.04, 1, 0.04, powder());
+    const kneePad = box(PAD.t, PAD.h, PAD.l, pad(0x2e3550));
+    kneePad.name = `kneepad${side}`;
+    const peg = box(0.12, 0.025, 0.16, rubber());
+    peg.name = `footpeg${side}`;
+    const pegPost = box(0.035, 1, 0.035, powder());
+    arm.add(beam, post, kneePad, peg, pegPost);
+    // `inner` is how far in from the line through his joints the inner knee
+    // reaches, and `taper` how fast it widens toward the hip (both read off
+    // the skin each frame; see innerKnee)
+    arm.userData.place = (knee, ankle, sole, inner, taper) => {
+      const yaw = Math.atan(taper);
+      const inX = -s * (inner + PAD.t / 2 / Math.cos(yaw));
+      kneePad.position.set(inX, knee.y + PAD.y, knee.z + PAD.z);
+      kneePad.rotation.set(0, s * yaw, 0);
+      post.scale.y = Math.max(0.05, knee.y - 0.12);
+      post.position.set(inX, (knee.y - 0.12) / 2 + 0.10, knee.z + PAD.z);
+      beam.scale.z = knee.z;
+      beam.position.set(inX, 0.10, knee.z / 2);
+      peg.position.set(0, sole - 0.0125, ankle.z + 0.05);
+      pegPost.scale.y = Math.max(0.02, sole - 0.10);
+      pegPost.position.set(inX * 0.6, 0.10 + (sole - 0.10) / 2, ankle.z + 0.05);
+    };
+    g.add(arm);
+    return arm;
+  };
+  /* THE PAD RESTS ON THE SKIN AS DRAWN. With the thighs open, this model's
+   * inner knee sits about four centimetres further in than with them closed
+   * (skin weighting at the hip, measured 19 Dec), so a pad fixed to its arm
+   * sank through the knee at one end of the rep and floated off it at the
+   * other. So the vertices of each inner knee under the pad are found once,
+   * and every frame the pad's face is laid along them: touching the
+   * furthest in, tilted to the way they widen toward the hip, with the half
+   * centimetre a loaded pad gives. */
+  const skin = { L: null, R: null };
+  const v = new THREE.Vector3();
+  const innerKnee = (root, side, arm, knee) => {
+    const s = side === 'L' ? 1 : -1;
+    const out = [];
+    root.traverse((o) => {
+      if (!o.isSkinnedMesh || out.length > 400) return;
+      const pos = o.geometry.attributes.position;
+      const si = o.geometry.attributes.skinIndex;
+      const sw = o.geometry.attributes.skinWeight;
+      if (!pos || !si || !sw) return;
+      const want = new Set(o.skeleton.bones
+        .map((b, i) => (b.name === `thigh${side}` || b.name === `shin${side}` ? i : -1)).filter((i) => i >= 0));
+      for (let i = 0; i < pos.count; i += 2) {
+        let best = -1; let bw = -1;
+        for (let k = 0; k < 4; k++) {
+          const w = sw.getComponent(i, k);
+          if (w > bw) { bw = w; best = si.getComponent(i, k); }
+        }
+        if (!want.has(best)) continue;
+        arm.worldToLocal(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
+        if (Math.abs(v.y - (knee.y + PAD.y)) > PAD.h / 2) continue;
+        if (Math.abs(v.z - (knee.z + PAD.z)) > PAD.l / 2) continue;
+        if (-s * v.x < 0.02) continue;
+        out.push([o, i]);
+      }
+    });
+    return out;
+  };
+  const restOn = (side, arm, knee) => {
+    const s = side === 'L' ? 1 : -1;
+    const zc = knee.z + PAD.z;
+    const pts = [];
+    let near = 0; let far = 0;
+    for (const [o, i] of skin[side]) {
+      arm.worldToLocal(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
+      const m = -s * v.x; const dz = v.z - zc;
+      pts.push(m, dz);
+      if (dz < 0) near = Math.max(near, m); else far = Math.max(far, m);
+    }
+    const taper = Math.max(0, Math.min(0.45, (near - far) / (PAD.l / 2)));
+    // the face touches the vertex furthest in along that tilt
+    let inner = 0.05;
+    for (let k = 0; k < pts.length; k += 2) inner = Math.max(inner, pts[k] + taper * pts[k + 1]);
+    return { inner: inner - 0.005, taper };
+  };
+  const legs = { L: legArm('L'), R: legArm('R') };
+
+  // the side handles: a short grip pointing forward, on a post from the seat
+  const handle = (side) => {
+    const h = new THREE.Group();
+    const grip = tube(0.017, 0.12, rubber(0x1b1e24), 'z', 14);
+    grip.name = `handle${side}`;
+    const post = box(0.03, 1, 0.03, powder());
+    h.add(grip, post);
+    h.userData.place = (at) => {
+      // a little forward of the fist's centre, so it runs out of the front
+      // of the hand and not back into the wrist
+      grip.position.copy(at).z += 0.02;
+      // the post rises from the seat frame to the front of the grip
+      const lo = TOP - 0.10;
+      post.scale.y = Math.max(0.02, at.y - lo);
+      post.position.set(at.x, lo + (at.y - lo) / 2, at.z + 0.085);
+    };
+    g.add(h);
+    return h;
+  };
+  const handles = { L: handle('L'), R: handle('R') };
+
+  g.userData.follow = (bones, grip, body) => {
+    for (const side of ['L', 'R']) {
+      const hip = boneAt(bones, `thigh${side}`);
+      const knee = boneAt(bones, `shin${side}`);
+      const ankle = boneAt(bones, `foot${side}`);
+      if (hip && knee && ankle) {
+        const arm = legs[side];
+        arm.position.set(hip.x, 0, hip.z);
+        arm.rotation.set(0, Math.atan2(knee.x - hip.x, knee.z - hip.z), 0);
+        arm.updateMatrixWorld(true);
+        const k = arm.worldToLocal(knee.clone());
+        if (!skin[side] && body) skin[side] = innerKnee(body, side, arm, k);
+        const { inner, taper } = skin[side]?.length ? restOn(side, arm, k) : { inner: 0.09, taper: 0 };
+        // the sole is 8 cm under the ankle joint on this rig
+        arm.userData.place(k, arm.worldToLocal(ankle.clone()), ankle.y - 0.08, inner, taper);
+      }
+      const at = grip(side);
+      if (at) handles[side].userData.place(_v.copy(at));
+    }
+  };
+  return g;
+}
+
+/* The rear-delt machine, faced: a seat, a chest pad on a post, the stack in
+ * front of him, and from a beam over his head two pivots above his
+ * shoulders. Each arm hangs from its pivot to a VERTICAL handle, and turns
+ * about the pivot to wherever that hand is: so the handle's arc is the
+ * hand's arc, as it is on the real machine. */
+export function pecDeck() {
+  const g = new THREE.Group();
+  const TOP = 0.58;
+  const seat = box(0.38, 0.10, 0.38, pad(), 0, TOP - 0.05, 0.10);
+  seat.name = 'seat';
+  g.add(seat);
+  g.userData.pad = { p: new THREE.Vector3(0, TOP + SEAT_GIVE, 0.10), n: new THREE.Vector3(0, 1, 0) };
+  g.add(box(0.08, TOP - 0.10, 0.08, powder(), 0, (TOP - 0.10) / 2, 0.10));
+  g.add(box(0.46, 0.05, 1.30, powder(), 0, 0.026, 0.42));
+  // the chest pad over his sternum and lower chest (y 0.90 to 1.20 on this
+  // seat), pressed half a centimetre into the front of his pecs (measured
+  // at 0.269), and low enough that the arms pass over it
+  const chestPad = box(0.28, 0.30, 0.08, pad(), 0, 1.05, 0.304);
+  chestPad.name = 'chestpad';
+  g.add(chestPad);
+  g.add(box(0.05, 0.05, 0.55, powder(), 0, 1.05, 0.615));
+  // the stack, in front of him
+  const st = cableStation(1.24, { stackHeight: 0.70, selected: 4 });
+  st.position.set(0, 0, 0.95);
+  st.scale.set(0.9, 0.80, 0.9);
+  g.add(st);
+  // the beam over his head, out to the two pivots
+  const PIVOT_Y = 1.70;
+  g.add(box(0.06, 0.06, 0.95, powder(), 0, PIVOT_Y + 0.05, 0.50));
+  g.add(box(0.06, PIVOT_Y - 1.0, 0.06, powder(), 0, 1.0 + (PIVOT_Y - 1.0) / 2, 0.95));
+  g.add(box(0.36, 0.05, 0.06, powder(), 0, PIVOT_Y + 0.05, 0.06));
+
+  const lever = (side) => {
+    const s = side === 'L' ? 1 : -1;
+    const arm = new THREE.Group();
+    arm.position.set(s * 0.13, PIVOT_Y, 0.06);
+    const hub = tube(0.035, 0.07, metal(0x6f7885, 0.45), 'y', 16);
+    const bar = box(0.04, 0.04, 1, powder());       // along +Z, length set per frame
+    const drop = box(0.035, 1, 0.035, powder());    // down to the handle
+    const grip = tube(0.017, 0.14, rubber(0x1b1e24), 'y', 14);
+    grip.name = `handle${side}`;
+    arm.add(hub, bar, drop, grip);
+    g.add(arm);
+    arm.userData.place = (hand) => {
+      // in the arm's own frame once it has turned to the hand
+      const r = Math.hypot(hand.x, hand.z);
+      bar.scale.z = r;
+      bar.position.set(0, -0.02, r / 2);
+      const top = hand.y + 0.07;
+      drop.scale.y = Math.max(0.02, -0.04 - top);
+      drop.position.set(0, (top - 0.04) / 2, r);
+      grip.position.set(0, hand.y, r);
+    };
+    return arm;
+  };
+  const levers = { L: lever('L'), R: lever('R') };
+  g.userData.follow = (bones, grip) => {
+    for (const side of ['L', 'R']) {
+      const at = grip(side);
+      if (!at) continue;
+      const arm = levers[side];
+      arm.rotation.set(0, 0, 0);
+      arm.updateMatrixWorld(true);
+      const local = arm.worldToLocal(at.clone());
+      arm.rotation.y = Math.atan2(local.x, local.z);
+      arm.updateMatrixWorld(true);
+      arm.userData.place(arm.worldToLocal(at.clone()));
+    }
+  };
+  return g;
+}
+
+/* A face-pull rope, drawn as it hangs between two fists: each strand runs
+ * from the clip on the cable to a hand and a little past it to the knob.
+ * The clip sits along the cable, as far out from the hands as a 33 cm
+ * strand allows, so pulling the hands apart draws the clip in toward his
+ * face, which is the whole look of a face pull's finish. `aim` returns the
+ * clip so the cable can end on it. */
+export function faceRope(strand = 0.33) {
+  const g = new THREE.Group();
+  const mk = () => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0105, 1, 8), rubber(0x6b6f7d));
+    m.geometry.translate(0, 0.5, 0);
+    return m;
+  };
+  const strands = { L: mk(), R: mk() };
+  const knobs = {
+    L: new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), rubber(0x3b3f49)),
+    R: new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), rubber(0x3b3f49)),
+  };
+  const clip = box(0.016, 0.045, 0.012, metal(0x8b929c, 0.45));
+  g.add(strands.L, strands.R, knobs.L, knobs.R, clip);
+  g.userData.aim = (anchor, gl, gr) => {
+    if (!gl || !gr) return null;
+    const mid = gl.clone().add(gr).multiplyScalar(0.5);
+    const half = gl.distanceTo(gr) / 2;
+    const dir = anchor.clone().sub(mid);
+    if (dir.lengthSq() < 1e-8) return null;
+    dir.normalize();
+    const at = mid.clone().addScaledVector(dir, Math.sqrt(Math.max(0, strand * strand - half * half)));
+    clip.position.copy(at);
+    clip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    for (const [side, hand] of [['L', gl], ['R', gr]]) {
+      const run = hand.clone().sub(at);
+      const len = run.length();
+      if (len < 1e-5) continue;
+      run.normalize();
+      // the knob sits just past the fist, so the rope runs through the hand
+      const end = hand.clone().addScaledVector(run, 0.04);
+      strands[side].position.copy(at);
+      strands[side].scale.set(1, len + 0.04, 1);
+      strands[side].quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), run);
+      knobs[side].position.copy(end);
+    }
+    return at;
+  };
+  return g;
+}
+
 export function smithRack() {
   const g = new THREE.Group();
   for (const s of [-1, 1]) {

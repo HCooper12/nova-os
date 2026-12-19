@@ -43,6 +43,11 @@ export const ROM = {
   shoulder: [-55, 180],     // flexion
   shoulderAbduct: [-30, 180],
   shoulderRotate: [-90, 90],// external positive
+  // the humerus turning about ITS OWN length. `shoulderRotate` turns about
+  // the collarbone's axis, which on this rig swings a level arm forward or
+  // back (measured 19 Dec: +60 took a T-pose arm 53 degrees behind him);
+  // this one leaves the arm where it points and turns the elbow round it
+  shoulderRoll: [-90, 90],  // external positive
   elbow: [-5, 150],         // a straight arm is 0; -5 is the hyperextension most people have
   forearmTwist: [-85, 85],  // pronation positive
   wrist: [-75, 80],         // flexion positive, extension negative
@@ -66,6 +71,24 @@ export const ROM = {
 export function clampTo(deg, range) {
   if (!range) return deg;
   return Math.min(range[1], Math.max(range[0], deg));
+}
+
+/* ONE SIDE AT A TIME. A pose is written once for both sides; a key with a
+ * side suffix (`elbow_R`, `shoulderAbduct_L`) overrides that one channel on
+ * that one side, so a single-arm lift can work one arm while the other holds
+ * still. The suffixed keys are plain numbers, so they ease through a rep like
+ * every other channel. Returns the pose itself when nothing is sided, which is
+ * every two-sided lift. */
+export function sidePose(pose, side) {
+  if (!pose) return pose;
+  const tag = `_${side}`;
+  let out = null;
+  for (const k of Object.keys(pose)) {
+    if (!k.endsWith(tag)) continue;
+    if (!out) out = { ...pose };
+    out[k.slice(0, -tag.length)] = pose[k];
+  }
+  return out || pose;
 }
 
 /* ------------------------------- rest frames ------------------------------
@@ -310,16 +333,19 @@ export function secondary(bones, rest, frames, pose, dPose, phase = 0) {
 
   for (const side of ['L', 'R']) {
     const s = side === 'L' ? 1 : -1;
+    // each side reads its own arm: one arm of a single-arm lift is still
+    const sp = sidePose(pose, side);
+    const sd = sidePose(dPose, side) || {};
     // The protraction that finishes a press and the retraction that finishes a
     // row. Small, and genuinely separate from elevation — unlike the upward
     // rotation, which is NOT added here: see scapularShare().
-    const protract = Math.max(-1, Math.min(1, (pose.shoulder || 0) / 110));
+    const protract = Math.max(-1, Math.min(1, (sp.shoulder || 0) / 110));
     add(`clavicle${side}`, 'up', s * protract * 8);
 
     // the flesh of the upper arm and thigh arrives after the bone
-    add(`deltoid${side}`, 'lateral', clampTo(-(dPose.shoulder || 0) * 0.055, [-4, 4]));
-    add(`thigh${side}`, 'lateral', clampTo((dPose.hip || 0) * 0.035, [-3, 3]));
-    add(`forearm${side}`, 'lateral', clampTo(-(dPose.elbow || 0) * 0.045, [-3.5, 3.5]));
+    add(`deltoid${side}`, 'lateral', clampTo(-(sd.shoulder || 0) * 0.055, [-4, 4]));
+    add(`thigh${side}`, 'lateral', clampTo((sd.hip || 0) * 0.035, [-3, 3]));
+    add(`forearm${side}`, 'lateral', clampTo(-(sd.elbow || 0) * 0.045, [-3.5, 3.5]));
   }
 
   // The eyes hold the horizon — but see levelGaze(): the pose's own spine
@@ -374,7 +400,7 @@ export function correctiveTargets(root) {
     o.morphTargetInfluences.fill(0);
     for (const [name, idx] of Object.entries(o.morphTargetDictionary)) {
       const m = /^([a-z_]+)_(L|R)$/.exec(name);
-      if (m && CORRECTIVE[m[1]]) found.push({ mesh: o, idx, key: m[1] });
+      if (m && CORRECTIVE[m[1]]) found.push({ mesh: o, idx, key: m[1], side: m[2] });
     }
   });
   return found;
@@ -384,7 +410,8 @@ export function applyCorrectives(targets, pose) {
   if (!targets || !targets.length || !pose) return;
   for (const t of targets) {
     const c = CORRECTIVE[t.key];
-    const a = c.of(pose);
+    // each side's shape from that side's own joint (see sidePose)
+    const a = c.of(sidePose(pose, t.side));
     const u = Math.max(0, Math.min(1, (a - c.onset) / (c.full - c.onset)));
     t.mesh.morphTargetInfluences[t.idx] = u * u * (3 - 2 * u);
   }
@@ -454,6 +481,8 @@ export const LOAD_MASS = {
   'bench-flat': 0.70, 'bench-incline': 0.55, 'bench-thrust': 1.00, 'bench-flat-db-single': 0.12,
   'lat-pulldown': 0.55, 'cable-high': 0.30, 'cable-mid': 0.30,
   'cable-low': 0.30, 'cable-rope': 0.25,
+  // a face pull is light and the cable runs level from in front of him
+  'cable-face-rope': 0.20,
 };
 
 /* ------------------------------ reaching ---------------------------------- */
