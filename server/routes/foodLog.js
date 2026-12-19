@@ -89,8 +89,22 @@ export function foodLogRouter(vaultPath) {
       // slim (mockup 143): only when and how much, for the gap model's rail
       // in every sync; the full lines stay for Log again
       const slim = req.query.slim === '1';
+      // and each day's OWN calorie target (src/targetHistory.js, his rule
+      // 18 Oct): the rail draws a past day against what it was set against
+      let own = null;
+      if (slim) {
+        try {
+          const { loadRecipeData } = await import('../lib/recipes.js');
+          const { loadTargetHistory } = await import('../lib/fitnessGoals.js');
+          const { targetsOn } = await import('../../src/targetHistory.js');
+          const targetKcal = (await loadRecipeData(vaultPath).catch(() => null))?.profile?.targetKcal ?? null;
+          const history = await loadTargetHistory(vaultPath).catch(() => []);
+          own = (date) => targetsOn(history, date, { kcal: targetKcal }).kcal ?? null;
+        } catch { own = null; }
+      }
       const out = (await loadRecentDays(days)).map((d) => ({
         date: d.date,
+        ...(own ? { targetKcal: own(d.date) } : {}),
         entries: (d.entries || []).filter((e) => e?.name && e.macros).map((e) => (slim
           ? { ...(e.time ? { time: e.time } : {}), macros: { kcal: e.macros.kcal } }
           : {
