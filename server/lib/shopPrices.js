@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productMatches, lineKey, shopTerm } from '../../src/shopPrice.js';
+import { foodRows } from '../../src/shopFood.js';
 
 // THE PRICE READER (10 Oct 2026). His call, in his words: "Option A / nova
 // confirms from their websites". Nova reads Woolworths, Coles and Aldi from
@@ -382,15 +383,18 @@ function sharedQueue() { if (!queue) queue = createQueue(); return queue; }
 
 /* ------------------------------------------------------------- the API -- */
 
-// the terms his list asks for: one per distinct line name, unticked lines first
+// the terms his list asks for: one per row of the list (src/shopFood.js),
+// rows still to get first. A row of one name asks for that name, as before;
+// a food joined from several recipes ("Dovers beef mince" + "extra lean beef
+// mince", mockup 142) asks for the food once, so its price is for the whole.
 export function termsFor(items) {
+  const rows = foodRows(items).filter((r) => r.term && !/^(pending|id):/.test(r.term));
   const seen = new Set();
   const out = [];
-  for (const it of [...(items || [])].sort((a, b) => Number(!!a.checked) - Number(!!b.checked))) {
-    const k = lineKey(it?.name);
-    if (!k || seen.has(k)) continue;
-    seen.add(k);
-    out.push(k);
+  for (const r of [...rows.filter((x) => !x.got), ...rows.filter((x) => x.got)]) {
+    if (seen.has(r.term)) continue;
+    seen.add(r.term);
+    out.push(r.term);
   }
   return out;
 }

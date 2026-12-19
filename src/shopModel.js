@@ -16,6 +16,8 @@ import {
   frac, money, dollars, lineKey, productMatches, packWords, ptsWorth, shopWords, gPerMlFor,
 } from './shopPrice.js';
 import { parseAmount } from './recipeScale.js';
+import { foodRows, foodKey, packsFor, shortDish, isDish, fmtNeed } from './shopFood.js';
+import { unclearAmount } from './shopAmount.js';
 
 // the aisles, in shop order, each with its house hue and glyph
 export const AISLES = [
@@ -56,31 +58,41 @@ const endLabel = (ymd) => (ymd ? new Date(`${ymd}T12:00:00Z`).toLocaleDateString
 
 /* ------------------------------------------------------------ the lines -- */
 
-// The list's items into LINES: every item of one name is one line, its need
-// summed from each recipe behind it ("½ + 2 + ½ = 3 onions").
-export function buildLines(items) {
-  const by = new Map();
-  for (const it of items || []) {
-    if (!it || !it.name) continue;
-    const key = it.pending ? `pending:${it.id}` : lineKey(it.name) || `id:${it.id}`;
-    if (!by.has(key)) by.set(key, []);
-    by.get(key).push(it);
-  }
-  return [...by.entries()].map(([key, its]) => {
+// The list's items into LINES. Since mockup 142 a line is a FOOD
+// (src/shopFood.js): "Dovers beef mince" and "extra lean beef mince" are one
+// line, "Beef mince", its need summed from each recipe behind it ("½ + 2 + ½
+// = 3 onions"). A line of one name keeps that name and its key, as before.
+// `term` is what its prices and pin are filed under.
+export function buildLines(items, { labels = {} } = {}) {
+  return foodRows(items).map((row) => {
+    const its = row.items;
     const first = its[0];
-    const need = lineNeed(its);
+    // A BARE COUNT WITH NO UNIT ("30 low fat cheese", mockup 142) is one of
+    // it until he says what it is: 30 is never bought as thirty cheeses
+    const counted = its.map((i) => { const u = unclearAmount(i); return u ? { ...i, amount: null, unclear: u } : i; });
+    const need = lineNeed(counted);
     // what is still to get (mockup 118): a meal's share ticked on its own
     // leaves the rest to price; a finished line keeps its whole need
-    const openIts = its.every((i) => i.checked) ? its : its.filter((i) => !i.checked);
-    const open = openIts.length === its.length ? need : lineNeed(openIts);
+    const openIts = counted.every((i) => i.checked) ? counted : counted.filter((i) => !i.checked);
+    let open = openIts.length === counted.length ? need : lineNeed(openIts);
+    // ONE PACK BETWEEN MEALS (mockup 142): paprika from the omelette and from
+    // Boy-kibble, each with no amount or a spoonful, is one jar, never one
+    // each; a line he typed twice keeps its "2 of these"
+    if (open.fam === 'any' && openIts.length > 1 && openIts.every(spoonOrNone)) open = { ...open, q: 1 };
     const keep = keepFor(first.name);
+    const lead = openIts[0] || first;
+    // HIS LABEL'S PACK (mockup 142): 2.75 kg of mince is 3 of his 1 kg
+    const label = row.food && labels ? labels[row.food] || null : null;
     return {
-      key,
+      key: row.key,
+      term: row.term,
+      food: row.food,
+      merged: row.merged,
       ids: its.map((i) => i.id),
-      name: first.name,
-      cat: first.category,
-      aisle: aisleOf(first.category),
-      got: its.every((i) => i.checked),
+      name: row.name,
+      cat: lead.category,
+      aisle: aisleOf(lead.category),
+      got: row.got,
       pending: !!first.pending,
       // added with no Mac: waiting in the Outbox (outboxOverlay.js)
       queued: !!first.queued,
@@ -90,14 +102,30 @@ export function buildLines(items) {
       keep,
       sources: its.filter((i) => i.source).map((i) => ({ from: i.source, amount: i.amount, qty: Math.max(1, Number(i.qty) || 1) })),
       typed: its.every((i) => !i.source),
+      unclear: openIts.find((i) => i.unclear) || null,
+      label,
+      packs: label && !row.got ? packsFor(open, label) : null,
     };
   });
 }
 
+const SPOON = /\b(tsp|tbsp|tbs|teaspoons?|tablespoons?|pinch(?:es)?|dash(?:es)?)\b/i;
+const spoonOrNone = (i) => isDish(i.source) && Math.max(1, Number(i.qty) || 1) === 1 && (!i.amount || SPOON.test(String(i.amount)));
+
+// "The omelette’s line has no unit." / "Cheesy Pizza Bowls’ line …"
+const possessive = (s) => (/s$/i.test(s) ? `${s}’` : `${s}’s`);
+export function unclearWords(item) {
+  if (!item?.unclear) return null;
+  const src = item.source && isDish(item.source) ? item.source : null;
+  const who = src ? (shortDish(src) || src) : null;
+  const text = who ? `${up(possessive(who))} line has no unit.` : 'No unit was given.';
+  return { say: item.unclear.say, text, fix: src };
+}
+
 // every product read for a line, from chains that answered
 function productsFor(line, prices, avail) {
-  const reads = prices?.reads?.[line.key] || {};
-  const pin = prices?.pins?.[line.key] || null;
+  const reads = prices?.reads?.[line.term || line.key] || {};
+  const pin = prices?.pins?.[line.term || line.key] || null;
   const out = [];
   for (const ch of CHAINS) {
     const r = reads[ch];
@@ -114,7 +142,7 @@ function productsFor(line, prices, avail) {
   }
   return out;
 }
-const anyRead = (line, prices) => Object.values(prices?.reads?.[line.key] || {}).some((r) => r && (r.status === 'ok' || r.status === 'none'));
+const anyRead = (line, prices) => Object.values(prices?.reads?.[line.term || line.key] || {}).some((r) => r && (r.status === 'ok' || r.status === 'none'));
 
 /* ------------------------------------------------------------ offers ---- */
 
@@ -127,12 +155,12 @@ function offerLine(o, lines) {
 
 export function buildShopView({
   list, prices, offers, rotation, recipes, logos = {}, offline = false, demo = false, syncedLabel = null,
-  outboxCount = 0, group = 'aisle', now = new Date(),
+  outboxCount = 0, group = 'aisle', now = new Date(), waiting = null,
 } = {}) {
   if (!list) {
     return { state: offline ? 'offline-empty' : 'loading', head: { news: [], stat: offline ? { tone: 'off', text: 'Offline, and Nova has no list from before' } : { tone: 'load', text: 'Reading your vault…' } } };
   }
-  const lines = buildLines(list.items);
+  const lines = buildLines(list.items, { labels: list.labels || {} });
   const live = lines.filter((l) => !l.pending);
   const left = live.filter((l) => !l.got);
   const chains = prices?.chains || {};
@@ -143,7 +171,7 @@ export function buildShopView({
 
   // each line decided once
   for (const l of lines) {
-    l.pin = prices?.pins?.[l.key] || null;
+    l.pin = prices?.pins?.[l.term || l.key] || null;
     l.products = productsFor(l, prices, avail);
     l.d = l.pending ? null : decide({ need: l.open.fam === 'any' || l.open.q > 0 ? l.open : { fam: 'any', q: 1 }, products: l.products, keep: l.keep, gPerMl: gPerMlFor(l.name) });
     l.read = anyRead(l, prices);
@@ -223,16 +251,32 @@ export function buildShopView({
   const rowOf = (l) => {
     const d = l.d;
     const meta = [];
-    if (l.queued) meta.push({ text: 'waiting for your Mac' });
-    else if (l.pending) meta.push({ text: 'finding its aisle' });
+    // what the row speaks for: what is still to get, or all of it once got
+    const scope = l.got ? l.items : l.items.filter((i) => !i.checked);
+    const shares = !l.pending && !l.typed ? inlineShares(l) : null;
+    // added with no signal (mockup 142): a phone mark until the Mac files it,
+    // on the row, or on its share when the row has shares
+    const phone = !l.pending && !shares && scope.some((i) => i.queued);
+    const unclear = !l.got && l.unclear ? unclearWords(l.unclear) : null;
+    const ph = phone ? { phone: true } : {};
+    if (l.pending) meta.push({ text: l.queued ? 'waiting for your Mac' : 'finding its aisle' });
+    else if (unclear) { /* the gold line says it (mockup 142 frame 5) */ }
     else if (l.typed) {
-      const it = l.items[0];
-      if (it.amount) meta.push({ b: `${it.amount}${l.items.length > 1 ? ` × ${l.items.length}` : ''}` });
-      else if (l.items.reduce((s, i) => s + Math.max(1, Number(i.qty) || 1), 0) > 1) meta.push({ b: `${l.items.reduce((s, i) => s + Math.max(1, Number(i.qty) || 1), 0)} of these` });
+      const it = scope[0] || l.items[0];
+      const copies = scope.reduce((t, i) => t + Math.max(1, Number(i.qty) || 1), 0);
+      if (it.amount) meta.push({ ...ph, b: `${it.amount}${scope.length > 1 ? ` × ${scope.length}` : ''}` });
+      else if (copies > 1) meta.push({ ...ph, b: `${copies} of these` });
+      else if (phone) meta.push({ ...ph, text: 'on this phone' });
     } else {
-      const named = [...new Set(l.sources.map((s) => s.from))];
-      const amt = l.sources.length === 1 && l.sources[0].amount ? `${l.sources[0].amount.replace(/\s*x\s*/i, ' × ')}${l.sources[0].qty > 1 ? ` × ${l.sources[0].qty}` : ''}` : l.need.fam === 'n' ? frac(l.need.q) : l.need.fam === 'g' ? (l.need.q >= 1000 ? `${+(l.need.q / 1000).toFixed(2)} kg` : `${Math.round(l.need.q)} g`) : l.need.fam === 'ml' ? (l.need.q >= 1000 ? `${+(l.need.q / 1000).toFixed(2)} L` : `${Math.round(l.need.q)} ml`) : (l.sources.length === 1 ? l.sources[0].amount : '') || '';
-      meta.push({ b: amt || null, text: `for ${named.length > 1 ? plural(named.length, 'meal') : named[0]}` });
+      const srcs = scope.filter((i) => i.source);
+      const named = [...new Set(srcs.map((i) => i.source))];
+      const n = l.got ? l.need : l.open;
+      const one = srcs.length === 1 ? srcs[0] : null;
+      const oneQty = one ? Math.max(1, Number(one.qty) || 1) : 1;
+      const amt = one && one.amount && !l.unclear
+        ? `${one.amount.replace(/\s*x\s*/i, ' × ')}${oneQty > 1 ? ` × ${oneQty}` : ''}`
+        : n.fam !== 'any' ? fmtNeed(n).replace(/\u00a0/g, ' ') : (one ? one.amount : '') || '';
+      meta.push({ ...ph, b: amt || null, text: `for ${named.length > 1 ? plural(named.length, 'meal') : named[0] || 'a meal'}` });
     }
     if (l.pin) meta.push({ pin: l.pin.name });
     let saving = null;
@@ -246,10 +290,14 @@ export function buildShopView({
     else if (l.read) cell = { kind: 'none', v: 'No price', w: 'not matched' };
     else if (failedChains.length && failedChains.length === CHAINS.length) cell = { kind: 'none', v: 'No price', w: failedChains.length > 1 ? 'shops failed' : `${CHAIN_NAME[failedChains[0]]} failed` };
     else cell = { kind: 'none', v: 'No price', w: 'not read yet' };
-    const buy = d ? d.pick.count : l.open.fam === 'n' ? Math.max(1, Math.ceil(l.open.q - 1e-9)) : l.open.fam === 'any' ? Math.max(1, Math.round(l.open.q)) : 1;
+    // his label says how many packs (mockup 142); then the cheapest pick; then the need
+    const buy = l.packs ? l.packs.count : d ? d.pick.count : l.open.fam === 'n' ? Math.max(1, Math.ceil(l.open.q - 1e-9)) : l.open.fam === 'any' ? Math.max(1, Math.round(l.open.q)) : 1;
     return {
-      key: l.key, ids: l.ids, name: l.name, got: l.got, pending: l.pending, aisle: l.aisle,
+      key: l.key, term: l.term, ids: l.ids, name: l.name, got: l.got, pending: l.pending, queued: scope.length > 0 && scope.every((i) => i.queued), aisle: l.aisle,
       meta, saving, advice: adv,
+      prod: l.packs ? l.packs.text : null,
+      need: unclear,
+      shares,
       offerCap: l.offer && !l.got ? { programme: l.offer.programme, mult: l.offer.mult || null, pts: l.offer.mult ? null : l.offer.pts, id: l.offer.id } : null,
       cell, buy, stepItem: l.items[0]?.id || null, stepQty: Math.max(1, Number(l.items[0]?.qty) || 1),
       label: `${l.name}${cell.kind === 'price' ? `: ${dollars(cell.total)} at ${cell.chains.map((c) => CHAIN_NAME[c]).join(' or ')}, read ${cell.date}` : `: ${cell.v.toLowerCase()}, ${cell.w}`}`,
@@ -271,6 +319,8 @@ export function buildShopView({
     for (const a of AISLES) {
       const ls = live.filter((l) => l.aisle.k === a.k);
       if (!ls.length) continue;
+      // a line that needs him (a count with no unit) leads its aisle
+      ls.sort((x, y) => Number(!(x.unclear && !x.got)) - Number(!(y.unclear && !y.got)));
       const leftN = ls.filter((l) => !l.got).length;
       groups.push({ key: `g-${a.k}`, aisle: a.k, label: a.label, hue: a.hue, glyph: a.k, left: leftN, rows: ls.map((l) => rows.get(l.key)) });
     }
@@ -339,7 +389,8 @@ export function buildShopView({
 
   /* ---- your meals ---- */
   const listKeys = new Set(live.map((l) => l.key));
-  const onList = (name) => listKeys.has(lineKey(name)) || live.some((l) => productMatches(l.name, name) || productMatches(name, l.name));
+  const listFoods = new Set(live.map((l) => l.food).filter(Boolean));
+  const onList = (name) => listKeys.has(lineKey(name)) || listFoods.has(foodKey(name)) || live.some((l) => productMatches(l.name, name) || productMatches(name, l.name));
   const meals = [];
   for (const k of rotation?.order || Object.keys(rotation?.slots || {})) {
     const dish = rotation?.slots?.[k];
@@ -363,8 +414,10 @@ export function buildShopView({
     offersSetUp: !!offers?.source?.setUp,
     groups,
     sorting,
-    got: live.filter((l) => l.got).flatMap((l) => l.ids),
-    gotLines: live.filter((l) => l.got).length,
+    // every ticked item goes with Clear, a meal's share ticked on its own too
+    got: live.flatMap((l) => l.items.filter((i) => i.checked).map((i) => i.id)),
+    gotLines: live.filter((l) => l.items.some((i) => i.checked)).length,
+    feed: waiting,
     meals,
     group: group === 'shop' && havePrices ? 'shop' : 'aisle',
     canByShop: havePrices,
@@ -437,7 +490,7 @@ export function mealShares(l, meals = []) {
     const slot = [self ? (src ? `Added in ${src[0].toUpperCase()}${src.slice(1)}` : 'Added by you') : meal ? meal.slot : null, times].filter(Boolean).join(' · ');
     return {
       key: src || `self-${k}`, name: self ? (src ? `From ${src}` : 'Typed in') : src, slot,
-      ids: its.map((i) => i.id), got: its.every((i) => i.checked), wait: its.some((i) => i.tickQueued),
+      ids: its.map((i) => i.id), got: its.every((i) => i.checked), wait: its.some((i) => i.tickQueued), phone: its.some((i) => i.queued),
       amt, allLabel: copies > 1 && each && fam !== 'any' ? showNeed({ fam, q: all }) : null,
       q: all, s: total > 0 ? Math.min(1, all / total) : 0,
     };
@@ -452,6 +505,38 @@ export function mealShares(l, meals = []) {
     got, left: Math.max(0, total - got), total,
     gotLabel: show(got), leftLabel: show(Math.max(0, total - got)), totalLabel: show(total),
   };
+}
+
+// A FOOD FROM TWO RECIPES (mockup 142 frame 5): its shares under the row,
+// each tickable, the biggest first and what is got last. One recipe's line
+// (even added twice) has no shares: the row says it.
+export function inlineShares(l) {
+  const m = mealShares(l, []);
+  if (!m || m.count < 2) return null;
+  return m.rows
+    .map((r, k) => ({ key: r.key, ids: r.ids, amt: r.amt, name: r.name, got: r.got, wait: r.wait, phone: r.phone, q: r.q, k }))
+    .sort((a, b) => Number(a.got) - Number(b.got) || b.q - a.q || a.k - b.k);
+}
+
+// WHAT IS WAITING ON THIS PHONE (mockup 142 frame 7): said once at the top
+// of the list, as part of it, never a banner. Only while the phone is off
+// its Mac, or the Mac could not write; online the Outbox empties in a beat.
+export function waitingFeed(outbox, { offline = false, error = null } = {}) {
+  const q = (outbox || []).filter((i) => i && i.status === 'queued');
+  const lines = q.filter((i) => i.kind === 'shopping').flatMap((i) => i.payload?.items || []);
+  const ticks = q.filter((i) => i.kind === 'shopTick').reduce((t, i) => t + (i.payload?.ids?.length || 0), 0);
+  if ((!lines.length && !ticks) || (!offline && !error)) return null;
+  const dishes = [...new Set(lines.map((l) => l.source || ''))];
+  const from = dishes.length === 1 && isDish(dishes[0]) ? `from ${dishes[0]}`
+    : dishes.every(isDish) ? `from ${dishes.length} recipes` : 'you added';
+  const head = lines.length
+    ? `${plural(lines.length, 'line')} ${from} ${lines.length === 1 ? 'is' : 'are'} on this phone`
+    : `${plural(ticks, 'tick')} ${ticks === 1 ? 'is' : 'are'} on this phone`;
+  const text = error
+    ? `${error}. They stay on this phone and file when your Mac can write them. Shop from the list as it is.`
+    : lines.length ? 'Your Mac files them, and anything you tick, when it’s back. Shop from the list as it is.'
+      : 'Your Mac files them when it’s back.';
+  return { head, text, error: !!error };
 }
 
 export function priceSheet(view, key, now = new Date()) {
@@ -500,7 +585,7 @@ export function priceSheet(view, key, now = new Date()) {
   const card = o ? view._cards.get(o.id) : null;
   const lastAt = d ? d.pick.readAt : null;
   return {
-    key, name: l.name, aisle: l.aisle, big, shares, fam: need.fam, typed: l.typed,
+    key, term: l.term || key, name: l.name, aisle: l.aisle, big, shares, fam: need.fam, typed: l.typed,
     meals: mealShares(l, view.meals || []),
     // the ticks on this line, so the sheet can say a price is for what is left
     part: l.items.some((i) => i.checked) && !l.got,

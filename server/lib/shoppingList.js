@@ -7,6 +7,7 @@ import { createVaultStateFile, createWriteLock } from './vaultStateFile.js';
 import { laneSkipped, laneEnabled } from './modelPrefs.js';
 import { parseModelJson } from './jsonSalvage.js';
 import { runTextLane } from './textLane.js';
+import { splitForAdd } from '../../src/shopAmount.js';
 
 const LIST_REL_PATH = 'Wiki/Health/Shopping List.md';
 const CATEGORIES = ['Produce', 'Meat & Protein', 'Dairy & Eggs', 'Pantry & Seasonings', 'Frozen', 'Bakery', 'Beverages', 'Household & Other'];
@@ -88,6 +89,8 @@ export async function takenOffToday(vaultPath, now = new Date()) {
     let row;
     try { row = JSON.parse(ln); } catch { continue; }
     if (!row || !row.at || dayOf(row.at) !== today) continue;
+    // an add he took back with its own Undo never left the list as a loss
+    if (row.via === 'undo') continue;
     for (const r of row.removed || []) {
       if (!r?.id || have.has(r.id)) continue;
       out.set(r.id, { ...r, at: row.at, via: row.via || null });
@@ -115,7 +118,9 @@ export async function addItemsDirect(vaultPath, newItems) {
       return { ...raw, name: s.name, amount: s.amount };
     })
     .map((it) => ({
-      id: randomUUID().slice(0, 8),
+      // an id the phone chose (mockup 142: it planned the add, maybe with no
+      // signal) is kept, so a send that is retried finds it already there
+      id: itemId(it.id) || randomUUID().slice(0, 8),
       name: String(it.name || '').trim(),
       category: CATEGORIES.includes(it.category) ? it.category : 'Household & Other',
       checked: false,
@@ -125,58 +130,81 @@ export async function addItemsDirect(vaultPath, newItems) {
       // what the recipe called for, e.g. "1kg" — distinct from qty, which is
       // how many of THAT he is buying
       amount: it.amount ? String(it.amount).trim().slice(0, 24) : null,
-      source: it.source || null,
+      source: it.source ? String(it.source).trim().slice(0, 160) : null,
     }))
     .filter((it) => it.name);
   if (!added.length) throw new Error('no items to add');
+  let fresh = [];
   await withWriteLock(async () => {
     const current = await getItems(vaultPath);
-    await persist(vaultPath, [...current, ...added]);
+    const have = new Set(current.map((i) => i.id));
+    fresh = added.filter((i) => !have.has(i.id));
+    if (fresh.length) await persist(vaultPath, [...current, ...fresh]);
   });
-  return added;
+  return fresh;
 }
 
-// THE AMOUNT AN INGREDIENT CALLS FOR — "1kg", "10 slices", "1 x 250g".
-//
-// He added the Chicken Caesar to his list and the chicken came back as plain
-// "chicken breast" with no weight, which is useless at the shops. The cause:
-// items go past a model for CATEGORISING, and its prompt asked for names
-// "short enough for a shopping list" — so it helpfully deleted the 1kg.
-//
-// The fix is to take the amount out of the model's reach entirely. Code
-// splits the leading amount off first, the model only ever sees the food, and
-// the amount is re-attached afterwards. Models decide the category; code
-// keeps the number.
-const AMOUNT_UNITS = 'kg|g|mg|ml|l|tbsp|tbs|tsp|cups?|slices?|cloves?|cans?|tins?|pouch(?:es)?|punnets?|bunch(?:es)?|heads?|scoops?|serves?|packs?|jars?|bottles?|sticks?|rashers?|fillets?|sheets?';
-const NUM = '(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|[¼½¾⅓⅔]|\\d+(?:\\.\\d+)?)';
-const AMOUNT_RE = new RegExp(`^\\s*(${NUM}\\s*(?:x\\s*${NUM}\\s*)?(?:${AMOUNT_UNITS})?)\\s*(?:of\\s+)?(?=\\S)`, 'i');
-
-// A WHOLE ITEM IS ITS OWN NAME (15 Nov 2026). "15g YoPRO Mixed Berries
-// Yoghurt pouch" is a product, added whole (its line is its own source), and
-// its "15g" is the protein grade, not a weight. Split, it became a 15 g
-// amount of "YoPRO Mixed Berries Yoghurt pouch", the search lost the grade,
-// and Woolworths' 20 g Perform pouch was priced at $3.90 for the $3.20 one.
-export function splitForAdd(it) {
-  const name = String(it?.name ?? '').trim();
-  if (it?.source && name === String(it.source).trim()) return { amount: null, name };
-  return splitAmount(name);
-}
-
-export function splitAmount(raw) {
-  const str = String(raw ?? '').trim();
-  if (!str) return { amount: null, name: '' };
-  const m = AMOUNT_RE.exec(str);
-  if (!m) return { amount: null, name: str };
-  const amount = m[1].replace(/\s+/g, ' ').trim();
-  const name = str.slice(m[0].length).trim();
-  // "500g" on its own is the item, not an amount with nothing left to buy.
-  // The lookahead backtracks to leave a bare unit behind ("500" + "g"), so
-  // the remainder has to be a real word before we accept the split.
-  if (!name || name.length < 2 || new RegExp(`^(?:${AMOUNT_UNITS})$`, 'i').test(name)) {
-    return { amount: null, name: str };
+// an item id from outside: short, plain, or none
+// MENDING WHAT THE OLD AMOUNT READER BROKE (mockup 142, 19 Dec 2026). The
+// reader before src/shopAmount.js cut a unit's letters off the next word, so
+// "50 grams spinach" went on his list as "rams spinach, 50 g" and "30 low fat
+// cheese" as "ow fat cheese, 30 l". Each broken line is read again from the
+// recipe it came from (every version of it), by code. The aisle is kept
+// unless it was the catch-all and the mended name places it for certain.
+// Returns what changed, each with its "before", so it is undone exactly.
+export async function mendItems(vaultPath, recipes, { dryRun = false } = {}) {
+  const { repairSplit } = await import('../../src/shopAmount.js');
+  const { guessCategory } = await import('../../src/shopAisle.js');
+  const linesOf = new Map();
+  for (const r of recipes || []) {
+    const all = [r, ...(r.alternates || [])].flatMap((v) => (v.ingredients || []).map((i) => String(i?.name ?? i ?? '')));
+    if (r.name) linesOf.set(r.name, [...(linesOf.get(r.name) || []), ...all]);
   }
-  return { amount, name };
+  const plan = (items) => items.flatMap((it) => {
+    const lines = it.source ? linesOf.get(it.source) : null;
+    const fix = lines ? repairSplit(it, lines) : null;
+    if (!fix || (fix.name === it.name && (fix.amount || null) === (it.amount || null))) return [];
+    const g = it.category === 'Household & Other' ? guessCategory(fix.name) : null;
+    return [{ id: it.id, before: { name: it.name, amount: it.amount || null, category: it.category }, after: { name: fix.name, amount: fix.amount || null, category: g?.sure ? g.category : it.category } }];
+  });
+  if (dryRun) return plan(await getItems(vaultPath));
+  return withWriteLock(async () => {
+    const items = [...(await getItems(vaultPath))];
+    const fixes = plan(items);
+    if (!fixes.length) return [];
+    const by = new Map(fixes.map((f) => [f.id, f.after]));
+    await persist(vaultPath, items.map((it) => (by.has(it.id) ? { ...it, ...by.get(it.id) } : it)));
+    return fixes;
+  });
 }
+// Undo of a mend: each line back exactly as it was before, by id
+export async function unmendItems(vaultPath, before) {
+  const was = new Map((before || []).filter((b) => b?.id).map((b) => [b.id, b]));
+  return withWriteLock(async () => {
+    const items = await getItems(vaultPath);
+    let n = 0;
+    const next = items.map((it) => {
+      const b = was.get(it.id);
+      if (!b) return it;
+      n += 1;
+      return { ...it, name: b.name, amount: b.amount ?? null, category: b.category || it.category };
+    });
+    if (n) await persist(vaultPath, next);
+    return n;
+  });
+}
+
+export function itemId(v) {
+  const s = String(v ?? '').trim();
+  return /^[A-Za-z0-9_-]{4,40}$/.test(s) ? s : null;
+}
+
+// THE AMOUNT AN INGREDIENT CALLS FOR ("1kg", "10 slices", "1 x 250g") is
+// split off by code, never by the categorising model (it once deleted the
+// 1kg from his Chicken Caesar). Since mockup 142 the reader lives in
+// src/shopAmount.js, shared with the phone, which plans an add itself when
+// there is no signal; "50 grams spinach" no longer files "rams spinach".
+export { splitAmount, splitForAdd } from '../../src/shopAmount.js';
 
 // Quantities are whole counts he can act on in a shop: at least one, and
 // capped so a slipped keypress cannot ask for four thousand yoghurts.
@@ -291,34 +319,51 @@ const jobs = new Map();
 // background, and only to MOVE them out of Household & Other; a model that is
 // off, out of usage or wrong costs a mis-shelved item, never a lost one.
 export function startAddItems(vaultPath, newItems) {
-  const split = (newItems || []).map((it) => {
-    const { amount, name } = splitForAdd(it);
-    return { ...it, name, amount: it.amount || amount };
-  });
   const jobId = randomUUID().slice(0, 8);
-  const job = { id: jobId, status: 'running', items: null, error: null };
+  const job = { id: jobId, status: 'running', items: null, error: null, added: null };
   jobs.set(jobId, job);
-  (async () => {
+  job.done = (async () => {
     try {
-      const { guessCategory, loadCategoryMemory } = await import('./shoppingCategory.js');
-      const memory = await loadCategoryMemory();
-      const guessed = split.map((it) => ({ ...it, guess: guessCategory(it.name, memory) }));
-      const added = await addItemsDirect(vaultPath, guessed.map((it) => ({
-        name: String(it.name || '').trim(),
-        category: it.guess.category || 'Household & Other',
-        amount: it.amount || null,
-        source: it.source || null,
-      })).filter((it) => it.name));
-      job.items = await getItems(vaultPath);
+      const { items, added } = await addNow(vaultPath, newItems);
+      job.items = items;
+      job.added = added;
       job.status = 'ready';
-      const unsure = added.filter((it, i) => !guessed[i]?.guess?.sure);
-      if (unsure.length) sortUnknownsLater(vaultPath, unsure);
     } catch (e) {
       job.status = 'error';
       job.error = e.message;
     }
+    return job;
   })();
   return jobId;
+}
+
+// The add, done now. An item the phone planned (mockup 142) arrives with its
+// id, its amount and, when the phone was sure of it, its aisle; the rest is
+// split and placed here exactly as before. Returns the whole list and what
+// this add put on it (nothing, when every id was already there).
+export async function addNow(vaultPath, newItems) {
+  const split = (newItems || []).map((it) => {
+    const s = it.amount ? { amount: it.amount, name: String(it.name || '').trim() } : splitForAdd(it);
+    return { ...it, name: s.name, amount: s.amount };
+  });
+  const { guessCategory, loadCategoryMemory } = await import('./shoppingCategory.js');
+  const memory = await loadCategoryMemory();
+  const guessed = split.map((it) => {
+    const given = CATEGORIES.includes(it.category) ? it.category : null;
+    return { ...it, guess: given ? { category: given, sure: true } : guessCategory(it.name, memory) };
+  });
+  const added = await addItemsDirect(vaultPath, guessed.map((it) => ({
+    id: it.id,
+    name: String(it.name || '').trim(),
+    category: it.guess.category || 'Household & Other',
+    amount: it.amount || null,
+    source: it.source || null,
+    qty: it.qty,
+  })).filter((it) => it.name));
+  const items = await getItems(vaultPath);
+  const unsure = added.filter((it) => !guessed.find((g) => (g.id && g.id === it.id) || g.name === it.name)?.guess?.sure);
+  if (unsure.length) sortUnknownsLater(vaultPath, unsure);
+  return { items, added };
 }
 
 function sortUnknownsLater(vaultPath, unsure) {

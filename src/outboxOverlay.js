@@ -46,19 +46,64 @@ export function foodDayWithQueued(day, outbox) {
   return { ...day, entries: [...kept, ...add] };
 }
 
+// A mark the overlay made keeps what it replaced, so an Undo that takes the
+// waiting write back (a tick, a count, a removal) puts the row back exactly
+// as the Mac last sent it, with no signal needed. Rows taken off with no Mac
+// wait on the list object itself, with where they stood.
+function pristine(list) {
+  const rows = notQueued(list.items).map((it) => {
+    if (!('_checked0' in it) && !('_qty0' in it) && !it.tickQueued) return it;
+    const { _checked0, _qty0, tickQueued: _t, ...rest } = it;
+    return { ...rest, ...(_checked0 !== undefined ? { checked: _checked0 } : {}), ...(_qty0 !== undefined ? { qty: _qty0 } : {}) };
+  });
+  for (const g of list._gone || []) {
+    if (g?.row?.id && !rows.some((r) => r.id === g.row.id)) rows.splice(Math.min(Math.max(0, g.at | 0), rows.length), 0, g.row);
+  }
+  return rows;
+}
+
 export function shoppingWithQueued(list, outbox) {
   if (!list || !Array.isArray(list.items)) return list;
-  const add = waiting(outbox, 'shopping').flatMap((i) => (i.payload?.items || []).map((it, n) => ({
-    id: `${QUEUED_PREFIX}${i.id}-${n}`, name: it.name, source: it.source || null, checked: false, qty: 1,
-    category: 'Household & Other', pending: true, queued: true,
-  })));
+  const base = pristine(list);
+  const have = new Set(base.map((i) => i.id));
+  // PLANNED ON THE PHONE (mockup 142): each item already has its id, its
+  // amount, its aisle and its meal, so it goes straight into its aisle,
+  // joined to the same food, tickable, and only marks itself as waiting.
+  // An id the list already has (the Mac has filed it) is not drawn twice.
+  // An add from before 142 (names only) still waits to be sorted.
+  const add = waiting(outbox, 'shopping').flatMap((i) => (i.payload?.items || []).map((it, n) => (i.payload?.planned && it.id
+    ? (have.has(it.id) ? null : {
+      id: it.id, name: it.name, amount: it.amount || null, source: it.source || null, checked: false, qty: Math.max(1, Number(it.qty) || 1),
+      category: it.category || it.plannedCategory || 'Household & Other', queued: true,
+    })
+    : {
+      id: `${QUEUED_PREFIX}${i.id}-${n}`, name: it.name, source: it.source || null, checked: false, qty: 1,
+      category: 'Household & Other', pending: true, queued: true,
+    })).filter(Boolean));
   // a tick made with no Mac (mockup 118): the item reads as ticked, marked
-  // as waiting, until the Outbox drains and the server's list replaces it
+  // as waiting, until the Outbox drains and the server's list replaces it;
+  // the same for a count changed and a line taken off with no Mac (142)
   const ticks = new Map();
   for (const t of waiting(outbox, 'shopTick')) for (const id of t.payload?.ids || []) ticks.set(id, !!t.payload.checked);
-  const kept = notQueued(list.items).map((it) => (ticks.has(it.id) ? { ...it, checked: ticks.get(it.id), tickQueued: true } : it));
-  if (!add.length && !ticks.size && kept.length === list.items.length) return list;
-  return { ...list, items: [...kept, ...add] };
+  const qtys = new Map();
+  for (const t of waiting(outbox, 'shopQty')) if (t.payload?.id) qtys.set(t.payload.id, Math.max(1, Number(t.payload.qty) || 1));
+  const gone = new Set(waiting(outbox, 'shopRemove').flatMap((t) => t.payload?.ids || []));
+  const mark = (it, own) => {
+    let out = it;
+    if (ticks.has(it.id) && ticks.get(it.id) !== !!it.checked) out = { ...out, checked: ticks.get(it.id), tickQueued: true, ...(own ? {} : { _checked0: !!it.checked }) };
+    else if (ticks.has(it.id)) out = { ...out, tickQueued: true };
+    if (qtys.has(it.id) && qtys.get(it.id) !== it.qty) out = { ...out, qty: qtys.get(it.id), ...(own ? {} : { _qty0: it.qty }) };
+    return out;
+  };
+  const stash = [];
+  const kept = [];
+  base.forEach((it, at) => { if (gone.has(it.id)) stash.push({ row: it, at }); else kept.push(mark(it, false)); });
+  const added = add.filter((it) => !gone.has(it.id)).map((it) => mark(it, true));
+  const items = [...kept, ...added];
+  const same = !stash.length && !(list._gone || []).length && items.length === list.items.length && items.every((it, k) => it === list.items[k]);
+  if (same) return list;
+  const { _gone: _g, ...rest } = list;
+  return stash.length ? { ...rest, items, _gone: stash } : { ...rest, items };
 }
 
 // the Inbox draws a capture with no routing yet as a card of its own

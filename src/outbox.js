@@ -74,25 +74,37 @@ export function keyOf(item) {
 // next reconnect resumes in order), a server REJECTION marks that one item
 // failed for him to see and the drain goes on. Pure over its arguments so the
 // order and the stop rule are tested (server/test/outboxDrain.test.js).
-export async function drainItems(items, fns, { send, onSent, onFailed }) {
+//
+// HELD, NOT FAILED (mockup 142). A shopping add the Mac answered but could
+// not write (its vault file stuck in iCloud, a 5xx) is not his mistake and
+// not lost: `hold` keeps it queued, says why (onHeld), and everything after
+// it of the same family (its ticks, its Undo) waits behind it in order. Other
+// kinds go on.
+export async function drainItems(items, fns, { send, onSent, onFailed, hold = null, onHeld = null, family = (k) => k }) {
   let sent = 0;
+  const held = new Set();
   for (const item of items) {
     if (item.status !== 'queued') continue;
+    if (held.has(family(item.kind))) continue;
     const fn = fns[item.kind];
     try {
-      if (fn) await send(keyOf(item), () => fn(item.payload));
+      if (fn) await send(keyOf(item), () => fn(item.payload, item));
       onSent(item);
       sent++;
     } catch (e) {
       if (isOfflineError(e)) return { sent, stopped: true };
+      if (hold && hold(item, e)) { held.add(family(item.kind)); onHeld?.(item, e); continue; }
       onFailed(item, e);
     }
   }
-  return { sent, stopped: false };
+  return held.size ? { sent, stopped: false, held: true } : { sent, stopped: false };
 }
 
-export function makeOutboxItem(kind, label, payload, key = null) {
+export function makeOutboxItem(kind, label, payload, key = null, { silent = false } = {}) {
   return {
+    // its own receipt says it landed (the recipe page's, mockup 142): no
+    // "Outbox synced" toast for it
+    ...(silent ? { silent: true } : {}),
     id: Math.random().toString(36).slice(2, 10),
     key: key || newIdempotencyKey(kind),
     kind,

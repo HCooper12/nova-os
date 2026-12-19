@@ -1380,6 +1380,13 @@ async function undoRoute(vaultPath, undo) {
     const { exercise } = await setExerciseMuscleGroup(vaultPath, undo.exerciseId, undo.muscleGroup);
     return `${exercise.name} is filed under ${undo.muscleGroup} again`;
   }
+  // the broken amounts mended on his list, put back as they were (142)
+  if (undo.route === 'shopping-mend') {
+    const { unmendItems } = await import('./shoppingList.js');
+    const n = await unmendItems(vaultPath, undo.items);
+    if (!n) throw new Error('those lines are no longer on the shopping list');
+    return `put ${n === 1 ? 'the line' : `${n} lines`} back as ${n === 1 ? 'it was' : 'they were'} on the shopping list`;
+  }
   // a line deleted in Reminders comes back verbatim (lib/remindersShop.js)
   if (undo.route === 'shopping-restore') {
     await restoreItems(vaultPath, undo.items);
