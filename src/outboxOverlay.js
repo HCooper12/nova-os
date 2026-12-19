@@ -41,9 +41,57 @@ export function foodDayWithQueued(day, outbox) {
       source: i.payload.source || 'manual', ...(i.payload.items ? { items: i.payload.items } : {}),
       time: new Date(i.queuedAt).toTimeString().slice(0, 5), pending: true, queued: true,
     }));
-  const kept = notQueued(day.entries);
-  if (!add.length && kept.length === day.entries.length) return day;
+  // MEAL TICKS KEPT ON THE PHONE (10 Dec: three ticks lost to a refused
+  // vault read). The last word per meal wins, so a tick then an un-tick
+  // cancel; a tick the Mac already has is not drawn twice; an un-tick hides
+  // the Mac's row until it files.
+  let kept = notQueued(day.entries);
+  const before = kept.length;
+  const isRotRow = (e, q) => e.source === 'rotation' && e.slot === q.slot && (e.recipeId === q.recipeId || !e.recipeId);
+  for (const i of lastTicks(outbox, day.date).values()) {
+    const q = i.payload;
+    if (!q.eaten) { kept = kept.filter((e) => !isRotRow(e, q)); continue; }
+    if (kept.some((e) => isRotRow(e, q))) continue;
+    add.push({
+      id: QUEUED_PREFIX + i.id, name: q.name || 'A meal', macros: q.macros || { p: 0, c: 0, f: 0, kcal: 0 },
+      source: 'rotation', slot: q.slot, recipeId: q.recipeId,
+      time: new Date(i.queuedAt).toTimeString().slice(0, 5), pending: true, queued: true,
+    });
+  }
+  if (!add.length && before === day.entries.length && kept.length === before) return day;
   return { ...day, entries: [...kept, ...add] };
+}
+
+// the newest waiting tick per meal on one day
+function lastTicks(outbox, date) {
+  const last = new Map();
+  for (const i of waiting(outbox, 'rotationEaten')) {
+    if (!i.payload?.slot || !i.payload?.recipeId) continue;
+    if ((i.payload.date || localDay(new Date(i.queuedAt))) !== date) continue;
+    last.set(`${i.payload.slot}|${i.payload.recipeId}`, i);
+  }
+  return last;
+}
+
+// today's rotation with its waiting ticks drawn on the tiles, the same
+// change toggleOptionEaten makes the moment he taps
+export function rotationWithQueued(rot, outbox, today = localDay()) {
+  if (!rot?.options) return rot;
+  const last = lastTicks(outbox, today);
+  if (!last.size) return rot;
+  let options = null;
+  let slots = null;
+  for (const i of last.values()) {
+    const q = i.payload;
+    const list = (options || rot.options)[q.slot];
+    const at = Array.isArray(list) ? list.findIndex((d) => d.id === q.recipeId) : -1;
+    if (at < 0 || !!list[at].eaten === !!q.eaten) continue;
+    const next = list.map((d, k) => (k === at ? { ...d, eaten: !!q.eaten, consumed: !!q.eaten } : d));
+    options = { ...(options || rot.options), [q.slot]: next };
+    const focused = next.find((d) => d.focus) || next[0] || null;
+    slots = { ...(slots || rot.slots || {}), [q.slot]: focused ? { ...focused, options: next, optionCount: next.length, eatenCount: next.filter((d) => d.eaten).length } : null };
+  }
+  return options ? { ...rot, options, slots } : rot;
 }
 
 // A mark the overlay made keeps what it replaced, so an Undo that takes the
@@ -170,7 +218,7 @@ export function historyWithQueued(sessions, outbox, routineId = null) {
 export function queuedPatch(st) {
   const out = {};
   const pairs = [
-    ['liveFoodLog', foodDayWithQueued], ['liveFoodLogView', foodDayWithQueued],
+    ['liveFoodLog', foodDayWithQueued], ['liveFoodLogView', foodDayWithQueued], ['liveRotation', rotationWithQueued],
     ['liveShoppingList', shoppingWithQueued], ['liveInbox', inboxWithQueued], ['liveTodos', todosWithQueued],
     ['liveJournalEntries', journalWithQueued],
   ];

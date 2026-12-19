@@ -85,7 +85,8 @@ export function valsFuelSummary(app, ctx, v) {
       fromRotation: !!s.fromRotation, edited: e.edited,
       // logged with no Mac: on the plate and in the totals, filed when it is
       // back (outboxOverlay.js); delete takes it out of the Outbox
-      queued: isQueuedId(e.id) ? QUEUED_WORDS : null,
+      // the Mac answered but could not write it: kept, not waiting on a signal
+      queued: isQueuedId(e.id) ? (st.foodHeldError && !st.outboxOffline ? 'Kept on this phone' : QUEUED_WORDS) : null,
       // the lines are the entry's own; its figures are the server's sum of them
       lines: e.items.map((it) => ({ id: it.id, name: it.grams ? `${it.name}, ${it.grams} g` : it.name, sub: it.macros.replace(/(\d+)P · /, '$1 g protein · '), remove: it.remove })),
       relog: () => app.relogFoodItem({ name: e.name, macros }),

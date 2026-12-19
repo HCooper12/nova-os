@@ -32,7 +32,7 @@ import { pollJob } from './jobPoller.js';
 import { replyOnReturn, pendingWorthResuming, unheardRest } from './replyReturn.js';
 import { orbReply, coachReply, recipeReply } from './mockAssistants.js';
 import { loadLiveCache, saveLiveCache, clearLiveCache, hasLiveCache, idbGet, idbSet } from './liveStore.js';
-import { queuedPatch, historyWithQueued, isQueuedId, queuedItemId } from './outboxOverlay.js';
+import { queuedPatch, historyWithQueued, isQueuedId, queuedItemId, localDay } from './outboxOverlay.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
 import { planAdd } from './shopReceipt.js';
 import { OfflineMark } from './OfflineCard.jsx';
@@ -305,6 +305,12 @@ const RECIPE_CLOSED = { openRecipeId: null, recipeRemovals: [], recipeRemovalPro
 // the shopping list's writes, one family in the Outbox: a tick or an Undo
 // never overtakes the add it belongs to (mockup 142)
 const SHOP_KINDS = new Set(['shopping', 'shopTick', 'shopRemove', 'shopQty']);
+// what he ate, one family too: an un-tick never overtakes its tick
+const FOOD_KINDS = new Set(['food', 'rotationEaten', 'rotationConsumed']);
+// THE MAC ANSWERED BUT COULD NOT (iCloud refused its vault read, a 5xx, a
+// timeout, a rate limit): his write is not wrong. A 4xx is a real refusal.
+const macCouldNot = (e) => { const s = Number(e?.status); return s >= 500 || s === 408 || s === 429; };
+const heldKey = (kind) => (FOOD_KINDS.has(kind) ? 'foodHeldError' : 'shopHeldError');
 
 // Hash-routed screens (#/recipes etc.) so deep links and the back button work
 // on GitHub Pages without a server-side router.
@@ -1783,7 +1789,8 @@ export default class App extends Component {
           this.setState((s) => {
             const outbox = s.outbox.filter((i) => i.id !== item.id);
             saveOutbox(outbox);
-            return { outbox, ...(SHOP_KINDS.has(item.kind) && s.shopHeldError ? { shopHeldError: null } : {}) };
+            const k = heldKey(item.kind);
+            return { outbox, ...((SHOP_KINDS.has(item.kind) || FOOD_KINDS.has(item.kind)) && s[k] ? { [k]: null } : {}) };
           });
           if (item.kind === 'shopping') this.shopReceiptStage(item.id, 'sent');
         },
@@ -1797,12 +1804,13 @@ export default class App extends Component {
         },
         // HELD (mockup 142): the Mac answered but could not write the list.
         // His lines stay on the phone, in order, and the receipt says why
-        hold: (item, e) => SHOP_KINDS.has(item.kind) && !(e?.status >= 400 && e?.status < 500 && e.status !== 408 && e.status !== 429),
+        // and what he ate (10 Dec: three meal ticks lost to a refused read)
+        hold: (item, e) => (SHOP_KINDS.has(item.kind) || FOOD_KINDS.has(item.kind)) && !(e?.status >= 400 && e?.status < 500 && e.status !== 408 && e.status !== 429),
         onHeld: (item, e) => {
-          this.setState({ shopHeldError: plainCause(e) });
+          this.setState({ [heldKey(item.kind)]: plainCause(e) });
           if (item.kind === 'shopping') this.shopReceiptStage(item.id, 'held', e);
         },
-        family: (k) => (SHOP_KINDS.has(k) ? 'shop' : k),
+        family: (k) => (SHOP_KINDS.has(k) ? 'shop' : FOOD_KINDS.has(k) ? 'food' : k),
       });
       ({ sent } = result);
     } finally {
@@ -2948,6 +2956,11 @@ export default class App extends Component {
     const next = opts[(i + dir + opts.length) % opts.length];
     this.setRotationFocus(slot, next.id);
   }
+  // a tick on a meal whose last tick still waits on the phone goes behind
+  // it, so an un-tick can never reach the Mac before the tick it undoes
+  tickWaiting(slot, recipeId) {
+    return this.state.outbox.some((i) => i.status === 'queued' && i.kind === 'rotationEaten' && i.payload?.slot === slot && i.payload?.recipeId === recipeId);
+  }
   toggleOptionEaten(slot, recipeId, eaten) {
     const conn = getConnection();
     if (!conn) return;
@@ -2959,6 +2972,11 @@ export default class App extends Component {
       const focused = options.find((d) => d.focus) || options[0] || null;
       this.setState({ liveRotation: { ...rot, options: { ...rot.options, [slot]: options }, slots: { ...rot.slots, [slot]: focused ? { ...focused, options, optionCount: options.length, eatenCount: options.filter((d) => d.eaten).length } : null } } });
     }
+    if (this.tickWaiting(slot, recipeId)) {
+      const dish = (rot?.options?.[slot] || []).find((d) => d.id === recipeId);
+      this.enqueueOutbox('rotationEaten', `${eaten ? 'Ate' : 'Un-ate'} ${slot}`, { slot, recipeId, eaten, date: localDay(), name: dish?.name || null, macros: dish?.macros || null }, null, { quiet: true, drain: true });
+      return Promise.resolve('queued');
+    }
     // returns whether the write landed, so a caller (tickRotation) can
     // follow it with the log and the receipt
     return api.setRotationEaten(conn, slot, recipeId, eaten).then((rotation) => {
@@ -2967,8 +2985,16 @@ export default class App extends Component {
       this.refreshWrap(); // ticking a meal changes what is left to close the floor
       return true;
     }).catch((e) => {
-      if (isOfflineError(e)) { this.noteLocalWrite('rotation'); this.enqueueOutbox('rotationEaten', `${eaten ? 'Ate' : 'Un-ate'} ${slot}`, { slot, recipeId, eaten }); return 'queued'; }
-      this.toastMsg('Could not update: ' + e.message);
+      if (this.keptOnPhone(e, 'foodHeldError')) {
+        // the day it was ticked rides along, so a tick held past midnight
+        // still lands on the day he ate it; name and macros draw it meanwhile
+        const dish = (rot?.options?.[slot] || []).find((d) => d.id === recipeId);
+        this.noteLocalWrite('rotation');
+        this.enqueueOutbox('rotationEaten', `${eaten ? 'Ate' : 'Un-ate'} ${slot}`, { slot, recipeId, eaten, date: localDay(), name: dish?.name || null, macros: dish?.macros || null }, null, { quiet: true });
+        this.heldToast(dish?.name || slot, e);
+        return 'queued';
+      }
+      this.toastMsg('Could not update: ' + plainCause(e));
       return false;
     });
   }
@@ -3016,6 +3042,11 @@ export default class App extends Component {
       });
     }
     haptic(eaten ? 'commit' : 'tick');
+    if (this.tickWaiting(slot, recipeId)) {
+      this.enqueueOutbox('rotationEaten', `${eaten ? 'Ate' : 'Un-ate'} ${slot} on ${date}`, { slot, recipeId, eaten, date, name, macros }, null, { quiet: true, drain: true });
+      leave();
+      return Promise.resolve();
+    }
     return api.setRotationEaten(conn, slot, recipeId, eaten, date).then((out) => {
       this.noteLocalWrite('rotation');
       this.noteLocalWrite('foodLog');
@@ -3023,14 +3054,15 @@ export default class App extends Component {
       if (out?.day) put(out.day);
       leave();
     }).catch((e) => {
-      if (isOfflineError(e)) {
+      if (this.keptOnPhone(e, 'foodHeldError')) {
         this.noteLocalWrite('foodLog');
-        this.enqueueOutbox('rotationEaten', `${eaten ? 'Ate' : 'Un-ate'} ${slot} on ${date}`, { slot, recipeId, eaten, date });
+        this.enqueueOutbox('rotationEaten', `${eaten ? 'Ate' : 'Un-ate'} ${slot} on ${date}`, { slot, recipeId, eaten, date, name, macros }, null, { quiet: true });
+        this.heldToast(name, e);
         leave();
         return;
       }
       if (viewing) put(viewing);
-      this.toastFail('Could not update: ' + e.message);
+      this.toastFail('Could not update: ' + plainCause(e));
     });
   }
   setRotationReceipt(r) {
@@ -4172,14 +4204,20 @@ export default class App extends Component {
     const date = this.logDate();
     this.closeFoodRecipePicker();
     // optimistic, like every other food write — the day updates instantly and
-    // the server's copy replaces it when it lands
-    api.addFoodLogEntry(conn, { name, macros, source: 'recipe', date })
+    // the server's copy replaces it when it lands. One key for the try and
+    // any replay, so a slow answer that landed is never filed twice.
+    const idemKey = newIdempotencyKey('food');
+    const payload = { name, macros, source: 'recipe', date: date || localDay() };
+    withIdempotencyKey(idemKey, () => api.addFoodLogEntry(conn, { name, macros, source: 'recipe', date }))
       .then((day) => {
         this.noteLocalWrite('foodLog');
         this.applyFoodLogDay(day);
         this.loggedReceipt(name, day, date);
       })
-      .catch((e) => this.toastMsg('Could not log that: ' + e.message));
+      .catch((e) => {
+        if (this.keptOnPhone(e, 'foodHeldError')) { this.enqueueOutbox('food', name, payload, idemKey, { quiet: true }); this.heldToast(name, e); return; }
+        this.toastMsg('Could not log that: ' + plainCause(e));
+      });
   }
   // Edit an entry already logged — his ask, and it also covers "I put the
   // wrong amount in". The server has always supported this (PATCH
@@ -4229,7 +4267,8 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) return;
     const date = this.logDate();
-    api.addFoodLogEntry(conn, { name: item.name, macros: item.macros, source: 'history', date })
+    const idemKey = newIdempotencyKey('food');
+    withIdempotencyKey(idemKey, () => api.addFoodLogEntry(conn, { name: item.name, macros: item.macros, source: 'history', date }))
       .then((day) => {
         this.noteLocalWrite('foodLog');
         this.applyFoodLogDay(day);
@@ -4238,7 +4277,10 @@ export default class App extends Component {
         // way back (the Fuel audit, finding 7), and names the day it landed on.
         this.loggedReceipt(item.name, day, date);
       })
-      .catch((e) => this.toastMsg('Could not log: ' + e.message));
+      .catch((e) => {
+        if (this.keptOnPhone(e, 'foodHeldError')) { this.enqueueOutbox('food', item.name, { name: item.name, macros: item.macros, source: 'history', date: date || localDay() }, idemKey, { quiet: true }); this.heldToast(item.name, e); return; }
+        this.toastMsg('Could not log: ' + plainCause(e));
+      });
   }
   // LOG AGAIN (mockup 110): one food at an amount. The name and macros are
   // src/relogFacts.js's (amountName / amountMacros); this only writes, and
@@ -4248,13 +4290,25 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) return Promise.reject(new Error('Not connected to your Mac'));
     const date = this.logDate();
-    return api.addFoodLogEntry(conn, { name, macros, source: 'history', date }).then((day) => {
+    const idemKey = newIdempotencyKey('food');
+    return withIdempotencyKey(idemKey, () => api.addFoodLogEntry(conn, { name, macros, source: 'history', date })).then((day) => {
       this.noteLocalWrite('foodLog');
       this.applyFoodLogDay(day);
       this.loadFoodHistory();
       const added = day?.entries?.at(-1);
       return { entry: added && added.name === name ? added : null, day, date: day?.date || date };
-    }).catch((e) => { this.toastFail('Could not log: ' + e.message); throw e; });
+    }).catch((e) => {
+      // kept, not lost: it waits on the phone as a row and files later; no
+      // entry comes back yet, so the rail shows no amount tray for it
+      if (this.keptOnPhone(e, 'foodHeldError')) {
+        const day = date || localDay();
+        this.enqueueOutbox('food', name, { name, macros, source: 'history', date: day }, idemKey, { quiet: true });
+        this.heldToast(name, e);
+        return { entry: null, day: null, date: day, queued: true };
+      }
+      this.toastFail('Could not log: ' + plainCause(e));
+      throw e;
+    });
   }
   // the amount changed after the log: the same entry, edited in place
   relogChange(entry, date, name, macros) {
@@ -5724,11 +5778,22 @@ export default class App extends Component {
   // it. His meal ticks were dropped this way on 10 Dec. A 4xx is a real
   // refusal (the line is gone) and still says so.
   keepShopWrite(e) {
+    return this.keptOnPhone(e, 'shopHeldError');
+  }
+  // the same rule for any write: true when it should wait on the phone, and
+  // a Mac that answered but could not leaves its cause where the screen reads it
+  keptOnPhone(e, errorKey) {
     if (isOfflineError(e)) return true;
-    const s = Number(e?.status);
-    if (!(s >= 500 || s === 408 || s === 429)) return false;
-    this.setState({ shopHeldError: plainCause(e) });
+    if (!macCouldNot(e)) return false;
+    this.setState({ [errorKey]: plainCause(e) });
     return true;
+  }
+  // one tap that wrote nothing yet says so, and why, in the moment
+  // he has just tapped it, so the line spends its room on why (the island
+  // shows three lines, and iCloud's cause alone is ~75 characters)
+  heldToast(name, e) {
+    if (isOfflineError(e)) this.toastMsg(`“${name}” is saved on this phone. It files when your Mac is back.`);
+    else this.toastMsg(`Kept on this phone. ${plainCause(e)}. It files by itself.`);
   }
   confirmShoppingCompletion() {
     const conn = getConnection();

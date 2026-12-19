@@ -8,6 +8,9 @@ import { loadRotation, setRotationSlot, setSlotConsumed, setSlotVariant, addSlot
 import { getPortions, setPortions, adjustPortions, clearPortions } from '../lib/portions.js';
 import { recordTodaySnapshot, recordDaySnapshot } from '../lib/nutritionSnapshot.js';
 import { setRotationEntry, resolveLogDate } from '../lib/foodLog.js';
+// a write the Mac could not do (iCloud refused the vault read) is 503, never
+// "bad input": the phone keeps it and sends it again (his ticks, 10 Dec)
+import { writeStatus } from '../lib/requestErrors.js';
 import { setRotationEatenOn } from '../lib/rotationRetro.js';
 import { startScan, getScanJob, keepScanAsDraft } from '../lib/scanRecipe.js';
 import { startTweak, getTweakJob } from '../lib/tweakRecipe.js';
@@ -91,7 +94,7 @@ export function recipesRouter(vaultPath) {
       });
       res.json({ recipe });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -122,7 +125,7 @@ export function recipesRouter(vaultPath) {
       });
       res.json({ recipe });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -150,7 +153,7 @@ export function recipesRouter(vaultPath) {
     } catch (err) {
       // the photos and grams are still on his screen; say so plainly
       if (err.laneOff) return res.status(400).json({ error: `${err.message} Your label photos and grams are still on this screen.` });
-      if (/needs the grams|servings|label/.test(err.message)) return res.status(400).json({ error: err.message });
+      if (/needs the grams|servings|label/.test(err.message)) return res.status(writeStatus(err)).json({ error: err.message });
       next(err);
     }
   });
@@ -329,7 +332,7 @@ export function recipesRouter(vaultPath) {
       });
       res.json({ recipe: updated });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -366,7 +369,7 @@ export function recipesRouter(vaultPath) {
         ...(ingredientsMoved && macrosStood ? { warning: 'Ingredients changed but the macros did not — update them if the change affects the numbers.' } : {}),
       });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -377,7 +380,7 @@ export function recipesRouter(vaultPath) {
       await savePhoto(vaultPath, req.params.id, req.body?.image);
       res.json({ ok: true });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -409,7 +412,7 @@ export function recipesRouter(vaultPath) {
       if (!result.removed) return res.status(404).json({ error: 'recipe not found' });
       res.json({ removed: true });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -430,7 +433,7 @@ export function recipesRouter(vaultPath) {
       const rotation = await setRotationSlot(vaultPath, recipes, slot, recipeId || null);
       res.json(rotation);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -444,7 +447,7 @@ export function recipesRouter(vaultPath) {
       const recipe = await promoteAlternate(vaultPath, req.params.id, req.body.altId);
       res.json({ recipe });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -467,7 +470,7 @@ export function recipesRouter(vaultPath) {
       }
       res.json({ recipe, rotation });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -482,7 +485,7 @@ export function recipesRouter(vaultPath) {
       const { recipe } = await renameCurrentVersion(vaultPath, req.params.id, String(label).trim());
       res.json({ recipe });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -492,7 +495,7 @@ export function recipesRouter(vaultPath) {
       const rotation = await setSlotVariant(vaultPath, recipes, req.body?.slot, req.body?.altId || null, req.body?.recipeId || null);
       res.json(rotation);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -518,7 +521,7 @@ export function recipesRouter(vaultPath) {
       recordTodaySnapshot(vaultPath).catch(() => {});
       res.json(rotation);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -533,7 +536,7 @@ export function recipesRouter(vaultPath) {
         ? await removeSlotOption(vaultPath, recipes, slot, recipeId)
         : await addSlotOption(vaultPath, recipes, slot, recipeId);
       res.json(rotation);
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
 
   // which option is today's plan for the slot
@@ -542,7 +545,7 @@ export function recipesRouter(vaultPath) {
       const { slot, recipeId } = req.body || {};
       const { recipes } = await loadRecipeData(vaultPath);
       res.json(await setSlotFocus(vaultPath, recipes, slot, recipeId));
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
 
   // tick ONE option eaten (or not) — several per slot may be ticked; each
@@ -566,7 +569,7 @@ export function recipesRouter(vaultPath) {
       }
       recordTodaySnapshot(vaultPath).catch(() => {});
       res.json(rotation);
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
 
   // extra meals beyond breakfast / lunch / dinner / snack / extra
@@ -574,31 +577,31 @@ export function recipesRouter(vaultPath) {
     try {
       const { recipes } = await loadRecipeData(vaultPath);
       res.json(await addCustomSlot(vaultPath, recipes, req.body?.label));
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
   router.post('/rotation/slot/:key/rename', async (req, res) => {
     try {
       const { recipes } = await loadRecipeData(vaultPath);
       res.json(await renameCustomSlot(vaultPath, recipes, req.params.key, req.body?.label));
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
   // the client's fetch helper only posts — same handler on a POST path
   router.post('/rotation/slot/:key/remove', async (req, res) => {
     try {
       const { recipes } = await loadRecipeData(vaultPath);
       res.json(await removeCustomSlot(vaultPath, recipes, req.params.key));
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
   router.delete('/rotation/slot/:key', async (req, res) => {
     try {
       const { recipes } = await loadRecipeData(vaultPath);
       res.json(await removeCustomSlot(vaultPath, recipes, req.params.key));
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
 
   // ---- cooked portions ----
   router.get('/portions', async (req, res) => {
-    try { res.json({ counts: await getPortions(vaultPath) }); } catch (err) { res.status(400).json({ error: err.message }); }
+    try { res.json({ counts: await getPortions(vaultPath) }); } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
   router.post('/portions', async (req, res) => {
     try {
@@ -606,7 +609,7 @@ export function recipesRouter(vaultPath) {
       const out = count == null ? await clearPortions(vaultPath, recipeId) : await setPortions(vaultPath, recipeId, count, { name });
       const { recipes } = await loadRecipeData(vaultPath);
       res.json({ ...out, rotation: await loadRotation(vaultPath, recipes) });
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
   router.post('/portions/adjust', async (req, res) => {
     try {
@@ -614,7 +617,7 @@ export function recipesRouter(vaultPath) {
       const out = await adjustPortions(vaultPath, recipeId, delta, { name, why: Number(delta) > 0 ? 'cooked' : 'adjust' });
       const { recipes } = await loadRecipeData(vaultPath);
       res.json({ ...out, rotation: await loadRotation(vaultPath, recipes) });
-    } catch (err) { res.status(400).json({ error: err.message }); }
+    } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
 
   return router;

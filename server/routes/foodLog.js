@@ -8,6 +8,9 @@ import { computeFoodHistory } from '../lib/foodHistory.js';
 import { startFoodScan, startFoodDescribe, startFoodRefine, getFoodScanJob } from '../lib/scanFood.js';
 import { recordDaySnapshot } from '../lib/nutritionSnapshot.js';
 import { lookupBarcode, validateBarcode } from '../lib/barcodeLookup.js';
+// a write the Mac could not do (iCloud refused the vault read) is 503, never
+// "bad input": the phone keeps it and sends it again (his ticks, 10 Dec)
+import { writeStatus } from '../lib/requestErrors.js';
 
 const MAX_SCAN_IMAGES = 5;
 
@@ -21,7 +24,7 @@ export function foodLogRouter(vaultPath) {
       // ?date=YYYY-MM-DD views a past day (retro tracking); default today
       res.json(req.query.date ? await getDay(req.query.date) : await getToday());
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -61,7 +64,7 @@ export function foodLogRouter(vaultPath) {
       recordDaySnapshot(vaultPath, day.date).catch(() => {});
       res.json(day);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -105,7 +108,7 @@ export function foodLogRouter(vaultPath) {
       recordDaySnapshot(vaultPath, date).catch(() => {});
       res.json(day);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -157,7 +160,7 @@ export function foodLogRouter(vaultPath) {
       recordDaySnapshot(vaultPath, day.date).catch(() => {});
       res.json(day);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -192,7 +195,7 @@ export function foodLogRouter(vaultPath) {
     try {
       res.json({ jobId: startFoodDescribe(req.body?.text, { vaultPath }) });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -203,7 +206,7 @@ export function foodLogRouter(vaultPath) {
       const { name, lines, macros, correction, history } = req.body || {};
       res.json({ jobId: startFoodRefine({ name, lines, macros, correction, history }, { vaultPath }) });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
