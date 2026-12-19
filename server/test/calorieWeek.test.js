@@ -37,6 +37,20 @@ test('an unlogged past day is a gap, said so, and never counted as zero eaten', 
   assert.equal(w.days[2].kcal, null);
   assert.equal(w.eaten, 9400, 'the gap adds nothing');
   assert.equal(w.loggedDays, 5);
+  // and its allowance leaves the budget: six days count, not seven
+  assert.equal(w.budget, 2100 * 6);
+  assert.equal(w.left, 2100 * 6 - 9400);
+  assert.equal(w.perDay, Math.round((2100 * 6 - (9400 - 800)) / 2), 'what is left of the days that count, over today and Sunday');
+});
+
+test('his gap, 19 Dec 2026: Monday to Friday not logged, the first log back on Saturday', () => {
+  // nothing logged from 11 Dec; Saturday the 19th he ticks the omelette
+  const w = calorieWeek([day('2026-12-10', 810), day('2026-12-19', 637)], { targetKcal: 2210, today: '2026-12-19' });
+  assert.deepEqual(w.days.map((d) => d.state), ['gap', 'gap', 'gap', 'gap', 'gap', 'today', 'future']);
+  assert.equal(w.gaps, 5);
+  assert.equal(w.budget, 4420, 'today and Sunday, never 15,470');
+  assert.equal(w.eaten, 637);
+  assert.equal(w.pct, 14);
 });
 
 test('over the budget reads as over, left stops at zero, and the allowance never goes negative', () => {

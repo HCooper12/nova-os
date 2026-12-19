@@ -41,7 +41,12 @@ export function calorieWeek(days, { targetKcal = null, today, targetOn = null } 
   const eaten = counted.reduce((s, d) => s + d.kcal, 0);
   const before = out.filter((d) => d.state === 'logged').reduce((s, d) => s + d.kcal, 0);
   const remainingDays = out.filter((d) => d.state === 'future' || d.state === 'today').length;
-  const budget = out.every((d) => d.target) ? out.reduce((s, d) => s + d.target, 0) : null;
+  // A GAP LEAVES THE BUDGET (mockup 143, his yes 19 Dec 2026). A day with no
+  // log is not a day he ate nothing, so its allowance is not "left" for the
+  // rest of the week either: the budget is the days that were logged, today
+  // and the days still to come. Nine silent days had read "15,470 left".
+  const counts = out.filter((d) => d.state !== 'gap');
+  const budget = out.every((d) => d.target) ? counts.reduce((s, d) => s + d.target, 0) : null;
   // what the rest of the week allows per day, today included, from what had
   // been eaten BEFORE today (today's own log is what the day card is for)
   const perDay = budget != null && remainingDays > 0 ? Math.max(0, Math.round((budget - before) / remainingDays)) : null;

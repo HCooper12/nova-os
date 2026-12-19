@@ -11248,8 +11248,12 @@ export default class App extends Component {
     if (!w || w.budget == null) return;
     const days = w.days.filter((d) => d.kcal != null).map((d) => `${d.letter} ${d.kcal}`).join(', ');
     const where = w.over > 0 ? `I am ${w.over} kcal over the week's ${w.budget} budget` : `I have ${w.left} kcal left of the week's ${w.budget} budget, about ${w.perDay} a day`;
+    // a day he did not log is said as not logged, so the answer never plans
+    // around it as a day he ate nothing (mockup 143)
+    const gapDays = w.days.filter((d) => d.state === 'gap').map((d) => d.letter);
+    const gaps = gapDays.length ? ` ${gapDays.length === 1 ? 'One day' : `${gapDays.length} days`} (${gapDays.join(', ')}) ${gapDays.length === 1 ? 'was' : 'were'} not logged, so ${gapDays.length === 1 ? 'it is' : 'they are'} left out of the budget, not counted as zero.` : '';
     this.navigate('voice');
-    this.setState({ liveInput: `My calories this week: ${days}. ${where}, with ${w.remainingDays} ${w.remainingDays === 1 ? 'day' : 'days'} to go. Help me plan the rest of the week.` }, () => this.sendLiveTalk());
+    this.setState({ liveInput: `My calories this week: ${days}. ${where}, with ${w.remainingDays} ${w.remainingDays === 1 ? 'day' : 'days'} to go.${gaps} Help me plan the rest of the week.` }, () => this.sendLiveTalk());
   }
   // "Talk it over" on a check-in that moves his numbers (mockup 136): the
   // week's own figures as the question, so the answer starts from them
