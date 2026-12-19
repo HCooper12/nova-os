@@ -141,6 +141,11 @@ const RIG = {
     const m = GYM.pecDeck();
     return { obj: m, prop: true, update: ({ bones, gripPoint }) => m.userData.follow(bones, gripPoint) };
   },
+  // the same machine for the forward fly, his back to the pad (gym3d.pecDeck)
+  'machine-pecdeck-fly': () => {
+    const m = GYM.pecDeck({ facing: 'out' });
+    return { obj: m, prop: true, update: ({ bones, gripPoint }) => m.userData.follow(bones, gripPoint) };
+  },
   // a face pull's rope, on a pulley at face height IN FRONT of him (the
   // stations above all stand behind); the cable ends on the rope's clip
   'cable-face-rope': () => {

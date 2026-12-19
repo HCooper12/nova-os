@@ -779,32 +779,61 @@ export function adductorMachine() {
  * front of him, and from a beam over his head two pivots above his
  * shoulders. Each arm hangs from its pivot to a VERTICAL handle, and turns
  * about the pivot to wherever that hand is: so the handle's arc is the
- * hand's arc, as it is on the real machine. */
-export function pecDeck() {
+ * hand's arc, as it is on the real machine.
+ *
+ * The same machine serves the forward pec deck fly, as a real dual pec deck
+ * does: he sits the other way round, his BACK to the pad, and the arms swing
+ * forward from the same pivots over his shoulders. `facing: 'out'` draws it
+ * so: the pad becomes a back pad behind him, and the stack sits close
+ * behind that, where a dual machine has it (and where the side view's frame,
+ * fitted to his body and hands, still takes it in). The seat, the pivots and
+ * the levers do not move, so the handles ride the same arc either way. (A
+ * group turned through 180 degrees would not do: it moves the pivots off his
+ * shoulders and the seat's published surface with them.) */
+export function pecDeck({ facing = 'in' } = {}) {
   const g = new THREE.Group();
+  const out = facing === 'out';
+  // where the frame runs: in front of him on the rear-delt machine, behind
+  // him on the fly (z of the stack; the base's centre and length; the beam
+  // from the pivots to the stack's centre and length)
+  const L = out
+    ? { stack: -0.40, base: [-0.17, 0.95], beam: [-0.17, 0.52] }
+    : { stack: 0.95, base: [0.42, 1.30], beam: [0.50, 0.95] };
   const TOP = 0.58;
   const seat = box(0.38, 0.10, 0.38, pad(), 0, TOP - 0.05, 0.10);
   seat.name = 'seat';
   g.add(seat);
   g.userData.pad = { p: new THREE.Vector3(0, TOP + SEAT_GIVE, 0.10), n: new THREE.Vector3(0, 1, 0) };
   g.add(box(0.08, TOP - 0.10, 0.08, powder(), 0, (TOP - 0.10) / 2, 0.10));
-  g.add(box(0.46, 0.05, 1.30, powder(), 0, 0.026, 0.42));
-  // the chest pad over his sternum and lower chest (y 0.90 to 1.20 on this
-  // seat), pressed half a centimetre into the front of his pecs (measured
-  // at 0.269), and low enough that the arms pass over it
-  const chestPad = box(0.28, 0.30, 0.08, pad(), 0, 1.05, 0.304);
-  chestPad.name = 'chestpad';
-  g.add(chestPad);
-  g.add(box(0.05, 0.05, 0.55, powder(), 0, 1.05, 0.615));
-  // the stack, in front of him
+  g.add(box(0.46, 0.05, L.base[1], powder(), 0, 0.026, L.base[0]));
+  if (out) {
+    // the back pad, from his lower back to his shoulder blades (y 0.78 to
+    // 1.30), its face where the back of his trunk is furthest back (-0.012
+    // at y 1.09, measured 20 Dec) less the half centimetre a loaded pad
+    // gives, and below his shoulders so the arms at the open end clear it;
+    // on a post back to the stack
+    const backPad = box(0.30, 0.52, 0.08, pad(), 0, 1.04, -0.047);
+    backPad.name = 'backpad';
+    g.add(backPad);
+    g.add(box(0.05, 0.05, 0.31, powder(), 0, 1.04, -0.24));
+  } else {
+    // the chest pad over his sternum and lower chest (y 0.90 to 1.20 on this
+    // seat), pressed half a centimetre into the front of his pecs (measured
+    // at 0.269), and low enough that the arms pass over it
+    const chestPad = box(0.28, 0.30, 0.08, pad(), 0, 1.05, 0.304);
+    chestPad.name = 'chestpad';
+    g.add(chestPad);
+    g.add(box(0.05, 0.05, 0.55, powder(), 0, 1.05, 0.615));
+  }
+  // the stack, in front of him (behind him on the fly)
   const st = cableStation(1.24, { stackHeight: 0.70, selected: 4 });
-  st.position.set(0, 0, 0.95);
+  st.position.set(0, 0, L.stack);
   st.scale.set(0.9, 0.80, 0.9);
   g.add(st);
   // the beam over his head, out to the two pivots
   const PIVOT_Y = 1.70;
-  g.add(box(0.06, 0.06, 0.95, powder(), 0, PIVOT_Y + 0.05, 0.50));
-  g.add(box(0.06, PIVOT_Y - 1.0, 0.06, powder(), 0, 1.0 + (PIVOT_Y - 1.0) / 2, 0.95));
+  g.add(box(0.06, 0.06, L.beam[1], powder(), 0, PIVOT_Y + 0.05, L.beam[0]));
+  g.add(box(0.06, PIVOT_Y - 1.0, 0.06, powder(), 0, 1.0 + (PIVOT_Y - 1.0) / 2, L.stack));
   g.add(box(0.36, 0.05, 0.06, powder(), 0, PIVOT_Y + 0.05, 0.06));
 
   const lever = (side) => {

@@ -379,6 +379,40 @@ export const PATTERNS = {
     via: REAR_DELT_VIA,
     end: { ...REAR_DELT_END, ...REAR_DELT_BRACE, hip: -88, knee: 88, ankle: 0 },
   },
+  // THE PEC DECK FLY, his "Pec Deck Machine": the reverse fly's arc run the
+  // other way, on the same machine turned round (gym3d.pecDeck, facing
+  // 'out'): sitting tall, his back to the pad, the arms start out in a T and
+  // sweep in at shoulder height until the handles meet in front of his
+  // sternum. Never the `fly`, which lies him on a bench with dumbbells.
+  // Solved on the rig, 20 Dec 2026. The open end and three waypoints are the
+  // rear-delt sweep's own poses (90, 65, 37 and 8 degrees from straight
+  // ahead); eased straight between those, the grip sank 5 cm between the T
+  // and 65, so three more were solved between them (79, 51 and 22), each
+  // with the grip at the same height and the vertical handle still upright.
+  // Measured over 24 phases the grip stays within 2.4 cm of one height. The
+  // squeeze was solved for the grip 5 cm off his midline, 6 degrees past
+  // straight ahead: the fists stop 2.8 cm apart (skin to skin) and never
+  // cross. Each waypoint sits at the share of the sweep it has covered, so
+  // the arms travel at an even speed.
+  'pec-deck': {
+    label: 'Pec deck fly: the arms sweep in level from a T until the handles meet',
+    stance: 'seated',
+    equipment: 'machine-pecdeck-fly',
+    seated: true,
+    cue: 'Back to the pad, chest up, elbows soft; squeeze the handles together in front of your chest, then let them back out under control.',
+    gripStyle: 'full', grip: 0.95, forearmTwist: -14,
+    start: { ...REAR_DELT_END, hip: -88, knee: 88, ankle: 0 },
+    // (the rear-delt poses' own `u` replaced: that sweep spaces them by thirds)
+    via: [
+      { shoulder: 18.5, shoulderAbduct: 80, shoulderRoll: 44.5, elbow: 12, u: 0.122 },
+      { ...REAR_DELT_VIA[1], u: 0.264 },
+      { shoulder: 75, shoulderAbduct: 53.5, shoulderRoll: 4.5, elbow: 12, u: 0.412 },
+      { ...REAR_DELT_VIA[0], u: 0.558 },
+      { shoulder: 93, shoulderAbduct: 17.5, shoulderRoll: -1, elbow: 12, u: 0.706 },
+      { ...REAR_DELT_START, u: 0.851 },
+    ],
+    end: { shoulder: 111.5, shoulderAbduct: -24, shoulderRoll: 14, elbow: 12, hip: -88, knee: 88, ankle: 0 },
+  },
 };
 
 // Which pattern a lift uses. FIRST match wins, so the specific rules come
@@ -413,11 +447,19 @@ const RULES = [
   // first: the arms open from in front to a T instead of closing.
   [/^(?=.*\breverse\b)(?=.*\b(single|one)[- ]?arm\b)(?=.*\bpec ?deck?\b)/i, 'reverse-fly-single'],
   [/^(?=.*\breverse\b)(?=.*\bpec ?deck?\b)/i, 'reverse-fly'],
-  // A plain "Pec Deck Machine" (his library) is NOT widened into `fly`: that
-  // pattern lies him on a bench with dumbbells, a wrong machine, and a lift
-  // stands still rather than borrow a wrong shape (c0e893c1). Moving it onto
-  // the pec deck is his call (19 Dec 2026).
-  [/\bfly\b|\bflye\b|\bpec dec\b|\bcross[- ]?over\b/i, 'fly'],
+  // A REAR-DELT or REVERSE fly is the same opposite motion, and matched the
+  // fly below until 20 Dec 2026: his "Rear Delt Fly" drew a chest fly. On the
+  // machine (his, or a name that says no other), it is the reverse pec deck.
+  // Bent over, lying face down or with dumbbells, cables or a band it is a
+  // standing or prone lift this figure has no shape for, so it stands still
+  // rather than sit him at the machine (c0e893c1).
+  [/^(?=.*\b(rear[- ]?delts?|reverse)\b)(?=.*\bfl(y|ye|yes|ies)\b)(?=.*\b(dumbbells?|db|bent|cable|band|prone|incline|lying|standing)\b)/i, null],
+  [/\b(rear[- ]?delts?|reverse) fl(y|ye|yes|ies)\b/i, 'reverse-fly'],
+  // A plain pec deck is the FORWARD fly, sat with his back to the pad: never
+  // the `fly`, which lies him on a bench with dumbbells (his "Pec Deck
+  // Machine" stood still for that reason until 20 Dec 2026).
+  [/\bpec ?deck?\b/i, 'pec-deck'],
+  [/\bfly\b|\bflye\b|\bcross[- ]?over\b/i, 'fly'],
   // the PJR first: it is a pullover by name and a triceps lift by motion
   [/\bpjr\b/i, 'pullover-triceps'],
   [/\bpull[- ]?over\b/i, 'pullover'],
@@ -566,6 +608,8 @@ const DRIVE_FIRST = new Set([
   'hip-thrust', 'calf-raise', 'crunch', 'hanging-knee-raise',
   // each starts stretched, at the machine's rest or arms out to the rope
   'hip-adduction', 'face-pull', 'reverse-fly', 'reverse-fly-single',
+  // starts open, the arms out at the machine's rest; the squeeze comes first
+  'pec-deck',
 ]);
 
 /* A ROUTE, for the lifts whose start and end do not say how to get between.

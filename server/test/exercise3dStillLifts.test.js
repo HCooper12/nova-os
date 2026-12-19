@@ -31,10 +31,9 @@ test('each of the four names gets its own motion and its own machine', () => {
 });
 
 test('the fly keeps the fly, and the reverse never borrows it', () => {
-  assert.equal(patternFor('Pec Deck Fly'), 'fly');
-  // his "Pec Deck Machine" stands still until he says where it belongs:
-  // `fly` would lie him on a bench with dumbbells (19 Dec 2026)
-  assert.equal(patternFor('Pec Deck Machine'), null);
+  // a pec deck is the pec deck fly, sat on the machine, never the bench `fly`
+  assert.equal(patternFor('Pec Deck Fly'), 'pec-deck');
+  assert.equal(patternFor('Pec Deck Machine'), 'pec-deck');
   assert.equal(patternFor('Dumbbell Fly'), 'fly');
   assert.equal(patternFor('Cable Crossover'), 'fly');
   assert.equal(patternFor('Reverse Pec Dec'), 'reverse-fly');
@@ -74,4 +73,63 @@ test('the reverse pec deck sweeps to a T; the single-arm one sweeps ONE arm', ()
     assert.equal(sidePose(s1, 'R')[k], sidePose(s0, 'R')[k], `the braced arm holds: ${k}`);
   }
   assert.equal(sidePose(s1, 'R').shoulder, a.shoulder, 'held where the rep starts');
+});
+
+// 20 Dec 2026: his "Pec Deck Machine" stood still, and his "Rear Delt Fly"
+// drew a chest fly (it matched /fly/), the opposite motion.
+test('the pec deck is a seated fly on the machine, his back to the pad', () => {
+  for (const name of ['Pec Deck Machine', 'Pec Deck', 'Pec Deck Fly', 'Pec Dec']) {
+    assert.equal(patternFor(name), 'pec-deck', name);
+    assert.equal(equipmentFor(name, 'pec-deck'), 'machine-pecdeck-fly', `${name}: the machine, faced out`);
+  }
+  const p = PATTERNS['pec-deck'];
+  assert.equal(p.stance, 'seated', 'sat up, never lying on a bench');
+  assert.ok(!/bench|dumbbell/.test(p.equipment), 'no bench, no dumbbells');
+  const end = endPhase('pec-deck');
+  const a = poseAt('pec-deck', 0); const b = poseAt('pec-deck', end);
+  // the open end is the reverse fly's T, and the squeeze is past straight ahead
+  assert.ok(a.shoulderAbduct > 75, 'starts with the arms out wide');
+  assert.ok(b.shoulder > 90 && b.shoulderAbduct < 0, 'ends with the arms in front, brought in past the shoulders');
+  assert.equal(a.elbow, b.elbow, 'elbows soft and fixed');
+  // the squeeze comes first: it starts open, at the machine's rest
+  assert.ok(poseAt('pec-deck', end * 0.5).shoulderAbduct < a.shoulderAbduct);
+  // the route sweeps through, not round: abduction falls the whole way in
+  const ks = keyframes('pec-deck');
+  for (let i = 1; i < ks.length && ks[i].at <= end; i++) {
+    assert.ok(ks[i].shoulderAbduct <= ks[i - 1].shoulderAbduct, `abduction falls at ${ks[i].at}`);
+  }
+});
+
+test('a rear-delt or reverse fly is the reverse pec deck, never the chest fly', () => {
+  for (const name of ['Rear Delt Fly', 'Reverse Fly', 'Rear Delt Reverse Fly']) {
+    assert.equal(patternFor(name), 'reverse-fly', name);
+    assert.equal(equipmentFor(name, 'reverse-fly'), 'machine-pecdeck', name);
+  }
+  // bent over or with free weights it is a lift this figure has no shape
+  // for, so it stands still rather than sit him at the machine
+  for (const name of ['Bent Over Rear Delt Fly', 'Dumbbell Reverse Fly', 'Cable Rear Delt Fly']) {
+    assert.equal(patternFor(name), null, name);
+  }
+});
+
+test('the names around them do not move', () => {
+  const same = [
+    ['Dumbbell Flyes', null],
+    ['Incline Dumbbell Flyes', null],
+    ['Cable Flys Low Position (per arm weight)', null],
+    ['Cable Flys High Position (per arm weight)', null],
+    ['Reverse Pec Deck', 'reverse-fly'],
+    ['Reverse Pec Dec', 'reverse-fly'],
+    ['Reverse Single Arm Pec Deck Horizontal Grip', 'reverse-fly-single'],
+    ['Reverse Single Arm Pec Deck Vertical Grip', 'reverse-fly-single'],
+    ['Face Pull', 'face-pull'],
+    ['Adductor Machine', 'hip-adduction'],
+    ['Reverse Wrist Curl', 'curl'],
+    ['EZ-Bar Reverse Curl', 'curl'],
+    ['Reverse Tabletop', null],
+    ['Dumbbell Fly', 'fly'],
+    ['Cable Crossover', 'fly'],
+  ];
+  for (const [name, pat] of same) assert.equal(patternFor(name), pat, name);
+  assert.equal(equipmentFor('Reverse Pec Deck', 'reverse-fly'), 'machine-pecdeck', 'the reverse keeps the machine faced in');
 });
