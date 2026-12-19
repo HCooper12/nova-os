@@ -1,0 +1,308 @@
+<title>Macros From Your Labels</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Mockup 141 · Fuel · the recipe editor's macros, worked out from what Nova
+   already knows. Drawn from the editor's real rules (src/RecipeOverlay.jsx
+   MealEditor) and the dark theme's real tokens, Summary style (the sheet is
+   the void). New parts are marked NEW. */
+:root {
+  --void: #06070d; --bg2: #06070d;
+  --ink: #e8ecf6; --ink60: rgba(232,236,246,.62); --ink50: rgba(232,236,246,.52); --ink40: rgba(232,236,246,.38);
+  --cy: #59e6ff; --vi: #8f7bff; --gold: #e0b26a; --good: #5fe8a8; --warn: #e08383;
+  --well: rgba(0,0,0,.3);
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-round: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
+  --spring-snappy: linear(0, 0.0128, 0.0464, 0.095, 0.1536, 0.2183, 0.286, 0.3543, 0.4214, 0.486, 0.5471, 0.6041, 0.6566, 0.7045, 0.7477, 0.7864, 0.8206, 0.8508, 0.8771, 0.8999, 0.9195, 0.9362, 0.9503, 0.9621, 0.9719, 0.98, 0.9865, 0.9918, 0.9959, 0.9992, 1.0016, 1.0034, 1.0047, 1.0055, 1.006, 1.0063, 1.0063, 1.0061, 1.0059, 1.0055, 1.0052, 1.0047, 1.0043, 1.0039, 1.0035, 1.0031, 1.0027, 1.0024, 1.002, 1.0017, 1.0015, 1.0013, 1.001, 1.0009, 1.0007, 1.0006, 1.0005, 1.0004, 1.0003, 1.0002, 1);
+  --page: #0b0d14; --page-ink2: rgba(232,236,246,.66); --rule: rgba(232,236,246,.12);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--font-ui); -webkit-font-smoothing: antialiased;
+  padding: 28px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); }
+.intro { max-width: 1240px; margin: 0 auto 28px; display: grid; gap: 10px; }
+.intro .eyebrow { font: 600 12px/1.3 var(--font-ui); letter-spacing: .08em; color: var(--page-ink2); text-transform: uppercase; }
+.intro h1 { margin: 0; font: 700 clamp(24px, 4vw, 34px)/1.15 var(--font-ui); letter-spacing: -.02em; text-wrap: balance; }
+.intro p { margin: 0; max-width: 70ch; font: 400 15px/1.55 var(--font-ui); color: var(--page-ink2); text-wrap: pretty; }
+.intro .sample { justify-self: start; font: 600 12px/1 var(--font-ui); padding: 7px 10px; border-radius: 99px; border: 1px solid var(--rule); color: var(--page-ink2); }
+.frames { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(390px, 1fr)); gap: 44px 28px; justify-items: center; }
+figure { margin: 0; display: grid; gap: 14px; align-content: start; width: 390px; }
+figcaption { display: grid; gap: 4px; }
+figcaption b { font: 600 15px/1.35 var(--font-ui); }
+figcaption span { font: 400 13.5px/1.5 var(--font-ui); color: var(--page-ink2); text-wrap: pretty; }
+figcaption .tag { justify-self: start; font: 600 11px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; padding: 5px 8px; border-radius: 6px; }
+.tag.new { background: rgba(89,230,255,.14); color: var(--cy); }
+.tag.built { background: rgba(95,232,168,.12); color: var(--good); }
+@media (max-width: 430px) { .frames { grid-template-columns: 1fr; } figure { width: 100%; } .phone { zoom: .88; } }
+
+/* the phone, 390 × 844 points */
+.phone { position: relative; width: 390px; height: 844px; border-radius: 44px; overflow: hidden; background: var(--void);
+  box-shadow: 0 0 0 1px rgba(232,236,246,.1), 0 24px 60px rgba(0,0,0,.45); }
+.sheet { position: absolute; inset: 104px 0 0; border-radius: 22px 22px 0 0; background: var(--bg2); border-top: 1px solid rgba(232,236,246,.14); overflow: hidden; }
+.sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: rgba(232,236,246,.25); margin: 8px auto 0; }
+.sheet .top { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 16px 10px; }
+.sheet h3 { margin: 0; font: 700 22px/1.2 var(--font-ui); letter-spacing: -.015em; }
+.sheet .sub { font: 400 15px/1.4 var(--font-ui); color: var(--ink60); margin-top: 2px; }
+.sheet .done { color: var(--cy); font: 600 17px var(--font-ui); padding-top: 12px; }
+.scroll { position: absolute; top: 74px; left: 0; right: 0; bottom: 0; padding: 0 16px; overflow: hidden; }
+
+/* the editor (MealEditor) */
+.ed { border: 1px solid color-mix(in srgb, var(--cy) 24%, transparent); border-radius: 12px; padding: 16px; background: color-mix(in srgb, var(--cy) 4%, transparent); }
+.eb { font: 600 11px/1.3 var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--ink60); }
+.field { margin-top: 8px; background: var(--well); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 9px; padding: 10px 13px; font: 400 13px/1.7 var(--font-ui); color: var(--ink); }
+.field.cut { height: 66px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.field .ph { color: var(--ink40); }
+.meta { font: 400 12px/1.45 var(--font-ui); color: var(--ink60); }
+.meta.gold { color: var(--gold); }
+.macros { margin-top: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.macros label { display: flex; flex-direction: column; gap: 5px; font: 400 12px var(--font-ui); }
+.macros .in { background: var(--well); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 9px; padding: 9px 11px; font: 400 13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); min-height: 36px; }
+.macros .in.empty { color: var(--ink40); }
+/* NEW · a number Nova filled, until he saves: it rolls in, then holds a cyan edge */
+.macros .in.filled { border-color: color-mix(in srgb, var(--cy) 45%, transparent); }
+.sep { margin-top: 14px; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); padding-top: 12px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.link { font: 600 12px var(--font-ui); color: var(--cy); }
+.save { display: flex; align-items: center; gap: 22px; margin-top: 16px; }
+.save .btn { background: var(--cy); color: var(--void); font: 600 14px var(--font-ui); border-radius: 99px; padding: 11px 20px; }
+.save .cancel { font: 400 13px var(--font-ui); color: var(--ink60); }
+
+/* NEW · what each line counts */
+.lines { margin-top: 10px; display: flex; flex-direction: column; }
+.ln { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent); }
+.ln:last-child { border-bottom: 0; }
+.ln .what { font: 400 13px/1.35 var(--font-ui); color: var(--ink); min-width: 0; }
+.ln .kc { font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--good); text-align: right; }
+.ln .src { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font: 400 11.5px/1.35 var(--font-ui); color: var(--ink50); }
+.ln .src .mine { display: inline-flex; align-items: center; gap: 6px; color: var(--cy); }
+.ln .src .mine i { width: 6px; height: 6px; border-radius: 50%; background: var(--cy); display: inline-block; flex: none; }
+.ln .src .pick { margin-left: auto; color: var(--cy); font-weight: 600; white-space: nowrap; }
+.ln.mine { background: color-mix(in srgb, var(--cy) 6%, transparent); margin: 0 -8px; padding: 8px; border-radius: 9px; border-bottom: 0; }
+.fold { padding: 8px 0 2px; font: 400 12px var(--font-ui); color: var(--ink60); display: flex; justify-content: space-between; }
+.fold b { font-weight: 600; color: var(--cy); }
+.total { margin-top: 10px; border-radius: 10px; padding: 10px 12px; background: var(--well); display: grid; gap: 6px; }
+.total .t { display: flex; justify-content: space-between; gap: 10px; font: 400 12px var(--font-ui); color: var(--ink60); }
+.total .n { font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.total .n .p { color: var(--cy); } .total .n .c { color: var(--gold); } .total .n .f { color: var(--vi); } .total .n .k { color: var(--good); }
+.fill { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
+.fill .chip { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); border: 1px solid color-mix(in srgb, var(--good) 40%, transparent); font: 600 13px var(--font-ui); border-radius: 99px; padding: 9px 16px; }
+.fill .meta { flex: 1; }
+
+/* NEW · the label picker, over the editor */
+.scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--void) 60%, transparent); }
+.ps { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 16px 28px; border-radius: 22px 22px 0 0; background: var(--bg2);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); display: flex; flex-direction: column; gap: 14px; }
+.ps .grabber { align-self: center; width: 36px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 25%, transparent); }
+.ps .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.ps .eyebrow { font: 600 12px/1.3 var(--font-ui); letter-spacing: .08em; color: var(--ink60); text-transform: uppercase; }
+.ps h2 { margin: 4px 0 0; font: 700 22px/1.2 var(--font-ui); letter-spacing: -.015em; }
+.ps .text { color: var(--cy); font: 400 15px var(--font-ui); padding-top: 4px; }
+.search { background: var(--well); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 10px; padding: 10px 12px; font: 400 15px var(--font-ui); color: var(--ink); display: flex; gap: 8px; align-items: center; }
+.search svg { flex: none; opacity: .5; }
+.prod { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.prod .th { width: 34px; height: 44px; border-radius: 6px; background: #f4f1ea; background-image: repeating-linear-gradient(#f4f1ea 0 5px, #222 5px 5.8px); box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+.prod .th.none { background: none; border: 1.5px dashed color-mix(in srgb, var(--ink) 28%, transparent); box-shadow: none; }
+.prod .nm { font: 500 15px/1.3 var(--font-ui); }
+.prod .per { font: 400 12px/1.35 var(--font-mono); color: var(--ink60); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.prod .use { font: 600 14px var(--font-ui); color: var(--cy); }
+.prod.best { background: color-mix(in srgb, var(--cy) 7%, transparent); border: 1px solid color-mix(in srgb, var(--cy) 35%, transparent); border-radius: 12px; padding: 10px; }
+.none-yet { font: 400 13px/1.45 var(--font-ui); color: var(--ink60); }
+.primary { min-height: 50px; border-radius: 25px; background: var(--cy); color: var(--void); font: 700 16px var(--font-ui); display: flex; align-items: center; justify-content: center; }
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3.5px; border-radius: 99px; background: color-mix(in srgb, var(--void) 55%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.seg .pill { position: absolute; top: 3.5px; bottom: 3.5px; left: 3.5px; width: calc(50% - 3.5px); border-radius: 99px; background: color-mix(in srgb, var(--cy) 18%, var(--bg2)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--cy) 45%, transparent); transition: transform 640ms var(--spring-snappy); }
+.seg span { position: relative; z-index: 1; min-height: 42px; display: grid; place-content: center; text-align: center; font: 600 14px/1.2 var(--font-ui); color: var(--ink); }
+.seg span + span { color: var(--ink60); }
+.seg small { display: block; font: 400 11px/1.2 var(--font-ui); color: var(--ink50); margin-top: 2px; }
+.why { margin: 0; font: 400 12.5px/1.45 var(--font-ui); color: var(--ink60); text-wrap: pretty; }
+
+/* the recipe page behind frame 5 (the ingredient rows as built for mockup 135) */
+.figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 16px; }
+.figs b { display: block; font: 700 38px/1 var(--font-round); font-variant-numeric: tabular-nums; }
+.figs b.p { color: var(--cy); } .figs b.k { color: var(--good); }
+.figs span { font: 400 15px var(--font-ui); color: var(--ink60); }
+.figs .moved { position: relative; }
+.figs .was { display: block; font: 400 12px var(--font-ui); color: var(--ink50); margin-top: 3px; }
+.sec { display: flex; justify-content: space-between; font: 600 13px/1.3 var(--font-ui); letter-spacing: .08em; color: var(--ink60); text-transform: uppercase; margin: 22px 16px 4px; }
+.sec i { font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.ing { display: grid; grid-template-columns: 30px minmax(40px, auto) 1fr 12px; align-items: center; gap: 9px; padding: 10px 0; margin: 0 16px; border-bottom: 1px solid rgba(232,236,246,.08); }
+.ing .tick { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(232,236,246,.45); }
+.ing .amt { font: 500 16px var(--font-ui); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ing .it { display: flex; flex-direction: column; gap: 3px; min-width: 0; font: 400 17px/1.25 var(--font-ui); }
+.ing .it em { font-style: normal; font-size: 14px; color: var(--cy); }
+.ing .chev { color: var(--ink40); font: 400 17px var(--font-ui); }
+.receipt { margin: 18px 16px 0; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--good) 8%, transparent); border: 1px solid color-mix(in srgb, var(--good) 30%, transparent); font: 400 13px/1.45 var(--font-ui); }
+.receipt b { font-weight: 600; } .receipt .u { color: var(--cy); font-weight: 600; float: right; }
+
+@media (prefers-reduced-motion: reduce) { .seg .pill { transition: none; } }
+</style>
+
+<header class="intro">
+  <div class="eyebrow">Mockup 141 · Fuel · the recipe editor</div>
+  <h1>The macros work themselves out from your saved labels</h1>
+  <p>Open the editor on a recipe and Nova has already counted every line. A line with a saved label counts that label. Every other line counts Nova's estimate, and you can swap in a saved label with one tap. One button fills in the four boxes, and Save is still yours. Beef mince counts your Woolworths lean mince in every recipe, whatever brand or grade the recipe names, unless you give a meal its own.</p>
+  <span class="sample">Real: your recipe, its lines and your mince label. Examples: the estimates for the other lines, and frame 5's new numbers (a rough sum)</span>
+</header>
+
+<main class="frames">
+
+  <!-- 1 · BUILT: the editor as it is today -->
+  <figure>
+    <div class="phone" aria-label="Frame 1: the editor today">
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="top"><div><h3>Beef mince boy-kibble</h3><div class="sub">Rotation · 6 meals</div></div><span class="done">Done</span></div>
+        <div class="scroll">
+          <div class="ed">
+            <div class="eb">Ingredients — one per line</div>
+            <div class="field cut">450 g jasmine rice<br>2 kg Dovers beef mince<br>1.2 kg Coles frozen mixed veg</div>
+            <div class="eb" style="margin-top:14px">Method — one step per line</div>
+            <div class="field" style="height:70px"><span class="ph">Leave blank for a variant cooked the same way as the original</span></div>
+            <div class="eb" style="margin-top:14px">Macros</div>
+            <div class="meta gold" style="margin-top:6px">Not set yet. Fill in all four, or leave all four blank for now.</div>
+            <div class="macros">
+              <label><span style="color:var(--cy)">P</span><span class="in empty">—</span></label>
+              <label><span style="color:var(--gold)">C</span><span class="in empty">—</span></label>
+              <label><span style="color:var(--vi)">F</span><span class="in empty">—</span></label>
+              <label><span style="color:var(--good)">kcal</span><span class="in empty">—</span></label>
+            </div>
+            <div class="sep">
+              <div class="row"><span class="eb">Or work them out from the labels</span><span class="link">＋ Add label photos</span></div>
+              <div class="meta" style="margin-top:6px">One photo per ingredient's nutrition panel, then the grams this recipe uses of it.</div>
+            </div>
+            <div class="save"><span class="btn">Save changes</span><span class="cancel">Cancel</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag built">Built and live</span><b>1 · Today</b><span>Nova asks for a fresh photo of every label, even one it already holds. Your mince label is saved, but this recipe never finds it.</span></figcaption>
+  </figure>
+
+  <!-- 2 · NEW: every line already counted -->
+  <figure>
+    <div class="phone" aria-label="Frame 2: every line counted">
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="top"><div><h3>Beef mince boy-kibble</h3><div class="sub">Rotation · 6 meals</div></div><span class="done">Done</span></div>
+        <div class="scroll" style="top:74px">
+          <div class="ed" style="border-top-left-radius:0;border-top-right-radius:0;border-top-style:dashed">
+            <div class="eb">Macros</div>
+            <div class="meta gold" style="margin-top:6px">Not set yet. Nova has counted every line below.</div>
+            <div class="macros">
+              <label><span style="color:var(--cy)">P</span><span class="in empty">—</span></label>
+              <label><span style="color:var(--gold)">C</span><span class="in empty">—</span></label>
+              <label><span style="color:var(--vi)">F</span><span class="in empty">—</span></label>
+              <label><span style="color:var(--good)">kcal</span><span class="in empty">—</span></label>
+            </div>
+            <div class="sep">
+              <div class="row"><span class="eb">What each line counts</span><span class="meta">kcal</span></div>
+              <div class="lines">
+                <div class="ln mine"><span class="what">2 kg Dovers beef mince</span><span class="kc">3,400</span>
+                  <span class="src"><span class="mine"><i></i>Woolworths Lean Beef Mince · your label</span></span></div>
+                <div class="ln"><span class="what">450 g jasmine rice</span><span class="kc">1,640</span>
+                  <span class="src">Nova's estimate · white rice, raw<span class="pick">Use a label ›</span></span></div>
+                <div class="ln"><span class="what">1.2 kg Coles frozen mixed veg</span><span class="kc">780</span>
+                  <span class="src">Nova's estimate · mixed vegetables, frozen<span class="pick">Use a label ›</span></span></div>
+                <div class="fold"><span>6 seasonings, about 20 g in all</span><span><span style="font-family:var(--font-mono);color:var(--good)">110</span> · <b>Show</b></span></div>
+              </div>
+              <div class="total">
+                <div class="t"><span>Whole recipe</span><span class="n"><span class="p">476P</span> · <span class="c">534C</span> · <span class="f">216F</span> · <span class="k">5,930</span></span></div>
+                <div class="t"><span style="color:var(--ink)">Each of 6 meals</span><span class="n" style="color:var(--ink)"><span class="p">79P</span> · <span class="c">89C</span> · <span class="f">36F</span> · <span class="k">989</span></span></div>
+              </div>
+              <div class="fill"><span class="chip">Fill in these numbers</span><span class="meta">1 label, 8 estimates</span></div>
+              <div class="row" style="margin-top:14px"><span class="meta">A label Nova doesn't have yet?</span><span class="link">＋ Photograph a label</span></div>
+            </div>
+            <div class="save"><span class="btn">Save changes</span><span class="cancel">Cancel</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>2 · Every line already counted</b><span>Scrolled to Macros. The mince counts your saved label without being asked, so it is tinted and comes first. Every other line shows what Nova estimated and where that came from, with "Use a label" beside it. The six seasonings fold into one row. Nova works the lines out again when you change the ingredients above.</span></figcaption>
+  </figure>
+
+  <!-- 3 · NEW: filled in -->
+  <figure>
+    <div class="phone" aria-label="Frame 3: the four boxes filled in">
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="top"><div><h3>Beef mince boy-kibble</h3><div class="sub">Rotation · 6 meals</div></div><span class="done">Done</span></div>
+        <div class="scroll">
+          <div class="ed" style="border-top-left-radius:0;border-top-right-radius:0;border-top-style:dashed">
+            <div class="eb">Macros</div>
+            <div class="meta" style="margin-top:6px;color:var(--cy)">Filled in from your mince label and 8 estimates. Save to keep them.</div>
+            <div class="macros">
+              <label><span style="color:var(--cy)">P</span><span class="in filled">79</span></label>
+              <label><span style="color:var(--gold)">C</span><span class="in filled">89</span></label>
+              <label><span style="color:var(--vi)">F</span><span class="in filled">36</span></label>
+              <label><span style="color:var(--good)">kcal</span><span class="in filled">989</span></label>
+            </div>
+            <div class="sep">
+              <div class="row"><span class="eb">What each line counts</span><span class="meta">kcal</span></div>
+              <div class="lines">
+                <div class="ln mine"><span class="what">2 kg Dovers beef mince</span><span class="kc">3,400</span>
+                  <span class="src"><span class="mine"><i></i>Woolworths Lean Beef Mince · your label</span></span></div>
+                <div class="ln"><span class="what">450 g jasmine rice</span><span class="kc">1,640</span>
+                  <span class="src">Nova's estimate · white rice, raw<span class="pick">Use a label ›</span></span></div>
+                <div class="ln"><span class="what">1.2 kg Coles frozen mixed veg</span><span class="kc">780</span>
+                  <span class="src">Nova's estimate · mixed vegetables, frozen<span class="pick">Use a label ›</span></span></div>
+                <div class="fold"><span>6 seasonings, about 20 g in all</span><span><span style="font-family:var(--font-mono);color:var(--good)">110</span> · <b>Show</b></span></div>
+              </div>
+            </div>
+            <div class="save"><span class="btn">Save changes</span><span class="cancel">Cancel</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>3 · Filled in, yours to save</b><span>The four numbers roll into the boxes and keep a cyan edge until you save. Change any box by hand and its edge goes back to normal. Nothing reaches the vault until you tap Save changes, which files a receipt with Undo as it does now.</span></figcaption>
+  </figure>
+
+  <!-- 4 · NEW: picking a saved label for a line -->
+  <figure>
+    <div class="phone" aria-label="Frame 4: picking a saved label for the rice">
+      <div class="sheet" aria-hidden="true">
+        <div class="grab"></div>
+        <div class="top"><div><h3>Beef mince boy-kibble</h3><div class="sub">Rotation · 6 meals</div></div><span class="done">Done</span></div>
+      </div>
+      <div class="scrim"></div>
+      <section class="ps" aria-label="A label for 450 g jasmine rice">
+        <div class="grabber"></div>
+        <div class="head"><div><div class="eyebrow">450 g jasmine rice</div><h2>Which label?</h2></div><span class="text">Cancel</span></div>
+        <div class="search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>rice</div>
+        <div class="none-yet">None of your saved labels is rice. Your 5 labels:</div>
+        <div>
+          <div class="prod"><span class="th none"></span><div><div class="nm">Woolworths Lean Beef Mince</div><div class="per">20 P · 0 C · 10 F · 170 kcal /100 g</div></div><span class="use">Use</span></div>
+          <div class="prod"><span class="th none"></span><div><div class="nm">Artisan White Sourdough</div><div class="per">10.3 P · 43.9 C · 1.9 F · 244</div></div><span class="use">Use</span></div>
+          <div class="prod"><span class="th none"></span><div><div class="nm">Corn Thins Multigrain</div><div class="per">10.6 P · 72.1 C · 3.4 F · 379</div></div><span class="use">Use</span></div>
+          <div class="prod"><span class="th none"></span><div><div class="nm">Eggs, carton</div><div class="per">12.2 P · 1.3 C · 9.9 F · 143</div></div><span class="use">Use</span></div>
+          <div class="prod" style="border-bottom:0"><span class="th none"></span><div><div class="nm">Bramwells Honey</div><div class="per">0.2 P · 82.1 C · 0.1 F · 335</div></div><span class="use">Use</span></div>
+        </div>
+        <div class="primary">Photograph the rice label</div>
+        <div class="seg"><div class="pill"></div><span>Every recipe<small>with jasmine rice</small></span><span>Only this meal</span></div>
+        <p class="why">Every recipe is the default, as on the recipe page. A meal set to Only this meal keeps its own.</p>
+      </section>
+    </div>
+    <figcaption><span class="tag new">New</span><b>4 · A saved label for any line</b><span>"Use a label" opens your saved labels over the editor, with the screen behind dimmed. The search starts on the line's own words, and the closest match comes first. When none matches, the sheet says so, lists the rest, and offers the camera. Five labels show here; past eight, the rest sit behind "Show all".</span></figcaption>
+  </figure>
+
+  <!-- 5 · NEW: every beef mince counts his label -->
+  <figure>
+    <div class="phone" aria-label="Frame 5: another recipe's mince counts his label">
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="top"><div><h3>Easy Meal Prep Lasagna</h3><div class="sub">Core</div></div><span class="done">Done</span></div>
+        <div style="position:absolute;top:84px;left:0;right:0">
+          <div class="figs">
+            <div class="moved"><b class="p">47</b><span>g protein</span><span class="was">was 49</span></div><div class="moved"><b class="k">505</b><span>kcal</span><span class="was">was 456</span></div>
+            <div><b>38</b><span>g carbs</span></div><div class="moved"><b>18</b><span>g fat</span><span class="was">was 12</span></div>
+          </div>
+          <div class="receipt"><span class="u">Undo</span><b>Your mince label now counts in all 10 mince recipes.</b> Each one that moved is listed, and any Nova couldn't move says why.</div>
+          <div class="sec">Ingredients <i>Tap a line for your product</i></div>
+          <div class="ing"><span class="tick"></span><span class="amt">500g</span><span class="it">extra lean beef mince<em>Woolworths Lean Beef Mince</em></span><span class="chev">›</span></div>
+          <div class="ing"><span class="tick"></span><span class="amt">115g</span><span class="it">lasagna (8 sheets)</span><span class="chev">›</span></div>
+          <div class="ing"><span class="tick"></span><span class="amt">500ml</span><span class="it">passata</span><span class="chev">›</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>5 · One mince, every recipe</b><span>Your recipes call it five things: lean mince, extra lean beef mince, Woolworths Lean Beef Mince, Dovers beef mince and beef mince. Shop and grade words stop counting as part of the name, so all ten recipes find your label. A recipe that said extra lean gains fat, because your label is 10% fat. Meals you set to Only this meal keep their own. Chicken, pork and turkey mince stay separate.</span></figcaption>
+  </figure>
+
+</main>
