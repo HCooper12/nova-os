@@ -8,6 +8,8 @@
 const RULES = [
   [(e) => e?.laneOff, (e) => String(e.message)],
   [(e, m) => /Unknown system error -11|EDEADLK/i.test(m), () => "A vault file is stored only in iCloud and couldn't be downloaded to the Mac"],
+  // before the site rules below: a file path can hold "private" (/private/tmp)
+  [(e, m) => e?.code === 'EACCES' || e?.code === 'EPERM' || /\bEACCES\b|\bEPERM\b|permission denied|operation not permitted/i.test(m), () => "The Mac wasn't allowed to open a vault file"],
   [(e, m) => /usage limit|rate.?limit|quota|credit balance|out of (extra )?usage|429/i.test(m), () => "Claude's usage limit is used up for now"],
   [(e, m) => /timed out|ETIMEDOUT|SIGKILL/i.test(m), () => 'It took too long and was stopped'],
   [(e, m) => /ENOTFOUND|ECONNREFUSED|ECONNRESET|network|fetch failed/i.test(m), () => "The Mac couldn't reach the internet"],

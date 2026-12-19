@@ -25,3 +25,12 @@ test('yt-dlp reasons are said in plain words (31 Oct: an Instagram photo post sa
   assert.match(plainCause(new Error('yt-dlp did not produce a video file in /private/var/x (exit 1)')), /no video/i);
   assert.match(plainCause(new Error('login required to view this post')), /needs a login/);
 });
+
+test('a vault file the Mac may not open says so, even when its path holds "private" (19 Dec)', () => {
+  const held = plainCause(new Error("EACCES: permission denied, open '/private/tmp/x/vault/Wiki/Health/Meal Prep Recipe Collection.md'"));
+  assert.equal(held, "The Mac wasn't allowed to open a vault file");
+  assert.doesNotMatch(held, /site|post|login/i);
+  assert.match(plainCause(Object.assign(new Error('Operation not permitted'), { code: 'EPERM' })), /wasn't allowed/);
+  // the site rule still reads a real refusal from a site
+  assert.match(plainCause(new Error('ERROR: [Instagram] abc: login required')), /site wouldn't/);
+});
