@@ -57,6 +57,11 @@ export const EXERCISE_ATLAS = {
   // EMG finds the pec at least as active as the lats on a pullover (Marchetti &
   // Uchida 2011), so both light; the long head of triceps helps extend the shoulder
   'dumbbell-pullover': A('Dumbbell', ['lats', 'chest'], ['triceps']),
+  // Kelso shrug: the arms hang straight and the shoulder blades pull together,
+  // so the mid traps and rhomboids do it (the diagram's traps region is the
+  // whole trapezius); the shoulder joint never moves, so no rear delts. His
+  // yes, 19 Dec 2026: it counts as Upper Back only.
+  'chest-supported-dumbbell-kelso-shrug': A('Dumbbell', ['rhomboids', 'traps'], []),
 
   // ---- Shoulders ----
   'face-pull': A('Cable', ['rear-delts'], ['traps', 'rhomboids']),
@@ -118,6 +123,10 @@ export const EXERCISE_ATLAS = {
   'carter-extension': A('Cable', ['triceps'], []),
   'jm-press': A('Barbell', ['triceps'], ['chest']),
   'cable-triceps-kickback': A('Cable', ['triceps'], []),
+  // PJR pullover: an overhead elbow extension like the skull crusher, so the
+  // triceps set the weight and the lats help short of hard. His yes, 19 Dec
+  // 2026: it counts as Triceps only; the diagram shows the lats helping.
+  'dumbbell-pjr-pullover': A('Dumbbell', ['triceps'], ['lats']),
 
   // ---- Quads ----
   'back-squat': A('Barbell', ['quads', 'glutes'], ['hamstrings', 'lower-back', 'adductors']),

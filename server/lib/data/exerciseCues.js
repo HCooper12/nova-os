@@ -50,6 +50,7 @@ export const EXERCISE_CUES = {
   'lying-t-bar-row': 'Chest stays on the pad the entire set. If it lifts to start the rep, drop the weight.',
   'dumbbell-shrug': 'Straight up and down — rolling the shoulders adds nothing and grinds the joint. Pause at the top for a beat.',
   'chest-supported-dumbbell-row': 'The pad removes the cheat, so use it: no torso movement at all. Elbows back past the ribs.',
+  'chest-supported-dumbbell-kelso-shrug': 'Chest on a 30 to 45 degree bench, arms hanging straight. Pull the shoulder blades back and together, hold a second, then lower slowly and let them spread.',
   'pull-ups': 'Full hang at the bottom, chin over the bar at the top. Squeeze the glutes to stop the legs swinging.',
   'weighted-pull-up': 'Add weight only once the bodyweight rep is clean through the full range. Keep the ribs down under load.',
   'lying-t-bar-close-grip-row': 'Chest on the pad, close grip, and drive the elbows back toward the hips. Pause with the shoulder blades together, then lower until the arms are long.',
@@ -113,6 +114,7 @@ export const EXERCISE_CUES = {
   'carter-extension': 'Behind-the-head cable extension — elbows stay high and still. Go light; the stretched position is where the long head works and where it is easy to overload.',
   'jm-press': 'Elbows fixed and pointing forward. Lower to the throat or upper chest, forearms near parallel to the floor, and press back along the same line.',
   'cable-triceps-kickback': 'Hinge forward with the upper arm pinned beside you, parallel to the floor. Extend to a full lockout and pause; only the forearm moves.',
+  'dumbbell-pjr-pullover': 'Cup one dumbbell over your upper chest, ribs down. Lower it behind your head into a deep triceps stretch, then drive the upper arms back as the elbows straighten.',
 
   // ---- Quads ----
   'back-squat': 'Brace before you descend, knees tracking over the toes, and hit at least parallel. Chest and hips rise together — if the hips shoot first it has become a good morning.',
