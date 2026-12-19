@@ -21,6 +21,7 @@ import { SearchCount } from '../motion/SearchCount.jsx';
 import { AgainRail, RelogSheet, RelogReceipt, AmountTray } from './RelogSheet.jsx';
 import { actionWord } from '../recipeRecentView.js';
 import { FoodReadSlot } from '../FoodReadCard.jsx';
+import { UndoReceipt as Receipt } from '../UndoReceipt.jsx';
 
 // THE SUMMARY FUEL PAGE — mockup 59, variation A ("Fuel is the plate"), his
 // pick on 27 Sep 2026. Recipes.jsx returns this under the `summary` style;
@@ -70,9 +71,21 @@ function Tile({ n, a, b, size }) {
 // ---------------------------------------------------------------- the plate --
 const RING = 128;
 const STROKE = 12;
-function PlateRing({ protein }) {
+function PlateRing({ protein, unlogged, since }) {
   const r = (RING - STROKE) / 2;
   const c = 2 * Math.PI * r;
+  // a break in the log (mockup 143 frame 6): the dashed ring the plate
+  // already draws for a missing target, and a dash, never a zero
+  if (unlogged) {
+    return (
+      <span className="nv-fs-ring" role="img" aria-label={`Protein: not logged since ${since}`}>
+        <svg width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`} aria-hidden="true">
+          <circle cx={RING / 2} cy={RING / 2} r={r} fill="none" stroke="var(--nv-fs-p)" strokeOpacity=".6" strokeWidth="6" strokeDasharray="3 6" />
+        </svg>
+        <span className="nv-fs-ring-c" aria-hidden="true"><b className="unk">—</b><small>protein<br />not logged</small></span>
+      </span>
+    );
+  }
   const said = protein.state === 'dashed'
     ? `Protein ${protein.value} grams, no target set`
     : `Protein ${protein.value} of ${protein.target} grams`;
@@ -104,7 +117,8 @@ function PlateRing({ protein }) {
 
 function Plate({ p, onOpen, openRef }) {
   const k = p.kcal;
-  const right = k.target == null ? 'no target' : k.over > 0 ? `${kc(k.over)} over` : `${kc(k.left)} left`;
+  const right = p.unlogged ? 'not logged' : k.target == null ? 'no target' : k.over > 0 ? `${kc(k.over)} over` : `${kc(k.left)} left`;
+  const wk = p.weekKcal;
   return (
     <Interactive as="section" className="nv-sum-card nv-sum-rise nv-fs-plate" data-gr="back" style={{ '--i': 1, '--nv-sum-tint': 'var(--nv-fs-p)', '--nv-g2': 'var(--nv-fs-k)' }} onClick={onOpen} haptic="tick"
       aria-label={`Today's plate. ${p.line}. Open the week`} focusStyle={NO_RING}>
@@ -115,12 +129,19 @@ function Plate({ p, onOpen, openRef }) {
         <span className="nv-sum-ch-meta">{p.when}</span>
       </div>
       <div className="nv-fs-pl">
-        <PlateRing protein={p.protein} />
+        <PlateRing protein={p.protein} unlogged={p.unlogged} since={p.since} />
         <div className="nv-fs-side">
           <div>
             <div className="nv-fs-kh"><span>Calories{k.earned && <em className="nv-fs-earn"> +{k.earned.kcal}{right.length <= 8 && <i> {k.earned.label || 'earned'}</i>}</em>}</span><span>{right}</span></div>
-            <span className="nv-fs-kv"><CountUp value={k.value} format={kc} fromZero />{k.target != null ? <small> of {kc(k.target)}</small> : <small> kcal</small>}</span>
-            {k.target != null && (
+            {p.unlogged ? (
+              <>
+                <span className="nv-fs-kv unk">—{k.target != null ? <small> of {kc(k.target)}</small> : null}</span>
+                <div className="nv-fs-kbar unk" role="img" aria-label="Calories not logged" />
+              </>
+            ) : (
+              <span className="nv-fs-kv"><CountUp value={k.value} format={kc} fromZero />{k.target != null ? <small> of {kc(k.target)}</small> : <small> kcal</small>}</span>
+            )}
+            {k.target != null && !p.unlogged && (
               <div className="nv-fs-kbar" role="img" aria-label={`${kc(k.value)} of ${kc(k.target)} kilocalories${k.earned ? `, ${k.earned.kcal} of them ${k.earned.label || 'earned'} today` : ''}`}>
                 {k.earned && <i className="earn" style={{ left: `${k.earned.basePct}%` }} />}
                 <i style={{ width: `${k.pct}%` }} />
@@ -128,21 +149,44 @@ function Plate({ p, onOpen, openRef }) {
               </div>
             )}
           </div>
-          <div className="nv-fs-mf">
-            <span><b><CountUp value={p.carbs.value} fromZero /><small> g</small></b>carbs</span>
-            <span><b><CountUp value={p.fat.value} fromZero /><small> g</small></b>fat</span>
-          </div>
+          {p.unlogged ? (
+            <div className="nv-fs-mf"><span><b className="unk">—</b>carbs</span><span><b className="unk">—</b>fat</span></div>
+          ) : p.macros2 ? (
+            // carbs left and fat to go, each in its own hue (mockup 143 frame 7)
+            <div className="nv-fs-mf2">
+              {[['c', 'carbs', p.macros2.carbs, p.carbs.value], ['f', 'fat', p.macros2.fat, p.fat.value]].map(([key, word, m, grams]) => (
+                <div key={key} className={`nv-fs-mm ${key}`} role="img" aria-label={m ? `${word}: ${m.value} of ${m.target} grams, ${m.word}` : `${word}: ${grams} grams`}>
+                  <div className="v"><CountUp value={m ? m.value : grams} fromZero /><small> g</small></div>
+                  <div className="l">{word}{m && <em>{m.word}</em>}</div>
+                  {m && <div className="bar"><i style={{ width: `${m.pct}%` }} />{key === 'f' && <span className="floor" />}</div>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="nv-fs-mf">
+              <span><b><CountUp value={p.carbs.value} fromZero /><small> g</small></b>carbs</span>
+              <span><b><CountUp value={p.fat.value} fromZero /><small> g</small></b>fat</span>
+            </div>
+          )}
         </div>
       </div>
-      {p.weekKcal && (
-        <div className="nv-fs-wk" role="img" aria-label={`This week: ${kc(p.weekKcal.eaten)} of ${kc(p.weekKcal.budget)} kilocalories${p.weekKcal.gaps ? `, ${p.weekKcal.gaps} days not logged` : ''}`}>
-          <div className="nv-fs-kh"><span>This week</span><span>{p.weekKcal.over > 0 ? `${kc(p.weekKcal.over)} over` : `${kc(p.weekKcal.left)} left`}</span></div>
-          <span className="nv-fs-wv"><b>{kc(p.weekKcal.eaten)}</b><small> of {kc(p.weekKcal.budget)}</small></span>
-          <div className="nv-fs-wbar"><i className={p.weekKcal.over > 0 ? 'over' : undefined} style={{ width: `${p.weekKcal.pct}%` }} /></div>
+      {wk && (wk.slots ? (
+        // during a break the week is its days, each said as what it was
+        <div className="nv-fs-wk" role="img" aria-label={`This week: ${wk.right}`}>
+          <div className="nv-fs-kh"><span>This week</span><span>{wk.right}</span></div>
+          <div className="nv-fs-wdays">
+            {wk.slots.map((d) => <span key={d.key} className={d.state === 'today' ? 't' : d.state === 'future' ? 'fu' : d.state === 'logged' ? 'in' : undefined}><i />{d.letter}</span>)}
+          </div>
         </div>
-      )}
+      ) : (
+        <div className="nv-fs-wk" role="img" aria-label={`This week: ${kc(wk.eaten)} of ${kc(wk.budget)} kilocalories${wk.rest ? `, counting ${wk.rest}` : ''}${wk.gaps ? `, ${wk.right}` : ''}`}>
+          <div className="nv-fs-kh"><span>This week</span><span>{wk.right}</span></div>
+          <span className="nv-fs-wv"><b>{kc(wk.eaten)}</b><small> of {kc(wk.budget)}{wk.rest ? ` · ${wk.rest}` : ''}</small></span>
+          <div className="nv-fs-wbar"><i className={wk.over > 0 ? 'over' : undefined} style={{ width: `${wk.pct}%` }} /></div>
+        </div>
+      ))}
       <div className="nv-fs-gap">
-        <b className={p.protein.target == null ? 'none' : undefined}>{p.line}</b>
+        <b className={p.protein.target == null && !p.unlogged ? 'none' : undefined}>{p.line}</b>
         {p.hasWeek && <span className="nv-fs-go">The week<FIcon n="right" /></span>}
       </div>
     </Interactive>
@@ -356,27 +400,7 @@ function InProgress({ c, manualVisible, onHold }) {
 }
 
 // ------------------------------------------------------------------- the log --
-// A countdown drawn as a ring that empties over the seconds App keeps the
-// Undo for; it starts where the clock already is when it mounts.
-function Countdown({ at, icon, tone }) {
-  const [delay] = useState(() => -Math.min(30000, Math.max(0, Date.now() - at)));
-  return (
-    <span className={`nv-fs-cd${tone ? ` ${tone}` : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeOpacity=".9" strokeWidth="2" strokeDasharray="78.54" style={{ animationDelay: `${delay}ms` }} /></svg>
-      <FIcon n={icon} />
-    </span>
-  );
-}
-
-function Receipt({ r, icon = r.icon || 'trash', tone = r.tone }) {
-  return (
-    <div className="nv-fs-receipt" role="status">
-      <Countdown at={r.at} icon={icon} tone={tone} />
-      <span className="nv-fs-rx"><b>{r.title}</b><span>{r.sub}</span></span>
-      <Act onClick={r.undo} label={`Undo: ${r.title}`}>Undo</Act>
-    </div>
-  );
-}
+// the house receipt and its countdown ring live in src/UndoReceipt.jsx (shared with Home from mockup 143)
 
 function LogRow({ row, open, onToggle, edit }) {
   const time = row.time;
@@ -1091,6 +1115,8 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
       <h1 className="nv-fs-title nv-sum-rise" style={{ '--i': 0 }}>Fuel</h1>
 
       {live && <Plate p={F.plate} onOpen={sheets.openWeek} openRef={sheets.plateRef} />}
+      {/* the first log after a gap, directly under the plate (mockup 143 frame 7) */}
+      {F.backReceipt && <div className="nv-fs-back"><Receipt key={F.backReceipt.key} r={F.backReceipt} /></div>}
       {F.state === 'loading' && (
         <div className="nv-sum-card" style={{ padding: '6px 0' }} aria-label="Loading today's plate">
           {[0, 1, 2].map((i) => <div key={i} className="nv-fs-sk" aria-hidden="true"><span><i /><i /></span><b /></div>)}

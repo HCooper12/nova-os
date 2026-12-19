@@ -4,6 +4,7 @@ import { recentFeed } from '../recipeRecentView.js';
 import { localDateISO } from '../localDate.js';
 import { plateInstrument, proteinLine, logRows, tonightRotation, rotationStrip, rotationSlotTiles, likelyNow } from '../fuelSummaryFacts.js';
 import { fuelRead } from '../fuelRead.js';
+import { shortDate, gapDaysWords, restWords } from '../foodGap.js';
 import { fuelNow, workoutEventFor } from '../fuelNow.js';
 import { getFuelCards, fuelCardRuns, FUEL_CARDS } from '../fuelCards.js';
 import { dayWord, loggedLine } from '../fuelDay.js';
@@ -48,17 +49,48 @@ export function valsFuelSummary(app, ctx, v) {
     c: v.dayMacros?.c, f: v.dayMacros?.f,
   });
   const now = new Date();
+  // A BREAK IN THE LOG (mockup 143 frame 6): every number is a dash and the
+  // foot names the last log. A day simply not logged yet, after one he did,
+  // stays as it always was.
+  const g = ctx.foodGap;
+  const unlogged = !!(g?.lastLog && (g.active || g.onBreak));
+  // CARBS LEFT, FAT TO GO (frame 7): carbs are what the calories leave once
+  // protein and fat are in, so they read "left"; fat is a floor (0.8 g/kg,
+  // held to the share the evidence supports), so it reads "to go". Both from
+  // his Intake's own numbers; without them the plate shows grams as before.
+  const plan = st.liveProfile?.intake?.plan;
+  const meter = (value, target) => ({ value: round(value), target, pct: Math.round(Math.min(1, Math.max(0, round(value) / target)) * 100) });
+  const cT = Number(plan?.carbsG) > 0 ? Math.round(plan.carbsG) : null;
+  const fT = Number(plan?.fatG) > 0 ? Math.round(plan.fatG) : null;
+  const cw = v.fuelWeek?.calWeek;
   const plate = live ? {
     ...inst,
     when: dtf('en-AU', { weekday: 'long' }).format(now),
-    line: proteinLine(inst.protein),
-    hasWeek: !!(v.fuelWeek || v.fuelCross || v.askProteinVerdict),
-    // the week's calories beside today's (17 Oct 2026): what the week has used
-    // of seven days of his target; absent until the week's data is in
-    weekKcal: v.fuelWeek?.calWeek && v.fuelWeek.calWeek.budget != null ? {
-      eaten: v.fuelWeek.calWeek.eaten, budget: v.fuelWeek.calWeek.budget, pct: v.fuelWeek.calWeek.pct,
-      left: v.fuelWeek.calWeek.left, over: v.fuelWeek.calWeek.over, gaps: v.fuelWeek.calWeek.gaps,
+    unlogged,
+    since: unlogged ? g.sinceWord : null,
+    line: unlogged ? (g.onBreak ? `On a break since ${shortDate(g.lastLog.date)}` : `Last log ${g.sinceLong}`) : proteinLine(inst.protein),
+    macros2: !unlogged && (cT || fT) ? {
+      carbs: cT ? { ...meter(inst.carbs.value, cT), word: inst.carbs.value > cT ? `${round(inst.carbs.value - cT)} over` : `${cT - round(inst.carbs.value)} left` } : null,
+      fat: fT ? { ...meter(inst.fat.value, fT), word: inst.fat.value >= fT ? 'floor met' : `${fT - round(inst.fat.value)} to go` } : null,
     } : null,
+    hasWeek: !!(v.fuelWeek || v.fuelCross || v.askProteinVerdict),
+    // the week's calories beside today's (17 Oct 2026); a day not logged
+    // leaves its budget and is named, never counted as zero (mockup 143)
+    weekKcal: cw && cw.budget != null ? {
+      eaten: cw.eaten, budget: cw.budget, pct: cw.pct, left: cw.left, over: cw.over, gaps: cw.gaps,
+      slots: unlogged ? cw.days.map((d) => ({ key: d.date, letter: d.letter, state: d.state })) : null,
+      right: unlogged ? `${cw.gaps} ${cw.gaps === 1 ? 'day' : 'days'} not logged`
+        : cw.gaps ? `${gapDaysWords(cw.days)} not logged`
+          : cw.over > 0 ? `${kc(cw.over)} over` : `${kc(cw.left)} left`,
+      rest: !unlogged && cw.gaps ? restWords(cw.days) : null,
+    } : null,
+  } : null;
+  // THE FIRST LOG BACK (frame 7): directly under the plate, with its Undo
+  const fb = st.foodBackReceipt;
+  const backReceipt = live && fb?.first ? {
+    key: `back-${fb.at}`, at: fb.at, tone: 'fuel', icon: 'check', title: fb.first.name,
+    sub: `First log since ${fb.since}. The days between stay out of your averages.`,
+    undo: () => app.undoFirstLogBack(),
   } : null;
 
   // ---- the day in view ----------------------------------------------------
@@ -474,6 +506,7 @@ export function valsFuelSummary(app, ctx, v) {
       cards,
       bankNote: v.recipeBankNote,
       plate,
+      backReceipt,
       week: { data: v.fuelWeek || null, cross: v.fuelCross || null, askProtein: v.askProteinVerdict || null, askCalories: v.askWeekCalories || null },
       composer,
       likely,

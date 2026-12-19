@@ -157,7 +157,7 @@ function techniqueQuestion(app, st, demoMode) {
 export function valsMission(app, ctx) {
   const st = app.state;
   const { demoMode, isOffline, lastSyncLabel, go, usingLiveRecipes,
-    proteinTarget, proteinCurrent, proteinRatio, proteinGap, kcalCurrent, targetKcal,
+    proteinTarget, proteinCurrent, proteinRatio, proteinGap, kcalCurrent, targetKcal, foodGap, foodQuiet,
     usingLiveWorkouts, liveRoutines, todayRoutine, todayActiveRest, usingLiveNotes, reviewPage } = ctx;
 
   // health satellites (steps, sleep) — real Apple Health data once the phone-side Shortcut is sending it
@@ -274,7 +274,10 @@ export function valsMission(app, ctx) {
       heroStand.push({ t: '. ' });
     }
     if (todayRoutine) heroStand.push({ t: `${workoutWhen ? cap(workoutWhen) : 'Today'}: ` }, { t: todayRoutine.name, b: 1 }, { t: '. ' });
-    if (usingLiveRecipes) {
+    // a break in the log (mockup 143): said as one, never as a protein gap
+    if (usingLiveRecipes && foodQuiet) {
+      heroStand.push(foodGap.onBreak ? { t: `On a break from logging since ${foodGap.lastLog.label.split(',')[0]}. ` } : { t: 'Nothing logged since ' }, ...(foodGap.onBreak ? [] : [{ t: foodGap.sinceWord, b: 1 }, { t: '. ' }]));
+    } else if (usingLiveRecipes) {
       if (proteinTarget == null) heroStand.push({ t: `${Math.round(proteinCurrent)} g protein logged`, b: 1 }, { t: ' — no floor set (check the Profile line in your recipe file). ' });
       else if (proteinGap > 0) heroStand.push({ t: 'Protein sits at ' }, { t: `${Math.round(proteinCurrent)}/${proteinTarget} g`, b: 1 }, { t: ' — a ' }, { t: `${proteinGap} g gap`, b: 1 }, { t: ' to close. ' });
       else heroStand.push({ t: 'Protein floor ' }, { t: 'cleared', b: 1 }, { t: ` at ${Math.round(proteinCurrent)} g. ` });
@@ -353,6 +356,9 @@ export function valsMission(app, ctx) {
   // only in demo mode, and an honest dash when configured but not synced
   const satProtein = !usingLiveRecipes && !demoMode
     ? { label: 'PROTEIN', value: '—', small: '', pct: 0, hint: 'RECONNECT TO LOAD' }
+    // a break in the log is not a day of zero (mockup 143): a dash, said so
+    : foodQuiet
+      ? { label: 'PROTEIN', value: '—', small: proteinTarget != null ? `/${proteinTarget}G` : '', pct: 0, hint: foodGap.onBreak ? 'ON A BREAK FROM LOGGING' : `NOT LOGGED SINCE ${String(foodGap.sinceWord).toUpperCase()}` }
     : proteinTarget == null && !demoMode
       // a live gauge with no floor says so — it never tracks an invented target
       ? { label: 'PROTEIN', value: String(Math.round(proteinCurrent)), small: 'G', pct: 0, hint: 'NO FLOOR SET — CHECK PROFILE LINE' }
@@ -419,7 +425,7 @@ const VITAL_DOMAIN = {
 };
 
   const ringVitals = [
-    { key: 'protein', ...satProtein, state: ringState(satProtein) },
+    { key: 'protein', ...satProtein, state: foodQuiet ? 'absent' : ringState(satProtein) },
     { key: 'steps', ...satSteps, state: ringState(satSteps) },
     { key: 'sleep', ...satSleep, state: ringState(satSleep) },
     (() => {
@@ -577,7 +583,18 @@ const bodyMetrics = demoMode
           : 'This block is live right now.',
         primaryLabel: 'See today', onPrimary: null, // stays on Mission Control; Today card is beside it
       };
-    } else if (hour >= 17 && usingLiveRecipes && proteinTarget != null && proteinGap > 25) {
+    } else if (usingLiveRecipes && foodGap?.active && !foodGap.onBreak) {
+      // a break in the log (mockup 143), the cupertino Home's way of saying
+      // what Summary's Food log card says: not logged, never zero
+      suggestedFocus = {
+        topic: 'food-gap',
+        source: 'from your food log',
+        title: 'Nothing logged since ', accent: `${foodGap.sinceWord}.`,
+        detail: `Last log ${foodGap.lastLog.label}. Until you log again these days count as not logged, never as zero.`,
+        primaryLabel: 'Log a meal', onPrimary: go('recipes'),
+        secondaryLabel: 'Taking a break', onSecondary: () => app.declareFoodBreak?.(),
+      };
+    } else if (hour >= 17 && usingLiveRecipes && proteinTarget != null && proteinGap > 25 && !foodQuiet) {
       // rung 6 — evening with a real protein gap: name the close
       suggestedFocus = {
         topic: 'protein',
@@ -667,7 +684,7 @@ const bodyMetrics = demoMode
     } : null,
     workoutDone: workoutDoneToday,
     routineName: todayRoutine ? todayRoutine.name : null,
-    proteinGap: usingLiveRecipes && proteinTarget != null ? proteinGap : 0,
+    proteinGap: usingLiveRecipes && proteinTarget != null && !foodQuiet ? proteinGap : 0,
     stepsShort: stepsFreshShort || 0,
     routine: todayRoutine && !workoutDoneToday
       ? { name: todayRoutine.name, when: workoutWhen, time: workoutEvent ? workoutEvent.time : null }
@@ -1199,14 +1216,14 @@ const bodyMetrics = demoMode
         // colour. Protein keeps the real thresholds (90 / 50).
         rings: [
           {
-            key: 'protein', label: 'PROTEIN', value: String(eatenP), small: floor ? `/${floor}G` : '',
-            pct: pPct, state: floor ? ringState({ value: String(eatenP), pct: pPct }) : 'absent',
-            hint: floor ? (f.floorMet ? 'FLOOR CLEARED' : `${f.proteinShort}G SHORT`) : 'NO FLOOR SET',
+            key: 'protein', label: 'PROTEIN', value: foodQuiet ? '—' : String(eatenP), small: floor ? `/${floor}G` : '',
+            pct: foodQuiet ? 0 : pPct, state: floor && !foodQuiet ? ringState({ value: String(eatenP), pct: pPct }) : 'absent',
+            hint: foodQuiet ? 'NOT LOGGED' : floor ? (f.floorMet ? 'FLOOR CLEARED' : `${f.proteinShort}G SHORT`) : 'NO FLOOR SET',
           },
           {
-            key: 'fuel', label: 'EATEN', value: eatenKcal.toLocaleString(), small: target ? `/${target.toLocaleString()}` : '',
-            pct: target ? Math.min(kPct, 100) : 0, state: !target ? 'absent' : f.kcalLeft < -100 ? 'behind' : 'good',
-            hint: target ? (f.kcalLeft > 0 ? `${Math.round(f.kcalLeft).toLocaleString()} LEFT` : f.kcalLeft < 0 ? `${Math.round(-f.kcalLeft).toLocaleString()} OVER` : 'ON TARGET') : 'NO TARGET SET',
+            key: 'fuel', label: 'EATEN', value: foodQuiet ? '—' : eatenKcal.toLocaleString(), small: target ? `/${target.toLocaleString()}` : '',
+            pct: target && !foodQuiet ? Math.min(kPct, 100) : 0, state: !target || foodQuiet ? 'absent' : f.kcalLeft < -100 ? 'behind' : 'good',
+            hint: foodQuiet ? 'NOT LOGGED' : target ? (f.kcalLeft > 0 ? `${Math.round(f.kcalLeft).toLocaleString()} LEFT` : f.kcalLeft < 0 ? `${Math.round(-f.kcalLeft).toLocaleString()} OVER` : 'ON TARGET') : 'NO TARGET SET',
           },
         ],
         note: f.floorMet == null ? 'No floor set' : f.floorMet ? 'Floor cleared' : `${f.proteinShort} g short`,

@@ -53,7 +53,13 @@ const kcalOf = (entries) => Math.round(entries.filter(counts).reduce((s, e) => s
 export function foodGap({ recent = [], todayLog = null, today, targetOn = null, brk = null } = {}) {
   if (!today) return null;
   const byDate = new Map();
-  for (const d of recent || []) if (d?.date && d.date < today) byDate.set(d.date, (d.entries || []).filter(counts));
+  // a day can arrive twice (the slim sync and Log again's full read): the
+  // copy holding more logs is the newer one, since past days only gain them
+  for (const d of recent || []) {
+    if (!d?.date || d.date >= today) continue;
+    const es = (d.entries || []).filter(counts);
+    if (!byDate.has(d.date) || es.length > byDate.get(d.date).length) byDate.set(d.date, es);
+  }
   const todayEntries = ((todayLog && (!todayLog.date || todayLog.date === today)) ? todayLog.entries || [] : (recent || []).find((d) => d?.date === today)?.entries || []).filter(counts);
   const todayLogged = todayEntries.length > 0;
 

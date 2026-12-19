@@ -95,3 +95,31 @@ test('clock words', () => {
   assert.equal(clockWords('12:00'), '12:00 pm');
   assert.equal(clockWords(''), null);
 });
+
+import { todayFood, gapFromState, firstFoodToday } from '../../src/foodGapState.js';
+
+test('a dish ticked eaten counts as logged today, once, even before its log row lands', () => {
+  const rotation = { options: { breakfast: [{ id: 'omelette', name: 'High Protein Baked Omelette', eaten: true, macros: { p: 69, c: 20, f: 34, kcal: 637 } }, { id: 'oats', eaten: false }] } };
+  const tf = todayFood({ log: { date: '2026-12-19', entries: [] }, rotation, today: '2026-12-19' });
+  assert.equal(tf.logged, true);
+  assert.equal(firstFoodToday(tf).kind, 'rotation');
+  assert.equal(firstFoodToday(tf).name, 'High Protein Baked Omelette');
+  const landed = todayFood({ log: { date: '2026-12-19', entries: [{ name: 'High Protein Baked Omelette', source: 'rotation', slot: 'breakfast', recipeId: 'omelette', macros: { kcal: 637 } }] }, rotation, today: '2026-12-19' });
+  assert.equal(landed.ticked.length, 0, 'once its row is in the log the tick is not counted twice');
+  assert.equal(firstFoodToday(landed).kind, 'entry');
+  const stale = todayFood({ log: { date: '2026-12-18', entries: [{ macros: { kcal: 500 } }] }, rotation: null, today: '2026-12-19' });
+  assert.equal(stale.logged, false, "yesterday's log held over a midnight is not today's");
+});
+
+test('read from state: the slim days carry each day its own target, the break rides along, and nothing known claims nothing', () => {
+  const st = {
+    liveFoodLog: { date: '2026-12-19', entries: [] },
+    liveFoodDays: his.map((d) => ({ ...d, targetKcal: d.date === '2026-12-06' ? 2100 : 2210 })),
+    liveFoodRecent: null, liveRotation: null, liveFuelBreak: { over: '2026-12-10' },
+  };
+  const g = gapFromState(st, '2026-12-19', { targetKcal: 2210 });
+  assert.equal(g.active, true);
+  assert.equal(g.onBreak, true);
+  assert.equal(g.rail[0].target, 2100, 'a past day against what it was set against');
+  assert.equal(gapFromState({}, '2026-12-19'), null);
+});

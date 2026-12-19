@@ -2092,7 +2092,7 @@ div.nv-reach-classic.nv-ss-reach { display: flex; margin-top: 6px; font-size: 13
    this page is waiting on his call. Carbs and fat carry no target, so
    they are plain ink and no ring. A ring with no target is dashed.
    ================================================================ */
-.nv-fs, .nv-fr { --nv-fs-p: var(--nv-cy); --nv-fs-k: var(--nv-good); --nv-fs-rm: var(--nv-warn);
+.nv-fs, .nv-fr, .nv-fg { --nv-fs-p: var(--nv-cy); --nv-fs-k: var(--nv-good); --nv-fs-rm: var(--nv-warn);
   /* mockup 101 (13 Oct): "held back" is amber, never red (red is Nova pushing
      back); fat is a fact with no target, so its own warm, unjudging hue */
   --nv-fs-hold: #ffad5c; --nv-fs-f: #ffc46b;
@@ -7853,3 +7853,56 @@ svg.nv-bw-svg.split .spl, svg.nv-bw-svg.split .up { opacity: 1; }
 .nv-fs-receipt.moved > span b { font-weight: 600; }
 .nv-fs-receipt.moved > button { float: right; min-height: 0; margin-left: 10px; padding: 0; font: 600 13px/1.45 var(--nv-font-ui); position: relative; }
 .nv-fs-receipt.moved > button::after { content: ''; position: absolute; inset: -14px -10px; }
+
+/* THE FOOD LOG CARD (mockup 143 frame 5): a break in the log, drawn. The
+   fortnight's bars stand against his target's dashed line; a day not logged
+   is a hatched slot, never a short bar; today is outlined in cyan. */
+.nv-fg-line { margin: 8px 0 0; font: 400 var(--nv-sum-hl-size)/1.35 var(--nv-sum-hl-font); color: var(--nv-ink); text-align: center; text-wrap: balance; }
+.nv-fg-line b { font-weight: 700; }
+.nv-fg-rail { position: relative; margin: 14px 0 0; display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 70px; }
+.nv-fg-tgt { position: absolute; left: 0; right: 0; top: 11px; border-top: 1px dashed color-mix(in srgb, var(--nv-good) 45%, transparent); pointer-events: none; }
+.nv-fg-tgt i { position: absolute; right: 0; top: -15px; font: 500 10.5px var(--nv-font-ui); font-style: normal; color: color-mix(in srgb, var(--nv-good) 75%, transparent); font-variant-numeric: tabular-nums; }
+.nv-fg-d { display: grid; justify-items: center; gap: 4px; align-self: stretch; grid-template-rows: 1fr 15px; }
+.nv-fg-d b { align-self: end; width: 100%; max-width: 16px; border-radius: 4px 4px 2px 2px; background: var(--nv-fs-k); opacity: .9;
+  transform-origin: bottom; animation: nvFgGrow .7s var(--nv-spring-snappy) both; animation-delay: calc(var(--k) * 40ms); }
+.nv-fg-d b.over { background: linear-gradient(180deg, var(--nv-fs-f) 0 var(--over), var(--nv-fs-k) var(--over)); }
+.nv-fg-d b.none, .nv-fg-d b.today { height: 40px; background: none; border-radius: 4px; animation: none; opacity: 1; }
+.nv-fg-d b.none { box-shadow: inset 0 0 0 1.4px color-mix(in srgb, var(--nv-ink) 22%, transparent);
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--nv-ink) 7%, transparent) 0 3px, transparent 3px 7px); }
+.nv-fg-d b.today { box-shadow: inset 0 0 0 1.6px var(--nv-cy); }
+.nv-fg-d small { font: 500 10.5px var(--nv-font-ui); color: var(--nv-ink50); }
+.nv-fg-d.t small { color: var(--nv-cy); font-weight: 700; }
+.nv-fg-railx { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font: 400 11.5px var(--nv-font-ui); color: var(--nv-ink50); }
+.nv-fg-fine { margin: 12px 0 0; font: 400 13px/1.45 var(--nv-font-ui); color: var(--nv-ink60); text-wrap: pretty; }
+.nv-fg-ask { margin: 12px 0 0; font: 500 16px/1.4 var(--nv-font-ui); color: var(--nv-ink); }
+.nv-fg-pills { margin-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nv-fg .nv-fs-receipt { margin-top: 12px; }
+@keyframes nvFgGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .nv-fg-d b { animation: none; } }
+
+/* MOCKUP 143 frames 6 and 7: the plate during a break (every number a dash,
+   the calorie bar hatched, the week as its days) and carbs left / fat to go */
+.nv-fs-ring-c b.unk, .nv-fs-kv.unk, .nv-fs-mf b.unk { color: var(--nv-ink40); }
+.nv-fs-kbar.unk { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nv-ink) 20%, transparent);
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--nv-ink) 8%, transparent) 0 3px, transparent 3px 7px); }
+.nv-fs-kbar.unk::after { display: none; }
+.nv-fs-wdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 4px; }
+.nv-fs-wdays span { display: grid; justify-items: center; gap: 4px; font: 500 11px var(--nv-font-ui); color: var(--nv-ink50); }
+.nv-fs-wdays span i { width: 100%; height: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1.2px color-mix(in srgb, var(--nv-ink) 22%, transparent);
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--nv-ink) 8%, transparent) 0 3px, transparent 3px 6px); }
+.nv-fs-wdays span.t { color: var(--nv-cy); font-weight: 700; }
+.nv-fs-wdays span.t i { box-shadow: inset 0 0 0 1.4px var(--nv-cy); background: none; }
+.nv-fs-wdays span.fu i { box-shadow: none; background: var(--nv-sum-track); background-image: none; opacity: .5; }
+.nv-fs-wdays span.in i { box-shadow: none; background: var(--nv-fs-k); background-image: none; }
+.nv-fs-mf2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--nv-ink) 14%, transparent); }
+.nv-fs-mm .v { font: 700 20px/1.1 var(--nv-font-round); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nv-fs-mm .v small { font: 600 13px var(--nv-font-round); color: var(--nv-ink60); }
+.nv-fs-mm .l { display: flex; justify-content: space-between; gap: 4px; margin-top: 2px; font: 400 12.5px var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; }
+.nv-fs-mm .l em { font: 600 12.5px var(--nv-font-ui); font-style: normal; }
+.nv-fs-mm .bar { position: relative; height: 5px; margin-top: 6px; border-radius: 3px; background: var(--nv-sum-track); }
+.nv-fs-mm .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; transition: width .9s var(--nv-spring-smooth, cubic-bezier(.2,.8,.2,1)); }
+.nv-fs-mm .bar .floor { position: absolute; right: -2px; top: -3px; width: 2px; height: 11px; border-radius: 1px; background: var(--nv-ink60); }
+.nv-fs-mm.c .v, .nv-fs-mm.c .l em { color: var(--nv-fs-c); } .nv-fs-mm.c .bar i { background: var(--nv-fs-c); }
+.nv-fs-mm.f .v, .nv-fs-mm.f .l em { color: var(--nv-fs-f); } .nv-fs-mm.f .bar i { background: var(--nv-fs-f); }
+.nv-fs-back .nv-fs-receipt { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .nv-fs-mm .bar i { transition: none; } }

@@ -17,6 +17,7 @@ import { LampRow } from '../PracticeLamps.jsx';
 import { DaysRing } from '../StuckCard.jsx';
 import { Pill } from '../AppleLayout.jsx';
 import { Eyebrow, TextAction, Meta } from '../Controls.jsx';
+import { UndoReceipt } from '../UndoReceipt.jsx';
 import { PinnedEditSheet } from '../PinnedEditSheet.jsx';
 import { useGridDrag } from '../useGridDrag.js';
 import { prLift, prKind, prGain } from '../missionFocus.js';
@@ -433,6 +434,46 @@ function Highlight({ h, cls, style }) {
           <span style={{ minWidth: 0 }}>{h.axis}</span>
           {h.act && <Pill tone="quiet" label={h.act.label} onClick={h.act.run} />}
         </div>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------ the food log --
+// A BREAK IN THE LOG, SEEN (mockup 143 frame 5). It takes the highlight's
+// place on the third day without a log: the fortnight as bars against his
+// target and empty slots since, the line that says why nothing will nag,
+// and the one question. Taking a break folds the question into the house
+// receipt; the card goes when its 30 seconds are up.
+function FoodGapCard({ g, cls, style }) {
+  return (
+    <section className={`${cls || 'nv-sum-card nv-sum-rise'} nv-fg`} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow('var(--nv-sum-c1)', 'var(--nv-cy)') }} aria-label={`Food log: nothing logged since ${g.since}`}>
+      <CardHead icon="protein" label="Food log" tile={['var(--nv-sum-c1)', 'var(--nv-cy)']} meta={g.meta} />
+      <p className="nv-fg-line">Nothing logged since <b>{g.since}</b>.</p>
+      <div className="nv-fg-rail" role="img" aria-label={g.railLabel}>
+        {g.target && <span className="nv-fg-tgt"><i>{g.target}</i></span>}
+        {g.rail.map((d, k) => (
+          <span key={d.key} className={`nv-fg-d${d.state === 'today' ? ' t' : ''}`} style={{ '--k': k }}>
+            {d.state === 'logged'
+              ? <b style={{ height: `${d.h}px`, ...(d.over > 0 ? { '--over': `${Math.round(d.over * 100)}%` } : null) }} className={d.over > 0 ? 'over' : undefined} />
+              : <b className={d.state === 'today' ? 'today' : 'none'} />}
+            <small>{d.letter}</small>
+          </span>
+        ))}
+      </div>
+      <div className="nv-fg-railx"><span>{g.from}</span><span>{g.last}</span><span>today</span></div>
+      {g.receipt ? (
+        <UndoReceipt r={g.receipt} />
+      ) : (
+        <>
+          <p className="nv-fg-fine">Until you log again, these days count as not logged, never as zero. Nothing will tell you you’re under protein.</p>
+          <p className="nv-fg-ask">Taking a break, or has logging stopped working?</p>
+          <div className="nv-fg-pills">
+            <Pill tone="quiet" label="Taking a break" onClick={g.takeBreak} />
+            <Pill label="Log a meal" onClick={g.logMeal} accent="--nv-good" />
+            <TextAction tone="quiet" onClick={g.wrong}>Something’s wrong</TextAction>
+          </div>
+        </>
       )}
     </section>
   );
@@ -894,7 +935,7 @@ function PinnedCard({ card, i }) {
   const cls = 'nv-sum-card nv-sum-rise';
   const style = { '--i': i + 3, ...(CARD_GLOW[card.key] ? CARD_GLOW[card.key](card) : lit(CARD_LIGHT[card.key])) };
   switch (card.key) {
-    case 'highlight': return <Highlight h={card.h} cls={cls} style={{ '--i': i + 3 }} />;
+    case 'highlight': return card.foodGap ? <FoodGapCard g={card.foodGap} cls={cls} style={{ '--i': i + 3 }} /> : <Highlight h={card.h} cls={cls} style={{ '--i': i + 3 }} />;
     case 'body': return <BodyCard card={card} cls={cls} style={style} />;
     case 'today': return <TodayCard card={card} cls={cls} style={style} />;
     case 'plan': return <PlanCard card={card} cls={cls} style={style} />;

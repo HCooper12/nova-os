@@ -6,6 +6,7 @@ import { splitMoments } from '../momentPriority.js';
 import { prLift, prBasis } from '../missionFocus.js';
 import { routineGlyph } from '../trainSummaryFacts.js';
 import { stripSlots, nextLine, buildHighlight, buildTrends, summaryStandfirst } from '../summaryFacts.js';
+import { shortDate } from '../foodGap.js';
 
 // The summary Home's own view model (HOME-REDESIGN-PLAN.md §3). Nothing here
 // re-derives a fact valsMission (or valsPractice / valsOps / valsChrome,
@@ -40,18 +41,20 @@ export function valsSummary(app, ctx, m) {
     trainedToday: !!m.trainToday?.done,
   });
   const highlight = { ...highlightRaw, act: bindAct(highlightRaw.act, ctx, m) };
+  const foodGap = foodGapCard(app, ctx);
 
   const standfirst = summaryStandfirst({
     taglineTopic: heroTaglineTopic,
     tagline: m.heroTagline,
-    highlightKey: highlight.key,
+    highlightKey: foodGap ? 'food-gap' : highlight.key,
     todayEvents: m.todayEvents,
     heroStand: m.heroStand,
   });
 
   const cardData = {
     // the hour's one sentence, a card he can move like the rest (14 Oct)
-    highlight: { h: highlight },
+    // a break in the log takes the highlight's place (mockup 143 frame 5)
+    highlight: { h: highlight, foodGap },
     body: bodyCard(m, ctx),
     today: todayCard(m),
     plan: planCard(m, ctx),
@@ -297,4 +300,35 @@ function buildMoments(m) {
   if (m.todayTechnique && !m.todayTechnique.empty && !m.todayTechnique.outcome) list.push('technique');
   if (m.wrapCard) list.push('wrap');
   return list;
+}
+
+// THE FOOD LOG CARD (mockup 143 frame 5, approved 19 Dec 2026). On the third
+// day without a log it takes the highlight's place: the days logged rise as
+// bars against his target, the days since are empty slots, and one question
+// is asked. "Taking a break" folds it into a receipt with Undo, then it goes
+// and nothing asks again until he logs. Every fact is src/foodGap.js's, read
+// once in valsRecipes (ctx.foodGap). Null otherwise.
+function foodGapCard(app, ctx) {
+  const g = ctx.foodGap;
+  const st = app.state;
+  if (!g?.lastLog) return null;
+  const br = st.fuelBreakReceipt;
+  const receipt = g.onBreak && br && br.over === g.lastLog.date
+    ? { at: br.at, title: `On a break since ${shortDate(g.lastLog.date)}`, sub: 'Nothing will ask again until you log.', undo: () => app.undoFoodBreak(), icon: 'check', tone: 'fuel' }
+    : null;
+  if (!(g.active && !g.onBreak) && !receipt) return null;
+  const target = g.railTarget;
+  return {
+    meta: `${g.daysSince} days`,
+    since: g.sinceWord,
+    target: target ? target.toLocaleString('en-AU') : null,
+    rail: g.rail.map((d) => ({ key: d.date, letter: d.letter, state: d.state, h: d.h, over: d.over })),
+    railLabel: `The last fourteen days: ${g.rail.filter((d) => d.state === 'logged').length} logged, the last on ${g.lastLog.label}, ${g.emptyDays} not logged since, today not logged yet`,
+    from: g.railFrom,
+    last: `last log ${g.lastLog.label}`,
+    receipt,
+    takeBreak: () => app.declareFoodBreak(),
+    logMeal: ctx.go('recipes'),
+    wrong: () => app.askAboutFoodGap(),
+  };
 }

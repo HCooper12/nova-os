@@ -37,6 +37,8 @@ import { photosToAsk, pruneRecipePhotos } from './artCache.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
 import { planAdd } from './shopReceipt.js';
 import { planWeek, nextBatches } from './shopWeek.js';
+import { gapFromState, todayFood, firstFoodToday } from './foodGapState.js';
+import { shortDate } from './foodGap.js';
 import { OfflineMark } from './OfflineCard.jsx';
 import { loadOutbox, saveOutbox, isOfflineError, macUnreachable, makeOutboxItem, newIdempotencyKey, drainItems, idemSafe } from './outbox.js';
 import { snapshotPass } from './syncPass.js';
@@ -723,7 +725,7 @@ export default class App extends Component {
     liveReviewSummaries: {}, liveReviewStructured: {}, reviewGradesOpen: false,
     liveFoodLog: null, liveFoodHistory: null, liveFoodRecent: null, liveNutritionMonth: null, foodHistoryOpen: false,
     // mockup 143: the slim last 30 logged days (Home's gap rail) and a declared break; the first-log-back receipt
-    liveFoodDays: null, liveFuelBreak: null, foodBackReceipt: null,
+    liveFoodDays: null, liveFuelBreak: null, foodBackReceipt: null, fuelBreakReceipt: null,
     // PICK IT UP — the chain + supermarket finder on Fuel. Budget fields are
     // strings ('' = blank = ignored); until he edits one, the vals prefill
     // them from what is really left of today (eatOutTouched false).
@@ -1702,6 +1704,8 @@ export default class App extends Component {
       stash: (conn, p) => api.stashAdd(conn, p),
       rotationConsumed: (conn, p) => api.setRotationConsumed(conn, p.slot, p.consumed),
       rotationEaten: (conn, p) => api.setRotationEaten(conn, p.slot, p.recipeId, p.eaten, p.date),
+      // a break said with no Mac (mockup 143): the last word wins, set or cleared
+      fuelBreak: (conn, p) => (p.over ? api.setFuelBreak(conn, p.over) : api.clearFuelBreak(conn)),
       recipe: (conn, p) => (p.macroOnly
         ? api.addQuickRecipe(conn, { name: p.name, category: p.category, makes: p.makes, macros: p.macros })
         : api.addRecipe(conn, { name: p.name, category: p.category, makes: p.makes, macros: p.macros, ingredients: p.ingredients, method: p.method })),
@@ -2395,6 +2399,8 @@ export default class App extends Component {
   componentDidUpdate(prevProps, prevState, motion) {
     // each area in its own colour (mockup 133, src/areaHue.js): re-stamped only when the screen changes
     if (prevState.screen !== this.state.screen) stampArea(this.state.screen);
+    // the first log after a gap (mockup 143 frame 7)
+    if (prevState.liveFoodLog !== this.state.liveFoodLog || prevState.liveRotation !== this.state.liveRotation) this.noteFirstLogBack(prevState);
     // the Monday check-in: read as Fuel or Home comes up (at most every 10 minutes)
     if (prevState.screen !== this.state.screen && (this.state.screen === 'recipes' || this.state.screen === 'mission')) this.loadFuelCheckin();
     // the read signal (src/readSignal.js): quiet, and only ever a stamp
@@ -11362,6 +11368,63 @@ export default class App extends Component {
   // so the transcript reads honestly as what he asked.
   // the week's calories card hands Nova the real numbers, so the answer
   // starts from the week as logged (18 Oct 2026, his ask)
+  // A BREAK FROM LOGGING (mockup 143). Home's "Taking a break" settles the
+  // gap until he next logs: the card folds into a receipt with Undo for 30
+  // seconds and nothing asks again. Kept on the phone at once (the offline
+  // copy carries liveFuelBreak) and filed through the Outbox, so it holds
+  // with no Mac; the next log ends it by itself (src/foodGap.js).
+  declareFoodBreak() {
+    const g = gapFromState(this.state, localDay(), { targetKcal: this.state.liveRecipeProfile?.targetKcal ?? null });
+    if (!g?.lastLog || g.todayLogged) return;
+    const brk = { over: g.lastLog.date, at: new Date().toISOString() };
+    const prior = this.state.liveFuelBreak || null;
+    haptic('commit');
+    this.setState({ liveFuelBreak: brk, fuelBreakReceipt: { over: brk.over, at: Date.now(), prior } }, () => this.saveOfflineCopy());
+    clearTimeout(this.fuelBreakT);
+    this.fuelBreakT = setTimeout(() => this.setState((s) => (s.fuelBreakReceipt?.over === brk.over ? { fuelBreakReceipt: null } : null)), 30000);
+    this.enqueueOutbox('fuelBreak', `On a break since ${shortDate(brk.over)}`, { over: brk.over }, null, { quiet: true, silent: true, drain: true });
+  }
+  undoFoodBreak() {
+    const r = this.state.fuelBreakReceipt;
+    clearTimeout(this.fuelBreakT);
+    haptic('tick');
+    const back = r?.prior || null;
+    this.setState({ liveFuelBreak: back, fuelBreakReceipt: null }, () => this.saveOfflineCopy());
+    this.enqueueOutbox('fuelBreak', back ? `On a break since ${shortDate(back.over)}` : 'Not on a break', { over: back?.over || null }, null, { quiet: true, silent: true, drain: true });
+  }
+  // "Something's wrong": a conversation with Nova about it, starting from
+  // the log's own facts, so the answer begins from what is true
+  askAboutFoodGap() {
+    const g = gapFromState(this.state, localDay());
+    if (!g?.lastLog) return;
+    this.navigate('voice');
+    this.setState({ liveInput: `Nothing has reached my food log since ${g.sinceLong}${g.lastLog.time ? ` (the last entry was at ${g.lastLog.label.split(', ')[1]})` : ''}, ${g.daysSince} days ago. I think logging may have stopped working. Can you check what is wrong?` }, () => this.sendLiveTalk());
+  }
+  // THE FIRST LOG BACK (mockup 143 frame 7): when food lands today after a
+  // gap, a receipt names the day it follows and keeps Undo. Watched from
+  // componentDidUpdate, so a log, a tick, a relog or a queued log all count.
+  noteFirstLogBack(prevState) {
+    const today = localDay();
+    const was = todayFood({ log: prevState.liveFoodLog, rotation: prevState.liveRotation, today });
+    if (was.logged || !prevState.liveFoodLog) return;
+    const now = todayFood({ log: this.state.liveFoodLog, rotation: this.state.liveRotation, today });
+    if (!now.logged) return;
+    const g = gapFromState(prevState, today);
+    if (!g || !(g.active || g.onBreak) || !g.lastLog) return;
+    const first = firstFoodToday(now);
+    const rec = { since: g.sinceLong, at: Date.now(), first };
+    this.setState({ foodBackReceipt: rec });
+    clearTimeout(this.foodBackT);
+    this.foodBackT = setTimeout(() => this.setState((s) => (s.foodBackReceipt === rec ? { foodBackReceipt: null } : null)), 30000);
+  }
+  undoFirstLogBack() {
+    const r = this.state.foodBackReceipt;
+    if (!r?.first) return;
+    clearTimeout(this.foodBackT);
+    this.setState({ foodBackReceipt: null });
+    if (r.first.kind === 'entry') this.removeFoodLogRow(r.first.entry);
+    else this.tickRotation(r.first.slot, r.first.recipeId, false);
+  }
   askAboutWeekCalories(w) {
     if (!w || w.budget == null) return;
     const days = w.days.filter((d) => d.kcal != null).map((d) => `${d.letter} ${d.kcal}`).join(', ');

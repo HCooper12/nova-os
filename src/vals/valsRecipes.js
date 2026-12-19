@@ -1,4 +1,5 @@
 import { editReceiptView } from '../recipeEditDiff.js';
+import { gapFromState } from '../foodGapState.js';
 import { isQueuedId, QUEUED_WORDS } from '../outboxOverlay.js';
 import { mono } from './shared.js';
 import { earnedOn, earnedWords } from '../fuelSummaryFacts.js';
@@ -891,6 +892,11 @@ export function valsRecipes(app, ctx) {
     kcalCurrent: rotConsumedTot.kcal + foodLogTot.kcal,
     // today's target carries any calories he earned; past days and the week keep the plain one
     earnedKcal, earnedLabel: earnedWords(st.liveEarned, localDateISO()), targetKcal: profile ? profile.targetKcal + earnedKcal : null });
+  // A BREAK IN THE LOG (mockup 143): one reading for Home's card, the
+  // protein nudges that stand down, and Fuel's plate. Live only: demo has no
+  // log to have gone quiet, and a cold start knows nothing yet.
+  const foodGapNow = usingLiveRecipes && !ctx.demoMode ? gapFromState(st, localDateISO(), { targetKcal: profile?.targetKcal ?? null }) : null;
+  Object.assign(ctx, { foodGap: foodGapNow, foodQuiet: !!(foodGapNow && (foodGapNow.active || foodGapNow.onBreak)) });
 
   // PICK IT UP (his reel, 26 Sep): "500 kcal and 50 g protein left, I'm out,
   // what do I get?" — every chain and supermarket item that fits. Nova already
