@@ -149,3 +149,12 @@ test('the wiring: mounted once, closes through the sheet\'s own close, and useEx
   assert.match(read('useExit.js'), /data-sheet-gone/);
   assert.match(read('useSheetDrag.js'), /markGrabZone\(\)/, 'a grab zone keeps its own touch');
 });
+
+test('a control in a grab zone keeps its tap: the drag never captures a press that starts on a button', () => {
+  // 20 Dec 2026: the exercise sheet's Close did nothing when tapped. The grab
+  // zone captured the pointer on pointerdown, so the click went to the zone.
+  const src = readFileSync(path.join(SRC, 'useSheetDrag.js'), 'utf8');
+  const down = src.slice(src.indexOf('const onPointerDown'), src.indexOf('setPointerCapture'));
+  assert.match(down, /closest\?\.\('button, \[role="button"\], a, input, select, textarea, label'\)\) return;/,
+    'the control check comes before the capture');
+});

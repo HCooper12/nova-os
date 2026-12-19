@@ -79,6 +79,11 @@ export function useSheetDrag(onClose, { threshold = 110 } = {}) {
 
   const onPointerDown = useCallback((e) => {
     if (e.button != null && e.button !== 0) return;
+    // A CONTROL IN THE GRAB ZONE KEEPS ITS TAP (20 Dec 2026). The capture
+    // below hands every later pointer event to the zone, so the click a
+    // button was waiting for never reached it: the exercise sheet's Close did
+    // nothing when tapped. The recipe sheet guarded this itself; now all do.
+    if (e.target?.closest?.('button, [role="button"], a, input, select, textarea, label')) return;
     // this touch is the grab zone's: the body drag (sheetDrag.js) stays off it
     markGrabZone();
     const el = sheetRef.current;
