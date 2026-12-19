@@ -102,6 +102,10 @@ const RIG = {
   'dumbbell-single': () => ({ obj: null, perHand: GYM.dumbbell, single: true }),
   'bench-flat': () => ({ obj: GYM.bench(0), prop: true, extra: GYM.barbell(), hold: 'hands' }),
   'bench-flat-db': () => ({ obj: GYM.bench(0), prop: true, perHand: GYM.dumbbell }),
+  // a pullover: ONE dumbbell cupped in both hands over a flat bench. Held
+  // like a bar (between the fists, along the line joining them), never in
+  // one hand: in one hand the other hung empty beside it (measured 19 Dec)
+  'bench-flat-db-single': () => ({ obj: GYM.bench(0), prop: true, extra: GYM.dumbbell(), hold: 'hands' }),
   'bench-incline': () => ({ obj: GYM.bench(30), prop: true, extra: GYM.barbell(), hold: 'hands' }),
   'bench-incline-db': () => ({ obj: GYM.bench(30), prop: true, perHand: GYM.dumbbell }),
   'bench-thrust': () => ({ obj: GYM.bench(0), prop: true, extra: GYM.barbell(), hold: 'hands' }),

@@ -150,6 +150,43 @@ export const PATTERNS = {
     start: { shoulder: 165, elbow: 130 },
     end: { shoulder: 165, elbow: 10 },
   },
+  // TWO PULLOVERS, both stood still until 19 Dec 2026 (no rule matched, and a
+  // lift with no pattern is drawn as a hold). His PJR pullover stood beside a
+  // Kelso shrug that moved. Lying on a flat bench, one dumbbell cupped in
+  // both hands, upper arms close: the two differ only at the elbow.
+  //
+  // PJR (exerciseCues: "Cup one dumbbell over your upper chest, ribs down.
+  // Lower it behind your head into a deep triceps stretch, then drive the
+  // upper arms back as the elbows straighten"): the shoulder AND the elbow
+  // travel, together. It starts at the top, so the descent comes first.
+  // Both lifts hold ONE dumbbell in two hands, so the arms come IN across
+  // the midline: measured on the rig, +12 of abduction put the hands 78 cm
+  // apart at the top (a wide V, shoulders 28 cm). These keep the hands 13 to
+  // 23 cm apart and the elbows about shoulder width through the whole rep;
+  // the PJR's bottom needs a little external rotation, or the elbows close
+  // to 7 cm as they fold and the forearms splay.
+  'pullover-triceps': {
+    label: 'PJR pullover: a pullover and an elbow extension in one',
+    stance: 'supine',
+    equipment: 'bench-flat-db-single',
+    lying: true,
+    cue: 'Ribs down; the upper arms go back as the elbows bend, and return as they straighten.',
+    start: { shoulder: 70, shoulderAbduct: -24, elbow: 16, hip: -8, knee: 76, ankle: 0 },
+    end: { shoulder: 140, shoulderAbduct: -20, shoulderRotate: 15, elbow: 124, hip: -8, knee: 76, ankle: 0 },
+  },
+  // The straight-arm pullover ("Elbows soft and fixed. Lower the bell behind
+  // your head until the lats and chest stretch, then pull it back over the
+  // chest, not the face"): all of it at the shoulder. Overhead, the arms
+  // open a little again or the elbows cross (2 cm at -22); hands 4 to 20 cm.
+  pullover: {
+    label: 'Pullover: shoulder flexion with the elbows soft and fixed',
+    stance: 'supine',
+    equipment: 'bench-flat-db-single',
+    lying: true,
+    cue: 'Elbows soft and fixed; finish over the chest, not the face.',
+    start: { shoulder: 84, shoulderAbduct: -24, elbow: 22, hip: -8, knee: 76, ankle: 0 },
+    end: { shoulder: 175, shoulderAbduct: 26, elbow: 26, hip: -8, knee: 76, ankle: 0 },
+  },
   fly: {
     label: 'Shoulder horizontal adduction',
     stance: 'supine',
@@ -278,6 +315,9 @@ const RULES = [
   [/\b(bench|chest) press\b|\bfloor press\b|\bpush[- ]?up\b|\bdip\b/i, 'press-horizontal'],
   [/\boverhead press\b|\bshoulder press\b|\bmilitary\b|\bpush press\b|\barnold\b/i, 'press-overhead'],
   [/\bfly\b|\bflye\b|\bpec dec\b|\bcross[- ]?over\b/i, 'fly'],
+  // the PJR first: it is a pullover by name and a triceps lift by motion
+  [/\bpjr\b/i, 'pullover-triceps'],
+  [/\bpull[- ]?over\b/i, 'pullover'],
   [/\blateral raise\b|\bside raise\b|\blat raise\b/i, 'raise-lateral'],
   [/\bfront raise\b/i, 'raise-front'],
   [/\bshrug\b/i, 'shrug'],
@@ -300,6 +340,8 @@ export function equipmentFor(name = '', pattern = null) {
   const n = String(name || '').toLowerCase();
   const base = pattern && PATTERNS[pattern] ? PATTERNS[pattern].equipment : 'none';
   if (/\bdumbbell\b|\bdb\b/.test(n)) {
+    // a pullover's one dumbbell stays one dumbbell
+    if (base.endsWith('-single')) return base;
     if (base.startsWith('bench')) return base === 'bench-incline' ? 'bench-incline-db' : 'bench-flat-db';
     if (base.startsWith('barbell')) return 'dumbbells';
     return base === 'none' ? 'dumbbells' : base;

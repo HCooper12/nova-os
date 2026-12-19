@@ -451,7 +451,7 @@ export const LOAD_MASS = {
   'barbell-back': 0.95, 'barbell-front': 0.80, 'barbell-hands': 0.70,
   'barbell-floor': 1.10, 'barbell-ez': 0.30, 'trap-bar': 1.10, 'smith-bar': 0.70,
   dumbbells: 0.24, 'dumbbell-single': 0.12,
-  'bench-flat': 0.70, 'bench-incline': 0.55, 'bench-thrust': 1.00,
+  'bench-flat': 0.70, 'bench-incline': 0.55, 'bench-thrust': 1.00, 'bench-flat-db-single': 0.12,
   'lat-pulldown': 0.55, 'cable-high': 0.30, 'cable-mid': 0.30,
   'cable-low': 0.30, 'cable-rope': 0.25,
 };
