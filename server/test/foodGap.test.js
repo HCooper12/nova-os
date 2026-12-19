@@ -20,7 +20,7 @@ test('his nine days: the gap is active, named from the last log, and drawn as fo
   assert.equal(g.active, true);
   assert.equal(g.daysSince, 9);
   assert.equal(g.emptyDays, 8);
-  assert.equal(g.sinceWord, 'Thursday');
+  assert.equal(g.sinceWord, 'Thursday 10 Dec', 'nine days back: the weekday alone is ambiguous, so it carries its date');
   assert.equal(g.sinceLong, 'Thursday 10 Dec');
   assert.equal(g.lastLog.label, '10 Dec, 11:35 pm', 'the latest time on that day, not the first');
   assert.equal(g.rail.length, 14);
@@ -69,9 +69,18 @@ test('only an entry with numbers counts as a log, and a log that was never made 
   assert.equal(none.sinceWord, null);
 });
 
-test('past two weeks the last log is named by its date, never a weekday that reads as last week', () => {
+test('within six days the weekday alone says it; past that it carries its date', () => {
+  const near = foodGap({ recent: [{ date: '2026-12-15', entries: [e(2000)] }], today: '2026-12-19' });
+  assert.equal(near.sinceWord, 'Tuesday');
+  const six = foodGap({ recent: [{ date: '2026-12-13', entries: [e(2000)] }], today: '2026-12-19' });
+  assert.equal(six.sinceWord, 'Sunday');
+  const seven = foodGap({ recent: [{ date: '2026-12-12', entries: [e(2000)] }], today: '2026-12-19' });
+  assert.equal(seven.sinceWord, 'Saturday 12 Dec');
+});
+
+test('weeks back the last log still carries weekday and date', () => {
   const g = foodGap({ recent: [{ date: '2026-11-20', entries: [e(2000)] }], today: '2026-12-19' });
-  assert.equal(g.sinceWord, '20 Nov');
+  assert.equal(g.sinceWord, 'Friday 20 Nov');
   assert.equal(g.sinceLong, 'Friday 20 Nov');
   assert.equal(g.lastLog.label, '20 Nov', 'no time on an entry, no time said');
 });

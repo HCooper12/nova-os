@@ -70,8 +70,9 @@ export function foodGap({ recent = [], todayLog = null, today, targetOn = null, 
   const daysSince = lastDate ? between(lastDate, today) : null;
   const emptyDays = daysSince != null ? daysSince - 1 : null;
 
-  // "Thursday" reads as the last one only within the week; past that the date says it
-  const sinceWord = !lastDate ? null : daysSince <= 13 ? weekdayOf(lastDate) : shortDate(lastDate);
+  // "Thursday" alone reads as the last one only within six days; past that
+  // the weekday is ambiguous, so it carries its date (his yes, 20 Dec 2026)
+  const sinceWord = !lastDate ? null : daysSince <= 6 ? weekdayOf(lastDate) : `${weekdayOf(lastDate)} ${shortDate(lastDate)}`;
   const sinceLong = lastDate ? `${weekdayOf(lastDate)} ${shortDate(lastDate)}` : null;
   const lastLabel = lastDate ? `${shortDate(lastDate)}${clockWords(lastTime) ? `, ${clockWords(lastTime)}` : ''}` : null;
 
