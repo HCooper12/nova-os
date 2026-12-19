@@ -124,7 +124,9 @@ export function useGridDrag(keys, onCommit, opts = {}) {
       if (drag.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const kids = [...grid.children];
       const el = kids.find((k) => k.contains(e.target));
-      if (!el || e.target.closest?.('[data-nv-edit-btn]')) return;
+      // a control that names itself on a hold (GlassButton, mockup 144) keeps
+      // the hold: holding Let it go must show "Let it go", never lift the tile
+      if (!el || e.target.closest?.('[data-nv-edit-btn], [data-nv-hold]')) return;
       const key = keysRef.current[kids.indexOf(el)];
       if (!key) return;
       drag.current = { key, el, id: e.pointerId, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, lifted: false };

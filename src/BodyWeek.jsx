@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Interactive } from './Interactive.jsx';
+import { AgentAsk } from './GlassButton.jsx';
 import { FRONT, BACK, SILHOUETTE } from './bodyRegions.js';
 import { ANATOMY_GROUP } from './muscleHue.js';
 import { hueOf, pathBBox, stateAt } from './bodyWeek.js';
@@ -296,7 +297,9 @@ export function LastWorkedCard({ lw, onAsk, legsRef, surface = 'nv-sum-card', st
               <div className="ms">{r.muscles.map((m) => <span key={m.name} style={{ '--h': m.hue }}>{m.name}</span>)}</div>
               {r.legs && <>
                 <p className="fact">{r.legs.fact}</p>
-                {onAsk && <Interactive as="button" type="button" className="ask" onClick={() => onAsk(r.legs.question)} haptic="tick">{r.legs.ask} ›</Interactive>}
+                {/* asking Coach wears Coach's own colour and mark (mockup 144);
+                    VoiceOver and a hold say the whole ask */}
+                {onAsk && <AgentAsk who="coach" text={r.legs.chip || r.legs.ask} label={r.legs.ask} onClick={() => onAsk(r.legs.question)} />}
               </>}
             </div>
           </li>

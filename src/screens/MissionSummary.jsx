@@ -2,6 +2,7 @@ import { OfflineCard } from '../OfflineCard.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Interactive } from '../Interactive.jsx';
+import { GlassButton } from '../GlassButton.jsx';
 import { NovaCore } from '../NovaCore.jsx';
 import { StepsHistory } from '../StepsHistory.jsx';
 import { RepertoireBook } from '../RepertoireBook.jsx';
@@ -761,10 +762,13 @@ function PlanCard({ card, cls, style }) {
         : body}
       <div style={{ marginTop: 'auto', paddingTop: '8px', minWidth: 0 }}>
         {stuck && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 4px', margin: '0 -8px' }}>
-            <TextAction compact onClick={card.answers.start}>Start it with me</TextAction>
-            <TextAction compact tone="quiet" onClick={card.answers.later}>Not now</TextAction>
-            <TextAction compact tone="quiet" onClick={card.answers.drop}>Let it go</TextAction>
+          // one button and two light answers (mockup 144 frame 6): Start it in
+          // the plan's violet; the clock is Not now and the cross is Let it go,
+          // each named by VoiceOver and by a hold
+          <div className="nv-plan-ans">
+            <Interactive as="button" type="button" className="nv-vpill" onClick={card.answers.start} aria-label="Start it with me" haptic="tick" activeStyle={{ transform: 'scale(.96)' }} focusStyle={{}}>Start it</Interactive>
+            <GlassButton glyph="clock" size={30} label="Not now" onClick={card.answers.later} />
+            <GlassButton glyph="x" size={30} label="Let it go" onClick={card.answers.drop} />
           </div>
         )}
         {card.kind === 'one' && card.marks && (

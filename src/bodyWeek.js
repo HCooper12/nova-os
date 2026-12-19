@@ -301,7 +301,9 @@ export function legsFact(legs) {
     regions.length ? `My goal names ${andList(regions)}.` : null,
     `Do legs fit ${named === 'your goal' ? 'my goal' : named}, and if they do, how would you put them back into my week?`,
   ].filter(Boolean).join(' ');
-  return { fact, ask: `Ask Coach whether legs fit ${named}`, question };
+  // `ask` is what VoiceOver reads and a hold shows; `chip` is the question
+  // itself, on Coach's own chip (mockup 144)
+  return { fact, ask: `Ask Coach whether legs fit ${named}`, chip: `Do legs fit ${named}?`, question };
 }
 
 // ------------------------------------------------------------- sheets --

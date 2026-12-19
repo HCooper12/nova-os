@@ -509,6 +509,8 @@ export function valsFuelSummary(app, ctx, v) {
       backReceipt,
       week: { data: v.fuelWeek || null, cross: v.fuelCross || null, askProtein: v.askProteinVerdict || null, askCalories: v.askWeekCalories || null },
       composer,
+      // Fuel's + (mockup 144): a new recipe, as the Recipes page starts one
+      newRecipe: live ? () => app.openAddRecipe() : null,
       likely,
       relog,
       now: nowCard,

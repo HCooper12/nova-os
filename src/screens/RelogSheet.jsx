@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
+import { Glyph } from '../Glyph.jsx';
 import { useSheetDrag } from '../useSheetDrag.js';
 import { haptic } from '../haptics.js';
 import {
@@ -31,7 +32,7 @@ export function AgainRail({ r, onAll, onHold, receipt }) {
     <>
       <div className="nv-fs-rhd nv-sum-rise" style={{ '--i': 2, marginTop: '16px' }}>
         <span className="nv-fs-hk" style={{ margin: 0 }}>Again</span>
-        <Interactive as="span" className="nv-rl-all" onClick={onAll} haptic="tick" focusStyle={{}} aria-label={`All ${r.total} foods you have logged`}>All {r.total} ›</Interactive>
+        <Interactive as="span" className="nv-rl-all" onClick={onAll} haptic="tick" focusStyle={{}} aria-label={`All ${r.total} foods you have logged`}>{r.total}<Glyph n="right" size={13} stroke={2.4} /></Interactive>
       </div>
       <div className="nv-fs-rail nv-fs-likely nv-sum-rise" style={{ '--i': 2 }} role="group" aria-label="Log again, newest first">
         {r.rail.map((it) => (

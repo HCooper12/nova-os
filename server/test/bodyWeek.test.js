@@ -81,6 +81,7 @@ test('Last worked: his sessions newest first, in the order a Push, Pull or Legs 
   // not the mockup's hand-written 12 Nov
   assert.equal(lw.rows[2].legs.fact, 'No leg routine has been in your week since 29 Nov. Your goal names shoulders, arms and back.');
   assert.equal(lw.rows[2].legs.ask, 'Ask Coach whether legs fit the V-taper');
+  assert.equal(lw.rows[2].legs.chip, 'Do legs fit the V-taper?', 'the chip holds the question itself (mockup 144)');
   assert.match(lw.rows[2].legs.question, /Legs A, Wed 11 Nov\. No leg routine has been in my week since 29 Nov\./);
   assert.equal(lw.rows[0].legs, undefined);
 });

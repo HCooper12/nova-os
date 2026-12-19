@@ -22,6 +22,8 @@ import { AgainRail, RelogSheet, RelogReceipt, AmountTray } from './RelogSheet.js
 import { actionWord } from '../recipeRecentView.js';
 import { FoodReadSlot } from '../FoodReadCard.jsx';
 import { UndoReceipt as Receipt } from '../UndoReceipt.jsx';
+import { GlassButton, MenuButton } from '../GlassButton.jsx';
+import { Glyph } from '../Glyph.jsx';
 
 // THE SUMMARY FUEL PAGE — mockup 59, variation A ("Fuel is the plate"), his
 // pick on 27 Sep 2026. Recipes.jsx returns this under the `summary` style;
@@ -187,19 +189,20 @@ function Plate({ p, onOpen, openRef }) {
       ))}
       <div className="nv-fs-gap">
         <b className={p.protein.target == null && !p.unlogged ? 'none' : undefined}>{p.line}</b>
-        {p.hasWeek && <span className="nv-fs-go">The week<FIcon n="right" /></span>}
+        {/* going somewhere is grey with a chevron (mockup 144); the protein
+            line beside it keeps its colour, being information, not a button */}
+        {p.hasWeek && <span className="nv-fs-go nv-fs-go-q">The week<Glyph n="right" size={13} stroke={2.4} /></span>}
       </div>
     </Interactive>
   );
 }
 
 // ---------------------------------------------------------------- composer --
-function Composer({ c, likely, likelyReceipt, again }) {
+function Composer({ c, likely, likelyReceipt, again, manual: [manualOpen, setManualOpen] }) {
   const dict = useDictation(c.dictBase, (text) => c.set(text), null);
   const camRef = useRef(null);
   const hold = useRef({ t: 0, held: false, skip: false });
   const [holding, setHolding] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
   const manualVisible = manualOpen || c.manual.hasData;
   const [readHeld, setReadHeld] = useState(false); // the read card is still on screen while Add writes
   const sending = c.canSend && !dict.on;
@@ -285,9 +288,11 @@ function Composer({ c, likely, likelyReceipt, again }) {
         </>
       )}
 
-      {/* the slower way in, typing the macros by hand, a quiet word under the rail */}
+      {/* the slower way in, typing the macros by hand, lives in Fuel's + since
+          mockup 144; the quiet word under the rail is left only to put the
+          open form away */}
       {/* with a read on the page the same words sit under its card instead */}
-      {!c.read && !readHeld && (
+      {!c.read && !readHeld && manualOpen && (
         <div style={{ display: 'flex', margin: '2px 0 -12px -6px' }}>
           <Act tone="quiet" onClick={() => setManualOpen((o) => !o)}>{manualVisible ? 'Hide the macros' : 'Type the macros'}</Act>
         </div>
@@ -505,10 +510,13 @@ function Log({ log, i }) {
     <>
       <div className="nv-fs-lhead nv-sum-rise" style={{ '--i': i }}>
         <h2>{log.heading}</h2>
-        {log.prev && (
-          <Interactive as="span" className="nv-fs-lnk" onClick={log.prev.go} haptic="tick" focusStyle={NO_RING} aria-label={`Show ${log.prev.label}'s log`}>
-            <FIcon n="left" />{log.prev.label}
-          </Interactive>
+        {/* the day steps back and forward (mockup 144 frame 5); forward is
+            dim on today, and a hold on either says which day it shows */}
+        {(log.prev || log.next) && (
+          <span className="nv-fs-daystep">
+            <GlassButton glyph="left" size={34} onClick={log.prev?.go} disabled={!log.prev} label={log.prev ? `Show ${log.prev.label}'s log` : 'No earlier day'} />
+            <GlassButton glyph="right" size={34} onClick={log.next?.go} disabled={!log.next} label={log.next ? `Show ${log.next.label}'s log` : 'Today is the newest day'} />
+          </span>
         )}
       </div>
       {log.days && (
@@ -684,7 +692,8 @@ function SlotRail({ rot, onOpen, onAdd, i }) {
             {t.count > 1 && (
               <span className="nv-fs-opts">
                 <span aria-hidden="true">{Array.from({ length: t.count }, (_, k) => <i key={k} className={k === t.index ? 'on' : undefined} />)}</span>
-                {t.swap && <Interactive as="span" className="nv-fs-sw" onClick={t.swap} haptic="tick" focusStyle={NO_RING} aria-label={`Swap ${t.slotName} to ${t.alt?.name || 'the next option'}`}>Swap</Interactive>}
+                {/* a small move is a glyph (mockup 144 frame 5); hold it for its words */}
+                {t.swap && <GlassButton glyph="swap" size={30} style={{ margin: '1px 0' }} onClick={t.swap} label={`Swap ${t.slotName} to ${t.alt?.name || 'the next option'}`} />}
               </span>
             )}
             <Interactive as="span" className="nv-fs-rt-tk" onClick={t.toggle} haptic={t.eaten ? 'tick' : 'commit'} focusStyle={NO_RING} aria-pressed={t.eaten}
@@ -1097,6 +1106,17 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
   // LOG AGAIN's rail (mockup 110): a tap logs at the amount he had last and
   // leaves its receipt under the rail, the amount still changeable
   const R = F.relog;
+  // the hand-typed macros, opened from the + (mockup 144) or put away under the rail
+  const manual = useState(false);
+  const openManual = () => {
+    manual[1](true);
+    // after the menu has gone back into its button (0.2 s)
+    setTimeout(() => {
+      const f = document.querySelector('.nv-fs-work .nv-fs-field');
+      f?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      f?.focus({ preventScroll: true });
+    }, 220);
+  };
   const [railRc, setRailRc] = useState(null);
   const [railTray, setRailTray] = useState(null);
   useEffect(() => {
@@ -1116,7 +1136,17 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
   ) : null;
   return (
     <>
-      <h1 className="nv-fs-title nv-sum-rise" style={{ '--i': 0 }}>Fuel</h1>
+      {/* THE + (mockup 144 frames 2-3): the ways to add on Fuel, grown out
+          of one button on the title's own line; the title and all below it
+          keep their places */}
+      <div className="nv-fs-titlebox">
+        <h1 className="nv-fs-title nv-sum-rise" style={{ '--i': 0 }}>Fuel</h1>
+        {live && <MenuButton glyph="plus" label="Add" className="nv-fs-titleplus" items={[
+          F.composer && { key: 'macros', label: 'Type the macros', glyph: 'keys', hue: 'var(--nv-fs-p)', run: openManual },
+          F.newRecipe && { key: 'recipe', label: 'New recipe', glyph: 'book', hue: 'var(--nv-fs-hold)', run: F.newRecipe },
+          F.rotation?.addMeal && { key: 'rot', label: 'Add to the rotation', glyph: 'plate', hue: 'var(--nv-fs-k)', run: sheets.openAdd },
+        ]} />}
+      </div>
 
       {live && <Plate p={F.plate} onOpen={sheets.openWeek} openRef={sheets.plateRef} />}
       {/* the first log after a gap, directly under the plate (mockup 143 frame 7) */}
@@ -1139,7 +1169,7 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
 
       {/* logging first (13 Oct, his words: "quickly get onto the fuel tab and
           log a meal ... without having to scroll much") */}
-      {F.composer && <Composer c={F.composer} likely={likely} likelyReceipt={receiptUp} again={again} />}
+      {F.composer && <Composer c={F.composer} likely={likely} likelyReceipt={receiptUp} again={again} manual={manual} />}
       {railTray && R && (
         <AmountTray key={`${railTray.food.key}-${railTray.mode}`} food={railTray.food} start={railTray.amt} mode={railTray.mode} onClose={() => setRailTray(null)}
           onDone={(amt) => (railTray.mode === 'change'

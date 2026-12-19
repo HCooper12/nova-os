@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Interactive } from '../Interactive.jsx';
+import { Glyph } from '../Glyph.jsx';
+import { GlassButton, MenuButton } from '../GlassButton.jsx';
 import { useLongPress } from '../longPress.js';
 import { TextAction, Rail } from '../Controls.jsx';
 import { CardHead } from './MissionSummary.jsx';
@@ -175,11 +177,14 @@ function Hero({ h }) {
           : <ITile p={h.kind === 'done' ? P.check : P.fig} a={tint} />} />
       <div className="nv-ts-hrow">
         {h.kind === 'done' && <span className="nv-ts-donering" aria-hidden="true"><Ico p={P.check} size={20} /></span>}
-        <div style={{ minWidth: 0 }}>
-          <div className="nv-ts-hname">{h.title}</div>
+        {/* the session's name opens its lifts (mockup 144): a grey chevron
+            after it, in place of a blue "See the 8 lifts" beside Begin */}
+        <Interactive as="div" style={{ minWidth: 0 }} className={h.secondary ? 'nv-ts-hopen' : undefined}
+          onClick={h.secondary?.run} aria-label={h.secondary ? `${h.title}. ${h.secondary.label}` : undefined} haptic={h.secondary ? 'tick' : undefined} activeStyle={h.secondary ? { opacity: 0.7 } : undefined}>
+          <div className="nv-ts-hname">{h.title}{h.secondary && <Glyph n="right" size={16} stroke={2.4} className="nv-ts-hchev" />}</div>
           {h.subJoin ? <div className="nv-ts-sub">{h.subJoin.lead} <b>{h.subJoin.bold}</b>{h.subJoin.rest}</div>
             : h.sub && <div className="nv-ts-sub">{h.sub}</div>}
-        </div>
+        </Interactive>
       </div>
       {/* THE WHOLE DAY (3 Oct): a line per session, in the order done; a
           left-off note is ink, because it was his call and is not owed */}
@@ -224,14 +229,13 @@ function Hero({ h }) {
           <TextAction onClick={h.also.run}>{h.also.label}</TextAction>
         </div>
       )}
-      {(h.primary || h.secondary || h.quiet) && (
+      {(h.primary || h.quiet) && (
         <div className="nv-ts-acts">
           {h.primary && (
             <Interactive as="button" className="nv-ts-begin" onClick={h.primary.run} haptic="commit" activeStyle={{ transform: 'scale(.97)' }}>
               <Play />{h.primary.label}
             </Interactive>
           )}
-          {h.secondary && <button type="button" className="nv-ts-talk" onClick={h.secondary.run}>{h.secondary.label}</button>}
           {h.quiet && <TextAction tone="quiet" onClick={h.quiet.run}>{h.quiet.label}</TextAction>}
         </div>
       )}
@@ -479,11 +483,15 @@ function Routines({ T }) {
         {editing ? (
           <button type="button" className="nv-ts-lnk nv-ts-done" onClick={() => setEditing(false)}>Done</button>
         ) : (
-          <>
-            <button type="button" className="nv-ts-lnk quiet" onClick={T.allSessions}>All sessions</button>
-            {R.count > 0 && <button type="button" className="nv-ts-lnk" onClick={() => setEditing(true)}>Edit</button>}
-            {!cr.open && <button type="button" className="nv-ts-lnk" onClick={cr.start}><Ico p={P.plus} size={14} cls="thick" />New</button>}
-          </>
+          // managing is a ⋯, adding is a + (mockup 144); + New opens its
+          // name field straight away, as it always did: one thing to add
+          <span className="nv-ts-headbtns">
+            <MenuButton glyph="more" label="More for routines" width={236} items={[
+              { key: 'all', label: 'All sessions', glyph: 'list', run: T.allSessions },
+              R.count > 0 && { key: 'edit', label: 'Edit routines', sub: 'Move, hide or archive', glyph: 'pencil', run: () => setEditing(true) },
+            ]} />
+            {!cr.open && <GlassButton glyph="plus" label="New routine" onClick={cr.start} />}
+          </span>
         )}
       </div>
       {cr.open && (

@@ -125,6 +125,7 @@ import { previewLine } from './islandCore.js';
 import { coachSuggestions } from './coachSuggestions.js';
 import { nowPlayingSpeaking, nowPlayingIdle } from './nowPlaying.js';
 import { ContextMenuHost } from './ContextMenu.jsx';
+import { HoldLabelHost } from './GlassButton.jsx';
 import { VoicePresence } from './VoicePresence.jsx';
 import { deviceName, deviceId, textKey, pendingTurns, mergeRecord, trimConsult, answeredBy } from './conversationSync.js';
 import { heardOn, dayKey } from './firstLine.js';
@@ -16802,6 +16803,7 @@ export default class App extends Component {
           </div>
         )}
         <ContextMenuHost menu={this.state.ctxMenu} isMobile={v.isMobile} close={() => this.closeContextMenu()} />
+        <HoldLabelHost />
 
         {/* offline is said quietly in the page now (OfflineMark, or the
             screen's own line); the pill stays for the slow-sync and demo truths */}

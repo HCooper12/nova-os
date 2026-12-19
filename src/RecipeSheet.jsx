@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ProductSheet } from './ProductSheet.jsx';
 import { NumberRoll } from './NumberRoll.jsx';
 import { Interactive } from './Interactive.jsx';
+import { GlassButton, MenuButton } from './GlassButton.jsx';
 import { useDictation } from './useDictation.js';
 import { useExit } from './useExit.js';
 import { useSheetDrag } from './useSheetDrag.js';
@@ -123,7 +124,15 @@ export function RecipeSheet({ v }) {
               <h2>{R.name}</h2>
               {R.meta && <p>{R.meta}</p>}
             </div>
-            <Act onClick={exit.close} label="Done">Done</Act>
+            {/* ⋯ for what is set once, × to close (mockup 144 frame 7): Done only
+                ever closed the sheet */}
+            <span className="nv-fs-rhead-b">
+              <MenuButton glyph="more" size={34} label="More for this recipe" width={252} items={[
+                P && !P.scale && P.setMeta && { key: 'serv', label: 'Set servings', sub: 'Say how many it makes', glyph: 'scale', run: () => openDetail('servings') },
+                R.fridge?.stop && { key: 'stop', label: 'Stop counting portions', glyph: 'stop', run: R.fridge.stop },
+              ]} />
+              <GlassButton glyph="x" size={34} label="Close" onClick={exit.close} />
+            </span>
           </div>
         </div>
 
@@ -215,12 +224,12 @@ export function RecipeSheet({ v }) {
               </span>
             </div>
           )}
-          {R.fridge?.stop && <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-4px' }}><Act tone="quiet" onClick={R.fridge.stop}>Stop counting</Act></div>}
 
           {P && (
             <div className="nv-rp" style={{ overflow: 'visible' }}>
               {P.description && <p className="nv-rp-desc">{P.description}</p>}
-              <RecipeScale key={R.id} page={P} onSetServings={P.setMeta ? () => openDetail('servings') : null} />
+              {/* with no servings set, Set servings lives in the ⋯ (mockup 144) */}
+              <RecipeScale key={R.id} page={P} onSetServings={null} />
               <RecipeIngredients page={P} resetKey={pageKey} onHold={(it) => setMenu(it.hold)} />
               <RecipeMethod page={P} resetKey={pageKey} />
             </div>
