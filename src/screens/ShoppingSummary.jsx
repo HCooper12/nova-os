@@ -226,10 +226,47 @@ function Meta({ r }) {
   for (const [k, m] of r.meta.entries()) {
     parts.push(m.pin
       ? <span key={`m${k}`} className="nv-sh-pin"><svg className="nv-sh-ic" viewBox="0 0 24 24" aria-hidden="true"><path d={G.pin} /></svg>{m.pin}</span>
-      : <span key={`m${k}`}>{m.b ? <b>{m.b}</b> : null}{m.b && m.text ? ' ' : ''}{m.text || ''}</span>);
+      : <span key={`m${k}`}>{m.phone ? <PhoneMark /> : null}{m.b ? <b>{m.b}</b> : null}{m.b && m.text ? ' ' : ''}{m.text || ''}</span>);
   }
   if (r.saving) parts.push(<span key="s" className="nv-sh-sv">{r.saving}</span>);
   return <span className="nv-sh-meta">{parts.map((p, k) => <span key={k}>{k ? ' · ' : ''}{p}</span>)}</span>;
+}
+
+// ON THIS PHONE (mockup 142): the small mark a line wears until the Mac has
+// filed it, the same one as the line at the top of the list
+function PhoneMark({ big = false }) {
+  return (
+    <span className={`nv-sh-ph${big ? ' big' : ''}`} role="img" aria-label="on this phone">
+      <svg viewBox="0 0 11 14" aria-hidden="true"><rect x="1" y="1" width="9" height="12" rx="2" />{big ? <path d="M4.5 10.5h2" /> : null}</svg>
+    </span>
+  );
+}
+
+// what is waiting on this phone, said once at the top, as part of the list
+function Feed({ f }) {
+  return (
+    <div className={`nv-sum-card nv-sh-feed nv-sh-rise${f.error ? ' err' : ''}`} style={{ '--i': 4 }} role="status">
+      <div className="h"><PhoneMark big />{f.head}</div>
+      <p>{f.text}</p>
+    </div>
+  );
+}
+
+// ONE ROW PER FOOD (mockup 142 frame 5): each meal's share of it under it,
+// joined by a line, each tickable as before
+function Shares({ r, S }) {
+  return (
+    <div className="nv-sh-shares">
+      {r.shares.map((m, k) => (
+        <button key={m.key} type="button" className={`nv-sh-share${k === r.shares.length - 1 ? ' last' : ''}${m.got ? ' got' : ''}`}
+          onClick={() => S.tickShare(m, r.name)} aria-label={`${m.got ? 'Not got yet' : 'Got'}: ${m.amt ? `${m.amt} ` : ''}for ${m.name}`}>
+          <i><Ic n="check" /></i>
+          <b>{m.phone ? <PhoneMark /> : null}{m.amt || ''}</b>
+          <span className="nm">{m.name}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function Advice({ a }) {
@@ -259,16 +296,32 @@ function PriceCell({ r, S }) {
 }
 
 function Row({ r, S, stepping, onStep, popKey }) {
+  const words = (
+    <>
+      <span className="nv-sh-nm1" title={r.name}>{r.name}</span>
+      {r.need ? null : <Meta r={r} />}
+      {r.prod && <span className="nv-sh-prod"><i aria-hidden="true" />{r.prod}</span>}
+      <Advice a={r.advice} />
+    </>
+  );
   const face = (
     <div className="nv-sh-face">
       <button type="button" className="nv-sh-tick" onClick={() => S.tick(r)} aria-label={`${r.got ? 'Not got yet' : 'Got it'}: ${r.name}`} disabled={r.pending}>
         <span key={popKey} className={`nv-sh-cbox${popKey ? ' pop' : ''}`}><Ic n="check" /></span>
       </button>
-      <button type="button" className="nv-sh-body" onClick={() => !r.pending && S.tick(r)} tabIndex={-1} aria-hidden="true">
-        <span className="nv-sh-nm1" title={r.name}>{r.name}</span>
-        <Meta r={r} />
-        <Advice a={r.advice} />
-      </button>
+      {r.need ? (
+        // a count with no unit (mockup 142): the gold line says so, and its
+        // link opens the recipe; the row still ticks from anywhere else
+        <div className="nv-sh-body has-fix">
+          <button type="button" className="nv-sh-hit" onClick={() => !r.pending && S.tick(r)} tabIndex={-1} aria-hidden="true" />
+          {words}
+          <span className="nv-sh-need"><b>{r.need.say}</b> {r.need.text}{r.need.fix && S.fix ? <> <button type="button" className="fix" onClick={() => S.fix(r.need.fix)}>Fix the recipe ›</button></> : null}</span>
+        </div>
+      ) : (
+        <button type="button" className="nv-sh-body" onClick={() => !r.pending && S.tick(r)} tabIndex={-1} aria-hidden="true">
+          {words}
+        </button>
+      )}
       <PriceCell r={r} S={S} />
       {stepping ? (
         <span className="nv-sh-stepper">
@@ -285,7 +338,7 @@ function Row({ r, S, stepping, onStep, popKey }) {
   );
   if (r.pending) return <div className="nv-sh-row" data-flip={`r-${r.key}`}>{face}</div>;
   return (
-    <div className={`nv-sh-row${r.got ? ' got' : ''}`} data-flip={`r-${r.key}`}>
+    <div className={`nv-sh-row${r.got ? ' got' : ''}${r.shares ? ' has-shares' : ''}`} data-flip={`r-${r.key}`}>
       <SwipeRow
         right={{ label: r.got ? 'Not yet' : 'Got it', icon: '✓', tone: 'var(--nv-good)', run: () => S.tick(r) }}
         left={{ label: 'Remove', icon: '✕', tone: 'var(--nv-warn)', run: () => S.remove(r) }}
@@ -293,6 +346,7 @@ function Row({ r, S, stepping, onStep, popKey }) {
       >
         {face}
       </SwipeRow>
+      {r.shares && <Shares r={r} S={S} />}
     </div>
   );
 }
@@ -774,6 +828,8 @@ export function ShoppingSummary({ v }) {
       <>
         <Basket S={S} V={V} />
         <div ref={ptsRef}><Points S={S} V={V} logos={S.logos} /></div>
+        {/* what is waiting on this phone: the list's own first line (frame 7) */}
+        {V.feed && <Feed f={V.feed} />}
         <div ref={listRef} className="nv-sh-rise" style={{ '--i': 5 }}><Groups S={S} V={V} /></div>
         <Meals S={S} V={V} />
       </>

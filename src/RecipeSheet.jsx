@@ -10,6 +10,7 @@ import { MealEditor } from './RecipeOverlay.jsx';
 import { FIcon } from './FuelIcon.jsx';
 import { PORTIONS, portionLabel, scaleMacros, validPortion } from './portion.js';
 import { RecipeMetaRow, RecipeScale, RecipeIngredients, RecipeMethod, RecipeMenu, RecipeShopAsk } from './RecipePage.jsx';
+import { ShopReceipt, noteReceiptOrigin } from './ShopReceipt.jsx';
 import { PhotoReveal } from './motion/PhotoReveal.jsx';
 
 // THE RECIPE, AS A SHEET — mockup 59, variation A · 3. Under the `summary`
@@ -341,13 +342,14 @@ export function RecipeSheet({ v }) {
             {R.shopping && (R.shopping.whole || R.shopping.all) && (
               <>
                 <Row label="Add to shopping list" count={R.shopping.whole ? 'the item' : `${R.shopping.count} item${R.shopping.count === 1 ? '' : 's'}${R.shopping.scaled && P?.scale ? `, for ${P.scale.servings}` : ''}`} open={open === 'shopping'} onClick={() => toggle('shopping')} />
-                {open === 'shopping' && (
+                {open === 'shopping' && R.shopReceipt && <ShopReceipt key={R.shopReceipt.key} rc={R.shopReceipt} />}
+                {open === 'shopping' && !R.shopReceipt && (
                   <div className="nv-fs-rpanel">
                     {R.shopping.whole
                       ? <Act onClick={R.shopping.whole}>Add {R.name} to the list</Act>
                       : (
                         <>
-                          <Act onClick={R.shopping.all}>Add all {R.shopping.count}</Act>
+                          <Act onClick={(e) => { noteReceiptOrigin(e?.currentTarget); R.shopping.all(); }}>Add all {R.shopping.count}</Act>
                           {R.lines.filter((l) => l.shop).map((l) => (
                             <div key={l.key} className="nv-fs-ln" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}>
                               <span className="nv-fs-nm" style={{ fontWeight: 400 }}>{l.name}</span>

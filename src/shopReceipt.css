@@ -1,0 +1,86 @@
+/* EVERY LINE, ACCOUNTED FOR (mockup 142). The receipt a recipe's Add all
+   leaves in the page: measures from the approved mockup, Nova's tokens.
+   Motion: the ring sweeps closed and its tick draws, the count rolls, the
+   steps pop in order, the lines arrive one after another; the third step
+   ticks when the Mac has written the list. Reduce Motion: all at once. */
+
+.nv-rc { --rc-sep: color-mix(in srgb, var(--nv-ink) 10%, transparent); --rc-ink72: color-mix(in srgb, var(--nv-ink) 72%, transparent);
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(.23, 1, .32, 1); }
+.nv-rc.leaving { opacity: 0; transform: translateY(-4px) scale(.985); }
+.nv-rc-in { padding: 14px 0 12px; border-bottom: 1px solid var(--rc-sep); }
+.nv-rc-head { display: flex; align-items: center; gap: 14px; }
+
+/* the ring: it closes as the lines land, then its tick draws */
+.nv-rc-ring { width: 54px; height: 54px; flex: none; animation: rcRingIn var(--nv-spring-bouncy-ms) var(--nv-spring-bouncy) backwards; }
+.nv-rc-ring circle { fill: none; stroke-width: 5; }
+.nv-rc-ring .tr { stroke: color-mix(in srgb, var(--nv-ink) 12%, transparent); }
+.nv-rc-ring .on { stroke: var(--nv-good); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%;
+  animation: rcArc calc(var(--nv-spring-smooth-ms) + var(--n, 4) * 40ms) var(--nv-spring-smooth) 80ms backwards; }
+.nv-rc-ring .tk { fill: none; stroke: var(--nv-good); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 26; animation: rcTick 260ms cubic-bezier(.23, 1, .32, 1) calc(620ms + var(--n, 4) * 40ms) backwards; }
+@keyframes rcRingIn { from { transform: scale(.6); opacity: 0; } }
+@keyframes rcArc { from { stroke-dashoffset: 144.5; } to { stroke-dashoffset: 0; } }
+@keyframes rcTick { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+
+.nv-rc-count { min-width: 0; }
+.nv-rc-count b { display: block; font: 700 30px/1 var(--nv-font-round); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--nv-ink); }
+.nv-rc-count > span { display: block; font: 400 14px/1.3 var(--nv-font-ui); color: var(--nv-ink60); }
+
+/* the three stages, joined by a line (uniform connectedness) */
+.nv-rc-path { margin: 14px 0 4px; display: grid; grid-template-columns: repeat(3, 1fr); position: relative; }
+.nv-rc-path .track { position: absolute; top: 8px; left: 16.6%; right: 16.6%; height: 2px; border-radius: 1px; overflow: hidden;
+  background: color-mix(in srgb, var(--nv-ink) 18%, transparent); }
+.nv-rc-path .track i { position: absolute; inset: 0; background: var(--nv-good); transform-origin: 0 50%;
+  transition: transform var(--nv-spring-snappy-ms) var(--nv-spring-snappy); animation: rcFill var(--nv-spring-smooth-ms) var(--nv-spring-smooth) 160ms backwards; }
+.nv-rc-path.half .track i { transform: scaleX(.5); }
+@keyframes rcFill { from { transform: scaleX(0); } }
+.nv-rc-path .st { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center;
+  font: 500 11.5px/1.25 var(--nv-font-ui); color: var(--rc-ink72); }
+.nv-rc-path .st i { width: 18px; height: 18px; border-radius: 9px; background: var(--nv-good); display: grid; place-items: center;
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+  animation: rcPop var(--nv-spring-bouncy-ms) var(--nv-spring-bouncy) calc(var(--k) * 140ms + 120ms) backwards; }
+.nv-rc-path .st i svg { width: 10px; height: 10px; stroke: var(--nv-void); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round;
+  animation: rcPop 420ms var(--nv-spring-bouncy) backwards; }
+.nv-rc-path .st.wait i { background: var(--nv-bg2); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--nv-ink) 30%, transparent); }
+.nv-rc-path .st.wait { color: var(--nv-ink50); }
+/* on its way to the Mac: the open step breathes, the one infinite motion */
+.nv-rc-path .st.sending i { animation: rcPop var(--nv-spring-bouncy-ms) var(--nv-spring-bouncy) calc(var(--k) * 140ms + 120ms) backwards, rcSend 1.4s ease-in-out 900ms infinite; }
+.nv-rc-path .st small { display: block; margin-top: -3px; font: 400 11px/1.25 var(--nv-font-ui); color: var(--nv-ink50); }
+@keyframes rcPop { from { transform: scale(.4); opacity: 0; } }
+@keyframes rcSend { 50% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--nv-good) 70%, transparent); } }
+
+.nv-rc-note { margin-top: 10px; font: 400 13px/1.45 var(--nv-font-ui); color: var(--rc-ink72); text-wrap: pretty; animation: rcLineIn 320ms cubic-bezier(.23, 1, .32, 1) 260ms backwards; }
+.nv-rc-lns { margin-top: 8px; }
+.nv-rc-ln { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--rc-sep);
+  animation: rcLineIn var(--nv-spring-snappy-ms) var(--nv-spring-snappy) calc(var(--k) * 50ms + 160ms) backwards; }
+@keyframes rcLineIn { from { opacity: 0; transform: translateY(6px); } }
+.nv-rc-ln .g { width: 18px; height: 18px; border-radius: 9px; margin-top: 1px; display: grid; place-items: center; background: color-mix(in srgb, var(--nv-good) 18%, transparent); }
+.nv-rc-ln .g svg { width: 10px; height: 10px; stroke: var(--nv-good); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.nv-rc-ln.join .g { background: color-mix(in srgb, var(--nv-cy) 18%, transparent); }
+.nv-rc-ln.join .g svg { stroke: var(--nv-cy); }
+.nv-rc-ln.need .g { background: color-mix(in srgb, var(--nv-gold) 18%, transparent); }
+.nv-rc-ln.need .g svg { stroke: var(--nv-gold); }
+.nv-rc-ln.already .g { background: color-mix(in srgb, var(--nv-ink) 9%, transparent); }
+.nv-rc-ln.already .g svg { stroke: var(--nv-ink60); }
+.nv-rc-ln .w { font: 400 15px/1.3 var(--nv-font-ui); color: var(--nv-ink); min-width: 0; overflow-wrap: anywhere; }
+.nv-rc-ln .a { font: 400 13px/1.3 var(--nv-font-ui); color: var(--nv-ink50); text-align: right; white-space: nowrap; padding-top: 1px; }
+.nv-rc-ln .why { grid-column: 2 / -1; font: 400 12.5px/1.4 var(--nv-font-ui); color: var(--nv-ink50); text-wrap: pretty; }
+.nv-rc-ln.join .why { color: var(--nv-cy); }
+.nv-rc-ln.need .why { color: var(--nv-gold); }
+.nv-rc-ln.need .why b { font-weight: 600; }
+.nv-rc-ln .show { all: unset; color: var(--nv-cy); font: 600 13px/1.3 var(--nv-font-ui); cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
+.nv-rc-ln .show::after { content: ""; position: absolute; inset: -14px -12px; }
+
+.nv-rc-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 0 14px; animation: rcLineIn 320ms cubic-bezier(.23, 1, .32, 1) calc(var(--n, 4) * 50ms + 220ms) backwards; }
+.nv-rc-foot button { all: unset; position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out, opacity 120ms ease-out; }
+.nv-rc-foot button::after { content: ""; position: absolute; inset: -12px -10px; }
+.nv-rc-foot button:active { transform: scale(.97); opacity: .7; }
+.nv-rc-foot .open { font: 600 15px var(--nv-font-ui); color: var(--nv-cy); }
+.nv-rc-foot .undo { font: 400 15px var(--nv-font-ui); color: var(--nv-ink60); }
+
+/* the cupertino page: the receipt sits in its own card after the lines */
+.nv-rp-shoprc { margin-top: 14px; padding: 0 16px; border-radius: 22px; background: color-mix(in srgb, var(--nv-ink) 7.5%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--nv-ink) 13%, transparent); scroll-margin: 90px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-rc, .nv-rc * { animation: none !important; transition: none !important; }
+}

@@ -32,7 +32,7 @@ function updateLine(st) {
   if ((st.updateTries || 0) >= 2) return 'The newer Nova has not taken yet. Try once more, or close Nova from the app switcher and reopen it.';
   return 'A newer Nova is ready — you’re running an older build.';
 }
-import { buildShopView } from '../shopModel.js';
+import { buildShopView, waitingFeed } from '../shopModel.js';
 import { demoShopState, shopDemoVariant, demoShopRotation, demoShopRecipes } from '../shopDemo.js';
 import { filedFor } from '../filedFlight.js';
 import { voiceAttachOf } from '../projectVoice.js';
@@ -642,6 +642,8 @@ function shopSummary(app, st, { demoMode, isOffline }) {
     syncedLabel: synced.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }),
     outboxCount: (st.outbox || []).length,
     group: st.shopGroup || 'aisle',
+    // what is waiting on this phone, said once at the top (mockup 142)
+    waiting: demoMode ? null : waitingFeed(st.outbox, { offline: isOffline || !!st.outboxOffline, error: st.shopHeldError || null }),
   });
   // stable doors for effects (the page loads on arrival and every 45 s)
   if (!app._shopLoad) app._shopLoad = () => app.refreshShopExtras();
@@ -677,6 +679,12 @@ function shopSummary(app, st, { demoMode, isOffline }) {
       };
     }),
     tick: (r) => app.shopTick(r.ids, !r.got, r.name),
+    // a count with no unit (mockup 142): its recipe, opened over the list
+    fix: demoMode ? null : (name) => {
+      const r = (st.liveRecipes || []).find((x) => x.name === name);
+      if (r) app.openRecipe(r.id);
+      else app.toastMsg(`${name} is not in your recipes any more`);
+    },
     // one meal's share of a line (mockup 118): its own items, its own pill
     tickShare: (m, line) => app.shopTick(m.ids, !m.got, `${line} for ${m.name}`),
     remove: (r) => app.shopRemove(r.ids, `Removed ${r.name}`),

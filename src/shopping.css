@@ -466,3 +466,44 @@ a.nv-sh-pillb { display: inline-flex; align-items: center; gap: 7px; color: var(
   .m-sk{animation:none !important}
 }
 .nv-sh-gh .c.done .nv-sh-ic{width:16px;height:16px;vertical-align:-3px;stroke:var(--nv-good)}
+
+/* EVERY LINE ON YOUR LIST (mockup 142) ---------------------------------- */
+/* the pack his label says to buy */
+.nv-sh-prod { font: 500 13px/1.3 var(--nv-font-ui); color: var(--nv-cy); display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nv-sh-prod i { width: 6px; height: 6px; border-radius: 3px; background: var(--nv-cy); flex: none; }
+.got .nv-sh-prod { color: var(--nv-ink50); }
+.got .nv-sh-prod i { background: var(--nv-ink40); }
+/* a count with no unit: gold, with the way to fix it */
+.nv-sh-need { font: 400 13px/1.35 var(--nv-font-ui); color: var(--nv-gold); text-wrap: pretty; position: relative; z-index: 1; pointer-events: none; }
+.nv-sh-need b { font-weight: 600; }
+.nv-sh-need .fix { pointer-events: auto; color: var(--nv-cy) !important; font-weight: 600 !important; position: relative; }
+.nv-sh-need .fix::after { content: ""; position: absolute; inset: -12px -8px; }
+.nv-sh-body.has-fix { position: relative; }
+.nv-sh-body.has-fix > :not(.nv-sh-hit) { position: relative; pointer-events: none; }
+.nv-sh-body.has-fix > .nv-sh-need { pointer-events: none; }
+.nv-sh-hit { position: absolute !important; inset: 0; }
+/* a food from two meals: its shares under it, joined by a line */
+.nv-sh-shares { position: relative; z-index: 1; padding-bottom: 2px; animation: nvShRise 320ms var(--sh-out) backwards; }
+.nv-sh-share { position: relative; display: flex !important; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 16px 0 54px !important; font: 400 14px var(--nv-font-ui) !important; color: var(--sh-ink72) !important; }
+.nv-sh-share::after { content: ""; position: absolute; left: 26px; top: 0; bottom: 0; width: 1.5px; background: color-mix(in srgb, var(--nv-ink) 16%, transparent); }
+.nv-sh-share.last::after { bottom: 50%; }
+.nv-sh-share i { width: 18px; height: 18px; border-radius: 9px; box-shadow: inset 0 0 0 1.5px var(--nv-ink40); flex: none; display: grid; place-items: center; transition: background-color 200ms ease, box-shadow 200ms ease; }
+.nv-sh-share i .nv-sh-ic { width: 11px; height: 11px; stroke: var(--sh-on); stroke-width: 2.8; opacity: 0; transform: scale(.6); transition: opacity 160ms ease, transform 220ms var(--sh-out); }
+.nv-sh-share.got i { background: var(--nv-good); box-shadow: none; }
+.nv-sh-share.got i .nv-sh-ic { opacity: 1; transform: none; }
+.nv-sh-share b { font-weight: 500; color: var(--nv-ink); font-variant-numeric: tabular-nums; min-width: 44px; display: inline-flex; align-items: center; }
+.nv-sh-share .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-sh-share.got b, .nv-sh-share.got .nm { color: var(--nv-ink40); text-decoration: line-through; text-decoration-color: var(--nv-ink40); }
+/* on this phone: the small mark, and the line at the top that says it once */
+.nv-sh-ph { display: inline-flex; vertical-align: -1px; margin: 0 3px 0 0; color: var(--nv-ink50); }
+.nv-sh-ph svg { width: 11px; height: 13px; stroke: currentColor; stroke-width: 1.6; fill: none; stroke-linecap: round; }
+.nv-sh-ph.big { color: var(--nv-cy); margin: 1px 0 0; flex: none; }
+.nv-sh-ph.big svg { width: 14px; height: 18px; }
+.nv-sh-feed { margin: 12px 0 0; border-radius: 22px; padding: 14px 16px 12px; }
+.nv-sh-feed .h { display: flex; gap: 10px; align-items: flex-start; font: 600 15px/1.35 var(--nv-font-ui); color: var(--nv-ink); }
+.nv-sh-feed p { margin: 6px 0 0; font: 400 13px/1.45 var(--nv-font-ui); color: var(--nv-ink60); text-wrap: pretty; }
+.nv-sh-feed.err .nv-sh-ph.big { color: var(--nv-gold); }
+@media (prefers-reduced-motion: reduce) {
+  .nv-sh-shares { animation: none; }
+  .nv-sh-share i, .nv-sh-share i .nv-sh-ic { transition: none; }
+}

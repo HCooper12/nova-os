@@ -6,6 +6,18 @@ import { useDictation } from './useDictation.js';
 import { TypeText } from './TypeText.jsx';
 import { Eyebrow, TextAction, Chip, Meta, Button, Tag } from './Controls.jsx';
 import { RGlyph, RecipeMetaRow, RecipeFigures, RecipeScale, RecipeIngredients, RecipeMethod, RecipeMenu, RecipeShopAsk } from './RecipePage.jsx';
+import { ShopReceipt, noteReceiptOrigin } from './ShopReceipt.jsx';
+
+// the cupertino page draws the receipt in a card after the lines, and brings
+// it into view: the button he tapped sits in the foot, below the fold
+function ReceiptCard({ rc }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ref.current?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [rc.key]);
+  return <div ref={ref} className="nv-rp-shoprc"><ShopReceipt key={rc.key} rc={rc} /></div>;
+}
 import { PhotoReveal } from './motion/PhotoReveal.jsx';
 import { ProductSheet } from './ProductSheet.jsx';
 // the material pass (6 Sep 2026): labels and controls through Controls.jsx
@@ -172,6 +184,7 @@ export function RecipeOverlay({ v }) {
                   {P.shopping?.whole && (
                     <p className="nv-rp-hint">A whole item: no ingredients to shop for, just the thing itself.</p>
                   )}
+                  {P.shopReceipt && <ReceiptCard rc={P.shopReceipt} />}
                 </div>
                 <div><RecipeMethod page={P} resetKey={resetKey} /></div>
               </div>
@@ -224,7 +237,7 @@ export function RecipeOverlay({ v }) {
             <Button tone="good" haptic="commit" onClick={P.log || undefined} disabled={!P.log}
               ariaLabel={P.log ? 'Log a portion of this to your food log' : `Log a portion. ${P.logNote || ''}`}>Log a portion</Button>
             {P.shopping && P.shopping.count > 0 && (
-              <Button variant="quiet" tone="ink" onClick={P.shopping.add}
+              <Button variant="quiet" tone="ink" onClick={(e) => { noteReceiptOrigin(e?.currentTarget); P.shopping.add(); }}
                 ariaLabel={P.shopping.whole ? 'Add it to the shopping list' : `Add ${P.shopping.count} items${P.shopping.scaled ? `, scaled for ${batch},` : ''} to the shopping list`}>
                 {P.shopping.allOn ? (P.shopping.whole ? 'On your list' : `All ${P.shopping.count} on your list`) : P.shopping.whole ? 'Add to list' : `Add ${P.shopping.count} to list`}
               </Button>

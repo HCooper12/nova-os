@@ -566,7 +566,9 @@ function buildRecipeSheet(app, st, v, { live }) {
       all: !P.shopping.whole && P.shopping.count > 0 ? P.shopping.add : null,
       count: P.shopping.count,
       scaled: P.shopping.scaled,
+      allOn: !!P.shopping.allOn,
     } : null,
+    shopReceipt: P?.shopReceipt || null,
     tweak: v.orShowTweak ? {
       value: v.recipeTweakInput, set: v.setRecipeTweakInput, onKey: v.recipeTweakKey, submit: v.submitRecipeTweak,
       setValue: v.setRecipeTweakValue, submitVoice: v.submitRecipeTweakVoice, dictError: v.recipeDictationError,

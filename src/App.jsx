@@ -34,6 +34,7 @@ import { orbReply, coachReply, recipeReply } from './mockAssistants.js';
 import { loadLiveCache, saveLiveCache, clearLiveCache, hasLiveCache, idbGet, idbSet } from './liveStore.js';
 import { queuedPatch, historyWithQueued, isQueuedId, queuedItemId } from './outboxOverlay.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
+import { planAdd } from './shopReceipt.js';
 import { OfflineMark } from './OfflineCard.jsx';
 import { loadOutbox, saveOutbox, isOfflineError, macUnreachable, makeOutboxItem, newIdempotencyKey, drainItems, idemSafe } from './outbox.js';
 import { snapshotPass } from './syncPass.js';
@@ -300,7 +301,10 @@ const WAKE_WORD = true;
 // one definition of "the recipe is closed", for the ✕ and for a back
 // the Coach sheet's own asking state (summary Train), let go when it closes
 const TRAIN_COACH_CLOSED = { trainSumAskWhy: null, trainSumWhyPick: null, trainSumWhyText: '', trainSumPassed: null };
-const RECIPE_CLOSED = { openRecipeId: null, recipeRemovals: [], recipeRemovalPrompt: false, recipeEdit: null, recipeEditError: null };
+const RECIPE_CLOSED = { openRecipeId: null, recipeRemovals: [], recipeRemovalPrompt: false, recipeEdit: null, recipeEditError: null, shopReceipt: null };
+// the shopping list's writes, one family in the Outbox: a tick or an Undo
+// never overtakes the add it belongs to (mockup 142)
+const SHOP_KINDS = new Set(['shopping', 'shopTick', 'shopRemove', 'shopQty']);
 
 // Hash-routed screens (#/recipes etc.) so deep links and the back button work
 // on GitHub Pages without a server-side router.
@@ -1662,9 +1666,22 @@ export default class App extends Component {
       // land as bare totals, losing the lines he could drop or restore
       food: (conn, p) => api.addFoodLogEntry(conn, { name: p.name, macros: p.macros, source: p.source, items: p.items, words: p.words, barcode: p.barcode, fdcId: p.fdcId, fibreG: p.fibreG, sugarG: p.sugarG, sodiumMg: p.sodiumMg, date: p.date }),
       todo: (conn, p) => api.todoAdd(conn, p.text),
-      shopping: (conn, p) => api.addShoppingItems(conn, p.items),
+      // planned on the phone (mockup 142): the answer is the list with them
+      // on it, so the rows stop waiting the moment it lands
+      shopping: (conn, p) => (p.planned
+        ? api.addShoppingPlanned(conn, p.items).then((r) => { this.landShoppingItems(r?.items); return r; })
+        : api.addShoppingItems(conn, p.items)),
       // the server SETS checked, so a replay is harmless
-      shopTick: (conn, p) => Promise.all((p.ids || []).map((id) => api.toggleShoppingItem(conn, id, p.checked))),
+      // one at a time, and the list the Mac sends back is the one drawn: a
+      // tick made offline stays ticked the moment it lands (mockup 142)
+      shopTick: async (conn, p) => {
+        let last = null;
+        for (const id of p.ids || []) last = await api.toggleShoppingItem(conn, id, p.checked);
+        this.landShoppingItems(last?.items);
+        return last;
+      },
+      shopRemove: (conn, p) => api.removeShoppingItems(conn, p.ids, p.via || null).then((r) => { this.landShoppingItems(r?.items); if (p.via !== 'undo') this.refreshShopTakenOff(); return r; }),
+      shopQty: (conn, p) => api.setShoppingQty(conn, p.id, p.qty).then((r) => { this.landShoppingItems(r?.items); return r; }),
       journal: (conn, p) => api.addJournalEntry(conn, p.text, null, { tag: p.tag, prompt: p.prompt, promptFrom: p.promptFrom }),
       healthDay: (conn, p) => api.saveHealthDay(conn, p.date, p.metrics),
       session: (conn, p) => api.completeWorkoutSession(conn, p.payload)
@@ -1709,15 +1726,22 @@ export default class App extends Component {
       .then((answers) => saveBests(answers.reduce((kept, r) => mergeBests(kept, r?.bests), loadBests())))
       .catch(() => { this.bestsWarmedAt = 0; });
   }
-  enqueueOutbox(kind, label, payload, key = null, { quiet = false } = {}) {
-    const item = makeOutboxItem(kind, label, payload, key);
+  enqueueOutbox(kind, label, payload, key = null, { quiet = false, silent = false, drain = false } = {}) {
+    const item = makeOutboxItem(kind, label, payload, key, { silent });
     this.setState((s) => {
       const outbox = [...s.outbox, item];
       saveOutbox(outbox);
       return { outbox };
-    }, () => { this.applyQueuedRows(); this.saveOfflineCopy(); });
+    }, () => {
+      this.applyQueuedRows();
+      this.saveOfflineCopy();
+      // sent now when there is a signal: the drain reads the Outbox as it is
+      // AFTER this item is in it (a drain called beside setState saw none)
+      if (drain) this.drainOutbox();
+    });
     // Notes-like (his ask, 2 Nov): it is saved, and the screen still shows it
     if (!quiet) this.toastMsg(`“${item.label}” is saved on this phone. It files when your Mac is back.`);
+    return item;
   }
   // what is waiting in the Outbox, drawn back into its list (outboxOverlay.js)
   applyQueuedRows() {
@@ -1741,33 +1765,58 @@ export default class App extends Component {
   // that item failed-for-review and moves on — never a silent drop, never an
   // infinite retry. Every replay carries the item's Idempotency-Key.
   async drainOutbox() {
-    if (this.outboxDraining) return;
+    // a write queued while a drain runs goes out right after it, in order
+    if (this.outboxDraining) { this.outboxDrainAgain = true; return; }
     const conn = getConnection();
     if (!conn || !this.state.outbox.some((i) => i.status === 'queued')) return;
     this.outboxDraining = true;
     const fns = this.outboxDrainFns();
     const bound = Object.fromEntries(Object.entries(fns).map(([k, fn]) => [k, (p) => fn(conn, p)]));
     let sent = 0;
+    let loud = 0;
+    let result = null;
     try {
-      ({ sent } = await drainItems([...this.state.outbox], bound, {
+      result = await drainItems([...this.state.outbox], bound, {
         send: (key, run) => withIdempotencyKey(key, run),
-        onSent: (item) => this.setState((s) => {
-          const outbox = s.outbox.filter((i) => i.id !== item.id);
-          saveOutbox(outbox);
-          return { outbox };
-        }),
-        onFailed: (item, e) => this.setState((s) => {
-          const outbox = s.outbox.map((i) => (i.id === item.id ? { ...i, status: 'failed', error: e.message } : i));
-          saveOutbox(outbox);
-          return { outbox };
-        }),
-      }));
+        onSent: (item) => {
+          if (!item.silent) loud += 1;
+          this.setState((s) => {
+            const outbox = s.outbox.filter((i) => i.id !== item.id);
+            saveOutbox(outbox);
+            return { outbox, ...(SHOP_KINDS.has(item.kind) && s.shopHeldError ? { shopHeldError: null } : {}) };
+          });
+          if (item.kind === 'shopping') this.shopReceiptStage(item.id, 'sent');
+        },
+        onFailed: (item, e) => {
+          this.setState((s) => {
+            const outbox = s.outbox.map((i) => (i.id === item.id ? { ...i, status: 'failed', error: e.message } : i));
+            saveOutbox(outbox);
+            return { outbox };
+          }, () => this.applyQueuedRows());
+          if (item.kind === 'shopping') this.shopReceiptStage(item.id, 'failed', e);
+        },
+        // HELD (mockup 142): the Mac answered but could not write the list.
+        // His lines stay on the phone, in order, and the receipt says why
+        hold: (item, e) => SHOP_KINDS.has(item.kind) && !(e?.status >= 400 && e?.status < 500 && e.status !== 408 && e.status !== 429),
+        onHeld: (item, e) => {
+          this.setState({ shopHeldError: plainCause(e) });
+          if (item.kind === 'shopping') this.shopReceiptStage(item.id, 'held', e);
+        },
+        family: (k) => (SHOP_KINDS.has(k) ? 'shop' : k),
+      });
+      ({ sent } = result);
     } finally {
       this.outboxDraining = false;
-      if (sent) {
-        this.toastMsg(`Outbox synced — ${sent} item${sent === 1 ? '' : 's'} filed ✓`);
-        this.refreshLiveData('outbox');
-      }
+      if (result?.stopped) this.shopReceiptStage(null, 'offline');
+      // the list's line at the top reads this (mockup 142): the phone knows
+      // it is off its Mac the moment a write could not reach it
+      const off = !!result?.stopped;
+      if (result && off !== !!this.state.outboxOffline) this.setState({ outboxOffline: off });
+      if (loud) this.toastMsg(`Outbox synced — ${loud} item${loud === 1 ? '' : 's'} filed ✓`);
+      if (sent) this.refreshLiveData('outbox');
+      const again = this.outboxDrainAgain;
+      this.outboxDrainAgain = false;
+      if (again && !result?.stopped && !result?.held) setTimeout(() => this.drainOutbox(), 0);
     }
   }
   discardOutboxItem(id) {
@@ -4659,7 +4708,7 @@ export default class App extends Component {
       recipeTweakError: null, recipeTweakPreview: null, recipeTweakPhotos: [],
       recipeRemovals: [], recipeRemovalPrompt: false,
       recipeRenameAltId: null, recipeRenameValue: '', recipeRenameError: null,
-      productSheet: null, productReceipt: null,
+      productSheet: null, productReceipt: null, shopReceipt: null,
     }));
     this.loadRecipeLineProducts(id);
   }
@@ -5476,9 +5525,9 @@ export default class App extends Component {
   discardRecipeTweak() {
     this.setState({ recipeTweakPreview: null, recipeTweakError: null });
   }
-  addToShoppingList(items, source, { force = false, quiet = false } = {}) {
+  addToShoppingList(items, source, { force = false, quiet = false, receipt = false, already = null } = {}) {
     const conn = getConnection();
-    if (!conn || !items.length) return;
+    if (!conn || !items.length) return null;
     // ALREADY ON THE LIST (mockup 118): a recipe's lines that are on the list,
     // unticked, for this same recipe are asked about before a second copy goes on
     if (!force && source) {
@@ -5489,24 +5538,104 @@ export default class App extends Component {
           const same = (this.state.liveShoppingList?.items || []).filter((i) => !i.checked && i.source === source && i.name === on[0].item.name).length;
           this.setState({ shopAskLine: { line: items[0], source, amount: onAmount(on[0].item), copies: same, done: null } });
         } else {
-          this.setState({ shopAsk: { lines: items, source, on: on.map(({ item }) => ({ id: item.id, name: item.name, amount: onAmount(item), cat: item.category })), missing, done: null } });
+          this.setState({ shopAsk: { lines: items, source, on: on.map(({ item }) => ({ id: item.id, name: item.name, amount: onAmount(item), cat: item.category })), missing, done: null, receipt } });
         }
-        return;
+        return null;
       }
     }
-    if (!quiet) this.toastMsg(`Adding ${items.length} item${items.length > 1 ? 's' : ''} to shopping list…`);
-    const idemKey = newIdempotencyKey('shopping');
-    withIdempotencyKey(idemKey, () => api.addShoppingItems(conn, items.map((name) => ({ name, source }))))
-      .then(({ jobId }) => this.pollShoppingAdd(conn, jobId))
-      .catch((e) => {
-        // with no Mac the lines wait in the Outbox and stay on the list,
-        // marked, like the Shopping screen's own box (offline mode, 2 Nov)
-        if (isOfflineError(e)) {
-          this.enqueueOutbox('shopping', items[0] + (items.length > 1 ? ` +${items.length - 1}` : ''), { items: items.map((name) => ({ name, source: source || null })) }, idemKey);
-          return;
-        }
-        this.toastMsg('Could not add to shopping list: ' + e.message);
-      });
+    return this.planShoppingAdd(items, source, { receipt, already, quiet });
+  }
+  // EVERY LINE, ACCOUNTED FOR (mockup 142, his yes 19 Dec 2026). The add is
+  // planned here, on the phone, line by line (src/shopReceipt.js): each
+  // line's amount, its aisle from what his list has learned, the same food
+  // already on the list. The plan goes on the list at once (the Outbox
+  // overlay draws it into its aisles) and to the Mac through the Outbox:
+  // now when there is a signal, when the Mac is back when there is not. The
+  // recipe page's receipt is this same plan, so what it says went on is
+  // exactly what did.
+  planShoppingAdd(lines, source, { receipt = false, already = null, quiet = false } = {}) {
+    const list = this.state.liveShoppingList;
+    const rand = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 10) : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`);
+    const plan = planAdd({ lines, source, items: list?.items || [], memory: list?.aisles || {}, newId: rand });
+    if (!plan.items.length) return null;
+    haptic('commit');
+    const payload = {
+      planned: true,
+      items: plan.items.map((it) => ({ id: it.id, name: it.name, amount: it.amount, source: it.source, qty: 1, ...(it.sure ? { category: it.category } : { plannedCategory: it.category }) })),
+    };
+    const label = `${plan.items[0].name}${plan.items.length > 1 ? ` +${plan.items.length - 1}` : ''}`;
+    const offlineNow = this.state.connectionStatus === 'offline' || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const item = this.enqueueOutbox('shopping', label, payload, null, { quiet: true, silent: true, drain: true });
+    if (receipt) {
+      this.setState({ shopReceipt: { key: item.id, source: source || null, plan, outboxId: item.id, stage: 'list', offline: offlineNow, error: null, already, expanded: false } });
+    } else if (!quiet) {
+      // one line, or an add from outside a recipe page: one pill with Undo
+      const r0 = plan.rows[0];
+      const title = plan.items.length === 1
+        ? (r0.join?.total ? `${r0.name} joins: ${r0.join.food}, ${r0.join.total}` : `${r0.name} is on your list`)
+        : `${plan.items.length} lines are on your list`;
+      tickReceipt({ key: `shop-add:${item.id}`, title, undo: () => this.takeBackShoppingAdd(item.id, plan.items.map((i) => i.id)) });
+    }
+    return { plan, outboxId: item.id };
+  }
+  // the Mac's answer to an add or an Undo: the list as it now is, with what
+  // still waits drawn back in
+  landShoppingItems(items) {
+    if (!Array.isArray(items)) return;
+    this.noteLocalWrite('shoppingList');
+    this.setState((s) => ({ liveShoppingList: { ...(s.liveShoppingList || {}), items } }), () => { this.applyQueuedRows(); this.saveOfflineCopy(); });
+  }
+  // where the receipt's add is: sent (in the vault), held (the Mac could not
+  // write it, and why), failed (the Mac refused it), or no signal
+  shopReceiptStage(outboxId, what, err = null) {
+    this.setState((s) => {
+      const r = s.shopReceipt;
+      if (!r) return null;
+      if (what === 'offline') {
+        const waiting = s.outbox.some((i) => i.id === r.outboxId && i.status === 'queued');
+        return waiting && r.stage !== 'vault' ? { shopReceipt: { ...r, offline: true } } : null;
+      }
+      if (r.outboxId !== outboxId) return null;
+      if (what === 'sent') return { shopReceipt: { ...r, stage: 'vault', offline: false, error: null } };
+      return { shopReceipt: { ...r, offline: false, error: plainCause(err) } };
+    });
+  }
+  // UNDO ON THE RECEIPT: exactly what this tap added comes off, and the
+  // joined mince goes back to what it was. Still on the phone, the add is
+  // simply not sent; on the Mac, it is taken off by its ids, through the
+  // Outbox so it waits behind its own add.
+  undoShopReceipt() {
+    const r = this.state.shopReceipt;
+    if (!r) return;
+    haptic('commit');
+    const n = this.takeBackShoppingAdd(r.outboxId, r.plan.items.map((i) => i.id));
+    this.setState({ shopReceipt: null });
+    tickReceipt({ key: `shop-undo:${r.outboxId}`, title: `${n === 1 ? 'The line is' : `All ${n} are`} off your list again` });
+  }
+  takeBackShoppingAdd(outboxId, ids) {
+    const waiting = this.state.outbox.find((i) => i.id === outboxId && i.status === 'queued');
+    if (waiting && !this.outboxDraining) {
+      // never sent: the add, and any tick or count made on its lines, simply
+      // never go
+      const mine = new Set(ids);
+      const own = (i) => i.status === 'queued' && ((i.kind === 'shopTick' && (i.payload?.ids || []).every((x) => mine.has(x))) || (i.kind === 'shopQty' && mine.has(i.payload?.id)));
+      this.setState((s) => {
+        const outbox = s.outbox.filter((i) => i.id !== outboxId && !own(i));
+        saveOutbox(outbox);
+        return { outbox };
+      }, () => { this.applyQueuedRows(); this.saveOfflineCopy(); });
+    } else {
+      this.enqueueOutbox('shopRemove', `Undo ${ids.length}`, { ids, via: 'undo' }, null, { quiet: true, silent: true, drain: true });
+    }
+    return ids.length;
+  }
+  expandShopReceipt() { this.setState((s) => (s.shopReceipt ? { shopReceipt: { ...s.shopReceipt, expanded: true } } : null)); }
+  // Open the list › : the recipe closes the way it came, then the list
+  openListFromReceipt() {
+    haptic('tick');
+    const go = () => this.navigate('shopping');
+    if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'recipe') { this.afterPop(go); window.history.back(); return; }
+    this.recipeTransition(() => this.setState(RECIPE_CLOSED, go));
   }
   // his answer to the ask: only what is missing, or another batch
   shopAskChoose(kind) {
@@ -5515,7 +5644,9 @@ export default class App extends Component {
     if (kind === 'cancel') { this.setState({ shopAsk: null }); return; }
     haptic('commit');
     const lines = kind === 'missing' ? a.missing : a.lines;
-    this.addToShoppingList(lines, a.source, { force: true, quiet: true });
+    // the receipt counts what was already there too (mockup 142): all of the
+    // recipe is on the list, and it says which were there before
+    this.addToShoppingList(lines, a.source, { force: true, quiet: true, receipt: a.receipt, already: kind === 'missing' && a.on.length ? { count: a.on.length, names: a.on.map((o) => o.name).join(', ') } : null });
     this.setState({ shopAsk: { ...a, done: kind } });
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     setTimeout(() => this.setState((s) => (s.shopAsk === a || s.shopAsk?.done === kind ? { shopAsk: null } : null)), reducedMotion ? 300 : 900);
@@ -5548,42 +5679,15 @@ export default class App extends Component {
   submitShoppingAdd() {
     const conn = getConnection();
     const text = this.state.shoppingAddInput;
-    const items = text.split('\n').map((s) => s.trim()).filter(Boolean);
+    const items = text.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!conn || !items.length) return;
-    // OPTIMISTIC. He typed the names, so the names are not in doubt — only the
-    // AISLE is, and that is the only part the model does. So the items go on
-    // the list in the same frame under the same fallback category the server
-    // uses when the categoriser is off, marked `pending` so the row can say it
-    // is still being sorted. The server's answer replaces the whole list a
-    // moment later and they land where they belong.
-    const previous = this.state.liveShoppingList;
-    const provisional = items.map((name, i) => ({
-      id: `pending-${Date.now()}-${i}`, name, source: null, checked: false, qty: 1,
-      category: 'Household & Other', pending: true,
-    }));
-    this.setState({ shoppingAddBusy: true, shoppingAddError: null });
-    const idemKey = newIdempotencyKey('shopping');
-    this.optimisticWrite({
-      tag: 'shoppingList',
-      snapshot: () => ({ liveShoppingList: previous, shoppingAddInput: text, shoppingAddBusy: false }),
-      apply: () => this.setState((st) => ({
-        shoppingAddInput: '',
-        liveShoppingList: st.liveShoppingList
-          ? { ...st.liveShoppingList, items: [...(st.liveShoppingList.items || []), ...provisional] }
-          : st.liveShoppingList,
-      })),
-      call: (c) => withIdempotencyKey(idemKey, () => api.addShoppingItems(c, items.map((name) => ({ name, source: null }))))
-        .then(({ jobId }) => this.pollShoppingAdd(c, jobId)),
-      failMessage: 'Could not add to shopping list',
-    }).catch((e) => {
-      // offline is not a failure — it is a queued write, and the outbox owns it
-      if (isOfflineError(e)) {
-        this.setState({ shoppingAddBusy: false, shoppingAddInput: '' });
-        this.enqueueOutbox('shopping', items[0] + (items.length > 1 ? ` +${items.length - 1}` : ''), { items: items.map((name) => ({ name, source: null })) }, idemKey);
-        return;
-      }
-      this.setState({ shoppingAddBusy: false, shoppingAddError: e.message });
-    });
+    // PLANNED ON THE PHONE (mockup 142). He typed the names, and the aisle
+    // is read here from what his list has learned, so the lines go into
+    // their aisles at once, with or without a signal, and nothing sits under
+    // a spinner. A name code cannot place waits in Household until the Mac's
+    // sorter moves it, as before.
+    this.setState({ shoppingAddInput: '', shoppingAddBusy: false, shoppingAddError: null });
+    this.planShoppingAdd(items, null, { quiet: true });
   }
   // the receipt's Undo is the same call with the opposite value: the server
   // sets `checked`, it does not flip it, so a repeat is harmless
@@ -5597,9 +5701,16 @@ export default class App extends Component {
     }));
     const leave = () => { if (receipt) tickReceipt({ key: `shop:${id}`, label: item.name, done: checked, title: checked ? `Got ${item.name}` : `${item.name} back on the list`, undo: () => this.toggleShoppingItem(id, !checked, { receipt: false }) }); };
     if (!conn) { leave(); return; }
+    // a line still on its way to the Mac (mockup 142): the tick follows it
+    // through the Outbox, so it can never arrive before the line does
+    if (item.queued) {
+      this.enqueueOutbox('shopTick', item.name, { ids: [id], checked }, null, { quiet: true, silent: true, drain: true });
+      leave();
+      return;
+    }
     api.toggleShoppingItem(conn, id, checked).then(({ items }) => {
-      this.noteLocalWrite('shoppingList');
-      this.setState((s) => ({ liveShoppingList: { ...s.liveShoppingList, items } }));
+      // the Mac's list, with what still waits on the phone drawn back in
+      this.landShoppingItems(items);
       leave();
     }).catch((e) => {
       // with no Mac the tick waits in the Outbox and shows as waiting (mockup 118)
@@ -5627,10 +5738,15 @@ export default class App extends Component {
   setShoppingQty(id, qty) {
     const conn = getConnection();
     if (!conn) return;
-    api.setShoppingQty(conn, id, qty).then(({ items }) => {
-      this.noteLocalWrite('shoppingList');
-      this.setState((s) => ({ liveShoppingList: { ...s.liveShoppingList, items } }));
-    }).catch((e) => this.toastMsg('Could not change the quantity: ' + e.message));
+    const item = this.state.liveShoppingList?.items?.find((i) => i.id === id);
+    // with no Mac, or a line still on its way to it: the count waits in the
+    // Outbox behind the line (mockup 142), drawn on the row meanwhile
+    const queue = () => this.enqueueOutbox('shopQty', item?.name || 'count', { id, qty }, null, { quiet: true, silent: true, drain: true });
+    if (item?.queued) { queue(); return; }
+    api.setShoppingQty(conn, id, qty).then(({ items }) => this.landShoppingItems(items)).catch((e) => {
+      if (isOfflineError(e)) { queue(); return; }
+      this.toastMsg('Could not change the quantity: ' + e.message);
+    });
   }
   clearShoppingList() {
     const conn = getConnection();
@@ -5659,7 +5775,7 @@ export default class App extends Component {
           liveShoppingList: { ...st.liveShoppingList, items },
           shoppingCleared: cleared || ticked,
           shoppingClearBusy: false,
-        }));
+        }), () => this.applyQueuedRows());
         this.toastMsg(count ? `Cleared ${count} item${count === 1 ? '' : 's'} — undo at the top` : 'Nothing to clear');
       },
       failMessage: 'Could not clear the list',
@@ -5670,8 +5786,8 @@ export default class App extends Component {
     const cleared = this.state.shoppingCleared || [];
     if (!conn || !cleared.length) return;
     api.restoreShoppingList(conn, cleared).then(({ items }) => {
-      this.noteLocalWrite('shoppingList');
-      this.setState((s) => ({ liveShoppingList: { ...s.liveShoppingList, items }, shoppingCleared: [] }));
+      this.landShoppingItems(items);
+      this.setState({ shoppingCleared: [] });
       this.toastMsg('List restored ✓');
     }).catch((e) => this.toastMsg('Could not restore the list: ' + e.message));
   }
@@ -5700,8 +5816,7 @@ export default class App extends Component {
     const back = { id: item.id, name: item.name, amount: item.amount || null, source: item.for || null, category: item.category, qty: item.qty || 1, checked: false };
     this.setState((s) => ({ shopTakenBack: { ...(s.shopTakenBack || {}), [item.id]: true } }));
     api.restoreShoppingList(conn, [back]).then(({ items }) => {
-      this.noteLocalWrite('shoppingList');
-      this.setState((s) => ({ liveShoppingList: { ...s.liveShoppingList, items } }));
+      this.landShoppingItems(items);
       setTimeout(() => this.refreshShopTakenOff(), 2400);
     }).catch((e) => {
       this.setState((s) => { const b = { ...(s.shopTakenBack || {}) }; delete b[item.id]; return { shopTakenBack: b }; });
@@ -5776,16 +5891,33 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) { this.toastMsg('Offline: removing waits until Nova is back'); return; }
     const was = this.state.liveShoppingList;
+    const snapshot = (was?.items || []).filter((i) => ids.includes(i.id)).map(({ queued: _q, pending: _p, tickQueued: _t, ...i }) => i);
+    // WITH NO MAC, or a line still on its way to it (mockup 142): the
+    // removal waits in the Outbox behind the add, and the rows leave now
+    const viaOutbox = () => {
+      const q = this.enqueueOutbox('shopRemove', title, { ids }, null, { quiet: true, silent: true, drain: true });
+      tickReceipt({
+        key: `shop-rm:${ids.join(',')}`, title,
+        undo: () => {
+          if (this.state.outbox.some((i) => i.id === q.id && i.status === 'queued') && !this.outboxDraining) { this.discardOutboxItem(q.id); return; }
+          api.restoreShoppingList(conn, snapshot).then(({ items: back }) => this.landShoppingItems(back)).catch((e) => this.toastMsg('Could not undo: ' + e.message));
+        },
+      });
+    };
+    if (snapshot.some((i) => (was?.items || []).find((x) => x.id === i.id)?.queued)) { viaOutbox(); return; }
     if (was) this.setState({ liveShoppingList: { ...was, items: (was.items || []).filter((i) => !ids.includes(i.id)) } });
     api.removeShoppingItems(conn, ids).then(({ items, removed }) => {
-      this.noteLocalWrite('shoppingList');
-      this.setState((s) => ({ liveShoppingList: { ...s.liveShoppingList, items } }));
+      this.landShoppingItems(items);
       this.refreshShopTakenOff();
       tickReceipt({
         key: `shop-rm:${ids.join(',')}`, title,
-        undo: () => api.restoreShoppingList(conn, removed).then(({ items: back }) => { this.noteLocalWrite('shoppingList'); this.setState((s) => ({ liveShoppingList: { ...s.liveShoppingList, items: back } })); }).catch((e) => this.toastMsg('Could not undo: ' + e.message)),
+        undo: () => api.restoreShoppingList(conn, removed).then(({ items: back }) => this.landShoppingItems(back)).catch((e) => this.toastMsg('Could not undo: ' + e.message)),
       });
-    }).catch((e) => { if (was) this.setState({ liveShoppingList: was }); this.toastMsg('Could not remove it: ' + e.message); });
+    }).catch((e) => {
+      if (isOfflineError(e)) { viaOutbox(); return; }
+      if (was) this.setState({ liveShoppingList: was });
+      this.toastMsg('Could not remove it: ' + e.message);
+    });
   }
   shopQty(id, qty) {
     const n = Math.max(1, Math.min(99, Math.round(qty)));

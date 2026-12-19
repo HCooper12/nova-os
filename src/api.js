@@ -380,6 +380,9 @@ export const api = {
   // correct an estimate in words — the plate and his sentence, never the photo again
   refineFood: (conn, body) => post(conn, '/api/food-log/refine', body),
   addShoppingItems: (conn, items) => post(conn, '/api/shopping-list/items', { items }),
+  // an add planned on the phone (mockup 142): every item carries its own id,
+  // so the answer is the list with them on it, and a retry adds nothing twice
+  addShoppingPlanned: (conn, items) => post(conn, '/api/shopping-list/items', { items }),
   addShoppingItemsJob: (conn, jobId) => call(conn, `/api/shopping-list/add-items/${encodeURIComponent(jobId)}`),
   toggleShoppingItem: (conn, id, checked) => post(conn, '/api/shopping-list/toggle', { id, checked }),
   confirmShoppingCompletion: (conn) => post(conn, '/api/shopping-list/confirm-completion'),
@@ -417,7 +420,7 @@ export const api = {
   restoreShoppingList: (conn, items) => post(conn, '/api/shopping-list/restore', { items }),
   // the summary Shopping screen (mockup 92): a line removed with its Undo set,
   // prices read from the chains, rewards offers from his saved emails, logos
-  removeShoppingItems: (conn, ids) => post(conn, '/api/shopping-list/remove', { ids }),
+  removeShoppingItems: (conn, ids, via = null) => post(conn, '/api/shopping-list/remove', { ids, ...(via ? { via } : {}) }),
   shopPrices: (conn) => call(conn, '/api/shopping/prices'),
   shopRetry: (conn, chain) => post(conn, '/api/shopping/prices/retry', { chain }),
   shopOffers: (conn) => call(conn, '/api/shopping/offers'),

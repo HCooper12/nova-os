@@ -4,6 +4,7 @@ import { earnedOn, earnedWords } from '../fuelSummaryFacts.js';
 import { localDateISO } from '../localDate.js';
 import { lineKey } from '../productKey.js';
 import { alreadyOn } from '../shopAsk.js';
+import { receiptView } from '../shopReceipt.js';
 import { kcalFromMacros } from '../fuelRead.js';
 import { dtf } from './fmt.js';
 import { scaleMacros, portionName, validPortion, PORTIONS } from '../portion.js';
@@ -558,7 +559,8 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
       scaled: factor !== 1,
       // the batch he is LOOKING AT: the scaled lines, dropped ones left out
       lines: extra.wholeItem ? [live.name] : buyable.map((it) => it.line),
-      add: () => app.addToShoppingList(extra.wholeItem ? [live.name] : buyable.map((it) => it.line), sourceName),
+      // Add all leaves the receipt in the page (mockup 142); one line, a pill
+      add: () => app.addToShoppingList(extra.wholeItem ? [live.name] : buyable.map((it) => it.line), sourceName, { receipt: true }),
       whole: !!extra.wholeItem,
       // every line already on the list for this recipe (mockup 118)
       allOn: (() => { const ls = extra.wholeItem ? [live.name] : buyable.map((it) => it.line); return ls.length > 0 && alreadyOn(st.liveShoppingList?.items, ls, sourceName).missing.length === 0; })(),
@@ -570,6 +572,18 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
       total: st.shopAsk.lines.length,
       choose: (k) => app.shopAskChoose(k),
     } : null,
+    // EVERY LINE, ACCOUNTED FOR (mockup 142): what this recipe's Add all put
+    // on his list, line by line, and where it has reached
+    shopReceipt: live && st.shopReceipt && st.shopReceipt.source === sourceName ? (() => {
+      const v = receiptView(st.shopReceipt);
+      return v && {
+        ...v,
+        key: st.shopReceipt.key,
+        show: () => app.expandShopReceipt(),
+        open: () => app.openListFromReceipt(),
+        undo: () => app.undoShopReceipt(),
+      };
+    })() : null,
     shopAskLine: live && st.shopAskLine && st.shopAskLine.source === sourceName ? {
       ...st.shopAskLine,
       choose: (k) => app.shopAskLineChoose(k),
