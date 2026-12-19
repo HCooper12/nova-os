@@ -172,7 +172,7 @@ export const PATTERNS = {
     lying: true,
     cue: 'Ribs down; the upper arms go back as the elbows bend, and return as they straighten.',
     start: { shoulder: 70, shoulderAbduct: -24, elbow: 16, hip: -8, knee: 76, ankle: 0 },
-    end: { shoulder: 140, shoulderAbduct: -20, shoulderRotate: 15, elbow: 124, hip: -8, knee: 76, ankle: 0 },
+    end: { shoulder: 180, shoulderAbduct: -10, shoulderRotate: 35, elbow: 150, hip: -8, knee: 76, ankle: 0 },
   },
   // The straight-arm pullover ("Elbows soft and fixed. Lower the bell behind
   // your head until the lats and chest stretch, then pull it back over the
