@@ -36,6 +36,7 @@ import { queuedPatch, historyWithQueued, isQueuedId, queuedItemId, localDay } fr
 import { photosToAsk, pruneRecipePhotos } from './artCache.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
 import { planAdd } from './shopReceipt.js';
+import { portionNoun } from './recipeEditDiff.js';
 import { planWeek, nextBatches } from './shopWeek.js';
 import { gapFromState, todayFood, firstFoodToday } from './foodGapState.js';
 import { shortDate } from './foodGap.js';
@@ -2120,7 +2121,7 @@ export default class App extends Component {
       // Mac too old to send one, keeps the old toasts.
       const recipeReceipt = receipt?.recordId ? {
         key: `${receipt.recordId}:${Date.now()}`, recordId: receipt.recordId, recipeId, altId: altId || null, at: Date.now(),
-        name: recipe.name, servings, noun: servingsNoun,
+        name: recipe.name, servings, noun: portionNoun(servingsNoun, receipt.before?.ingredients || ingredients),
         before: receipt.before || { ingredients: [], method: [], macros: null },
         after: { ingredients, method: method.length ? method : (receipt.before?.method || []), macros: macros || receipt.before?.macros || null },
         held: warning && macros ? { busy: false, error: null } : null,
@@ -11431,7 +11432,14 @@ export default class App extends Component {
     haptic('tick');
     // silent, as the house's other Undos are: the plate going back to its
     // dashes is the answer, never a second receipt with an Undo of its own
-    const e = r.first.kind === 'entry' ? r.first.entry : null;
+    // the receipt may hold the optimistic row ("pending-…"); by Undo the
+    // server has given it a real id, so it is found again by what it is
+    const held = r.first.kind === 'entry' ? r.first.entry : null;
+    const rows = (this.state.liveFoodLog?.entries || []).filter((x) => !x.pending);
+    const kcalOf = (x) => Math.round(Number(x?.macros?.kcal) || 0);
+    const e = held && (rows.find((x) => x.id === held.id)
+      || (held.pending ? [...rows].reverse().find((x) => x.name === held.name && kcalOf(x) === kcalOf(held)) : null)
+      || held);
     const plan = e ? removalFor(e) : { kind: 'untick', slot: r.first.slot, recipeId: r.first.recipeId };
     const rot = this.state.rotationReceipt;
     if (rot && rot.slot === plan.slot && rot.recipeId === plan.recipeId) { clearTimeout(this.rotationReceiptT); this.setState({ rotationReceipt: null }); }
@@ -11439,6 +11447,7 @@ export default class App extends Component {
     if (isQueuedId(e?.id)) { this.discardOutboxItem(queuedItemId(e.id)); return; }
     const conn = getConnection();
     if (!conn || !e?.id) return;
+    if (e.pending) { this.toastMsg('Still saving that log. Undo it from the log in a moment.'); return; }
     if (this.state.foodLoggedReceipt?.entry?.id === e.id) { clearTimeout(this.foodLoggedT); this.setState({ foodLoggedReceipt: null }); }
     dismissIsland(`food-logged:${e.id}`);
     api.deleteFoodLogEntry(conn, e.id, localDay())

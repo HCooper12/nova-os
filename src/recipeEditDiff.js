@@ -11,7 +11,10 @@ const parse = (line) => {
   const text = String(line || '').trim();
   const { amount, name } = splitAmount(text);
   // "400g" is shown as "400 g", the way the frame and the list write it
-  return { text, amount: (amount || '').replace(/^(\d[\d./]*)([a-zA-Z]+)$/, '$1 $2'), name: name || text, key: key(name || text) };
+  // the row names the food, never its note: "cooked white rice", not
+  // "(about 125g dry, 70g cooked per bowl)" after it (mockup 143 frame 10)
+  const label = String(name || text).replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() || name || text;
+  return { text, amount: (amount || '').replace(/^(\d[\d./]*)([a-zA-Z]+)$/, '$1 $2'), name: label, key: key(name || text) };
 };
 const lines = (list) => (list || []).map((l) => String(l || '').trim()).filter((l) => l && !GROUP.test(l)).map(parse);
 
@@ -67,6 +70,20 @@ export function shortIngredientName(name) {
   const words = key(name).split(' ').filter(Boolean);
   while (words.length > 1 && MODIFIER.has(words[0])) words.shift();
   return words.slice(-2).join(' ') || 'ingredient';
+}
+
+// THE PORTION, IN THE RECIPE'S OWN WORDS. Its Serves noun when it has one;
+// otherwise a "per bowl" its ingredient lines say at least twice (his Works
+// Burger says it three times and has no Serves line). Never a guess beyond
+// the recipe's own text: one mention, or none, stays "serving".
+export function portionNoun(noun, ingredients) {
+  if (String(noun || '').trim()) return noun;
+  const seen = {};
+  for (const l of ingredients || []) {
+    for (const m of String(l).toLowerCase().matchAll(/\bper (?:single )?([a-z]{3,12})\b/g)) seen[m[1]] = (seen[m[1]] || 0) + 1;
+  }
+  const best = Object.entries(seen).filter(([w, n]) => n >= 2 && !/^(serv(e|ing)s?|portions?|person|day|week|kg|g|cup|tbsp|tsp)$/.test(w)).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
 }
 
 // "bowls" → "bowl"; no noun, or the generic one, is "serving"
