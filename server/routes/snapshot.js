@@ -32,6 +32,9 @@ export const SLICES = {
   carryovers: '/api/workouts/carryovers',
   fuelCross: '/api/train/fuel-cross',
   earned: '/api/fuel/earned',
+  // mockup 143: the last 30 logged days, slim, so Home sees a gap from the first sync; and a declared break
+  foodDays: '/api/food-log/recent?days=30&slim=1',
+  fuelBreak: '/api/fuel/break',
   shoppingList: '/api/shopping-list',
   stash: '/api/stash',
   beliefsHome: '/api/beliefs/home', // the Home card that asks about once a week whether what Nova believes is current

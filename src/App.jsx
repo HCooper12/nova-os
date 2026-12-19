@@ -495,7 +495,7 @@ export function restoreFoodScanPhotos() {
 
 const CACHED_LIVE_KEYS = [
   'liveNotes', 'liveLibrary', 'liveLeader', 'livePractice', 'liveCalendar', 'liveRecipes', 'liveRecipeProfile', 'liveRotation',
-  'liveFoodLog', 'liveFoodHistory', 'liveFoodRecent', 'liveNutritionMonth', 'liveNutritionWeek', 'liveShoppingList', 'liveStash', 'liveProjects', 'liveBeliefsHome', 'liveHealthInsight', 'liveHealthDays', 'liveStreaks',
+  'liveFoodLog', 'liveFoodHistory', 'liveFoodRecent', 'liveFoodDays', 'liveFuelBreak', 'liveNutritionMonth', 'liveNutritionWeek', 'liveShoppingList', 'liveStash', 'liveProjects', 'liveBeliefsHome', 'liveHealthInsight', 'liveHealthDays', 'liveStreaks',
   'liveWorkoutExercises', 'liveWorkoutMuscleGroups', 'liveWorkoutTrackingTypes',
   'liveWorkoutRoutines', 'liveWorkoutArchived', 'liveWorkoutSchedule', 'liveWorkoutWeekdays', 'liveWorkoutProgressions', 'liveWorkoutGoals', 'liveGoalBoard', 'liveCarryovers', 'liveTrainOverview',
   'liveJournalEntries', 'liveGraph', 'liveInbox', 'liveDispatch', 'liveCompost', 'liveTodoist', 'liveTodos', 'liveGuardian', 'liveMoney',
@@ -721,6 +721,8 @@ export default class App extends Component {
     })(),
     liveReviewSummaries: {}, liveReviewStructured: {}, reviewGradesOpen: false,
     liveFoodLog: null, liveFoodHistory: null, liveFoodRecent: null, liveNutritionMonth: null, foodHistoryOpen: false,
+    // mockup 143: the slim last 30 logged days (Home's gap rail) and a declared break; the first-log-back receipt
+    liveFoodDays: null, liveFuelBreak: null, foodBackReceipt: null,
     // PICK IT UP — the chain + supermarket finder on Fuel. Budget fields are
     // strings ('' = blank = ignored); until he edits one, the vals prefill
     // them from what is really left of today (eatOutTouched false).
@@ -2558,6 +2560,8 @@ export default class App extends Component {
     apply('trainToday', (r) => this.setState({ liveTrainToday: r?.today || null }));
     apply('fuelCross', (r) => this.setState({ liveFuelCross: r }));
     apply('earned', (r) => this.setState({ liveEarned: r }));
+    apply('foodDays', (r) => { if (Array.isArray(r?.days)) this.setState({ liveFoodDays: r.days }); });
+    apply('fuelBreak', (r) => this.setState({ liveFuelBreak: r?.break || null }));
     apply('stash', (r) => this.setState({ liveStash: r.categories, liveStashFull: r }));
     apply('projects', (r) => this.setState({ liveProjects: r.projects || [] }));
     apply('beliefsHome', (r) => this.setState({ liveBeliefsHome: r }));
@@ -2704,6 +2708,8 @@ export default class App extends Component {
       },
       async () => this.setState({ liveRotation: await api.rotation(conn) }),
       async () => this.setState({ liveFoodLog: await api.foodLog(conn) }),
+      async () => { const r = await api.foodDays(conn); if (Array.isArray(r?.days)) this.setState({ liveFoodDays: r.days }); },
+      async () => this.setState({ liveFuelBreak: (await api.fuelBreak(conn))?.break || null }),
       async () => this.setState({ liveWrap: await api.wrapDay(conn) }),
       async () => this.setState({ liveRepertoire: await api.repertoireToday(conn) }),
       // carry-overs and make-up days ride the sync: the week strip and Today's

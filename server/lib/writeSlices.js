@@ -30,9 +30,11 @@ export const WRITE_SLICE_MAP = [
   // — Fuel —
   // a logged meal moves today's totals, both rollups, and the training
   // cross-reference that reads foodLog directly
-  { test: /^\/food-log(\/|$)/, slices: ['foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross'] },
+  { test: /^\/food-log(\/|$)/, slices: ['foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays'] },
   // marking a rotation slot eaten (or overriding a variant) feeds fuelCross
-  { test: /^\/rotation(\/|$)/, slices: ['rotation', 'fuelCross', 'nutritionWeek'] },
+  { test: /^\/rotation(\/|$)/, slices: ['rotation', 'fuelCross', 'nutritionWeek', 'foodDays'] },
+  // a declared break from logging (mockup 143) is its own slice
+  { test: /^\/fuel\/break$/, slices: ['fuelBreak'] },
   // recipes reach further than they look: rotation renders them, fuelCross
   // reads them, editing one can queue an undo record on the inbox rails, and
   // "add ingredients" writes the shopping list

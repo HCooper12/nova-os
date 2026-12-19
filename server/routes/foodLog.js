@@ -86,12 +86,17 @@ export function foodLogRouter(vaultPath) {
     try {
       const { loadRecentDays } = await import('../lib/foodLog.js');
       const days = req.query.days ? Math.min(180, Math.max(1, Number(req.query.days) || 90)) : 90;
+      // slim (mockup 143): only when and how much, for the gap model's rail
+      // in every sync; the full lines stay for Log again
+      const slim = req.query.slim === '1';
       const out = (await loadRecentDays(days)).map((d) => ({
         date: d.date,
-        entries: (d.entries || []).filter((e) => e?.name && e.macros).map((e) => ({
-          id: e.id, name: e.name, ...(e.time ? { time: e.time } : {}), ...(e.source ? { source: e.source } : {}),
-          macros: { p: e.macros.p, c: e.macros.c, f: e.macros.f, kcal: e.macros.kcal },
-        })),
+        entries: (d.entries || []).filter((e) => e?.name && e.macros).map((e) => (slim
+          ? { ...(e.time ? { time: e.time } : {}), macros: { kcal: e.macros.kcal } }
+          : {
+            id: e.id, name: e.name, ...(e.time ? { time: e.time } : {}), ...(e.source ? { source: e.source } : {}),
+            macros: { p: e.macros.p, c: e.macros.c, f: e.macros.f, kcal: e.macros.kcal },
+          })),
       }));
       res.json({ days: out });
     } catch (err) {

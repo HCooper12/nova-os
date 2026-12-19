@@ -102,6 +102,25 @@ export function intakeRouter(vaultPath) {
     res.json(await earnedToday());
   });
 
+  // A BREAK FROM LOGGING (lib/fuelBreak.js, mockup 143): what he said, and
+  // its way back. Setting one again only moves it; clearing is the Undo.
+  router.get('/fuel/break', async (req, res) => {
+    const { readBreak } = await import('../lib/fuelBreak.js');
+    res.json({ break: await readBreak() });
+  });
+  router.post('/fuel/break', async (req, res) => {
+    try {
+      const { setBreak } = await import('../lib/fuelBreak.js');
+      res.json({ break: await setBreak(req.body?.over) });
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+  router.delete('/fuel/break', async (req, res) => {
+    const { clearBreak } = await import('../lib/fuelBreak.js');
+    res.json({ break: await clearBreak() });
+  });
+
   // THE WEEKLY REVIEW (lib/fuelReview.js): what it last saw, or a run now
   router.get('/intake/review', async (req, res) => {
     const { readReviewState } = await import('../lib/fuelReview.js');

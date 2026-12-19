@@ -792,6 +792,11 @@ export const api = {
   trainParts: (conn, { muscle, answer }) => post(conn, '/api/train/parts', { muscle, answer }),
   fuelCross: (conn) => call(conn, '/api/train/fuel-cross'),
   earned: (conn) => call(conn, '/api/fuel/earned'),
+  // mockup 143: the last 30 logged days, slim (the gap model's rail), and a declared break
+  foodDays: (conn) => call(conn, '/api/food-log/recent?days=30&slim=1'),
+  fuelBreak: (conn) => call(conn, '/api/fuel/break'),
+  setFuelBreak: (conn, over) => post(conn, '/api/fuel/break', { over }),
+  clearFuelBreak: (conn) => del(conn, '/api/fuel/break'),
   // the Code screen (round 3): every write names the ticked paths; the server
   // checks each one (server/lib/codeChanges.js) before git runs
   codeChanges: (conn, workspace, sessionId) => call(conn, `/api/claude-code/changes?workspace=${encodeURIComponent(workspace || 'repo')}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}`),
