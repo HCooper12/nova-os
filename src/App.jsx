@@ -33,6 +33,7 @@ import { replyOnReturn, pendingWorthResuming, unheardRest } from './replyReturn.
 import { orbReply, coachReply, recipeReply } from './mockAssistants.js';
 import { loadLiveCache, saveLiveCache, clearLiveCache, hasLiveCache, idbGet, idbSet } from './liveStore.js';
 import { queuedPatch, historyWithQueued, isQueuedId, queuedItemId, localDay } from './outboxOverlay.js';
+import { photosToAsk, pruneRecipePhotos } from './artCache.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
 import { planAdd } from './shopReceipt.js';
 import { OfflineMark } from './OfflineCard.jsx';
@@ -4496,20 +4497,41 @@ export default class App extends Component {
       }).catch(() => {});
     }
   }
+  // Only the photos not already on screen at their version are asked for,
+  // and those come from the phone's own copy first (artCache.js). Before
+  // this every refresh downloaded all 60 again (19 Dec: 5,534 in a day).
   refreshRecipePhotos(recipes) {
     const conn = getConnection();
     if (!conn) return;
-    for (const r of recipes) {
-      if (!r.hasPhoto) continue;
-      api.recipePhotoBlobUrl(conn, r.id).then((url) => {
+    const shown = (this.recipePhotoShown ||= {});
+    const asking = (this.recipePhotoAsking ||= new Set());
+    // on screen = shown at that version AND still drawn (a disconnect clears
+    // the pictures, and they must come back from the phone's copy)
+    const onScreen = Object.fromEntries(Object.entries(shown).filter(([id]) => this.state.liveRecipePhotoUrls[id]));
+    for (const { id, v } of photosToAsk(recipes, onScreen)) {
+      const key = `${id}|${v}`;
+      if (asking.has(key)) continue;
+      asking.add(key);
+      api.recipePhotoBlobUrl(conn, id, v).then((url) => {
         if (!url) return;
-        this.setState((s) => {
-          const prev = s.liveRecipePhotoUrls[r.id];
-          if (prev) URL.revokeObjectURL(prev);
-          return { liveRecipePhotoUrls: { ...s.liveRecipePhotoUrls, [r.id]: url } };
-        });
-      }).catch(() => {});
+        if (v) shown[id] = v;
+        this.showRecipePhoto(id, url);
+      }).catch(() => {}).finally(() => asking.delete(key));
     }
+    // once a launch: the old copy of a photo replaced on the Mac goes
+    if (!this.recipePhotosPruned && recipes?.some((r) => r.photoV)) {
+      this.recipePhotosPruned = true;
+      pruneRecipePhotos(recipes).catch(() => {});
+    }
+  }
+  // the old picture is let go a minute later, never while it may still be
+  // drawn (an <img> mid-swap to the new one)
+  showRecipePhoto(id, url) {
+    this.setState((s) => {
+      const prev = s.liveRecipePhotoUrls[id];
+      if (prev && prev !== url) setTimeout(() => URL.revokeObjectURL(prev), 60_000);
+      return { liveRecipePhotoUrls: { ...s.liveRecipePhotoUrls, [id]: url } };
+    });
   }
   readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
@@ -4647,14 +4669,10 @@ export default class App extends Component {
       .then((dataUrl) => api.addRecipePhoto(conn, recipeId, dataUrl))
       .then(() => api.recipePhotoBlobUrl(conn, recipeId))
       .then((url) => {
-        this.setState((s) => {
-          const prev = s.liveRecipePhotoUrls[recipeId];
-          if (prev) URL.revokeObjectURL(prev);
-          return {
-            liveRecipePhotoUrls: { ...s.liveRecipePhotoUrls, [recipeId]: url },
-            recipePhotoUploadBusy: { ...s.recipePhotoUploadBusy, [recipeId]: false },
-          };
-        });
+        // the next list carries this photo's new version, and fetches it once
+        if (this.recipePhotoShown) delete this.recipePhotoShown[recipeId];
+        if (url) this.showRecipePhoto(recipeId, url);
+        this.setState((s) => ({ recipePhotoUploadBusy: { ...s.recipePhotoUploadBusy, [recipeId]: false } }));
         this.toastMsg('Photo saved ✓');
       })
       .catch((e) => {

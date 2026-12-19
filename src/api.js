@@ -1,6 +1,6 @@
 import { isMacDevice } from './macTargets.js';
 import { PLACES, boundWhere } from './where.js';
-import { cachedArtBlobUrl } from './artCache.js';
+import { cachedArtBlobUrl, recipePhotoPath } from './artCache.js';
 const STORAGE_KEY = 'novaos.connection';
 
 export function getConnection() {
@@ -280,13 +280,15 @@ export const api = {
   tweakRecipeJob: (conn, jobId) => call(conn, `/api/recipes/tweak/${encodeURIComponent(jobId)}`),
   addAlternate: (conn, id, alt) => post(conn, `/api/recipes/${encodeURIComponent(id)}/alternates`, alt),
   addRecipePhoto: (conn, id, imageDataUrl) => post(conn, `/api/recipes/${encodeURIComponent(id)}/photo`, { image: imageDataUrl }, { timeoutMs: 90_000 }),
-  recipePhotoBlobUrl: async (conn, id) => {
-    const res = await fetch(baseOf(conn) + `/api/recipes/${encodeURIComponent(id)}/photo`, {
-      headers: { Authorization: `Bearer ${conn.token}` },
-    });
-    if (!res.ok) return null; // 404 (no photo yet) — not an error case
-    const blob = await res.blob();
-    return URL.createObjectURL(blob);
+  // by version, a photo is kept on the phone and fetched once (artCache.js);
+  // with no version it is fetched as before. null = no photo yet
+  recipePhotoBlobUrl: async (conn, id, v = null) => {
+    const pq = recipePhotoPath(id, v);
+    const ask = () => fetch(baseOf(conn) + pq, { headers: { Authorization: `Bearer ${conn.token}` } });
+    if (v) return cachedArtBlobUrl(ask, pq);
+    const res = await ask();
+    if (!res.ok) return null;
+    return URL.createObjectURL(await res.blob());
   },
   // jackets and posters are kept on the phone between launches (artCache.js);
   // null = no art, and the generated cover stands

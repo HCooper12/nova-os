@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, unlink, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, unlink, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -54,12 +54,48 @@ export async function removePhoto(vaultPath, recipeId, { onlyIfHash = null } = {
   return true;
 }
 
-export async function getPhoto(vaultPath, recipeId) {
+// which file, its type and its version, without reading the bytes
+export async function photoInfo(vaultPath, recipeId) {
   const full = await findExistingFile(vaultPath, recipeId);
   if (!full) return null;
-  const buffer = await readFile(full);
   const ext = path.extname(full).slice(1);
-  return { buffer, mime: EXT_MIME[ext] || 'image/jpeg' };
+  return { full, mime: EXT_MIME[ext] || 'image/jpeg', version: photoVersion(await stat(full)) };
+}
+
+export async function getPhoto(vaultPath, recipeId) {
+  const info = await photoInfo(vaultPath, recipeId);
+  if (!info) return null;
+  return { buffer: await readFile(info.full), mime: info.mime, version: info.version };
+}
+
+// A PHOTO'S VERSION (19 Dec). His phone fetched every recipe photo on every
+// refresh: 5,534 full downloads in one day for 60 photos. The version moves
+// whenever the file does (its time and its size), so the phone keeps each
+// photo and asks again only for one that changed. A stat, never a read: an
+// iCloud file that is not on the Mac is not downloaded to be listed.
+export function photoVersion(st) {
+  return `${Math.round(st.mtimeMs).toString(36)}-${st.size.toString(36)}`;
+}
+
+// recipe id → version, for the photo getPhoto would serve (the same
+// extension order as findExistingFile)
+export async function listPhotoVersions(vaultPath) {
+  const dir = path.join(vaultPath, PHOTOS_DIR_REL);
+  const out = new Map();
+  if (!existsSync(dir)) return out;
+  const order = Object.keys(EXT_MIME);
+  const best = new Map();
+  for (const f of await readdir(dir)) {
+    if (f.startsWith('.')) continue;
+    const rank = order.indexOf(path.extname(f).slice(1));
+    if (rank < 0) continue;
+    const id = path.basename(f, path.extname(f));
+    if (!best.has(id) || rank < best.get(id).rank) best.set(id, { f, rank });
+  }
+  await Promise.all([...best].map(async ([id, { f }]) => {
+    try { out.set(id, photoVersion(await stat(path.join(dir, f)))); } catch { /* gone since the listing */ }
+  }));
+  return out;
 }
 
 export async function listPhotoRecipeIds(vaultPath) {

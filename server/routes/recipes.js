@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +14,7 @@ import { writeStatus } from '../lib/requestErrors.js';
 import { setRotationEatenOn } from '../lib/rotationRetro.js';
 import { startScan, getScanJob, keepScanAsDraft } from '../lib/scanRecipe.js';
 import { startTweak, getTweakJob } from '../lib/tweakRecipe.js';
-import { savePhoto, getPhoto, listPhotoRecipeIds } from '../lib/recipePhotos.js';
+import { savePhoto, photoInfo, listPhotoRecipeIds, listPhotoVersions } from '../lib/recipePhotos.js';
 import { startDescribe, getDescribeJob, HINT_KINDS } from '../lib/recipeDescribe.js';
 import { loadRecent } from '../lib/recipeRecent.js';
 import { startLabelMacros, getLabelMacrosJob } from '../lib/labelMacros.js';
@@ -66,8 +66,9 @@ export function recipesRouter(vaultPath) {
   router.get('/recipes', async (req, res, next) => {
     try {
       const data = await loadRecipeData(vaultPath);
-      const photoIds = await listPhotoRecipeIds(vaultPath);
-      res.json({ ...data, recipes: data.recipes.map((r) => ({ ...r, hasPhoto: photoIds.has(r.id) })) });
+      const [photoIds, versions] = await Promise.all([listPhotoRecipeIds(vaultPath), listPhotoVersions(vaultPath).catch(() => new Map())]);
+      // photoV: the phone keeps each photo and fetches only a changed one
+      res.json({ ...data, recipes: data.recipes.map((r) => ({ ...r, hasPhoto: photoIds.has(r.id), ...(versions.has(r.id) ? { photoV: versions.get(r.id) } : {}) })) });
     } catch (err) {
       if (err.code === 'ENOENT') return res.json({ recipes: [], profile: null });
       next(err);
@@ -386,11 +387,15 @@ export function recipesRouter(vaultPath) {
 
   router.get('/recipes/:id/photo', async (req, res, next) => {
     try {
-      const photo = await getPhoto(vaultPath, req.params.id);
+      const photo = await photoInfo(vaultPath, req.params.id);
       if (!photo) return res.status(404).json({ error: 'no photo for this recipe' });
+      // asked for by its version, it can never change: kept for a year. The
+      // ETag lets a plain ask be answered 304 with no bytes and no read.
+      res.set('ETag', `"${photo.version}"`);
+      res.set('Cache-Control', req.query.v === photo.version ? 'private, max-age=31536000, immutable' : 'private, no-cache');
+      if (String(req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(`"${photo.version}"`)) return res.status(304).end();
       res.set('Content-Type', photo.mime);
-      res.set('Cache-Control', 'private, max-age=300');
-      res.send(photo.buffer);
+      res.send(await readFile(photo.full));
     } catch (err) {
       next(err);
     }
