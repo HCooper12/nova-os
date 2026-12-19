@@ -36,8 +36,22 @@ const stateFile = createVaultStateFile({
   empty: () => [],
 });
 
-function getItems(vaultPath) {
-  return stateFile.load(vaultPath);
+// A first read iCloud refused comes back EMPTY from the state file, and an
+// empty list is a claim: the phone drew no list, a tick said "item not
+// found" (400, so the phone dropped it), a removal answered 200 having
+// removed nothing. A refused read with nothing cached is unknown, so it
+// throws its own error (a syscall, errno -11) and the route answers 503
+// (lib/requestErrors.js writeStatus). A good copy read before is still used.
+async function getItems(vaultPath) {
+  const items = await stateFile.load(vaultPath);
+  const failed = stateFile.readFailure();
+  if (failed && !items.length) throw failed;
+  return items;
+}
+
+// Test hook: the list as if the server had just started.
+export function _resetForTests() {
+  stateFile._reset();
 }
 
 const withWriteLock = createWriteLock();

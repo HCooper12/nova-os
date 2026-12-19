@@ -5714,9 +5714,21 @@ export default class App extends Component {
       leave();
     }).catch((e) => {
       // with no Mac the tick waits in the Outbox and shows as waiting (mockup 118)
-      if (isOfflineError(e)) { this.enqueueOutbox('shopTick', item.name, { ids: [id], checked }, null, { quiet: true }); leave(); return; }
+      if (this.keepShopWrite(e)) { this.enqueueOutbox('shopTick', item.name, { ids: [id], checked }, null, { quiet: true }); leave(); return; }
       this.toastFail('Could not update item: ' + e.message);
     });
+  }
+  // THE MAC ANSWERED BUT COULD NOT (iCloud refused its vault read, so a
+  // 503). His tick, count or removal is not wrong, so it waits on the phone
+  // like an offline one, the list says why, and the next live refresh sends
+  // it. His meal ticks were dropped this way on 10 Dec. A 4xx is a real
+  // refusal (the line is gone) and still says so.
+  keepShopWrite(e) {
+    if (isOfflineError(e)) return true;
+    const s = Number(e?.status);
+    if (!(s >= 500 || s === 408 || s === 429)) return false;
+    this.setState({ shopHeldError: plainCause(e) });
+    return true;
   }
   confirmShoppingCompletion() {
     const conn = getConnection();
@@ -5744,7 +5756,7 @@ export default class App extends Component {
     const queue = () => this.enqueueOutbox('shopQty', item?.name || 'count', { id, qty }, null, { quiet: true, silent: true, drain: true });
     if (item?.queued) { queue(); return; }
     api.setShoppingQty(conn, id, qty).then(({ items }) => this.landShoppingItems(items)).catch((e) => {
-      if (isOfflineError(e)) { queue(); return; }
+      if (this.keepShopWrite(e)) { queue(); return; }
       this.toastMsg('Could not change the quantity: ' + e.message);
     });
   }
@@ -5914,7 +5926,7 @@ export default class App extends Component {
         undo: () => api.restoreShoppingList(conn, removed).then(({ items: back }) => this.landShoppingItems(back)).catch((e) => this.toastMsg('Could not undo: ' + e.message)),
       });
     }).catch((e) => {
-      if (isOfflineError(e)) { viaOutbox(); return; }
+      if (this.keepShopWrite(e)) { viaOutbox(); return; }
       if (was) this.setState({ liveShoppingList: was });
       this.toastMsg('Could not remove it: ' + e.message);
     });

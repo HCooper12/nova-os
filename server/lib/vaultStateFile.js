@@ -100,6 +100,13 @@ export function createVaultStateFile({ relPath, parse, empty }) {
       knownMtimeMs = await mtimeOf(full);
     },
 
+    // Why the last read failed, or null when it worked. A caller that finds
+    // nothing in what load() handed back can then say the file could not be
+    // read, instead of "not found" (a refused first read looks empty).
+    readFailure() {
+      return unreadable;
+    },
+
     // Test hook: reset module-level state between test cases.
     _reset() {
       cached = null;

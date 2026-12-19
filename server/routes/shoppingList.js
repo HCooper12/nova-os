@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { loadShoppingList, toggleItem, confirmCompletion, startAddItems, getAddItemsJob, clearAll, restoreItems, setItemQty, removeItemsReturning, takenOffToday, itemId, normalizeQty, SHOPPING_CATEGORIES } from '../lib/shoppingList.js';
 import { labelPack } from '../../src/shopFood.js';
 import { shelfName } from '../../src/labelNames.js';
+import { writeStatus } from '../lib/requestErrors.js';
 
 // HIS LABELS, BY FOOD (mockup 142): a saved label whose name says its pack
 // size ("Woolworths Lean Beef Mince 1 kg") lets the list count packs, on the
@@ -81,7 +82,8 @@ export function shoppingListRouter(vaultPath) {
       const items = await toggleItem(vaultPath, id, !!checked);
       res.json({ items });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      // a refused vault read is the Mac's, not his: 503, kept on the phone
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -121,7 +123,7 @@ export function shoppingListRouter(vaultPath) {
       const items = await restoreItems(vaultPath, (req.body || {}).items);
       res.json({ items });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -134,7 +136,7 @@ export function shoppingListRouter(vaultPath) {
       // an add taken back by its own Undo (mockup 142) is not "taken off"
       res.json(await removeItemsReturning(vaultPath, ids.map(String), { via: req.body?.via === 'undo' ? 'undo' : 'app' }));
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -170,7 +172,7 @@ export function shoppingListRouter(vaultPath) {
       const { items } = await loadShoppingList(vaultPath);
       res.json({ applied: true, fixes, recordId: record.id, items });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 
@@ -181,7 +183,7 @@ export function shoppingListRouter(vaultPath) {
       const items = await setItemQty(vaultPath, id, qty);
       res.json({ items });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(writeStatus(err)).json({ error: err.message });
     }
   });
 

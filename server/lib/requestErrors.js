@@ -25,6 +25,23 @@ export function statusOf(err) {
   return Number.isInteger(s) && s >= 400 && s < 600 ? s : 500;
 }
 
+// A WRITE THE MAC COULD NOT DO IS NOT HIS MISTAKE. On 10 Dec at 21:25 he
+// ticked a meal three times while iCloud refused the vault read (errno -11);
+// the route answered 400 each time, so the phone took it as bad input and
+// dropped it. For a route that used to answer 400 for any failure: an error
+// the operating system raised (it carries a syscall), a -11 or EDEADLK
+// refusal, or the unreadable-state guard (lib/vaultStateFile.js) is the
+// Mac's trouble, so 503, and the phone keeps the write and sends it again
+// (mockup 142). An error that names its own status keeps it; anything else
+// stays 400, as before.
+export function writeStatus(err) {
+  const own = Number(err?.status || err?.statusCode);
+  if (Number.isInteger(own) && own >= 400 && own < 600) return own;
+  const m = String(err?.message || '');
+  if (err?.syscall || /Unknown system error -11|EDEADLK|could not be read .*not being written over/i.test(m)) return 503;
+  return 400;
+}
+
 // Express error-handling middleware: (err, req, res, next). Wire it LAST,
 // after every route and after any other middleware, per Express's own rule
 // that an error handler must be registered after everything it covers.

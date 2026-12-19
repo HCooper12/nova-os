@@ -532,8 +532,9 @@ export function waitingFeed(outbox, { offline = false, error = null } = {}) {
   const head = lines.length
     ? `${plural(lines.length, 'line')} ${from} ${lines.length === 1 ? 'is' : 'are'} on this phone`
     : `${plural(ticks, 'tick')} ${ticks === 1 ? 'is' : 'are'} on this phone`;
+  const one = lines.length + ticks === 1;
   const text = error
-    ? `${error}. They stay on this phone and file when your Mac can write them. Shop from the list as it is.`
+    ? `${error}. ${one ? 'It stays on this phone and files' : 'They stay on this phone and file'} when your Mac can write ${one ? 'it' : 'them'}. Shop from the list as it is.`
     : lines.length ? 'Your Mac files them, and anything you tick, when it’s back. Shop from the list as it is.'
       : 'Your Mac files them when it’s back.';
   return { head, text, error: !!error };

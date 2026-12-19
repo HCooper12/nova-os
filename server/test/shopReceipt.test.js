@@ -255,6 +255,12 @@ test('the line at the top says what is waiting, only while it is waiting', () =>
   const f = waitingFeed([add], { offline: true });
   assert.equal(f.head, '11 lines from Cheesy Pizza Bowls are on this phone');
   assert.equal(f.text, 'Your Mac files them, and anything you tick, when it’s back. Shop from the list as it is.');
+  // held, not offline: the cause first, and one tick is "it"
+  const tick = queued('shopTick', { ids: ['a1'], checked: true });
+  const h = waitingFeed([tick], { error: "A vault file is stored only in iCloud and couldn't be downloaded to the Mac" });
+  assert.equal(h.head, '1 tick is on this phone');
+  assert.equal(h.text, "A vault file is stored only in iCloud and couldn't be downloaded to the Mac. It stays on this phone and files when your Mac can write it. Shop from the list as it is.");
+  assert.ok(waitingFeed([add, tick], { error: 'x' }).text.startsWith('x. They stay on this phone and file when your Mac can write them.'));
 });
 
 /* ------------------------------------------------- the Mac's half -- */
@@ -304,4 +310,37 @@ test('the lines the old reader broke are mended from their recipe, and Undo puts
   assert.equal(await unmendItems(vault, fixes.map((f) => ({ id: f.id, ...f.before }))), 3);
   const after = (await loadShoppingList(vault)).items.filter((i) => i.id.startsWith('br'));
   assert.deepEqual(after.map((i) => [i.id, i.name, i.amount, i.category]), before.filter((i) => i.id.startsWith('br')).map((i) => [i.id, i.name, i.amount, i.category]));
+});
+
+// 10 Dec, 21:25: three meal ticks while iCloud refused the vault read, each
+// answered 400 and dropped by the phone as bad input. chmod 000 plays iCloud.
+test('a list the Mac cannot read is unknown, never empty: every write says why, as a 503 the phone keeps', { skip: process.getuid?.() === 0 ? 'root can read a chmod 000 file' : false }, async () => {
+  const { writeStatus } = await import('../lib/requestErrors.js');
+  const { toggleItem, setItemQty, removeItemsReturning, _resetForTests } = await import('../lib/shoppingList.js');
+  const file = path.join(vault, 'Wiki/Health/Shopping List.md');
+  _resetForTests(); // the server has just restarted: nothing cached
+  chmodSync(file, 0o000);
+  const caught = [];
+  try {
+    for (const run of [() => toggleItem(vault, 'pl000001', true), () => setItemQty(vault, 'pl000001', 2), () => removeItemsReturning(vault, ['pl000001']), () => loadShoppingList(vault)]) {
+      caught.push(await run().then(() => null, (e) => e));
+    }
+  } finally {
+    chmodSync(file, 0o644);
+  }
+  for (const e of caught) {
+    assert.ok(e, 'a refused read is never handed back as an empty list');
+    assert.notEqual(e.message, 'item not found');
+    assert.equal(writeStatus(e), 503, e.message);
+  }
+  // the refusal as the log printed it, and the unreadable guard's own words
+  assert.equal(writeStatus(Object.assign(new Error('Unknown system error -11: Unknown system error -11, read'), { errno: -11, syscall: 'read' })), 503);
+  assert.equal(writeStatus(new Error('Wiki/Health/Shopping List.md could not be read (EDEADLK), so it is not being written over')), 503);
+  // a real refusal is still one
+  assert.equal(writeStatus(new Error('item not found')), 400);
+  assert.equal(writeStatus(Object.assign(new Error('gone'), { status: 404 })), 404);
+  // once it reads again, the same tick goes in and nothing was lost
+  const items = await toggleItem(vault, 'pl000001', true);
+  assert.equal(items.find((i) => i.id === 'pl000001').checked, true);
+  assert.ok(items.some((i) => i.id === 'pl000002'));
 });
