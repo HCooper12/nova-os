@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fuel, Honest About Gaps</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* Mockup 143 · Fuel · Nova notices a gap in the food log, and four things
+   get quicker. Drawn from the real screens (src/screens/FuelSummary.jsx's
+   plate, composer and capture cards; the Home feed card; src/RecipeSheet.jsx;
+   142's receipt) and the Summary style's tokens (src/index.css .nv-sum-*,
+   .nv-fs-*). New parts are marked NEW. */
+:root {
+  --void: #06070d;
+  --ink: #e8ecf6; --ink76: rgba(232,236,246,.76); --ink60: rgba(232,236,246,.62); --ink52: rgba(232,236,246,.52); --ink40: rgba(232,236,246,.38);
+  --cy: #59e6ff; --vi: #8f7bff; --good: #5fe8a8; --warn: #e08383; --gold: #d9b56f;
+  /* Fuel's own hues: protein cyan, calories green, fat its warm hue (mockup
+     101), carbs the check-in card's silver */
+  --p: var(--cy); --k: var(--good); --f: #ffc46b; --c: #c3cdf2;
+  --track: rgba(255,255,255,.14); --sep: rgba(232,236,246,.14);
+  --card: rgba(255,255,255,.055); --card-ring: rgba(232,236,246,.13); --card-hi: rgba(255,255,255,.06);
+  --radius: 24px;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --font-round: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', ui-serif, 'New York', Georgia, serif;
+  --spring-snappy: linear(0, 0.0128, 0.0464, 0.095, 0.1536, 0.2183, 0.286, 0.3543, 0.4214, 0.486, 0.5471, 0.6041, 0.6566, 0.7045, 0.7477, 0.7864, 0.8206, 0.8508, 0.8771, 0.8999, 0.9195, 0.9362, 0.9503, 0.9621, 0.9719, 0.98, 0.9865, 0.9918, 0.9959, 0.9992, 1.0016, 1.0034, 1.0047, 1.0055, 1.006, 1.0063, 1.0063, 1.0061, 1.0059, 1.0055, 1.0052, 1.0047, 1.0043, 1.0039, 1.0035, 1.0031, 1.0027, 1.0024, 1.002, 1.0017, 1.0015, 1.0013, 1.001, 1.0009, 1.0007, 1.0006, 1.0005, 1.0004, 1.0003, 1.0002, 1);
+  /* the rotation's slot hues (src/vals/valsRecipes.js SLOT_DEFS, CUSTOM_HUE) */
+  --s-pre: rgb(199,120,158); --s-m1: rgb(214,142,74); --s-m2: rgb(90,150,224); --s-m3: rgb(95,105,190); --s-cu: rgb(199,99,99);
+  --page: #0b0d14; --page-ink2: rgba(232,236,246,.66); --rule: rgba(232,236,246,.12);
+  /* the Summary ground, sampled from his Fuel screen */
+  --ground: radial-gradient(120% 55% at 0% 0%, #0f3340 0%, transparent 55%), radial-gradient(90% 70% at 100% 45%, #1d1a4a 0%, transparent 60%), #0b0f26;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--font-ui); -webkit-font-smoothing: antialiased;
+  padding: 28px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); }
+.intro { max-width: 1240px; margin: 0 auto 28px; display: grid; gap: 10px; }
+.intro .eyebrow { font: 600 12px/1.3 var(--font-ui); letter-spacing: .08em; color: var(--page-ink2); text-transform: uppercase; }
+.intro h1 { margin: 0; font: 700 clamp(24px, 4vw, 34px)/1.15 var(--font-ui); letter-spacing: -.02em; text-wrap: balance; }
+.intro p { margin: 0; max-width: 74ch; font: 400 15px/1.55 var(--font-ui); color: var(--page-ink2); text-wrap: pretty; }
+.intro .sample { justify-self: start; font: 600 12px/1.35 var(--font-ui); padding: 7px 10px; border-radius: 12px; border: 1px solid var(--rule); color: var(--page-ink2); max-width: 84ch; }
+.part { max-width: 1240px; margin: 40px auto 16px; font: 600 13px/1.3 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--page-ink2); }
+.frames { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(390px, 1fr)); gap: 44px 28px; justify-items: center; }
+figure { margin: 0; display: grid; gap: 14px; align-content: start; width: 390px; }
+figcaption { display: grid; gap: 4px; }
+figcaption b { font: 600 15px/1.35 var(--font-ui); }
+figcaption span { font: 400 13.5px/1.5 var(--font-ui); color: var(--page-ink2); text-wrap: pretty; }
+figcaption .tag { justify-self: start; font: 600 11px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; padding: 5px 8px; border-radius: 6px; }
+.tag.new { background: rgba(89,230,255,.14); color: var(--cy); }
+.tag.built { background: rgba(95,232,168,.12); color: var(--good); }
+@media (max-width: 430px) { .frames { grid-template-columns: 1fr; } figure { width: 100%; } .phone { zoom: .88; } }
+
+/* the phone, 390 × 844 points */
+.phone { position: relative; width: 390px; height: 844px; border-radius: 44px; overflow: hidden; background: var(--ground);
+  box-shadow: 0 0 0 1px rgba(232,236,246,.1), 0 24px 60px rgba(0,0,0,.45); }
+.phone > img { display: block; width: 390px; height: 844px; }
+.scrollv { position: absolute; inset: 0; padding: 0 16px; overflow: hidden; }
+
+/* the bar: at the top of a page, and scrolled */
+.abar { position: absolute; top: 0; left: 0; right: 0; height: 50px; padding: 0 16px; display: flex; align-items: center; gap: 8px; z-index: 3; }
+.abar.scrolled { background: rgba(6,7,13,.86); }
+.abar .wm { font: 700 15px/1 var(--font-ui); letter-spacing: .28em; }
+.abar .wm i { font-style: normal; background: linear-gradient(90deg, var(--cy), var(--vi)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.abar .tt { font: 600 15px var(--font-ui); }
+.abar .sp { flex: 1; }
+.abar .pill { height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px var(--font-ui); background: rgba(89,230,255,.1); color: var(--cy); }
+.abar .live { font: 600 11px var(--font-ui); letter-spacing: .12em; color: var(--cy); display: inline-flex; align-items: center; gap: 6px; }
+.abar .live::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--cy); opacity: .8; }
+.abar .cnt { background: rgba(89,230,255,.12); color: var(--cy); }
+.abar .cnt::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--gold); }
+.abar .gear { width: 32px; height: 32px; border-radius: 16px; background: rgba(255,255,255,.08); display: grid; place-items: center; color: var(--ink60); font-size: 14px; }
+.ptitle { font: 700 34px/1 var(--font-ui); letter-spacing: -.02em; margin: 58px 4px 14px; }
+
+/* the tab bar and Nova's orb */
+.tabs { position: absolute; left: 16px; bottom: 14px; width: 288px; height: 58px; border-radius: 29px; background: rgba(16,20,36,.72); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.16); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 4; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.tabs span { display: grid; justify-items: center; gap: 3px; font: 500 10.5px var(--font-ui); color: rgba(232,236,246,.5); }
+.tabs span svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabs span.on { color: var(--cy); position: relative; }
+.tabs span.on::before { content: ""; position: absolute; inset: -8px -4px; border-radius: 22px; background: rgba(89,230,255,.1); }
+.orb { position: absolute; right: 16px; bottom: 14px; width: 58px; height: 58px; border-radius: 29px; z-index: 4;
+  background: radial-gradient(circle at 50% 50%, #e8fbff 0 6%, #59e6ff 14%, #2a5bd8 38%, #121a3e 62%, #0b0f26 75%); box-shadow: 0 0 0 1px rgba(89,230,255,.35), 0 0 22px rgba(89,230,255,.25); }
+
+/* a Summary card */
+.card { position: relative; border-radius: var(--radius); background: linear-gradient(180deg, var(--card-hi), transparent 40%), var(--card); box-shadow: inset 0 0 0 .5px var(--card-ring), 0 10px 30px rgba(0,0,0,.18); padding: 16px; margin-top: 12px; }
+.card.tint { background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--p) 13%, transparent), transparent 60%), linear-gradient(180deg, var(--card-hi), transparent 40%), var(--card); }
+.ch { display: flex; align-items: center; gap: 10px; font: 600 15px var(--font-ui); letter-spacing: -.01em; }
+.ch .meta { margin-left: auto; font: 400 14px var(--font-ui); color: var(--ink60); }
+.tile { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+.tile svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tile.fuel { background: linear-gradient(160deg, #59e6ff, #2fb5d8); }
+.tile.ok { background: linear-gradient(160deg, #5fe8a8, #2fbf7f); }
+.tile.gold { background: linear-gradient(160deg, #f0c77c, #c9973f); }
+.serif { font: 400 25px/1.2 var(--font-serif); letter-spacing: -.005em; text-align: center; margin: 14px 4px 12px; text-wrap: balance; }
+.serif b { font-weight: 700; }
+.pills { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.pbtn { height: 44px; padding: 0 18px; border-radius: 22px; display: inline-flex; align-items: center; font: 600 15px var(--font-ui); background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(232,236,246,.16); color: var(--ink); }
+.pbtn.go { background: var(--good); color: #06281a; box-shadow: none; }
+.qact { font: 600 15px var(--font-ui); color: var(--cy); }
+.qact.dim { color: var(--ink60); font-weight: 500; }
+.fine { font: 400 13px/1.45 var(--font-ui); color: var(--ink60); text-wrap: pretty; }
+.crop-top { margin-top: -40px; }
+
+/* NEW · the gap, drawn: fourteen days, logged ones as bars against the
+   target line, the empty ones as dashed slots (never a zero bar) */
+.rail { margin: 4px 0 0; display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 70px; position: relative; }
+.rail::before { content: ""; position: absolute; left: 0; right: 0; bottom: 18px; height: 0; border-top: 1px dashed rgba(232,236,246,.0); }
+.rail .tgt { position: absolute; left: 0; right: 0; top: 11px; border-top: 1px dashed rgba(95,232,168,.45); }
+.rail .tgt i { position: absolute; right: 0; top: -15px; font: 500 10.5px var(--font-ui); font-style: normal; color: rgba(95,232,168,.75); }
+.rail .d { display: grid; justify-items: center; gap: 4px; align-self: stretch; grid-template-rows: 1fr 15px; }
+.rail .d b { align-self: end; width: 100%; max-width: 16px; border-radius: 4px 4px 2px 2px; background: var(--k); opacity: .9; }
+.rail .d b.over { background: linear-gradient(180deg, var(--f) 0 20%, var(--k) 20%); }
+.rail .d b.none { height: 40px; background: none; box-shadow: inset 0 0 0 1.4px rgba(232,236,246,.22); border-radius: 4px; background-image: repeating-linear-gradient(135deg, rgba(232,236,246,.07) 0 3px, transparent 3px 7px); }
+.rail .d b.today { height: 40px; background: none; box-shadow: inset 0 0 0 1.6px var(--cy); border-radius: 4px; }
+.rail .d small { font: 500 10.5px var(--font-ui); color: var(--ink52); }
+.rail .d.t small { color: var(--cy); font-weight: 700; }
+.railx { display: flex; justify-content: space-between; margin-top: 4px; font: 400 11.5px var(--font-ui); color: var(--ink52); }
+
+/* the plate (FuelSummary's Plate), with NEW states */
+.pl { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 16px; align-items: center; margin-top: 12px; }
+.ring { position: relative; width: 128px; height: 128px; }
+.ring svg { display: block; transform: rotate(-90deg); }
+.ring .c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.ring .c b { font: 700 34px/1 var(--font-round); color: var(--p); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ring .c b.unk { color: var(--ink40); }
+.ring .c small { margin-top: 4px; font: 400 13px/1.2 var(--font-ui); color: var(--ink60); }
+.side { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.kh { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font: 400 13px var(--font-ui); color: var(--ink60); white-space: nowrap; }
+.kv { display: block; margin-top: 2px; font: 700 30px/1 var(--font-round); color: var(--k); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kv small { font: 600 13px var(--font-round); color: var(--ink60); letter-spacing: 0; }
+.kv.unk { color: var(--ink40); }
+.kbar { position: relative; height: 8px; margin: 8px 3px 0 0; border-radius: 4px; background: var(--track); }
+.kbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--k); box-shadow: 0 0 10px -2px var(--k); }
+.kbar::after { content: ""; position: absolute; right: -3px; top: -4px; width: 3px; height: 16px; border-radius: 2px; background: var(--ink60); }
+.kbar.unk { background: none; box-shadow: inset 0 0 0 1px rgba(232,236,246,.2); background-image: repeating-linear-gradient(135deg, rgba(232,236,246,.08) 0 3px, transparent 3px 7px); }
+.mf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 10px; border-top: 1px solid var(--sep); }
+.mf > span { font: 400 13px var(--font-ui); color: var(--ink60); }
+.mf b { display: block; font: 700 20px/1.1 var(--font-round); color: var(--ink); font-variant-numeric: tabular-nums; }
+.mf b small { font: 600 13px var(--font-round); color: var(--ink60); }
+.mf b.unk { color: var(--ink40); }
+/* NEW · carbs left, fat to go: each a meter in its own hue */
+.mf2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-top: 10px; border-top: 1px solid var(--sep); }
+.mm .v { font: 700 20px/1.1 var(--font-round); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mm .v small { font: 600 13px var(--font-round); color: var(--ink60); }
+.mm .l { display: flex; justify-content: space-between; gap: 4px; font: 400 12.5px var(--font-ui); color: var(--ink60); margin-top: 2px; white-space: nowrap; }
+.mm .l em { font: 600 12.5px var(--font-ui); font-style: normal; }
+.mm .bar { position: relative; height: 5px; margin-top: 6px; border-radius: 3px; background: var(--track); }
+.mm .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.mm .bar .floor { position: absolute; right: -2px; top: -3px; width: 2px; height: 11px; border-radius: 1px; background: var(--ink60); }
+.mm.c .v, .mm.c .l em { color: var(--c); } .mm.c .bar i { background: var(--c); }
+.mm.f .v, .mm.f .l em { color: var(--f); } .mm.f .bar i { background: var(--f); }
+.wk { display: grid; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--sep); }
+.wv b { font: 600 17px var(--font-round); font-variant-numeric: tabular-nums; }
+.wv small { font: 400 13px var(--font-ui); color: var(--ink60); }
+.wbar { position: relative; height: 5px; margin-top: 2px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.wbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--k); }
+.wdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 4px; }
+.wdays span { display: grid; justify-items: center; gap: 4px; font: 500 11px var(--font-ui); color: var(--ink52); }
+.wdays span i { width: 100%; height: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1.2px rgba(232,236,246,.22); background-image: repeating-linear-gradient(135deg, rgba(232,236,246,.08) 0 3px, transparent 3px 6px); }
+.wdays span.t i { box-shadow: inset 0 0 0 1.4px var(--cy); background: none; }
+.wdays span.t { color: var(--cy); font-weight: 700; }
+.wdays span.fu i { box-shadow: none; background: var(--track); opacity: .5; }
+.wdays span.in i { box-shadow: none; background: var(--k); }
+.gapf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--sep); }
+.gapf b { font: 600 15px var(--font-ui); color: var(--p); }
+.gapf span { font: 600 15px var(--font-ui); color: var(--cy); }
+
+/* the composer and Again (FuelSummary's Composer) */
+.well { margin-top: 12px; height: 52px; border-radius: 26px; background: rgba(0,0,0,.32); box-shadow: inset 0 0 0 1px rgba(232,236,246,.12); display: flex; align-items: center; padding: 0 6px 0 16px; gap: 14px; font: 400 16px var(--font-ui); color: var(--ink52); }
+.well .sp { flex: 1; }
+.well svg { width: 19px; height: 19px; fill: none; stroke: var(--ink76); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.well .mic { width: 42px; height: 42px; border-radius: 21px; background: rgba(255,255,255,.08); display: grid; place-items: center; }
+.sec { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 4px 8px; font: 600 13px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--ink60); }
+.sec em { font-style: normal; letter-spacing: 0; text-transform: none; font: 500 14px var(--font-ui); color: var(--ink60); }
+.sec em.act { color: var(--cy); font-weight: 600; }
+.chips { display: flex; gap: 10px; overflow: hidden; }
+.chip { flex: none; width: 232px; border-radius: 20px; padding: 12px 14px; background: var(--card); box-shadow: inset 0 0 0 .5px var(--card-ring); }
+.chip b { display: block; font: 600 16px/1.25 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip span { font: 400 13px var(--font-ui); color: var(--ink60); }
+.chip span i { font-style: normal; color: var(--p); font-weight: 600; }
+.quiet { margin: 16px 4px 0; font: 500 15px var(--font-ui); color: var(--ink60); }
+/* rotation tiles (the strip) */
+.strip { display: flex; gap: 10px; overflow: hidden; }
+.rt { flex: none; width: 162px; height: 150px; border-radius: 22px; padding: 14px; background: var(--card); box-shadow: inset 0 0 0 .5px var(--card-ring); }
+.rt .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; }
+.rt .ic::after { content: ""; width: 12px; height: 12px; border-radius: 7px; box-shadow: inset 0 0 0 2.4px #fff; }
+.rt .sl { margin-top: 12px; font: 600 13px var(--font-ui); }
+.rt .nm { margin-top: 2px; font: 600 15px/1.25 var(--font-ui); }
+.rt .mc { margin-top: 4px; font: 600 13px var(--font-ui); color: var(--ink60); }
+.rt .mc i { font-style: normal; color: var(--p); }
+.rt.eaten { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--good) 70%, transparent); }
+.rt.eaten .tk { float: right; width: 26px; height: 26px; border-radius: 13px; background: var(--good); display: grid; place-items: center; }
+.rt.eaten .tk svg { width: 13px; height: 13px; fill: none; stroke: #06281a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the house receipt (Receipt: countdown ring, title, sub, Undo) */
+.rcpt { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 52px; margin-top: 10px; padding: 8px 6px 8px 12px; border-radius: 18px; background: rgba(95,232,168,.07); box-shadow: inset 0 0 0 .5px rgba(95,232,168,.28); }
+.cd { position: relative; width: 28px; height: 28px; border-radius: 50%; color: var(--k); background: color-mix(in srgb, var(--k) 20%, transparent); display: grid; place-items: center; }
+.cd svg.r { position: absolute; inset: 0; transform: rotate(-90deg); }
+.cd svg.r circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 78.54; stroke-dashoffset: 26; }
+.cd svg.i { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.rx b { display: block; font: 600 15px/1.3 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx span { display: block; font: 400 13px/1.4 var(--font-ui); color: var(--ink60); text-wrap: pretty; }
+.undo { font: 600 15px var(--font-ui); color: var(--cy); padding: 10px 10px; }
+
+/* NEW · the read, with Add on it */
+.work-h { font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--ink60); display: flex; justify-content: space-between; }
+.work-h em { font-style: normal; letter-spacing: 0; text-transform: none; font: 500 13px var(--font-ui); }
+.rname { margin-top: 8px; font: 600 19px/1.25 var(--font-ui); letter-spacing: -.012em; text-wrap: balance; }
+.rmac { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font: 500 14px var(--font-ui); color: var(--ink60); }
+.rmac b { font: 700 16px var(--font-round); font-variant-numeric: tabular-nums; }
+.lines { margin-top: 10px; }
+.lines div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--sep); font: 400 14.5px var(--font-ui); }
+.lines div span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lines div span:last-child { flex: none; color: var(--ink52); font-size: 13px; }
+.addbig { margin-top: 12px; height: 50px; border-radius: 25px; background: var(--good); color: #06281a; display: flex; align-items: center; justify-content: center; gap: 8px; font: 700 17px var(--font-ui); box-shadow: 0 8px 24px -8px rgba(95,232,168,.6); }
+.addbig small { font: 600 15px var(--font-round); opacity: .72; }
+.underadd { display: flex; justify-content: space-between; margin-top: 12px; padding: 0 4px; }
+
+/* NEW · Shop this week: the rotation's receipt (142's grammar) */
+.wr .head { display: flex; align-items: center; gap: 14px; }
+.wr svg.big { width: 54px; height: 54px; flex: none; }
+.wr svg.big circle { fill: none; stroke-width: 5; }
+.wr svg.big .tr { stroke: rgba(232,236,246,.12); }
+.wr svg.big .on { stroke: var(--good); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.wr svg.big .tk { fill: none; stroke: var(--good); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.wr .count b { display: block; font: 700 30px/1 var(--font-round); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.wr .count span { font: 400 14px/1.3 var(--font-ui); color: var(--ink60); }
+.path { margin: 14px 0 6px; display: grid; grid-template-columns: repeat(3, 1fr); position: relative; }
+.path::before { content: ""; position: absolute; top: 8px; left: 16.6%; right: 16.6%; height: 2px; background: var(--good); border-radius: 1px; }
+.path .st { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; font: 500 11.5px/1.25 var(--font-ui); color: var(--ink76); }
+.path .st i { width: 18px; height: 18px; border-radius: 9px; background: var(--good); display: grid; place-items: center; }
+.path .st i svg { width: 10px; height: 10px; stroke: var(--void); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.dish { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--sep); }
+.dish > i { width: 8px; height: 8px; border-radius: 4px; margin-top: 6px; }
+.dish .w { min-width: 0; font: 500 14.5px/1.3 var(--font-ui); }
+.dish .w small { display: block; font: 400 12.5px/1.35 var(--font-ui); color: var(--ink52); margin-top: 1px; }
+.dish .w small.j { color: var(--cy); }
+.dish .q { font: 600 13px var(--font-round); color: var(--ink60); background: rgba(232,236,246,.08); border-radius: 12px; padding: 4px 9px; margin-top: 1px; }
+.dish.skip .w { color: var(--ink52); }
+.dish.skip .q { background: none; color: var(--cy); font: 600 13px var(--font-ui); padding: 4px 0; }
+.wfoot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid var(--sep); }
+.wfoot .open { font: 600 15px var(--font-ui); color: var(--cy); }
+.wfoot .un { font: 400 15px var(--font-ui); color: var(--ink60); }
+
+/* the recipe sheet (RecipeSheet) and NEW · the edit's receipt */
+.sheet { position: absolute; inset: 44px 0 0; border-radius: 22px 22px 0 0; background: #0a0c16; border-top: 1px solid rgba(232,236,246,.14); overflow: hidden; z-index: 2; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 1; }
+.sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: rgba(232,236,246,.25); margin: 8px auto 0; }
+.sheet .top { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 16px 10px; }
+.sheet h3 { margin: 0; font: 700 22px/1.2 var(--font-ui); letter-spacing: -.015em; }
+.sheet .sub { font: 400 15px/1.4 var(--font-ui); color: var(--ink60); margin-top: 2px; }
+.sheet .done { color: var(--cy); font: 600 17px var(--font-ui); padding-top: 12px; }
+.sheet .scroll { position: absolute; top: 74px; left: 0; right: 0; bottom: 0; padding: 0 16px; overflow: hidden; }
+.step { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 6px 0 12px; font: 400 16px/1.45 var(--font-ui); color: var(--ink76); }
+.step em { font: 400 30px/1 var(--font-serif); color: var(--ink52); font-style: normal; }
+.cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.cta span { height: 46px; border-radius: 23px; display: grid; place-items: center; font: 600 16px var(--font-ui); }
+.cta .log { background: var(--good); color: #06281a; }
+.cta .rot { box-shadow: inset 0 0 0 1px rgba(232,236,246,.22); }
+.group { margin-top: 14px; border-radius: 22px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 .5px var(--card-ring); padding: 0 16px; }
+.grow { display: flex; justify-content: space-between; align-items: center; min-height: 52px; font: 400 16.5px var(--font-ui); border-bottom: 1px solid var(--sep); }
+.grow .n { color: var(--ink60); }
+.grow:last-child { border-bottom: 0; }
+.erx { padding: 14px 0 12px; border-bottom: 1px solid var(--sep); }
+.erx .rcpt { margin-top: 0; }
+.diff { margin-top: 10px; display: grid; gap: 8px; }
+.diff div { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; font: 400 15px/1.35 var(--font-ui); }
+.diff s { color: var(--ink40); text-decoration-thickness: 1px; }
+.diff b { font-weight: 600; color: var(--ink); }
+.diff .k { color: var(--ink76); }
+.held { margin-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--gold) 9%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--gold) 40%, transparent); font: 400 13.5px/1.4 var(--font-ui); color: var(--ink76); text-wrap: pretty; }
+.held b { color: var(--gold); font-weight: 600; }
+.held .qact { white-space: nowrap; }
+
+/* a gentle arrival for the new parts, once; Reduce Motion lands it all at once */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.arrive { animation: rise .6s var(--spring-snappy) both; }
+.rail .d b:not(.none):not(.today) { transform-origin: bottom; animation: grow .7s var(--spring-snappy) both; }
+.rail .d:nth-child(2) b { animation-delay: .04s; } .rail .d:nth-child(3) b { animation-delay: .08s; } .rail .d:nth-child(4) b { animation-delay: .12s; } .rail .d:nth-child(5) b { animation-delay: .16s; } .rail .d:nth-child(6) b { animation-delay: .2s; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<header class="intro">
+  <div class="eyebrow">Mockup 143 · Fuel · a gap in the log, and four quicker ways through</div>
+  <h1>Nova notices when you stop logging food, and never reads the gap as eating nothing</h1>
+  <p>After two whole days with nothing logged, Home says so once, in the feed: when you last logged, the days since drawn as empty slots, and one question. Fuel stops showing zeros as if you ate nothing. Coach and the Monday review read the gap as a gap. No push. When you log again, the days between stay out of your numbers. Then four things from the Fuel list you said yes to: Add on the read itself, carbs left and fat to go, Shop this week in one tap, and a receipt with Undo when you edit a recipe.</p>
+  <span class="sample">Real: frames 1 to 4 are screenshots of today, on a copy of your data in Safari’s engine, in the Summary style you run. Hidden in those shots: one island workout that only appears in a brand-new browser (your phone keeps its own). Your days, targets, rotation, shopping list and recipes are all yours. Examples: the omelette tick in frame 7 and the rice change in frame 10. The cupertino style gets the same from one view model.</span>
+</header>
+
+<div class="part">Today</div>
+<main class="frames">
+
+  <!-- 1 · BUILT: Home today -->
+  <figure>
+    <div class="phone" aria-label="Frame 1: Home today, a screenshot"><img src="shots/143-today-home-nudge.jpg" alt="Home today: a Protein card saying You're 166 g under today's floor, 0 of 166 g, with a Find 166 g button"></div>
+    <figcaption><span class="tag built">Built and live</span><b>1 · Today: Home, nine days in</b><span>You last logged at 11:35 pm on Thursday 10 Dec. Tonight Home says “You’re 166 g under today’s floor” with “Find 166 g”. Nova is reading nine days of silence as nine days of eating nothing. Nothing anywhere says you stopped logging.</span></figcaption>
+  </figure>
+
+  <!-- 2 · BUILT: Fuel today -->
+  <figure>
+    <div class="phone" aria-label="Frame 2: Fuel today, a screenshot"><img src="shots/143-today-fuel.jpg" alt="Fuel today: 0 of 166 g protein, 0 of 2,210 calories, 2,210 left, 0 g carbs, 0 g fat, this week 0 of 15,470"></div>
+    <figcaption><span class="tag built">Built and live</span><b>2 · Today: Fuel, nine days in</b><span>The plate reads 0 of 166 g, 0 of 2,210, “2,210 left”, and the week “0 of 15,470, 15,470 left”, all as facts. The week already knows Monday to Friday weren’t logged (screen readers are told so), but the screen doesn’t say it. Carbs and fat are bare grams with nothing to measure them against.</span></figcaption>
+  </figure>
+
+  <!-- 3 · BUILT: the read today -->
+  <figure>
+    <div class="phone" aria-label="Frame 3: a photo read today, a screenshot"><img src="shots/143-today-read.jpg" alt="After a photo read: the found lines, then Say what's different with a Refine button, then The macros, by hand, with Add at the bottom"></div>
+    <figcaption><span class="tag built">Built and live</span><b>3 · Today: after a read</b><span>Your real stir-fry read from 9 Dec. Under the lines come “Say what’s different” and the four macro boxes, and Add sits at the bottom of the third card. Photo reads are 317 of your logs, so you scroll past the correction tools on most of them.</span></figcaption>
+  </figure>
+
+  <!-- 4 · BUILT: a recipe edit today -->
+  <figure>
+    <div class="phone" aria-label="Frame 4: a recipe edit today, a screenshot"><img src="shots/143-today-edit.jpg" alt="Works Burger after Save changes: the editor has closed and the island says Ingredients changed but the macros did not"></div>
+    <figcaption><span class="tag built">Built and live</span><b>4 · Today: after Save changes</b><span>The editor closes. The island says “Ingredients changed but the macros did not”, then “Saved to the vault”, and both fade. Nothing on the page says what changed, and there’s no Undo.</span></figcaption>
+  </figure>
+</main>
+
+<div class="part">New</div>
+<main class="frames">
+
+  <!-- 5 · NEW: Home notices the gap -->
+  <figure>
+    <div class="phone" aria-label="Frame 5: Home notices the gap">
+      <div class="abar scrolled"><span class="tt">Good evening</span><span class="sp"></span><span class="live">LIVE</span><span class="pill cnt">6</span><span class="pill">✦ Ask</span><span class="gear">⚙</span></div>
+      <div class="scrollv" style="padding-top:50px">
+        <div class="card crop-top" style="padding-top:50px">
+          <div class="pills" style="margin-top:0"><span class="pbtn">Open the Inbox</span><span class="pbtn">Noted</span></div>
+        </div>
+        <div class="card arrive">
+          <div class="ch"><span class="tile fuel"><svg viewBox="0 0 16 16"><path d="M4 2v5a2 2 0 0 0 4 0V2M6 2v12M11 2c-1.5 1-2 3-2 5h2v7"/></svg></span>Food log<span class="meta">9 days</span></div>
+          <div class="serif">Nothing logged since <b>Thursday</b>.</div>
+          <div class="rail" aria-label="The last fourteen days: logged on 6 to 10 December, nothing logged 11 to 18 December, today not logged yet">
+            <span class="tgt"><i>2,210</i></span>
+            <span class="d"><b class="over" style="height:50px"></b><small>S</small></span>
+            <span class="d"><b style="height:13px"></b><small>M</small></span>
+            <span class="d"><b style="height:40px"></b><small>T</small></span>
+            <span class="d"><b style="height:20px"></b><small>W</small></span>
+            <span class="d"><b style="height:15px"></b><small>T</small></span>
+            <span class="d"><b class="none"></b><small>F</small></span>
+            <span class="d"><b class="none"></b><small>S</small></span>
+            <span class="d"><b class="none"></b><small>S</small></span>
+            <span class="d"><b class="none"></b><small>M</small></span>
+            <span class="d"><b class="none"></b><small>T</small></span>
+            <span class="d"><b class="none"></b><small>W</small></span>
+            <span class="d"><b class="none"></b><small>T</small></span>
+            <span class="d"><b class="none"></b><small>F</small></span>
+            <span class="d t"><b class="today"></b><small>S</small></span>
+          </div>
+          <div class="railx"><span>6 Dec</span><span>last log 10 Dec, 11:35 pm</span><span>today</span></div>
+          <p class="fine" style="margin:12px 0 0">Until you log again, these days count as not logged, never as zero. Nothing will tell you you’re under protein.</p>
+          <p style="margin:12px 0 0;font:500 16px/1.4 var(--font-ui)">Taking a break, or has logging stopped working?</p>
+          <div class="pills"><span class="pbtn">Taking a break</span><span class="pbtn go">Log a meal</span><span class="qact dim" style="padding:0 6px">Something’s wrong</span></div>
+        </div>
+        <div class="card">
+          <div class="ch"><span class="tile gold"><svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/></svg></span>What Nova believes</div>
+          <div class="serif" style="font-size:24px">5 things may be out of date.</div>
+          <div style="border-left:3px solid var(--gold);padding:2px 0 2px 12px;font:500 15px/1.4 var(--font-ui)">Lateral raise loads on Push A climbed within the week of progress: Machine Lateral Rais…<div class="fine" style="margin-top:2px">Coach, 17 Nov · 32 days old</div></div>
+          <div class="pills"><span class="pbtn" style="background:var(--gold);color:#241a06;box-shadow:none">Check them</span><span class="pbtn" style="margin-left:auto">Not now</span></div>
+        </div>
+      </div>
+      <div class="tabs"><span class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Nova</span><span><svg viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4M16 10v4M8 12h8"/></svg>Train</span><span><svg viewBox="0 0 24 24"><path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11"/></svg>Fuel</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>More</span></div>
+      <span class="orb" aria-hidden="true"></span>
+    </div>
+    <figcaption><span class="tag new">New</span><b>5 · Home notices, once</b><span>It takes the place of the protein card from frame 1. The days you logged rise as bars against your 2,210 line; the days since are empty slots, so the gap is something you can see. It’s worked out by code from the log’s own dates and shows on the third day without a log. It asks once. Taking a break settles it until you next log: Fuel says “On a break since 10 Dec”, protein nudges stop, and nothing asks again. Log a meal opens Fuel’s composer. Something’s wrong opens a chat with Nova about it. No push: you didn’t ask for one and nothing is broken.</span></figcaption>
+  </figure>
+
+  <!-- 6 · NEW: Fuel says not logged, never zero -->
+  <figure>
+    <div class="phone" aria-label="Frame 6: Fuel during the gap">
+      <div class="abar"><span class="wm">NOVA·<i>OS</i></span><span class="sp"></span><span class="pill">✦ Ask</span><span class="gear">⚙</span></div>
+      <div class="scrollv">
+        <div class="ptitle">Fuel</div>
+        <div class="card tint">
+          <div class="ch"><span class="tile fuel"><svg viewBox="0 0 16 16"><path d="M4 2v5a2 2 0 0 0 4 0V2M6 2v12M11 2c-1.5 1-2 3-2 5h2v7"/></svg></span>Today’s plate<span class="meta">Saturday</span></div>
+          <div class="pl">
+            <span class="ring" role="img" aria-label="Protein: not logged since Thursday">
+              <svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="59" fill="none" stroke="var(--p)" stroke-opacity=".6" stroke-width="6" stroke-dasharray="3 6"/></svg>
+              <span class="c"><b class="unk">—</b><small>protein<br>not logged</small></span>
+            </span>
+            <div class="side">
+              <div>
+                <div class="kh"><span>Calories</span><span>not logged</span></div>
+                <span class="kv unk">— <small>of 2,210</small></span>
+                <div class="kbar unk"></div>
+              </div>
+              <div class="mf"><span><b class="unk">—</b>carbs</span><span><b class="unk">—</b>fat</span></div>
+            </div>
+          </div>
+          <div class="wk">
+            <div class="kh"><span>This week</span><span>5 days not logged</span></div>
+            <div class="wdays"><span><i></i>M</span><span><i></i>T</span><span><i></i>W</span><span><i></i>T</span><span><i></i>F</span><span class="t"><i></i>S</span><span class="fu"><i></i>S</span></div>
+          </div>
+          <div class="gapf"><b>Last log Thursday 10 Dec</b><span>The week ›</span></div>
+        </div>
+        <div class="well"><span>What did you eat?</span><span class="sp"></span><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><svg viewBox="0 0 24 24"><path d="M5 5v14M8 5v14M11 5v14M14 5v14M17 5v14M19.5 5v14"/></svg><span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
+        <div class="sec">Again<em class="act">All 206 ›</em></div>
+        <div class="chips">
+          <div class="chip"><b>Beef and vegetable stir-fry…</b><span>9 Dec · <i>39 g</i> · 417 kcal</span></div>
+          <div class="chip"><b>Chicken kiev-style schnitzels</b><span>8 Dec · <i>67 g</i> · 1,221 kcal</span></div>
+        </div>
+        <div class="sec">Rotation<em>0 of 6 eaten today</em></div>
+        <div class="strip">
+          <div class="rt"><span class="ic" style="background:var(--s-pre)"></span><div class="sl" style="color:var(--s-pre)">Pre-workout</div><div class="nm">Rice cakes with banana and…</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m1)"></span><div class="sl" style="color:var(--s-m1)">Meal 1</div><div class="nm">High Protein Baked Omelette</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m2)"></span><div class="sl" style="color:var(--s-m2)">Meal 2</div><div class="nm">Chicken Parmi Bowls</div></div>
+        </div>
+      </div>
+      <div class="tabs"><span><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Nova</span><span><svg viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4M16 10v4M8 12h8"/></svg>Train</span><span class="on"><svg viewBox="0 0 24 24"><path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11"/></svg>Fuel</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>More</span></div>
+      <span class="orb" aria-hidden="true"></span>
+    </div>
+    <figcaption><span class="tag new">New</span><b>6 · Fuel says “not logged”, never zero</b><span>The ring goes dashed (how the plate already draws a missing target) and every number becomes a dash. The week names the days that weren’t logged as slots instead of “15,470 left”. The composer, Again and the rotation are where they always are, so the way back is one tap. On a day you’ve simply not logged yet, after a day you did, the plate stays as it is today.</span></figcaption>
+  </figure>
+
+  <!-- 7 · NEW: the first log back; carbs left and fat to go -->
+  <figure>
+    <div class="phone" aria-label="Frame 7: the first log back">
+      <div class="abar"><span class="wm">NOVA·<i>OS</i></span><span class="sp"></span><span class="pill">✦ Ask</span><span class="gear">⚙</span></div>
+      <div class="scrollv">
+        <div class="ptitle">Fuel</div>
+        <div class="card tint">
+          <div class="ch"><span class="tile fuel"><svg viewBox="0 0 16 16"><path d="M4 2v5a2 2 0 0 0 4 0V2M6 2v12M11 2c-1.5 1-2 3-2 5h2v7"/></svg></span>Today’s plate<span class="meta">Saturday</span></div>
+          <div class="pl">
+            <span class="ring" role="img" aria-label="Protein 69 of 166 grams">
+              <svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="59" fill="none" stroke="var(--track)" stroke-width="10"/><circle cx="64" cy="64" r="59" fill="none" stroke="var(--p)" stroke-width="10" stroke-linecap="round" stroke-dasharray="370.7" stroke-dashoffset="216.6" style="filter:drop-shadow(0 0 5px rgba(89,230,255,.55))"/></svg>
+              <span class="c"><b>69</b><small>of 166 g<br>protein</small></span>
+            </span>
+            <div class="side">
+              <div>
+                <div class="kh"><span>Calories</span><span>1,573 left</span></div>
+                <span class="kv">637 <small>of 2,210</small></span>
+                <div class="kbar"><i style="width:28.8%"></i></div>
+              </div>
+              <div class="mf2">
+                <div class="mm c"><div class="v">20<small> g</small></div><div class="l">carbs<em>218 left</em></div><div class="bar"><i style="width:8.4%"></i></div></div>
+                <div class="mm f"><div class="v">34<small> g</small></div><div class="l">fat<em>32 to go</em></div><div class="bar"><i style="width:51.5%"></i><span class="floor"></span></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="wk">
+            <div class="kh"><span>This week</span><span>Mon to Fri not logged</span></div>
+            <span class="wv"><b>637</b><small> of 4,420 · today and Sunday</small></span>
+            <div class="wbar"><i style="width:14.4%"></i></div>
+          </div>
+          <div class="gapf"><b>97 g protein to go</b><span>The week ›</span></div>
+        </div>
+        <div class="rcpt arrive" role="status">
+          <span class="cd"><svg class="r" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5"/></svg><svg class="i" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.2"/></svg></span>
+          <span class="rx"><b>High Protein Baked Omelette</b><span>First log since Thursday 10 Dec. The days between stay out of your averages.</span></span>
+          <span class="undo">Undo</span>
+        </div>
+        <div class="sec">Rotation<em>1 of 6 eaten today</em></div>
+        <div class="strip">
+          <div class="rt"><span class="ic" style="background:var(--s-pre)"></span><div class="sl" style="color:var(--s-pre)">Pre-workout</div><div class="nm">Rice cakes with banana and…</div></div>
+          <div class="rt eaten"><span class="tk"><svg viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.2"/></svg></span><span class="ic" style="background:var(--s-m1)"></span><div class="sl" style="color:var(--s-m1)">Meal 1</div><div class="nm">High Protein Baked Omelette</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m2)"></span><div class="sl" style="color:var(--s-m2)">Meal 2</div><div class="nm">Chicken Parmi Bowls</div></div>
+        </div>
+      </div>
+      <div class="tabs"><span><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Nova</span><span><svg viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4M16 10v4M8 12h8"/></svg>Train</span><span class="on"><svg viewBox="0 0 24 24"><path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11"/></svg>Fuel</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>More</span></div>
+      <span class="orb" aria-hidden="true"></span>
+    </div>
+    <figcaption><span class="tag new">New</span><b>7 · The first log back, with carbs and fat measured</b><span>Example: you tick the omelette. The ring fills from empty to 69 and the numbers count up. The receipt says it’s your first log since Thursday and keeps Undo. The week counts only the days you can still log (today and Sunday, 4,420) and names the five it leaves out. Carbs and fat each get a meter in their own colour. Carbs are what your calories leave once protein and fat are in (238 g), so they read “left”, like calories. Fat is a floor in your numbers (0.8 g per kg, 66 g), so it reads “to go”, like protein. Since mockup 101 fat has had no target, so this is a change; your Intake sets one.</span></figcaption>
+  </figure>
+
+  <!-- 8 · NEW: Add on the read itself -->
+  <figure>
+    <div class="phone" aria-label="Frame 8: Add on the read">
+      <div class="abar scrolled"><span class="tt">Fuel</span><span class="sp"></span><span class="live">LIVE</span><span class="pill cnt">6</span><span class="pill">✦ Ask</span><span class="gear">⚙</span></div>
+      <div class="scrollv" style="padding-top:50px">
+        <div class="card tint crop-top" style="padding-top:44px">
+          <div class="gapf" style="margin-top:0"><b>166 g protein to go</b><span>The week ›</span></div>
+        </div>
+        <div class="well"><span>What did you eat?</span><span class="sp"></span><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><svg viewBox="0 0 24 24"><path d="M5 5v14M8 5v14M11 5v14M14 5v14M17 5v14M19.5 5v14"/></svg><span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
+        <div class="card arrive">
+          <div class="work-h"><span>Read from your photo</span><em>4 lines</em></div>
+          <div class="rname">Beef and vegetable stir-fry with corn cob</div>
+          <div class="rmac"><span><b style="color:var(--p)">39 g</b> protein</span><span><b style="color:var(--k)">417</b> kcal</span><span><b style="color:var(--c)">39 g</b> carbs</span><span><b style="color:var(--f)">14 g</b> fat</span></div>
+          <div class="lines">
+            <div><span>beef, sirloin strips, cooked, 120 g</span><span>32 g protein · 205 kcal</span></div>
+            <div><span>stir fry vegetables, mixed, 200 g</span><span>4 g protein · 80 kcal</span></div>
+            <div><span>corn on the cob, cooked, 80 g</span><span>3 g protein · 87 kcal</span></div>
+            <div><span>stir fry sauce, 30 g</span><span>0 g protein · 45 kcal</span></div>
+          </div>
+          <div class="addbig">Add <small>· 417 kcal</small></div>
+          <div class="underadd"><span class="qact dim">Change the numbers</span><span class="qact">Not quite right?</span></div>
+        </div>
+        <div class="quiet">Type the macros</div>
+        <div class="sec">Rotation<em>0 of 6 eaten today</em></div>
+        <div class="strip">
+          <div class="rt"><span class="ic" style="background:var(--s-pre)"></span><div class="sl" style="color:var(--s-pre)">Pre-workout</div><div class="nm">Rice cakes with banana and…</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m1)"></span><div class="sl" style="color:var(--s-m1)">Meal 1</div><div class="nm">High Protein Baked Omelette</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m2)"></span><div class="sl" style="color:var(--s-m2)">Meal 2</div><div class="nm">Chicken Parmi Bowls</div></div>
+        </div>
+      </div>
+      <div class="tabs"><span><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Nova</span><span><svg viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4M16 10v4M8 12h8"/></svg>Train</span><span class="on"><svg viewBox="0 0 24 24"><path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11"/></svg>Fuel</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>More</span></div>
+      <span class="orb" aria-hidden="true"></span>
+    </div>
+    <figcaption><span class="tag new">New</span><b>8 · Add on the read itself</b><span>The read lands as one card: the name, its four numbers in their colours, the lines, and Add with the calories on it. Tap Add and the button becomes a ring, then a tick, the plate’s ring moves, and the same receipt with Undo as today appears. “Not quite right?” opens the correction box in this card, and “Change the numbers” opens the four boxes. Both are one tap away, no longer in the way. A typed or spoken “what did you eat?” and a barcode land in the same card.</span></figcaption>
+  </figure>
+
+  <!-- 9 · NEW: Shop this week -->
+  <figure>
+    <div class="phone" aria-label="Frame 9: Shop this week">
+      <div class="abar scrolled"><span class="tt">Fuel</span><span class="sp"></span><span class="live">LIVE</span><span class="pill cnt">6</span><span class="pill">✦ Ask</span><span class="gear">⚙</span></div>
+      <div class="scrollv" style="padding-top:50px">
+        <div class="sec" style="margin-top:14px">Rotation<em class="act">Shop this week</em></div>
+        <div class="card wr arrive" style="margin-top:4px">
+          <div class="head">
+            <svg class="big" viewBox="0 0 54 54" aria-hidden="true"><circle class="tr" cx="27" cy="27" r="23"/><circle class="on" cx="27" cy="27" r="23" stroke-dasharray="144.5 144.5"/><path class="tk" d="M19 27.5l5.5 5.5L35.5 21"/></svg>
+            <div class="count"><b>33 of 33</b><span>on your list, from 5 dishes</span></div>
+          </div>
+          <div class="path" aria-label="On this phone, on your list, in your vault">
+            <div class="st"><i><svg viewBox="0 0 10 10"><path d="M2 5.2l2 2L8 3"/></svg></i>On this phone</div>
+            <div class="st"><i><svg viewBox="0 0 10 10"><path d="M2 5.2l2 2L8 3"/></svg></i>On your list</div>
+            <div class="st"><i><svg viewBox="0 0 10 10"><path d="M2 5.2l2 2L8 3"/></svg></i>In your vault</div>
+          </div>
+          <div class="dish"><i style="background:var(--s-pre)"></i><span class="w">Rice cakes with banana and honey<small class="j">3 lines · banana joins the 1 you added</small></span><span class="q">×1</span></div>
+          <div class="dish skip"><i style="background:var(--s-m1)"></i><span class="w">High Protein Baked Omelette<small>Already on your list, all 7 lines</small></span><span class="q">Add again</span></div>
+          <div class="dish"><i style="background:var(--s-m2)"></i><span class="w">Chicken Parmi Bowls<small class="j">13 lines · paprika joins the omelette’s, onion powder joins yours</small></span><span class="q">×1</span></div>
+          <div class="dish"><i style="background:var(--s-m3)"></i><span class="w">Works Burger<small>10 lines · 4 in the fridge</small></span><span class="q">×1</span></div>
+          <div class="dish"><i style="background:var(--s-cu)"></i><span class="w">YoPRO 20g Perform Mixed Berries pouch (175g)<small>the pouch itself</small></span><span class="q">×1</span></div>
+          <div class="dish"><i style="background:var(--s-cu)"></i><span class="w">Almond Butter Blueberry Protein Smoothie<small class="j">6 lines · 2 in the fridge · banana joins yours</small></span><span class="q">×1</span></div>
+          <div class="wfoot"><span class="open">Open the list ›</span><span class="un">Undo</span></div>
+        </div>
+        <div class="strip" style="margin-top:12px">
+          <div class="rt"><span class="ic" style="background:var(--s-pre)"></span><div class="sl" style="color:var(--s-pre)">Pre-workout</div><div class="nm">Rice cakes with banana and…</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m1)"></span><div class="sl" style="color:var(--s-m1)">Meal 1</div><div class="nm">High Protein Baked Omelette</div></div>
+          <div class="rt"><span class="ic" style="background:var(--s-m2)"></span><div class="sl" style="color:var(--s-m2)">Meal 2</div><div class="nm">Chicken Parmi Bowls</div></div>
+        </div>
+      </div>
+      <div class="tabs"><span><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Nova</span><span><svg viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4M16 10v4M8 12h8"/></svg>Train</span><span class="on"><svg viewBox="0 0 24 24"><path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 1.5-2.5 4-2.5 7H17v11"/></svg>Fuel</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>More</span></div>
+      <span class="orb" aria-hidden="true"></span>
+    </div>
+    <figcaption><span class="tag new">New</span><b>9 · Shop this week, one tap</b><span>“Shop this week” sits on the rotation’s heading. One tap plans every dish with 142’s own rules, and the receipt grows under the heading, with the ring closing as the lines land. These are the real counts for your rotation and list tonight: 33 lines, 4 of them joined to food already there. The omelette is skipped because all 7 of its lines are already on your list. A dish with no lines (the YoPRO pouch) goes on as itself. Each dish is one batch; tap ×1 to make it two, or swipe a dish to take it off. Fridge counts are shown, not used to guess. Undo takes back the whole tap.</span></figcaption>
+  </figure>
+
+  <!-- 10 · NEW: the recipe edit's receipt -->
+  <figure>
+    <div class="phone" aria-label="Frame 10: a recipe edit with a receipt and Undo">
+      <div class="abar scrolled"><span class="tt">Fuel</span><span class="sp"></span><span class="pill">✦ Ask</span><span class="gear">⚙</span></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="top"><div><h3>Works Burger</h3><div class="sub">Core · in today’s Meal 3</div></div><span class="done">Done</span></div>
+        <div class="scroll">
+          <div class="step"><em>7</em><span>Macros above are per single bowl, not the batch total. Bowls keep 3 days in the fridge; reheat the rice, patty and egg whites together and add lettuce and sauce after.</span></div>
+          <div class="cta"><span class="log">Log it</span><span class="rot">In the rotation</span></div>
+          <div class="group">
+            <div class="erx arrive">
+              <div class="rcpt" role="status">
+                <span class="cd"><svg class="r" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5"/></svg><svg class="i" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.2"/></svg></span>
+                <span class="rx"><b>Saved to Works Burger</b><span>1 change, in your vault</span></span>
+                <span class="undo">Undo</span>
+              </div>
+              <div class="diff">
+                <div><span class="k">cooked white rice</span><span><s>400 g</s> → <b>450 g</b></span></div>
+              </div>
+              <div class="held"><span><b>Macros kept as they were.</b> The rice changed, so 66 g protein and 552 kcal a bowl may be out.</span><span class="qact">Recount</span></div>
+            </div>
+            <div class="grow">Versions<span class="n">8 ›</span></div>
+            <div class="grow">Add to shopping list<span class="n">10 items ›</span></div>
+            <div class="grow">Edit this meal<span class="n">what’s in it, photo, times ⌄</span></div>
+          </div>
+          <div style="text-align:center;margin-top:22px;font:500 16px var(--font-ui);color:#e08f83">Delete recipe</div>
+        </div>
+      </div>
+    </div>
+    <figcaption><span class="tag new">New</span><b>10 · An edit leaves a receipt, with Undo</b><span>Example: rice from 400 g to 450 g. Save changes folds the editor into this receipt in the same place, instead of closing to an island message. It lists each change, old to new. The warning becomes a gold line with Recount, which counts the lines with mockup 141’s rules. Undo puts the recipe back exactly as it was: lines, method and macros. Once the ring runs out, Undo stays in your Inbox like every other write. The island stays quiet.</span></figcaption>
+  </figure>
+</main>
+</html>
