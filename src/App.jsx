@@ -550,6 +550,8 @@ const INTAKE_LABEL = { sex: 'Sex', age: 'Age', heightCm: 'Height (cm)', weightKg
 const keepLookupVisuals = (vis) => Object.fromEntries(Object.entries(vis || {}).filter(([k]) => k.startsWith('lk:')));
 const dropLookupVisuals = (vis) => Object.fromEntries(Object.entries(vis || {}).filter(([k]) => !k.startsWith('lk:')));
 
+export const POCKET_CARD_MS = 7000;
+
 export default class App extends Component {
   constructor(props) {
     super(props);
@@ -15779,7 +15781,13 @@ export default class App extends Component {
       notify({
         id: `alert:${a.id}`,
         card: { ...a, onAction: (action) => this.runAlertAction(a, action) },
-        duration: null,
+        // THE WORKOUT'S OWN CARD FOLDS AWAY (his yes, 22 Dec 2026). The live
+        // workout already sits in the island as a pill; this card parked over
+        // the top band of every screen (Fuel's +, the titles) until thrown.
+        // It shows for seven seconds he is looking (the island's clock stops
+        // while the app is hidden), then the pill is what remains. Every
+        // other alert still stays until he puts it away.
+        duration: a.kind === 'pocket' ? POCKET_CARD_MS : null,
         // a tap on the card (not its action) or a throw up into the island:
         // seen, and put away. alertActed ignores it after a tap.
         onClose: () => this.alertActed(a.id, 'dismissed'),

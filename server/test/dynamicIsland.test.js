@@ -336,3 +336,13 @@ test('a notice posted before the island subscribes waits for it, and a dismiss c
   assert.equal(got.length, 2, 'after that, delivery is direct');
   off();
 });
+
+test('the workout\'s "Back to it" card folds away; every other alert stays until he puts it away', async () => {
+  // 22 Dec 2026, his yes: it parked over the top band of every screen.
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(src, /export const POCKET_CARD_MS = 7000;/);
+  assert.match(src, /duration: a\.kind === 'pocket' \? POCKET_CARD_MS : null,/);
+  const { pocketAlert } = await import('../lib/alerts.js');
+  assert.equal(pocketAlert({ title: 'Push B in progress' }).kind, 'pocket', 'the kind the phone folds on');
+});
