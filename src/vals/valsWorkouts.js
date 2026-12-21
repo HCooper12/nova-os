@@ -1,3 +1,4 @@
+import { inRotation } from '../rotationRule.js';
 import { todayLines, todayPlanFor } from '../trainToday.js';
 import { isPaused, sessionMinutes } from '../sessionClock.js';
 import { musclesNamed, muscleVar } from '../muscleHue.js';
@@ -290,7 +291,7 @@ export function valsWorkouts(app, ctx) {
     const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
     const live = liveRoutines.filter((r) => !r.archived);
     const daysOf = (id) => WEEK.filter((d) => liveSchedule[d] === id);
-    const inUse = (r) => r.rotation === 'in' || (r.rotation !== 'out' && daysOf(r.id).length > 0);
+    const inUse = (r) => inRotation(r, daysOf(r.id).length > 0);
     const rank = (r) => (Number.isFinite(r.rotationRank) ? r.rotationRank : Infinity);
     const first = (r) => { const d = daysOf(r.id)[0]; return d ? WEEK.indexOf(d) : 99; };
     const rotation = live.filter(inUse).sort((a, b) => rank(a) - rank(b) || first(a) - first(b));

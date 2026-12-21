@@ -79,3 +79,19 @@ test('the agents get today as one line from his plan', async () => {
   const bare = await C.carryoverContext({ now });
   assert.doesNotMatch(bare, /as one line/, 'without the vault it is the debt line alone');
 });
+
+test('his program is one rule: a routine he ordered into his rotation stays listed when it has no weekday', async () => {
+  // 22 Dec 2026: Push A (rank 0, no weekday after three days became Active
+  // rest) was missing from the day sheet he uses to schedule it.
+  const { inRotation } = await import('../../src/rotationRule.js');
+  assert.equal(inRotation({ id: 'a', rotationRank: 0 }, false), true, 'ranked, no weekday: in');
+  assert.equal(inRotation({ id: 'a' }, true), true, 'on a weekday: in');
+  assert.equal(inRotation({ id: 'a' }, false), false, 'never placed, no weekday: out');
+  assert.equal(inRotation({ id: 'a', rotation: 'out', rotationRank: 0 }, true), false, 'he hid it: out, whatever else');
+  assert.equal(inRotation({ id: 'a', rotation: 'in' }, false), true);
+  assert.equal(inRotation({ id: 'a', rotationRank: 0, archived: true }, true), false);
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['valsWorkouts.js', 'valsTrainSummary.js']) {
+    assert.match(readFileSync(new URL(`../../src/vals/${f}`, import.meta.url), 'utf8'), /const inUse = \(r\) => inRotation\(/, `${f} uses the shared rule`);
+  }
+});

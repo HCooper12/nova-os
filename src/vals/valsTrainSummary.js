@@ -1,3 +1,4 @@
+import { inRotation } from '../rotationRule.js';
 import { dtf } from './fmt.js';
 import { trainingCard } from './valsSummary.js';
 import { COACH_DECLINE_REASONS } from './valsInbox.js';
@@ -371,7 +372,7 @@ export function valsTrainSummary(app, ctx, v) {
   const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const SHORT = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun' };
   const daysOf = (id) => WEEK.filter((d) => sched[d] === id);
-  const inUse = (r) => { const f = byId.get(r.id); return f?.rotation === 'in' || (f?.rotation !== 'out' && daysOf(r.id).length > 0); };
+  const inUse = (r) => inRotation(byId.get(r.id) || r, daysOf(r.id).length > 0);
   const rankOf = (r) => { const k = byId.get(r.id)?.rotationRank; return Number.isFinite(k) ? k : Infinity; };
   const firstDay = (r) => { const d = daysOf(r.id)[0]; return d ? WEEK.indexOf(d) : 99; };
   const storedAt = new Map(all.map((r, i) => [r.id, i]));
