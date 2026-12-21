@@ -101,6 +101,12 @@ export const EXERCISE_ATLAS = {
   'cable-hammer-curls': A('Cable', ['biceps', 'forearms'], []),
   'ez-bar-reverse-curl': A('EZ-bar', ['forearms', 'biceps'], []),
   'alternate-incline-dumbbell-curl': A('Dumbbell', ['biceps'], ['forearms']),
+  // Drag curl: the bar slides up the torso with the elbows held behind the
+  // body, so the front delt cannot help and the biceps (long head most, the
+  // shoulder being extended) do the work; brachialis and brachioradialis
+  // assist as in any supinated curl. His word, 22 Dec 2026: count it as the
+  // evidence says. Biceps in full, forearms at half, like the barbell curl.
+  'drag-curl': A('Barbell', ['biceps'], ['forearms']),
   'cable-bicep-curl': A('Cable', ['biceps'], ['forearms']),
   'standing-dumbbell-bicep-curl': A('Dumbbell', ['biceps'], ['forearms']),
   'bayesian-cable-curl': A('Cable', ['biceps'], ['forearms']),

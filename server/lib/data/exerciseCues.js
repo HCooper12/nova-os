@@ -84,6 +84,7 @@ export const EXERCISE_CUES = {
   'ez-bar-curl': 'The angled grip is easier on the wrists; keep the wrists neutral, not curled in. Elbows still.',
   'dumbbell-curl': 'Supinate as you rise so the palm faces up at the top. Elbows stay by the ribs.',
   'hammer-curl': 'Neutral grip throughout — no rotation. This one is brachialis and forearm as much as biceps.',
+  'drag-curl': 'Bar against the thighs, elbows pulled back behind your torso before you curl. Drag the bar up your body to the lower chest, elbows staying back, then lower along the same line.',
   'preacher-curl': 'Armpits pressed into the pad. Do not straighten fully and bounce out of the bottom; the stretched position is where this hurts people.',
   'concentration-curl': 'Elbow braced against the inner thigh and still. Slow negative — this is a peak-contraction exercise, not a heavy one.',
   'cable-curl': 'Constant tension is the point, so do not rest at the bottom. Elbows fixed in front of the hips.',
