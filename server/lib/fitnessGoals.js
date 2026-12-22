@@ -199,6 +199,30 @@ export async function removeGoalTarget(vaultPath, id) {
   await setFitnessGoals(vaultPath, { ...g, targets: (g.targets || []).filter((t) => t.id !== id) });
 }
 
+// A TARGET PAST ITS DATE, ANSWERED ON HIS PROGRAM PAGE (mockup 145): a tick
+// keeps it with a new `by`, a cross removes it. `prior` is the target as it
+// stood and where it sat, which restoreGoalTarget puts back exactly.
+export async function changeGoalTarget(vaultPath, id, change) {
+  const g = await getFitnessGoals(vaultPath);
+  if (!g) throw new Error('no goals page');
+  const list = g.targets || [];
+  const index = list.findIndex((t) => t?.id === id);
+  if (index < 0) throw new Error('that target is no longer on your goals page');
+  const prior = { target: { ...list[index] }, index };
+  const next = change == null
+    ? list.filter((t) => t.id !== id)
+    : list.map((t) => (t.id === id ? { ...t, by: /^\d{4}-\d{2}-\d{2}$/.test(String(change.by || '')) ? change.by : t.by } : t));
+  await setFitnessGoals(vaultPath, { ...g, targets: next });
+  return { prior, target: change == null ? null : next[index] };
+}
+export async function restoreGoalTarget(vaultPath, prior) {
+  const g = await getFitnessGoals(vaultPath);
+  if (!g || !prior?.target?.id) throw new Error('nothing to put back');
+  const rest = (g.targets || []).filter((t) => t.id !== prior.target.id);
+  rest.splice(Math.min(Math.max(0, prior.index ?? rest.length), rest.length), 0, prior.target);
+  await setFitnessGoals(vaultPath, { ...g, targets: rest });
+}
+
 // The growth range Coach judges every muscle's week against: the one
 // shared range, and any muscle his goal gives its own.
 export function volumeRangeLine(g) {

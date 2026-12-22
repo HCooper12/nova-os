@@ -318,6 +318,13 @@ async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liv
         parts.push(await blockContext(vaultPath));
       } catch { failures.push('training block'); }
       try {
+        // YOUR PROGRAM (mockup 145, lib/trainProgram.js): the same facts and
+        // findings his Train page shows, so a chat answer and the page agree
+        const { programContext } = await import('./trainProgram.js');
+        const pc = await programContext(vaultPath);
+        if (pc) parts.push(pc); else failures.push('your program');
+      } catch { failures.push('your program'); }
+      try {
         const { adviceContext } = await import('./coach.js');
         const adv = await adviceContext();
         if (adv) parts.push(adv);

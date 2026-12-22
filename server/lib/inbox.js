@@ -626,6 +626,18 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
     };
   }
 
+  if (route === 'goal-target' && (payload.action === 'target-date' || payload.action === 'target-remove')) {
+    // a target past its date, answered on Your program (mockup 145): kept
+    // with a new date, or removed. Undo puts the target back as it stood.
+    const { changeGoalTarget } = await import('./fitnessGoals.js');
+    const remove = payload.action === 'target-remove';
+    const { prior } = await changeGoalTarget(vaultPath, payload.targetId, remove ? null : { by: payload.by });
+    return {
+      destination: remove ? `Fitness Goals — removed the ${prior.target.metric} target` : `Fitness Goals — ${prior.target.metric} now runs to ${payload.by}`,
+      undo: { route, target: true, prior },
+    };
+  }
+
   if (route === 'goal-target') {
     // A measurable target proposed by the Coach. Undo removes it.
     const { addGoalTarget } = await import('./fitnessGoals.js');
@@ -1564,6 +1576,11 @@ async function undoRoute(vaultPath, undo) {
     const { setGoalSettings } = await import('./fitnessGoals.js');
     await setGoalSettings(vaultPath, undo.prior || {});
     return `your goals page is back as it was (${Object.keys(undo.prior || {}).join(', ')})`;
+  }
+  if (undo.route === 'goal-target' && undo.target) {
+    const { restoreGoalTarget } = await import('./fitnessGoals.js');
+    await restoreGoalTarget(vaultPath, undo.prior);
+    return `your ${undo.prior?.target?.metric || 'goal'} target is back as it was`;
   }
   if (undo.route === 'goal-target') {
     const { removeGoalTarget } = await import('./fitnessGoals.js');

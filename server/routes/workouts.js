@@ -50,6 +50,29 @@ export function workoutsRouter(vaultPath) {
     } catch (err) { next(err); }
   });
 
+  // YOUR PROGRAM (mockup 145): the page's one read, and his tick or cross on
+  // a finding (lib/trainProgram.js). The body names a finding by its key; the
+  // server files the change IT computes for that key, never a client payload.
+  router.get('/train/program', async (req, res, next) => {
+    try {
+      const { buildTrainProgram } = await import('../lib/trainProgram.js');
+      res.json(await buildTrainProgram(vaultPath));
+    } catch (err) { next(err); }
+  });
+  router.post('/train/program/decide', async (req, res) => {
+    const keys = Array.isArray(req.body?.keys) ? req.body.keys : req.body?.key ? [req.body.key] : [];
+    if (!keys.length || keys.some((k) => typeof k !== 'string' || k.length > 300)) return res.status(400).json({ error: 'name the finding by its key' });
+    const yes = req.body?.yes === true;
+    const { decideFinding } = await import('../lib/trainProgram.js');
+    const { plainCause } = await import('../lib/plainCause.js');
+    const results = [];
+    for (const key of keys) {
+      try { results.push({ ok: true, ...(await decideFinding(vaultPath, { key, yes })) }); } catch (err) { results.push({ ok: false, key, error: plainCause(err) }); }
+    }
+    import('../lib/events.js').then(({ broadcast }) => broadcast('inbox')).catch(() => {});
+    res.status(results.every((r) => !r.ok) ? 422 : 200).json({ results });
+  });
+
   // The cross-reference agent, on demand: findings now, and (with raise)
   // the same weekly-cooldown Inbox drop the morning scheduler performs.
   // verdict cards (A1) — a question in, a full evidence card out. Every
