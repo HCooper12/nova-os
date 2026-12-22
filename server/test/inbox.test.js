@@ -204,7 +204,7 @@ test('error records are unresolved — never trimmed away', async () => {
   const items = await listRecords();
   assert.ok(items.find((r) => r.id === 'err00001'), 'error record must survive trimming');
   const resolved = items.filter((r) => !['classifying', 'pending', 'error'].includes(r.status));
-  assert.ok(resolved.length <= 400, 'resolved records must still be bounded');
+  assert.ok(resolved.length <= 1000, 'resolved records must still be bounded');
 });
 
 test('stash route: files a link into the vault Stash and undo strips it exactly', async () => {

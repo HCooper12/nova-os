@@ -16,7 +16,12 @@ const STORE_PATH = () => path.join(dataRoot(), 'inbox.json');
 // Unresolved records — classifying, pending, and error — are always kept:
 // an errored capture is the only copy of the thought, so trimming it would
 // be data loss, not history pruning.
-const MAX_RESOLVED = 400;
+// THE OLDEST SETTLED GO FIRST, BY WHEN THEY WERE SETTLED (22 Dec 2026). It was
+// 400, ordered by when a record was CREATED, so the one-time sweep that kept
+// 42 Coach notes that morning pushed about 90 older records out, nine of those
+// very notes among them, minutes after he was told each had an Undo.
+export const MAX_RESOLVED = 1000;
+export const settledAt = (r) => r.filedAt || r.discardedAt || r.undoneAt || r.updatedAt || r.createdAt || '';
 const UNRESOLVED = new Set(['classifying', 'pending', 'error']);
 
 let cache = null;
@@ -113,7 +118,7 @@ export async function createRecord(record) {
     const unresolved = store.items.filter((r) => UNRESOLVED.has(r.status));
     const resolved = store.items.filter((r) => !UNRESOLVED.has(r.status));
     if (resolved.length > MAX_RESOLVED) {
-      resolved.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      resolved.sort((a, b) => (settledAt(a) < settledAt(b) ? 1 : -1));
       store.items = [...unresolved, ...resolved.slice(0, MAX_RESOLVED)];
     }
     await persist();
