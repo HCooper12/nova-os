@@ -119,7 +119,7 @@ function Body({ p, photos }) {
       <h2 className="nv-pg-serif big nv-sum-rise" style={{ '--i': n() }}>{p.goal.line || p.goal.absent}</h2>
       {p.goal.chips.length > 0 && (
         <div className="nv-pg-chips nv-sum-rise" style={{ '--i': n() }} aria-label="Goal muscles">
-          {p.goal.chips.map((c) => <span key={c.muscle} className="nv-pg-chip" style={{ '--h': c.hue }}><i aria-hidden="true" />{c.muscle}</span>)}
+          {p.goal.chips.map((c) => <span key={c.muscle} className="nv-pg-chip" style={{ '--h': c.hue }}><i aria-hidden="true" />{c.label}</span>)}
         </div>
       )}
       {p.block ? <Block b={p.block} i={n()} /> : (
@@ -311,7 +311,7 @@ function Ring({ g, k }) {
         {g.sets > 0 && <circle cx="31" cy="31" r="26" className="a" style={{ strokeDasharray: `${C}px`, '--off': `${(C * (1 - g.frac)).toFixed(2)}px`, '--full': `${C.toFixed(2)}px` }} transform="rotate(-90 31 31)" />}
         <text x="31" y="37">{g.sets}</text>
       </svg>
-      <span>{g.muscle}</span>
+      <span>{g.muscle.charAt(0) + g.muscle.slice(1).toLowerCase()}</span>
       <em>of {g.range[0]} to {g.range[1]}</em>
     </div>
   );

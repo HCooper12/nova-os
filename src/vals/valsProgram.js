@@ -154,7 +154,7 @@ export function valsProgram(app, ctx, v) {
       compare: compareModel(app, st, coachHue),
       page: {
         close,
-        goal: { line: p.goal.line, absent: p.goal.absent, chips: p.goal.muscles.map((m) => ({ muscle: m, hue: muscleVar(m) })) },
+        goal: { line: p.goal.line, absent: p.goal.absent, chips: p.goal.muscles.map((m) => ({ muscle: m, label: m.charAt(0) + m.slice(1).toLowerCase(), hue: muscleVar(m) })) },
         block,
         rotation,
         steps,

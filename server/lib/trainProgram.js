@@ -54,7 +54,9 @@ const mondayOfIso = (iso) => { const d = noon(iso); const k = (d.getDay() + 6) %
 const weekdayOf = (iso) => ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][noon(iso).getDay()];
 // a lift's name in a sentence: "Cable Lateral Raise" reads "Cable lateral raise"
 export const sentenceName = (name, { first = true } = {}) => {
-  const s = String(name || '').trim().toLowerCase();
+  // a lone capital before a hyphen is a letter-name and keeps its case
+  // ("T-Bar Row" reads "T-bar row", as the mockup prints it)
+  const s = String(name || '').trim().toLowerCase().replace(/\b([a-z])-/g, (m, c) => `${c.toUpperCase()}-`);
   return first ? cap(s) : s;
 };
 // minutes for a session: the estimate Train's tiles print (valsTrainSummary
