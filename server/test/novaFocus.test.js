@@ -221,7 +221,7 @@ test('subtitles On/Off persist per device, on unless he turned them off', () => 
 test('the focus hop is retired (29 Oct, one canvas): no history entry of its own, the dock keeps its bar, the door brings him to the stage', () => {
   const app = read('src/App.jsx');
   assert.doesNotMatch(app, /novaOverlay: 'novafocus'|openNovaFocus\(|closeNovaFocus\(|novaFocusFromHistory\(|novaFocus: false/);
-  assert.match(app, /\.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\) \};/);
+  assert.match(app, /\.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\), \.\.\.this\.programFromHistory\(\) \};/);
   const thread = read('src/screens/NovaThread.jsx');
   assert.doesNotMatch(thread, /novafocus|T\.syncFocus|<NovaFocus /);
   // the tab bar steps away only for the Briefing's full screen now

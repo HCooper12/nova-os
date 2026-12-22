@@ -263,7 +263,7 @@ test('the ✕ path calls the reason-carrying discard, never the bare one', () =>
 test('the Coach sheet is its own history entry, and the back swipe closes it', () => {
   const app = read('src/App.jsx');
   assert.match(app, /\.\.\.this\.recipeFromHistory\(\), \.\.\.this\.pagesFromHistory\(\) \}(?:\);|, \(\) =>)/);
-  assert.match(app, /return \{ \.\.\.this\.pinnedFromHistory\(\), \.\.\.this\.trainCoachFromHistory\(\), \.\.\.this\.viewFromHistory\(\), \.\.\.this\.deeperReportFromHistory\(\), \.\.\.this\.captureSheetFromHistory\(\), \.\.\.this\.captureTagFromHistory\(\), \.\.\.this\.documentsFromHistory\(\), \.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\) \};/);
+  assert.match(app, /return \{ \.\.\.this\.pinnedFromHistory\(\), \.\.\.this\.trainCoachFromHistory\(\), \.\.\.this\.viewFromHistory\(\), \.\.\.this\.deeperReportFromHistory\(\), \.\.\.this\.captureSheetFromHistory\(\), \.\.\.this\.captureTagFromHistory\(\), \.\.\.this\.documentsFromHistory\(\), \.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\), \.\.\.this\.programFromHistory\(\) \};/);
   assert.match(app, /novaOverlay: 'traincoach'/);
   // 2 Nov 2026: the composition moved to src/vals/compose.js (the memoised
   // view model); the reference keeps the spreads, STAGES keeps the order

@@ -304,11 +304,11 @@ test('App renders the sheet only under summary, and the Fuel vals go last', () =
   const compose = read('src/vals/compose.js');
   // 13 Dec 2026: the Monday check-in's stage sits between them, so the
   // summary Fuel can read its door (mockup 136)
-  assert.match(compose, /const withCheckin = \{ \.\.\.withTrain, \.\.\.valsCheckin\(app, ctx, withTrain\) \};/);
+  assert.match(compose, /const withCheckin = \{ \.\.\.withProgram, \.\.\.valsCheckin\(app, ctx, withProgram\) \};/);
   assert.match(compose, /const withFuel = \{ \.\.\.withCheckin, \.\.\.valsFuelSummary\(app, ctx, withCheckin\) \};/);
   assert.match(compose, /\['trainSummary', valsTrainSummary\],[\s\S]*?\['checkin', valsCheckin\],\s*\['fuelSummary', valsFuelSummary\],/);
   // the Recipes list is its own history entry, and popstate closes it
   assert.match(app, /novaView: 'fuelRecipes'/);
   assert.match(app, /\.\.\.this\.pagesFromHistory\(\)/);
-  assert.match(app, /pagesFromHistory\(\) \{\n    return \{ \.\.\.this\.pinnedFromHistory\(\), \.\.\.this\.trainCoachFromHistory\(\), \.\.\.this\.viewFromHistory\(\), \.\.\.this\.deeperReportFromHistory\(\), \.\.\.this\.captureSheetFromHistory\(\), \.\.\.this\.captureTagFromHistory\(\), \.\.\.this\.documentsFromHistory\(\), \.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\) \};/);
+  assert.match(app, /pagesFromHistory\(\) \{\n    return \{ \.\.\.this\.pinnedFromHistory\(\), \.\.\.this\.trainCoachFromHistory\(\), \.\.\.this\.viewFromHistory\(\), \.\.\.this\.deeperReportFromHistory\(\), \.\.\.this\.captureSheetFromHistory\(\), \.\.\.this\.captureTagFromHistory\(\), \.\.\.this\.documentsFromHistory\(\), \.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\), \.\.\.this\.programFromHistory\(\) \};/);
 });

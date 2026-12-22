@@ -113,7 +113,9 @@ test('EVERY aria-modal sheet names the element that moves (data-sheet)', () => {
   // go back by the edge swipe; their bottom sheets carry data-sheet
   // the portal (mockup 134) is his Mac full screen: a drag there moves his
   // view of the Mac, never the page; it closes by its own button and the edge
-  const allowed = ['NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx', 'portal/PortalScreen.jsx'];
+  // Your program and its photo compare (mockup 145) are full pages pushed
+  // over Train that go back by the edge swipe; their roots say data-sheet="off"
+  const allowed = ['NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx', 'portal/PortalScreen.jsx', 'ProgramPage.jsx', 'PhotoCompare.jsx'];
   assert.deepEqual(missing.filter((m) => !allowed.some((a) => m.startsWith(a))), [],
     'these sheets cannot be pulled down: mark the moving element data-sheet (or data-sheet="root")');
 });

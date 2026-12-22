@@ -5381,7 +5381,7 @@ export default class App extends Component {
   // One helper, because server/test/edgeBack.test.js reads popH through a
   // short window.
   pagesFromHistory() {
-    return { ...this.programFromHistory(), ...this.pinnedFromHistory(), ...this.trainCoachFromHistory(), ...this.viewFromHistory(), ...this.deeperReportFromHistory(), ...this.captureSheetFromHistory(), ...this.captureTagFromHistory(), ...this.documentsFromHistory(), ...this.recordFromHistory(), ...this.reviewSheetFromHistory() };
+    return { ...this.pinnedFromHistory(), ...this.trainCoachFromHistory(), ...this.viewFromHistory(), ...this.deeperReportFromHistory(), ...this.captureSheetFromHistory(), ...this.captureTagFromHistory(), ...this.documentsFromHistory(), ...this.recordFromHistory(), ...this.reviewSheetFromHistory(), ...this.programFromHistory() };
   }
   // (THE FULL-SCREEN NOVA's own history entry, 3 Oct 2026, is retired since
   // 29 Oct: the stage is the foot of the Nova page itself, src/NovaStage.jsx,

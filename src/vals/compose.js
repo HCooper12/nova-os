@@ -94,6 +94,8 @@ export const STAGES = [
   // out of valsMisc on 2 Nov so a tab switch does not rebuild all of misc
   ['miscScreens', valsMiscScreens],
   ['summary', valsSummary], ['index', valsIndex], ['trainSummary', valsTrainSummary],
+  // Your program (mockup 145), both Train idioms
+  ['program', valsProgram],
   // the Monday check-in's page and Fuel door (mockup 136), either idiom; the
   // summary Fuel after it reads the door
   ['checkin', valsCheckin],
@@ -143,11 +145,12 @@ export function composeVals(app, ctx) {
   // fields; the summary Inbox (mockup 60) reads the Inbox's own rows, the
   // loops, the ladder and the proposals. Each takes the whole merged model
   // and spreads nothing another builder set; all three null off `summary`.
+  const withTrain = { ...withIndex, ...valsTrainSummary(app, ctx, withIndex) };
   // Your program (mockup 145): one card and one page for BOTH Train idioms
-  const withTrain = { ...withIndex, ...valsTrainSummary(app, ctx, withIndex), ...valsProgram(app, ctx, withIndex) };
+  const withProgram = { ...withTrain, ...valsProgram(app, ctx, withTrain) };
   // the Monday check-in's page and Fuel door (mockup 136), in either idiom;
   // the summary Fuel below reads its door
-  const withCheckin = { ...withTrain, ...valsCheckin(app, ctx, withTrain) };
+  const withCheckin = { ...withProgram, ...valsCheckin(app, ctx, withProgram) };
   const withFuel = { ...withCheckin, ...valsFuelSummary(app, ctx, withCheckin) };
   const withInbox = { ...withFuel, ...valsInboxSummary(app, ctx, withFuel) };
   // the summary live session (Train round B, mockup 61) reshapes the
