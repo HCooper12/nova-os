@@ -285,8 +285,8 @@ test('the Briefing\'s CSS: its own block at the end, nothing under 13px, its con
 test('the honest empty state: a kept briefing that can no longer play is explained, never "No briefings yet"', () => {
   const screen = read('src/screens/Briefing.jsx');
   assert.doesNotMatch(screen, /No briefings yet/);
-  assert.match(screen, /A briefing plays here while its Inbox record lasts, which is the newest 400 decisions\./);
-  assert.match(read('server/lib/inboxStore.js'), /const MAX_RESOLVED = 400;/, 'the number the words say');
+  assert.match(screen, /A briefing plays here while its Inbox record lasts, which is the newest 1,000 decisions\./);
+  assert.match(read('server/lib/inboxStore.js'), /const MAX_RESOLVED = 1000;/, 'the number the words say');
 });
 
 test('Close goes back to where he came from, and Read is a history level of its own', () => {

@@ -181,7 +181,7 @@ export function Briefing({ v }) {
             // plays from its Inbox record, and the Inbox keeps its newest 400
             // decisions, so an older saved briefing is a page and no longer
             // a performance. The old line, that none existed yet, was untrue for him.
-            <p className="nv-bf-note">None to play. A briefing plays here while its Inbox record lasts, which is the newest 400 decisions. One you saved before that is still a page in Wiki/Inbox, and reads there.</p>
+            <p className="nv-bf-note">None to play. A briefing plays here while its Inbox record lasts, which is the newest 1,000 decisions. One you saved before that is still a page in Wiki/Inbox, and reads there.</p>
           ) : b.recent.map((r, i) => (
             <Interactive key={r.id} as="div" onClick={r.open} role="button" aria-label={`Open ${r.title}`}
               base={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '44px', padding: '9px 4px', borderTop: i === 0 ? 'none' : '1px solid color-mix(in srgb, var(--nv-ink) 07%, transparent)' }}
