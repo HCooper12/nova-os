@@ -851,6 +851,27 @@ export async function repairVersions(vaultPath, { write = true } = {}) {
   return { edits: done, skipped, undo: done.map(undoOf) };
 }
 
+// ---- which lines his labels already cover (mockup 146) -------------------------------------
+
+/**
+ * "1 of 14 counted from your labels": for each line of a recipe, whether his
+ * product counts for it (productFor, the same rule the 141 count and every
+ * recipe's numbers use: this meal's own product, else his usual one, never a
+ * cooked weight on a label). Code only: no breakdown, no model, nothing
+ * written. → { labels, of, names:[ingredient key] }
+ */
+export async function labelCoverage(recipeId, ingredients) {
+  const texts = linesOf(ingredients).slice(0, 80);
+  const store = await readLines(recipeId).catch(() => ({ overrides: {} }));
+  const links = await readLinks();
+  const names = [];
+  for (const t of texts) {
+    const key = ingredientKey(t);
+    if (productFor(key, store, links, t)?.productId) names.push(key);
+  }
+  return { labels: names.length, of: texts.length, names: names.slice(0, 6) };
+}
+
 // ---- the editor's count (mockup 141) ------------------------------------------------------
 
 // A line with no amount written and a few grams at most is a seasoning: the

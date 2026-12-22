@@ -1670,6 +1670,15 @@ async function undoRoute(vaultPath, undo) {
     return `removed ${path.basename(undo.relPath)}`;
   }
 
+  // a recipe he put in a rotation slot from its capture receipt (mockup 146)
+  if (undo.route === 'rotation-option') {
+    const { loadRecipeData } = await import('./recipes.js');
+    const { removeSlotOption } = await import('./rotation.js');
+    const { recipes } = await loadRecipeData(vaultPath);
+    await removeSlotOption(vaultPath, recipes, undo.slot, undo.recipeId);
+    return `took ${undo.name || 'it'} back out of ${undo.label || 'that slot'}`;
+  }
+
   if (undo.route === 'recipe') {
     const { removed } = await removeRecipe(vaultPath, undo.recipeId);
     if (!removed) throw new Error('that recipe has already been removed or renamed');
@@ -1903,7 +1912,8 @@ function runClassification(vaultPath, record) {
       }
       const { unsortedDecision } = await import('./captureLocal.js');
       try {
-        await updateRecord(record.id, { status: 'pending', decision: { ...normalizeDecision(unsortedDecision(record.text)), unsorted: true }, error: null, modelError: err.message, modelCause: (await import('./plainCause.js')).plainCause(err) });
+        const { failed } = await import('./captureStages.js');
+        await updateRecord(record.id, { status: 'pending', decision: { ...normalizeDecision(unsortedDecision(record.text)), unsorted: true }, error: null, modelError: err.message, modelCause: (await import('./plainCause.js')).plainCause(err), ...failed((await getRecord(record.id)) || record, 'read', err) });
       } catch (storeErr) { console.error('inbox: failed to park an unsorted capture', storeErr); }
     });
   })();
@@ -1927,21 +1937,26 @@ async function resortUnsorted(vaultPath, exceptId) {
 
 async function settleClassification(vaultPath, record, err, decision, via = null) {
     const who = viaFields(via);
+    // mockup 146: the words were read (sorted) and, when filed, saved; each
+    // stamped only as it happens (lib/captureStages.js)
+    const { passed, failed } = await import('./captureStages.js');
+    const fresh = (await getRecord(record.id)) || record;
     try {
       if (err) {
-        await updateRecord(record.id, { status: 'error', error: err.message });
+        await updateRecord(record.id, { status: 'error', error: err.message, ...failed(fresh, 'read', err) });
         return;
       }
+      const read = passed(fresh, 'read');
       if (shouldAutoFile(record.mode, decision.confidence)) {
         try {
           const { destination, undo } = await fileDecision(vaultPath, decision);
-          await updateRecord(record.id, { status: 'filed', decision, destination, undoData: undo, filedAt: new Date().toISOString(), auto: true, ...who });
+          await updateRecord(record.id, { status: 'filed', decision, destination, undoData: undo, filedAt: new Date().toISOString(), auto: true, ...who, ...passed(read, 'saved', { destination }) });
         } catch (fileErr) {
           // classification worked but filing failed — park it for review
-          await updateRecord(record.id, { status: 'pending', decision, error: 'auto-filing failed: ' + fileErr.message, ...who });
+          await updateRecord(record.id, { status: 'pending', decision, error: 'auto-filing failed: ' + fileErr.message, ...who, ...failed(read, 'saved', fileErr) });
         }
       } else {
-        await updateRecord(record.id, { status: 'pending', decision, ...who });
+        await updateRecord(record.id, { status: 'pending', decision, ...who, ...read });
       }
     } catch (storeErr) {
       console.error('inbox: failed to persist classification outcome', storeErr);
@@ -1997,11 +2012,13 @@ async function bareLinkRecipeCaption(url, deps) {
   }
 }
 
-async function mediaLaneFor(vaultPath, text, deps = {}) {
+async function mediaLaneFor(vaultPath, text, deps = {}, { door = null } = {}) {
   const decision = captureLane(text);
   if (!decision) return null;
   const { lane, url } = decision;
-  const toRecipe = async (prose, laneDeps = {}) => {
+  const toRecipe = async (prose, laneDeps0 = {}) => {
+    // the door it came in by rides along: a shared recipe earns one push (mockup 146)
+    const laneDeps = door ? { ...laneDeps0, door } : laneDeps0;
     if (deps.startRecipeFromVideo) return deps.startRecipeFromVideo(vaultPath, url, prose, laneDeps);
     // a reel or a recipe PAGE (1 Oct): the import picks its reader by the link
     const { startRecipeImport } = await import('./recipeFromPage.js');
@@ -2042,14 +2059,16 @@ export function wishlistLink(text, { explicit = false } = {}) {
 
 // Creates the record and kicks off async classification.
 // `deps` is for tests only (fetchCaption, startRecipeFromVideo, startVideoWatch).
-export async function startCapture(vaultPath, { text, source = 'text', mode = 'auto-high', dest = null }, deps = {}) {
+// `door` (mockup 146): 'share' when it came from another app (the share sheet
+// or Siri, /inbox/capture/sync); absent for a capture typed inside Nova.
+export async function startCapture(vaultPath, { text, source = 'text', mode = 'auto-high', dest = null, door = null }, deps = {}) {
   // a link he says is for his WISHLIST goes to his Notion list (lib/wishlist.js):
   // the row goes on the board now; the page read and the Notion write run behind
   // `dest: 'wishlist'` is his Wishlist chip in Quick Capture: one link is enough, no words needed
   const wish = wishlistLink(text, { explicit: dest === 'wishlist' });
   if (wish) {
     const { startWishlistCapture } = await import('./wishlist.js');
-    return startWishlistCapture(vaultPath, { ...wish, source });
+    return startWishlistCapture(vaultPath, { ...wish, source, door });
   }
   // a video link watches itself; a channel link studies itself. A lane that
   // is switched off, or a transcript that cannot be fetched, falls through
@@ -2065,7 +2084,7 @@ export async function startCapture(vaultPath, { text, source = 'text', mode = 'a
       const { startLearn } = await import('./playbookLearn.js');
       return startLearn(vaultPath, learn);
     }
-    const routed = await mediaLaneFor(vaultPath, text, deps);
+    const routed = await mediaLaneFor(vaultPath, text, deps, { door });
     if (routed) return routed;
   } catch (e) {
     console.error('inbox: media routing failed, filing as a capture instead:', e.message);
@@ -2078,6 +2097,9 @@ export async function startCapture(vaultPath, { text, source = 'text', mode = 'a
     status: 'classifying',
     createdAt: new Date().toISOString(),
     decision: null,
+    // mockup 146: the Mac has it; read and saved are stamped as they happen
+    stages: { mac: { at: new Date().toISOString() } },
+    ...(door ? { door } : {}),
   };
   await createRecord(record);
   runClassification(vaultPath, record);
@@ -2161,7 +2183,8 @@ export async function retryRecord(vaultPath, id) {
     return retryRepertoire(vaultPath, record);
   }
   if (record.kind) throw new Error('this draft comes from a scheduled agent — it re-runs on its own schedule; discard this copy');
-  const updated = await updateRecord(id, { status: 'classifying', error: null });
+  const { read: _r, saved: _s, ...kept } = record.stages || {};
+  const updated = await updateRecord(id, { status: 'classifying', error: null, ...(record.stages ? { stages: kept } : {}) });
   runClassification(vaultPath, updated);
   return updated;
 }
@@ -2385,7 +2408,9 @@ export async function approveRecord(vaultPath, id) {
     return updateRecord(id, { status: 'filed', destination: null, filedAt: new Date().toISOString(), auto: false, error: null });
   }
   const { destination, undo, projectId } = await fileDecision(vaultPath, record.decision, { recordId: id });
-  return updateRecord(id, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, ...(projectId ? { projectId } : {}) });
+  // a capture that carries its stages (mockup 146) is saved now, by his yes
+  const { passed } = await import('./captureStages.js');
+  return updateRecord(id, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, ...(projectId ? { projectId } : {}), ...(record.stages ? passed(record, 'saved', { destination }) : {}) });
 }
 
 export async function discardRecord(id, reason, { vaultPath = null } = {}) {
@@ -2463,6 +2488,71 @@ export async function undoRecord(vaultPath, id) {
   if (record.status !== 'filed' || !record.undoData) throw new Error('only filed captures can be undone');
   const summary = await undoFiling(vaultPath, record.undoData);
   return updateRecord(id, { status: 'undone', undoneAt: new Date().toISOString(), undoSummary: summary });
+}
+
+// ADD TO THE ROTATION, FROM THE RECEIPT (mockup 146 frame 3). A recipe a
+// capture saved goes into one of his rotation slots through the rotation's
+// own write (rotation.addSlotOption, which refuses a recipe whose macros are
+// not set, plainly), and the tap is a record on the rails: filed, with the
+// undoData that takes it back out of that slot. The capture's receipt keeps
+// where it went, so the Inbox draws "In your rotation as <slot>".
+export async function addCaptureToRotation(vaultPath, id, slot) {
+  const record = await getRecord(id);
+  if (!record || record.kind !== 'recipe-video') throw new Error('that is not a recipe capture');
+  const r = record.receipt || {};
+  if (!r.saved || !r.recipeId) throw new Error('that recipe is not saved yet');
+  const card = r.cardId ? await getRecord(r.cardId) : null;
+  if (card && card.status !== 'filed') throw new Error('that recipe was taken back out of your recipes');
+  if (r.rotation?.recordId) {
+    const was = await getRecord(r.rotation.recordId);
+    if (was?.status === 'filed') throw new Error(`it is already in your rotation as ${r.rotation.label}`);
+  }
+  const { loadRecipeData } = await import('./recipes.js');
+  const { addSlotOption } = await import('./rotation.js');
+  const { recipes } = await loadRecipeData(vaultPath);
+  const rotation = await addSlotOption(vaultPath, recipes, String(slot || ''), r.recipeId);
+  const label = rotation?.labels?.[slot] || slot;
+  const now = new Date().toISOString();
+  const filed = await createRecord({
+    id: randomUUID().slice(0, 8),
+    kind: 'recipe-rotation',
+    text: `${r.name} in your rotation as ${label}`,
+    source: 'capture',
+    mode: 'auto',
+    status: 'filed',
+    auto: false,
+    createdAt: now,
+    filedAt: now,
+    parentId: id,
+    destination: `Rotation · ${label}`,
+    undoData: { route: 'rotation-option', slot, recipeId: r.recipeId, name: r.name, label },
+    decision: { route: 'rotation-option', confidence: 'high', title: `In your rotation as ${label}`, reason: 'His tap on the capture receipt.', payload: { slot, recipeId: r.recipeId } },
+  });
+  await updateRecord(id, { receipt: { ...r, rotation: { recordId: filed.id, slot, label } } });
+  return { record: filed, rotation };
+}
+
+// KEEP AS A LINK (mockup 146 frame 6). A recipe link that could not be read
+// is kept on its record already; this files it as a note in his vault (the
+// link, where it came from, and why it was not read), so it is somewhere he
+// looks, with Undo. Nothing about the recipe is guessed.
+export async function keepAsLink(vaultPath, id) {
+  const record = await getRecord(id);
+  if (!record || record.kind !== 'recipe-video') throw new Error('that is not a recipe link');
+  if (record.status !== 'error' && record.status !== 'failed') throw new Error('only a link that could not be read is kept this way');
+  const url = (String(record.text || '').match(/https?:\/\/\S+/) || [])[0];
+  if (!url) throw new Error('this record has no link to keep');
+  const { linkHost, passed } = await import('./captureStages.js');
+  const host = record.host || linkHost(url) || 'a site';
+  const why = record.stages?.read?.cause || record.error || null;
+  const title = `Recipe link from ${host}`;
+  const decision = {
+    route: 'note', confidence: 'high', title, by: 'him',
+    reason: 'You kept it as a link: the recipe in it was not read.',
+    payload: { title, body: `${url}\n\nNot read as a recipe${why ? `: ${String(why).replace(/\.$/, '')}` : ''}. Send it again to try once more.` },
+  };
+  const { destination, undo } = await fileDecision(vaultPath, decision);
+  return updateRecord(id, { status: 'filed', decision, destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, error: null, keptAsLink: true, ...passed(record, 'saved', { destination }) });
 }
 
 // THE TAG MOVES IT (18 Oct 2026, mockup 103). His ask: "a tag that

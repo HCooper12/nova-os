@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { madeStages, passed, failed as stageFailed } from './captureStages.js';
 import { getNotionToken } from './notionAuth.js';
 import { fetchPage, parsePage, cacheImage, saveImageBuffer, decode } from './stashMeta.js';
 import { stashKey, hostOf, TRACKING_PARAMS } from '../../src/stashUrl.js';
@@ -654,16 +655,27 @@ export function saidFor(draft, questions = draft.questions || []) {
 export async function addFromLink(vaultPath, { url, said = '', source = 'text', record = null } = {}) {
   const { createRecord, updateRecord } = await import('./inboxStore.js');
   const text = [String(said || '').trim(), String(url || '').trim()].filter(Boolean).join(' ').slice(0, 300) || 'Wishlist';
-  const rec = record || await createRecord({ id: randomUUID().slice(0, 8), kind: 'wishlist', text, source, status: 'classifying', createdAt: deps.now().toISOString(), decision: null });
+  const rec = record || await createRecord({ id: randomUUID().slice(0, 8), kind: 'wishlist', text, source, status: 'classifying', createdAt: deps.now().toISOString(), decision: null, stages: madeStages(deps.now()) });
+  // mockup 146: each step stamped as it really happens; the step a failure
+  // stopped at carries its cause (lib/captureStages.js)
+  let stages = { mac: rec.stages?.mac || { at: deps.now().toISOString() } };
+  let step = 'read';
   try {
     if (!/^https?:\/\//i.test(String(url || '').trim())) throw Object.assign(new Error('that is not a web link'), { code: 'bad-link' });
+    // the list itself first: a Notion that cannot see it stops the save
+    step = 'saved';
     const st = await discover();
     const known = await readItems();
     const dupe = (known.items || []).find((i) => i.link && stashKey(i.link) === stashKey(cleanLink(url)));
     if (dupe) throw Object.assign(new Error(`that is already on your Wishlist as ${dupe.name}`), { code: 'duplicate' });
+    step = 'read';
     const draft = await draftFromLink(url, said, { state: st });
+    stages = passed({ stages }, 'read', { what: 'page' }, deps.now()).stages;
+    step = 'saved';
     const page = await addItem(draft, { state: st });
+    stages = passed({ stages }, 'saved', { destination: where(draft.status) }, deps.now()).stages;
     const filed = await updateRecord(rec.id, {
+      stages,
       status: 'filed',
       filedAt: deps.now().toISOString(),
       auto: true,
@@ -680,7 +692,7 @@ export async function addFromLink(vaultPath, { url, said = '', source = 'text', 
     tellScreens();
     return { record: filed, draft, pageId: page.pageId, pageUrl: page.url, questions: draft.questions, said: saidFor(draft) };
   } catch (e) {
-    const failed = await updateRecord(rec.id, { status: 'error', error: e.message, errorCode: e.code || null, failedAt: deps.now().toISOString() }).catch(() => rec);
+    const failed = await updateRecord(rec.id, { status: 'error', error: e.message, errorCode: e.code || null, failedAt: deps.now().toISOString(), ...stageFailed({ stages }, step, e, deps.now()) }).catch(() => rec);
     tellScreens();
     const err = new Error(e.message);
     err.code = e.code;
@@ -701,10 +713,10 @@ const slimDraft = (d) => ({
   category: d.category, price: d.price, image: d.image, notes: d.notes, read: d.read,
 });
 
-export async function startWishlistCapture(vaultPath, { url, said = '', source = 'text' }) {
+export async function startWishlistCapture(vaultPath, { url, said = '', source = 'text', door = null }) {
   const { createRecord } = await import('./inboxStore.js');
   const text = [String(said || '').trim(), url].filter(Boolean).join(' ').slice(0, 300);
-  const rec = await createRecord({ id: randomUUID().slice(0, 8), kind: 'wishlist', text, source: source === 'voice' ? 'voice' : 'text', status: 'classifying', createdAt: deps.now().toISOString(), decision: null });
+  const rec = await createRecord({ id: randomUUID().slice(0, 8), kind: 'wishlist', text, source: source === 'voice' ? 'voice' : 'text', status: 'classifying', createdAt: deps.now().toISOString(), decision: null, stages: madeStages(deps.now()), ...(door ? { door } : {}) });
   addFromLink(vaultPath, { url, said, source, record: rec }).catch(() => {});
   return rec;
 }

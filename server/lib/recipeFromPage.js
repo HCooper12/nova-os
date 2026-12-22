@@ -241,7 +241,7 @@ export async function retryRecipeImport(vaultPath, record, deps = {}) {
   const link = classifyLink(m[1], m[2] || 'add to my recipes');
   const updated = await updateRecord(record.id, { status: 'classifying', error: null, errorDetail: null });
   const d = link.kind === 'recipe-reel' || link.kind === 'video' ? deps : pageDeps(deps);
-  const done = runRecipeJob(vaultPath, record.id, m[1], (m[2] || '').trim(), d).catch(() => {});
+  const done = runRecipeJob(vaultPath, record.id, m[1], (m[2] || '').trim(), d, { stages: record.stages, door: record.door || null, pushedAt: record.pushedAt || null }).catch(() => {});
   if (deps.await) await done;
   return updated;
 }

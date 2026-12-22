@@ -19,6 +19,8 @@ export const KIND_AGENT = {
   'food-suggestion': 'Food Scout', 'meal-prep': 'Chef', intake: 'Numbers Review', 'earned-off': 'Numbers Review', 'paused-deficit': 'Numbers Review',
   // his products carried to his recipes, by code, with Undo (lib/products.js, 8 Dec 2026)
   'recipe-products': 'Chef',
+  // a recipe he captured, put into a rotation slot from its receipt (mockup 146, lib/inbox.js addCaptureToRotation)
+  'recipe-rotation': 'Chef',
   // a method learned from videos and podcasts, drafted for his yes (lib/playbookLearn.js)
   playbook: 'Watcher',
   money: 'Money', cfo: 'CFO', research: 'Researcher', studio: 'Studio',

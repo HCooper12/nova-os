@@ -62,9 +62,30 @@ const QUIET_KINDS = {
   'compose-failed': 'a report that could not compose: the Inbox says so',
 };
 
+// Direct pushes that exist because HE ASKED for them (rule 1), each with why.
+// Named here so the reason is on record, not left to "unknown kinds push".
+const ASKED_KINDS = {
+  // mockup 146 (22 Dec 2026): a recipe he shared from another app is really
+  // saved; the share sheet answered at once, this says what it became
+  'recipe-saved': 'a recipe he shared, saved',
+};
+
 /** Should a direct push of this kind go out? { push, why }. */
 export function kindPush(kind) {
   if (!kind) return { push: true, why: 'no kind given' };
+  if (ASKED_KINDS[kind]) return { push: true, why: ASKED_KINDS[kind] };
   const why = QUIET_KINDS[kind];
   return why ? { push: false, why } : { push: true, why: kind };
+}
+
+// "Recipe saved" (mockup 146 frame 4): ONE push, only for a recipe link he
+// SHARED from another app (door 'share': the share sheet or Siri), only once
+// the recipe is really in his collection, and never twice for one record.
+// A link he pasted inside Nova already shows its receipt there: no push.
+export function recipeSavedPush(record) {
+  if (!record) return { push: false, why: 'no record' };
+  if (record.door !== 'share') return { push: false, why: 'added inside Nova: the receipt is on screen' };
+  if (record.status !== 'filed' || !record.receipt?.saved || !record.stages?.saved?.ok) return { push: false, why: 'not saved yet' };
+  if (record.pushedAt) return { push: false, why: 'already told him' };
+  return { push: true, why: ASKED_KINDS['recipe-saved'] };
 }

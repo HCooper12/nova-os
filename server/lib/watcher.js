@@ -9,7 +9,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { createRecord, updateRecord } from './inboxStore.js';
+import { createRecord, updateRecord, stampStage } from './inboxStore.js';
+import { plainCause } from './plainCause.js';
 import { NOVA_LENS } from './lens.js';
 import { recordRun, fromEnvelope } from './modelSpend.js';
 import { denyAllExcept } from './spawnBoundary.js';
@@ -436,6 +437,8 @@ export async function startVideoWatchJob(vaultPath, url, question = '', { model,
     mode: 'draft',
     status: 'classifying', // shows as in-flight in the queue
     createdAt: new Date().toISOString(),
+    // mockup 146: the Mac has it; read and saved are stamped as they happen
+    stages: { mac: { at: new Date().toISOString() } },
     ...(proj ? { projectId: proj.id, lens: proj.lens } : {}),
   });
   // the gate's answer rides the record so a retry keeps it (the Researcher's same fix)
@@ -456,7 +459,8 @@ export async function retryWatch(vaultPath, record) {
     const { prepareProjectWatch } = await import('./novaProjects.js');
     proj = await prepareProjectWatch(vaultPath, record.projectId, m[1], record.lens || undefined, { retryOf: record.id });
   }
-  const updated = await updateRecord(record.id, { status: 'classifying', error: null });
+  const { read: _r, saved: _s, ...kept } = record.stages || {};
+  const updated = await updateRecord(record.id, { status: 'classifying', error: null, ...(record.stages ? { stages: kept } : {}) });
   runWatchJob(vaultPath, record.id, m[1], (m[2] || '').trim(), record.model || undefined, proj);
   return updated;
 }
@@ -465,6 +469,8 @@ export async function retryWatch(vaultPath, record) {
 async function runWatchJob(vaultPath, recordId, url, question, model, proj = null) {
   if (proj) return runProjectWatchJob(vaultPath, recordId, url, question, model, proj);
   let workDir = null;
+  // which step a failure stops at (mockup 146): reading the video, or saving it
+  let step = 'read';
   try {
     workDir = await mkdtemp(path.join(os.tmpdir(), 'nova-watch-'));
     let report;
@@ -481,6 +487,10 @@ async function runWatchJob(vaultPath, recordId, url, question, model, proj = nul
         throw new Error('no transcript available — the video has no captions and no Whisper key is configured (~/.config/watch/.env)');
       }
     }
+    // read: the video (or its slides) gave Nova its words
+    await stampStage(recordId, 'read', { ok: true, what: report.transcriptSource || 'transcript' }).catch(() => {});
+    // from here a failure (the judgement, the note) stops the save, not the read
+    step = 'saved';
     // Long transcript → condense first; the judgment pass reads the notes.
     const digest = report.transcript.length > SINGLE_PASS_MAX_CHARS;
     let transcriptPath = path.join(workDir, 'transcript.txt');
@@ -529,6 +539,7 @@ async function runWatchJob(vaultPath, recordId, url, question, model, proj = nul
     await fileWatchNote(vaultPath, recordId, decision, url);
   } catch (e) {
     await updateRecord(recordId, { status: 'error', error: e.message }).catch(() => {});
+    await stampStage(recordId, step, { ok: false, cause: plainCause(e) }).catch(() => {});
   } finally {
     if (workDir) await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -871,10 +882,12 @@ async function fileWatchNote(vaultPath, recordId, decision, url) {
       status: 'filed', decision, destination, undoData: undo,
       filedAt: new Date().toISOString(), auto: true,
     });
+    await stampStage(recordId, 'saved', { ok: true, destination }).catch(() => {});
     notifyFiled(recordId, decision.title, destination);
   } catch (e) {
     // filing failed — park it for review rather than losing the analysis
     await updateRecord(recordId, { status: 'pending', decision, error: 'auto-filing failed: ' + e.message });
+    await stampStage(recordId, 'saved', { ok: false, cause: plainCause(e) }).catch(() => {});
     return;
   }
   // THE LINKS BETWEEN PEOPLE AND TOPICS — his words. The weave is what turns

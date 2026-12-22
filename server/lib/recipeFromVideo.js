@@ -42,6 +42,7 @@
 // and never touches a value he has, its macros or its ingredients.
 
 import { keptBecause } from './plainCause.js';
+import { madeStages, passed, failed, linkHost } from './captureStages.js';
 import { fetchCarousel, carouselBrief } from './carousel.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, readdir, mkdir, copyFile } from 'node:fs/promises';
@@ -420,6 +421,7 @@ export async function startRecipeFromVideo(vaultPath, url, prose = '', deps = {}
   // The lane being off no longer refuses the link (18 Oct 2026): the page's own
   // schema.org block needs no model, and a link that does need one is kept on
   // a retryable record by the job below.
+  const now = new Date();
   const record = await (deps.createRecord || createRecord)({
     id: randomUUID().slice(0, 8),
     kind: 'recipe-video',
@@ -427,19 +429,83 @@ export async function startRecipeFromVideo(vaultPath, url, prose = '', deps = {}
     source: 'capture',
     mode: 'draft',
     status: 'classifying',
-    createdAt: new Date().toISOString(),
+    createdAt: now.toISOString(),
+    // mockup 146: the Mac has it (the record exists), the site it came from,
+    // and which door it came in by ('share' = the share sheet or Siri)
+    stages: madeStages(now),
+    host: linkHost(u),
+    ...(deps.door ? { door: deps.door } : {}),
   });
-  const done = runRecipeJob(vaultPath, record.id, u, String(prose || ''), deps).catch(() => {});
+  const done = runRecipeJob(vaultPath, record.id, u, String(prose || ''), deps, { stages: record.stages, door: deps.door || null }).catch(() => {});
   if (deps.await) await done;
   return record;
 }
 
 export const retryMessage = (err) => keptBecause(err, 'Nova kept the link and will read the recipe when you retry.');
 
-export async function runRecipeJob(vaultPath, recordId, url, prose, deps) {
-  const update = deps.updateRecord || updateRecord;
+// HOW SURE THE READ IS (mockup 146). A recipe read from a link goes straight
+// in (his call, 3 Oct and again 22 Dec) when the read is a whole recipe: a
+// name, its ingredients and at least one step of method. A read with no
+// method at all (a list of things, which may be a shopping haul or a "what I
+// eat in a day") is a card that waits for his yes, because a half-read recipe
+// in his collection is worse than one tap. Code decides; the model is never
+// asked how sure it is. Pure.
+export function recipeConfidence(payload) {
+  const p = payload || {};
+  return String(p.name || '').trim() && (p.ingredients || []).length >= 1 && (p.method || []).length >= 1 ? 'high' : 'low';
+}
+
+// "N of M counted from your labels" (mockup 146 frame 2), read once the
+// recipe is in his collection: the lines his labels already count for, by
+// the same rule the 141 count uses (products.labelCoverage: code only, no
+// model). Never fails the save: a count that cannot be read is absent, and
+// the receipt says it was not counted.
+async function countFromLabels(recipeId, payload, deps) {
   try {
-    const meta = await (deps.fetchCaption || fetchCaption)(url);
+    const cover = deps.labelCoverage || (async (id, lines) => (await import('./products.js')).labelCoverage(id, lines));
+    const out = await cover(recipeId, payload.ingredients || []);
+    return out && Number.isFinite(out.labels) && Number.isFinite(out.of) ? { labels: out.labels, of: out.of, names: (out.names || []).slice(0, 6) } : null;
+  } catch (e) {
+    console.error(`recipe label count for ${recipeId} not read: ${e.message}`);
+    return null;
+  }
+}
+
+// ONE push when a recipe he SHARED from another app is really saved (mockup
+// 146 frame 4). lib/notifyPolicy.js decides; `pushedAt` makes it once.
+async function pushRecipeSaved(recordId, rec, name, deps) {
+  const { recipeSavedPush } = await import('./notifyPolicy.js');
+  if (!recipeSavedPush(rec).push) return false;
+  const send = deps.sendPush || (async (note) => (await import('./push.js')).sendPush(note));
+  await (deps.updateRecord || updateRecord)(recordId, { pushedAt: new Date().toISOString() });
+  await send({
+    kind: 'recipe-saved',
+    title: 'Recipe saved',
+    body: `${name} is in your recipes. Open to add it to your rotation.`,
+    tag: `recipe-saved-${recordId}`,
+    url: './#/inbox',
+  }).catch(() => {});
+  return true;
+}
+
+// `seed` carries what the record already holds: its stages (the Mac step),
+// the door it came in by, and whether its one push already went
+export async function runRecipeJob(vaultPath, recordId, url, prose, deps, seed = {}) {
+  const update = deps.updateRecord || updateRecord;
+  // a fresh read: the Mac step stands, read and saved start again
+  const rec = { stages: { ...(seed.stages || {}) }, door: seed.door || null, pushedAt: seed.pushedAt || null, status: 'classifying' };
+  delete rec.stages.read; delete rec.stages.saved;
+  const stage = (patch) => { rec.stages = patch.stages; return patch; };
+  try {
+    let meta;
+    try {
+      meta = await (deps.fetchCaption || fetchCaption)(url);
+    } catch (e) {
+      // the link could not be read: kept, with the real cause, and Try again
+      // (inbox.retryRecord) runs this job again on the same record
+      await update(recordId, { status: 'error', error: keptBecause(e, 'Nova kept the link and will read it when you try again.'), errorDetail: String(e.message || e).slice(0, 300), ...stage(failed(rec, 'read', e)) });
+      return;
+    }
     let transcript = '';
     if (!captionHasRecipe(meta.caption)) {
       try { transcript = await (deps.fetchTranscript || fetchTranscriptText)(url); } catch { transcript = ''; }
@@ -457,13 +523,17 @@ export async function runRecipeJob(vaultPath, recordId, url, prose, deps) {
         // a carousel's recipe is on its slides: Read (and nothing else) to open them
         parsed = await askModel(buildRecipePrompt({ ...meta, transcript, prose }), deps, { tools: meta.slideBrief ? 'Read' : '' });
       } catch (e) {
-        await update(recordId, { status: 'error', error: retryMessage(e), errorDetail: String(e.message || e).slice(0, 300) });
+        await update(recordId, { status: 'error', error: retryMessage(e), errorDetail: String(e.message || e).slice(0, 300), ...stage(failed(rec, 'read', e)) });
         return;
       }
     }
+    // read: the caption (or page) was fetched AND what it says was read
+    const what = meta.medium === 'page' ? 'page' : transcript ? 'caption and transcript' : meta.slideBrief ? 'caption and slides' : 'caption';
+    // stamped now, so the rail moves while the recipe is being written
+    await update(recordId, stage(passed(rec, 'read', { what })));
     const recipes = Array.isArray(parsed?.recipes) ? parsed.recipes.slice(0, 6) : [];
     if (!recipes.length) {
-      await update(recordId, { status: 'failed', error: `No recipe in that video${parsed?.notFound ? `: ${String(parsed.notFound).slice(0, 160)}` : ''}.` });
+      await update(recordId, { status: 'failed', error: `No recipe in that video${parsed?.notFound ? `: ${String(parsed.notFound).slice(0, 160)}` : ''}.`, stages: rec.stages });
       return;
     }
     const compute = deps.compute || (await import('./nutritionFacts.js')).computeFromComponents;
@@ -487,6 +557,7 @@ export async function runRecipeJob(vaultPath, recordId, url, prose, deps) {
         else skipped.push(`${p.name} is already in your collection`);
         continue;
       }
+      const confidence = recipeConfidence(p);
       const card = {
         id: randomUUID().slice(0, 8),
         text: `Recipe from ${meta.uploader || 'a reel'}: ${p.name}`,
@@ -496,7 +567,7 @@ export async function runRecipeJob(vaultPath, recordId, url, prose, deps) {
         createdAt: new Date().toISOString(),
         decision: {
           route: 'recipe',
-          confidence: 'high',
+          confidence,
           title: p.macros
             ? `Recipe: ${p.name} — ${p.macros.p}P ${p.macros.c}C ${p.macros.f}F · ${p.macros.kcal} kcal`
             : `Recipe: ${p.name} — macros not set`,
@@ -506,15 +577,35 @@ export async function runRecipeJob(vaultPath, recordId, url, prose, deps) {
       };
       await (deps.createRecord || createRecord)(card);
       let applied = false;
-      if (addNow) {
+      let filedCard = null;
+      let failure = null;
+      // a high-confidence read files through his approval's own path (the
+      // `recipe` route, its undoData removing the recipe and its photo),
+      // marked auto; a low one waits as the card it always was
+      if (addNow && confidence === 'high') {
         try {
-          await (deps.approve || (async (id) => (await import('./inbox.js')).approveRecord(vaultPath, id)))(card.id);
+          filedCard = await (deps.approve || (async (id) => (await import('./inbox.js')).approveRecord(vaultPath, id)))(card.id);
           applied = true;
-        } catch (e) { skipped.push(`${p.name} could not be added: ${e.message}`); }
+          await update(card.id, { auto: true }).catch(() => {});
+        } catch (e) { failure = e; skipped.push(`${p.name} could not be added: ${e.message}`); }
       }
-      filed.push({ id: card.id, name: p.name, applied, macros: p.macros });
+      filed.push({ id: card.id, name: p.name, applied, macros: p.macros, payload: p, recipeId: filedCard?.undoData?.recipeId || null, photo: !!filedCard?.undoData?.photoHash, failure, waiting: !applied && !failure });
     }
     const label = (f) => (f.macros ? f.name : `${f.name} (macros not set)`);
+    // THE RECEIPT (mockup 146): the first recipe the link became, what it is
+    // in numbers, and the step it reached. Saved only when the write happened.
+    const first = filed.find((f) => f.applied) || filed[0] || null;
+    if (first?.applied) stage(passed(rec, 'saved', { destination: `Recipe bank — ${first.name}` }));
+    else if (first?.failure) stage(failed(rec, 'saved', first.failure));
+    // a reel of a recipe he already had filled in what it lacked: that is a save too
+    else if (!first && updated.length) stage(passed(rec, 'saved', { destination: `Updated — ${updated.map((u) => u.name).join(', ')}` }));
+    const receipt = first ? {
+      cardId: first.id, recipeId: first.recipeId, name: first.name,
+      ingredients: (first.payload.ingredients || []).length,
+      macrosSet: !!first.macros, photo: first.photo,
+      saved: !!first.applied, waiting: !!first.waiting, more: Math.max(0, filed.length - 1),
+      counted: null,
+    } : null;
     const parts = [];
     if (filed.length) parts.push(`${filed.some((f) => f.applied) ? 'Recipe bank' : 'Waiting for your yes'} — ${filed.map(label).join(', ')}`);
     for (const u of updated) parts.push(`Updated — ${u.name} (${u.fields.join(', ')})`);
@@ -525,12 +616,24 @@ export async function runRecipeJob(vaultPath, recordId, url, prose, deps) {
         destination: parts.join(' · ').slice(0, 400),
         recipeCards: filed.map((f) => f.id),
         filedAt: new Date().toISOString(),
+        stages: rec.stages,
+        ...(receipt ? { receipt } : {}),
         // what was filled in, exactly, so Undo takes back only that
         ...(updated.length ? { undoData: { route: 'recipe-backfill', items: updated.map((u) => ({ recipeId: u.recipeId, set: u.set, photoHash: u.photoHash })) } } : {}),
       }
-      : { status: 'failed', error: skipped.join('; ').slice(0, 400) || 'nothing could be filed' });
+      : { status: 'failed', error: skipped.join('; ').slice(0, 400) || 'nothing could be filed', stages: rec.stages });
+    if (receipt?.saved) {
+      rec.status = 'filed';
+      rec.receipt = receipt;
+      // his labels count now (mockup 141); the save above already stands
+      if (receipt.recipeId) {
+        const counted = await countFromLabels(receipt.recipeId, first.payload, deps);
+        if (counted) { receipt.counted = counted; await update(recordId, { receipt: { ...receipt } }).catch(() => {}); }
+      }
+      await pushRecipeSaved(recordId, rec, receipt.name, deps).catch((e) => console.error('recipe-saved push failed:', e.message));
+    }
   } catch (e) {
-    await update(recordId, { status: 'failed', error: e.message.slice(0, 300) });
+    await update(recordId, { status: 'failed', error: e.message.slice(0, 300), stages: rec.stages });
   }
 }
 

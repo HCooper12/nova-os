@@ -75,7 +75,7 @@ export const KIND_BEING = {
   // his chest answer on the body map (lib/muscleParts.js, mockup 137)
   'muscle-parts': 'coach',
   program: 'coach', 'weekly-debrief': 'coach', 'week-plan': 'coach', 'training-check': 'coach',
-  'food-suggestion': 'mealprep', 'meal-prep': 'mealprep', 'fuel-cross': 'mealprep', 'recipe-products': 'mealprep',
+  'food-suggestion': 'mealprep', 'meal-prep': 'mealprep', 'fuel-cross': 'mealprep', 'recipe-products': 'mealprep', 'recipe-rotation': 'mealprep',
   cfo: 'cfo', money: 'cfo', 'money-import': 'cfo', 'money-write': 'cfo',
   guardian: 'guardian', compost: 'guardian', pattern: 'guardian', autonomy: 'guardian',
   'model-choice': 'guardian', 'forge-job': 'guardian',

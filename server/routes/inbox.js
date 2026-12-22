@@ -2,9 +2,29 @@ import express from 'express';
 import { sendJson } from '../lib/compressJson.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { setSeen, startCapture, approveRecord, discardRecord, undoRecord, redoRecord, reopenRecord, retryRecord, rerouteRecord, MODES } from '../lib/inbox.js';
+import { setSeen, startCapture, approveRecord, discardRecord, undoRecord, redoRecord, reopenRecord, retryRecord, rerouteRecord, addCaptureToRotation, keepAsLink, MODES } from '../lib/inbox.js';
 import { listRecords, getRecord, recentInbox } from '../lib/inboxStore.js';
 import { hearClosure } from '../lib/concernClose.js';
+
+// What the Shortcut says back (mockup 146). Words only for what has really
+// happened: a record that exists has reached the Mac; nothing is "saved"
+// until the record says it was. Pure, so the tests read the same sentences.
+const READING = {
+  'recipe-video': 'Nova has it, reading the recipe now. A notification says when it is saved.',
+  video: 'Nova has it, watching it now. It files itself when it is done.',
+  study: 'Nova has it, reading the channel now. The study lands in your Inbox.',
+  ingest: 'Nova has it, reading it now. It lands in your Inbox.',
+};
+export function syncWordsNow(record) {
+  if (!record || record.status !== 'classifying') return null;
+  return READING[record.kind] || null;
+}
+export function syncWordsDone(r) {
+  if (r.status === 'filed') return `Saved: ${r.destination || 'filed'}.`;
+  if (r.status === 'pending') return `Drafted as "${r.decision?.title || 'a capture'}". Say yes in the app or approve it in your Inbox.`;
+  const cause = r.stages?.read?.cause || r.stages?.saved?.cause || r.error || 'it stopped without saying why';
+  return `That didn't save: ${String(cause).replace(/\.$/, '')}. It is kept in your Inbox.`;
+}
 
 export function inboxRouter(vaultPath) {
   const router = express.Router();
@@ -17,10 +37,13 @@ export function inboxRouter(vaultPath) {
       const mode = MODES.includes(req.body?.mode) ? req.body.mode : 'auto-high';
       const source = req.body?.source === 'voice' ? 'voice' : 'text';
       const dest = req.body?.dest === 'wishlist' ? 'wishlist' : null;
+      // a share-sheet Shortcut says so with `door: "share"` (mockup 146): a
+      // recipe it becomes earns its one "Recipe saved" push and island receipt
+      const door = req.body?.door === 'share' ? 'share' : null;
       // "my shoulder is fine" typed into the box closes it, rather than filing a note about it
       const closing = await hearClosure(vaultPath, text, { source }).catch(() => null);
       if (closing?.whole && closing.acted) return res.json({ id: closing.acted.recordId, status: 'filed', kind: 'act' });
-      const record = await startCapture(vaultPath, { text, source, mode, dest });
+      const record = await startCapture(vaultPath, { text, source, mode, dest, door });
       // `kind` says which lane took it (a recipe import, a video watch, a channel study, research), so a door can say what Nova decided
       res.json({ id: record.id, status: record.status, kind: record.kind || null });
     } catch (e) {
@@ -46,7 +69,14 @@ export function inboxRouter(vaultPath) {
       }
       const closing = await hearClosure(vaultPath, text, { direct: true }).catch(() => null);
       if (closing?.whole && closing.acted) return res.json({ id: closing.acted.recordId, status: 'filed', text: closing.said });
-      const record = await startCapture(vaultPath, { text, source: 'voice', mode: req.body?.mode === 'review-all' ? 'review-all' : 'auto-high' });
+      // door 'share' (mockup 146): it came from another app, so a recipe it
+      // becomes earns its one "Recipe saved" push (lib/notifyPolicy.js)
+      const record = await startCapture(vaultPath, { text, source: 'voice', mode: req.body?.mode === 'review-all' ? 'review-all' : 'auto-high', door: 'share' });
+      // A LINK THAT TAKES A WHILE answers at once, with the truth (mockup 146
+      // frame 4): it has reached the Mac and is being read. "Sent to Nova"
+      // used to stand for all of it before anything had happened.
+      const now = syncWordsNow(record);
+      if (now) return res.json({ id: record.id, status: record.status, kind: record.kind || null, text: now });
 
       res.set('Content-Type', 'application/json');
       res.flushHeaders();
@@ -58,13 +88,11 @@ export function inboxRouter(vaultPath) {
         if (res.writableEnded || res.destroyed) { clearInterval(keepalive); return; }
         const r = await getRecord(record.id);
         if (r && r.status !== 'classifying') {
-          if (r.status === 'filed') return finish({ id: r.id, status: r.status, text: `Filed — ${r.destination}.` });
-          if (r.status === 'pending') return finish({ id: r.id, status: r.status, text: `Drafted as "${r.decision?.title || 'a capture'}" — say yes in the app or approve it in your Inbox.` });
-          return finish({ id: r.id, status: r.status, text: `That didn't file: ${r.error || 'unknown error'}.` });
+          return finish({ id: r.id, status: r.status, text: syncWordsDone(r) });
         }
         await new Promise((s) => setTimeout(s, 500));
       }
-      finish({ id: record.id, status: 'classifying', text: 'Nova has it — still filing; check the Inbox in a moment.' });
+      finish({ id: record.id, status: 'classifying', text: 'Nova has it and is still filing it. Check the Inbox in a moment.' });
     } catch (e) {
       if (res.headersSent) { try { res.end(JSON.stringify({ error: e.message, text: `That didn't work: ${e.message}` })); } catch { /* gone */ } return; }
       res.status(500).json({ error: e.message, text: `That didn't work: ${e.message}` });
@@ -349,6 +377,26 @@ export function inboxRouter(vaultPath) {
       res.json({ record });
     } catch (e) {
       res.status(400).json({ error: e.message });
+    }
+  });
+
+  // a saved recipe capture into a rotation slot (mockup 146 frame 3)
+  router.post('/inbox/:id/rotation', async (req, res) => {
+    try {
+      const slot = String(req.body?.slot || '').trim();
+      if (!slot) return res.status(400).json({ error: 'slot is required' });
+      res.json(await addCaptureToRotation(vaultPath, req.params.id, slot));
+    } catch (e) {
+      res.status(/not found|not a recipe/.test(e.message) ? 404 : 409).json({ error: e.message });
+    }
+  });
+
+  // a recipe link that could not be read, kept as a note (mockup 146 frame 6)
+  router.post('/inbox/:id/keep-link', async (req, res) => {
+    try {
+      res.json({ record: await keepAsLink(vaultPath, req.params.id) });
+    } catch (e) {
+      res.status(/not found|not a recipe/.test(e.message) ? 404 : 409).json({ error: e.message });
     }
   });
 

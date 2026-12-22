@@ -135,6 +135,23 @@ export async function updateRecord(id, patch) {
   });
 }
 
+// ONE CAPTURE STAGE, merged under the lock (mockup 146, lib/captureStages.js):
+// a job that stamps "read" while another write lands on the same record must
+// not lose either. `data` is the stage's own fields ({ ok, cause, … }); `at`
+// is stamped here unless given. A missing record is not an error: the stage
+// simply has nowhere to go.
+export async function stampStage(id, key, data = {}) {
+  return withLock(async () => {
+    const store = await load();
+    const idx = store.items.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+    const r = store.items[idx];
+    store.items[idx] = { ...r, stages: { ...(r.stages || {}), [key]: { at: new Date().toISOString(), ...data } } };
+    await persist();
+    return store.items[idx];
+  });
+}
+
 // Startup reaper. A record left in 'classifying' belongs to a child process
 // of a server that no longer exists — it can never resolve, shows "Nova is
 // routing this…" forever, and (worse) satisfies the per-day dedupe guards, so
