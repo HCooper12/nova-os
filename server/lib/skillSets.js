@@ -86,7 +86,8 @@ export function backlogOwner(text) {
   return b ? { agent: b.id, text: m[2].trim() } : null;
 }
 
-const CONSULT_ID = { coach: 'coach', leader: 'leader', researcher: 'researcher', librarian: 'librarian', cfo: 'cfo' };
+// a being and the consult rail's name for it: Chef's being is `mealprep`
+const CONSULT_ID = { coach: 'coach', mealprep: 'chef', leader: 'leader', researcher: 'researcher', librarian: 'librarian', cfo: 'cfo' };
 
 /* ------------------------------ suggestions ------------------------------ */
 
@@ -245,7 +246,7 @@ export function runsByDay(records, agent, now = Date.now(), days = RUN_DAYS) {
 export function composeSkillSets({ departments = null, backlog = null, records = null, turns = null, state = {}, consultable = [], now = Date.now() } = {}) {
   const raw = records ? deriveSuggestions({ records, turns, now }) : [];
   const open = applyAnswers(raw, state, now);
-  const canAsk = Object.keys(CONSULT_ID).filter((id) => consultable.includes(id));
+  const canAsk = Object.keys(CONSULT_ID).filter((id) => consultable.includes(CONSULT_ID[id]));
   const agents = BEINGS.map((b) => {
     const groups = [];
     if (departments) {

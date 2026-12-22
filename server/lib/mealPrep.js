@@ -3,7 +3,8 @@ import { splitAmount } from './shoppingList.js';
 import { laneSkipped } from './modelPrefs.js';
 import { mondayOf } from './cadence.js';
 import { loadRecipeData } from './recipes.js';
-import { loadRotation, uncountedNote } from './rotation.js';
+import { scaleLine } from '../../src/recipeScale.js';
+import { changeWords } from './onePlan.js';
 import { createRecord, listRecords } from './inboxStore.js';
 import { profileContext } from './profile.js';
 import { refusedFoods, refusedIn } from './profileFacts.js';
@@ -11,9 +12,11 @@ import { weeklyWindowOpen } from './cadence.js';
 
 // The meal-prep loop. Hayden's stated preference: the same meals week to
 // week with little variance — so the Thursday proposal KEEPS the current
-// rotation, verifies it still clears the protein floor, and drafts the
-// shopping list those recipes need. Stability is the feature; the proposal
-// only ever flags genuine problems (floor shortfall, empty slots).
+// rotation, sizes it to the sessions of the week ahead, and drafts the
+// shopping list that week needs. Stability is the feature; the proposal only
+// ever flags genuine problems (a day that cannot fit his numbers, a food he
+// refuses). What to change about the meals themselves is the one plan's to
+// say (lib/onePlan.js), so the card and Coach can never disagree.
 
 function pad(n) {
   return String(n).padStart(2, '0');
@@ -162,68 +165,126 @@ export function refusedInPlan(recipes = [], refused = []) {
   });
 }
 
-export async function composeMealPrep(vaultPath) {
-  const { recipes, profile } = await loadRecipeData(vaultPath);
-  const rotation = await loadRotation(vaultPath, recipes);
-  const slots = Object.entries(rotation.slots || rotation.resolved || {}).filter(([, v]) => v);
-  const slotList = slots.map(([slot, r]) => `${slot}: ${r.name}`).join(' · ');
-  const recipeIds = new Set(slots.map(([, r]) => r.id));
-  const chosen = recipes.filter((r) => recipeIds.has(r.id));
+// ---- the week it is for ----------------------------------------------------
+// THE PREP READS THE TRAINING (22 Dec 2026). It used to plan one day seven
+// times: a dish he eats every day was bought once, a post-workout meal was
+// bought for rest days, and nothing said how many to cook. None of the five
+// cards it filed was approved. Now each dish is counted for the days that hold
+// it (lib/onePlan.js), the pot is cooked to the nearest whole batch, and the
+// amounts on the list are for that week.
 
-  const floor = profile?.proteinFloorG || null;
-  const planned = Math.round(rotation.totals?.p || 0);
+// What a dish's recipe lines become for the week: a batch dish by the pot, a
+// dish made on the day by the portion. A recipe that does not say how many it
+// makes keeps its lines as written, and the card says so.
+export function linesForWeek(dish, recipe) {
+  const factor = dish.style === 'cook' ? dish.batches : dish.style === 'fresh' ? dish.short / (dish.makes || 1) : 1;
+  return (recipe?.ingredients || []).filter((i) => typeof i === 'string' || !i.group)
+    .map((i) => { const t = lineText(i); return factor === 1 ? t : scaleLine(t, factor); });
+}
+
+// An off-plan regular belongs on the list only if it serves the plan: food he
+// adds himself (fruit, meat, dairy) or something with real protein in it. On a
+// cut Chef does not put nine gingerbread Oreos on the shopping list because he
+// logged nine of them.
+// "Gingerbread Oreo" has ginger in it, so the aisle alone cannot say: fruit is
+// also nearly fat-free, and that is in the numbers he logged.
+const NOT_FRUIT = /\b(beer|juice|cordial|lolly|lollies|candy|chocolate|cake|pie|muffin|bar|sauce)\b/i;
+export function servesThePlan(food, phase) {
+  if (phase !== 'cut') return true;
+  const { p = 0, f = 0, kcal = 0 } = food?.macros || {};
+  if (!(kcal > 0)) return false;
+  if ((p * 4) / kcal >= 0.2) return true;
+  return aisleFor(food?.name) === 'Produce' && !NOT_FRUIT.test(food?.name || '') && (f * 9) / kcal < 0.15;
+}
+
+// A list is what a shop sells: half a banana is a banana, and ice is his tap.
+const FROM_THE_TAP = /^(ice( cubes?)?|water|tap water|boiling water)$/i;
+export function forTheShop(items) {
+  return items.filter((i) => !FROM_THE_TAP.test(String(i.name).trim())).map((i) => {
+    const m = /^(\d+)?\s?([¼½¾])$/.exec(String(i.amount || '').trim());
+    return m ? { ...i, amount: String(Number(m[1] || 0) + 1) } : i;
+  });
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const listWords = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** The week's prep from the one plan. Pure: `week` is its days, `cook` its cook list. */
+export function prepLines({ week, cook, plan, refusedHits = [], treatsLeftOff = 0, busy = [] }) {
   const lines = [];
-  // what he said he will not eat (his Fuel section): code reads it, no model
-  const refused = refusedFoods(await profileContext(vaultPath, { only: ['fuel'] }).catch(() => ''));
-  for (const { recipe, food } of refusedInPlan(chosen, refused)) {
-    lines.push(`⚠ ${recipe} has ${food} in it, and you said you won't eat that. Swap it or change the recipe?`);
-  }
-  if (!chosen.length) {
-    lines.push('The rotation has no meals set — pick recipes on the Recipes screen and re-run.');
-  } else {
-    lines.push(`Keeping this week's plan (your call: same meals, little variance): ${slotList}.`);
-    if (floor && planned < floor && rotation.uncounted?.length) {
-      lines.push(`Protein plan: ${planned}g against the ${floor}g floor${uncountedNote(rotation)}. Add those macros and I can judge it.`);
-    } else if (floor) {
-      lines.push(planned >= floor
-        ? `Protein plan: ${planned}g against the ${floor}g floor ✓`
-        : `⚠ Protein plan: ${planned}g against the ${floor}g floor — ${floor - planned}g SHORT.${(() => { const fix = floorFix({ slots: rotation.slots, recipes, gap: floor - planned }); return fix ? ` ${fix.line[0].toUpperCase()}${fix.line.slice(1)}.` : ' No single swap in the bank closes half of that — the gap stands.'; })()}`);
-    }
-  }
+  for (const { recipe, food } of refusedHits) lines.push(`${recipe} has ${food} in it, and you said you won't eat that. Swap it or change the recipe?`);
+  const training = week.filter((d) => d.kind === 'training').length;
+  lines.push(`${plural(training, 'training day')} and ${plural(week.length - training, 'rest day')}.`);
+  const pots = cook.filter((c) => c.style === 'cook');
+  if (pots.length) lines.push(`Cook ${listWords(pots.map((c) => `${plural(c.batches, 'batch', 'batches')} of ${c.name} (${plural(c.batches * c.makes, 'meal')}${c.covers < c.short ? `, covering ${c.covers} of ${c.short} days` : ''})`))}.`);
+  const fresh = cook.filter((c) => c.style === 'fresh');
+  if (fresh.length) lines.push(`Made on the day: ${listWords(fresh.map((c) => `${c.name} ×${c.short}`))}.`);
+  const buy = cook.filter((c) => c.style === 'buy');
+  if (buy.length) lines.push(`To buy as they are: ${listWords(buy.map((c) => `${c.name} ×${c.short}`))}.`);
+  const unknown = cook.filter((c) => c.style === 'unknown');
+  if (unknown.length) lines.push(`${listWords(unknown.map((c) => c.name))} ${unknown.length === 1 ? 'does' : 'do'} not say how many ${unknown.length === 1 ? 'it makes' : 'they make'}, so ${unknown.length === 1 ? 'its' : 'their'} amounts are for one go.`);
+  if (plan.fix?.changes?.length) lines.push(`As planned a training day comes to ${Math.round(plan.shapes.training.whole.kcal).toLocaleString('en-AU')} kcal with your usual dinner, against ${Math.round(plan.targets.kcal).toLocaleString('en-AU')}. Before you shop, I would ${listWords(plan.fix.changes.map(changeWords))}.`);
+  else if (plan.shapes.training.verdict.state === 'fits' && plan.shapes.rest.verdict.state === 'fits') lines.push('Every day of it fits your numbers.');
+  if (busy.length) lines.push(`${listWords(busy.map((d) => `${d.day} is busy and a training day`))}, so take a cooked meal with you.`);
+  if (treatsLeftOff) lines.push(`${plural(treatsLeftOff, 'treat')} you log often ${treatsLeftOff === 1 ? 'is' : 'are'} left off the list.`);
+  return lines;
+}
 
-  // What he ACTUALLY ate (the sweep: meal prep re-proposed the rotation with
-  // no view of reality). Recurring off-plan foods are worth stocking for;
-  // floor adherence says whether the plan is even being executed.
-  let recurring = [];
+export async function composeMealPrep(vaultPath, { now = new Date(), deps = {} } = {}) {
+  const { loadOnePlan, dayKinds, cookList } = await import('./onePlan.js');
+  const { loadProgramInputs, nextMonday } = await import('./trainProgram.js');
+  const { recipes } = await (deps.recipes || (() => loadRecipeData(vaultPath)))();
+  const inputs = deps.inputs || await loadProgramInputs(vaultPath, { now });
+  const plan = deps.plan || await loadOnePlan(vaultPath, { now, deps: { inputs } });
+  // Thursday's list is for the week that starts on Monday, not the days left in this one
+  const start = nextMonday(inputs.today);
+  const week = dayKinds({ today: inputs.today, start, days: 7, schedule: inputs.schedule, routines: inputs.routines });
+  // what is in the fridge today is eaten by then, so it covers none of it
+  const cook = cookList({ week, shapes: plan.shapes, recipes, fridge: {}, made: plan.made || {}, today: inputs.today });
+  const chosen = cook.map((c) => ({ dish: c, recipe: recipes.find((r) => r.id === c.recipeId) })).filter((x) => x.recipe);
+  if (!chosen.length) return { lines: ['The rotation has no meals set. Pick recipes on the Recipes screen and re-run.'], items: [], slotCount: 0, planned: 0, floor: plan.targets.protein || null, weekStart: start };
+
+  const refused = refusedFoods(await profileContext(vaultPath, { only: ['fuel'] }).catch(() => ''));
+  const refusedHits = refusedInPlan(chosen.map((x) => x.recipe), refused);
+
+  // what he eats that is not in the plan: worth stocking when it serves the plan
+  let recurring = []; let treatsLeftOff = 0;
   try {
-    const { recurringFoods } = await import('./foodHistory.js');
-    recurring = (await recurringFoods({ days: 21, minCount: 2 })).filter((r) => !refusedIn(r.name, refused)).slice(0, 3);
-    if (recurring.length) {
-      const offPlan = recurring.filter((r) => !chosen.some((c) => { const a = c.name.toLowerCase(), b = String(r.name).toLowerCase(); return a === b || a.includes(b) || b.includes(a); }));
-      if (offPlan.length) lines.push(`Off-plan regulars (added to the list, labelled — drop any you don't want): ${offPlan.map((r) => `${r.name} ×${r.count}`).join(' · ')}.`);
-    }
+    const { recurringFoods, normalizeName } = await import('./foodHistory.js');
+    const his = new Set(recipes.map((r) => normalizeName(r.name))); // a dish of his is cooked, not bought
+    const off = (await recurringFoods({ days: 21, minCount: 2, excludeKeys: his })).filter((r) => !refusedIn(r.name, refused));
+    recurring = off.filter((r) => servesThePlan(r, plan.phase)).slice(0, 3);
+    treatsLeftOff = off.length - off.filter((r) => servesThePlan(r, plan.phase)).length;
   } catch { /* optional */ }
-  try {
-    const { loadRecentDays: loadNutrition } = await import('./nutritionLog.js');
-    const week = await loadNutrition(7);
-    const tracked = week.filter((d) => d.floorMet != null);
-    if (tracked.length >= 3) {
-      const met = tracked.filter((d) => d.floorMet).length;
-      if (met < tracked.length) lines.push(`Reality check: floor met ${met}/${tracked.length} tracked days last week — the plan only works when the slots get eaten.`);
-    }
-  } catch { /* optional */ }
-  // the week being shopped for — travel/busy days change what's worth prepping
+
+  // a training day with a full calendar is the one that needs a cooked meal
+  let busy = [];
   try {
     const { fetchEventsForRange } = await import('./calendar.js');
-    const events = await fetchEventsForRange(7);
     const byDate = new Map();
-    for (const e of events) byDate.set(e.date, (byDate.get(e.date) || 0) + 1);
-    const heavy = [...byDate.entries()].filter(([, n]) => n >= 5).map(([d]) => d);
-    if (heavy.length) lines.push(`Heavy calendar day${heavy.length === 1 ? '' : 's'} ahead (${heavy.join(', ')}) — grab-and-go portions matter there.`);
+    for (const e of await (deps.events || (() => fetchEventsForRange(12)))()) byDate.set(e.date, (byDate.get(e.date) || 0) + 1);
+    const heavy = week.filter((d) => (byDate.get(d.date) || 0) >= 5);
+    // when most of the week is busy, none of it stands out
+    if (heavy.length <= 2) busy = heavy.filter((d) => d.kind === 'training').map((d) => ({ day: d.weekday[0].toUpperCase() + d.weekday.slice(1) }));
   } catch { /* optional */ }
 
-  const items = appendRegulars(toShoppingItems(chosen.flatMap((r) => r.ingredients || [])), recurring, { exclude: chosen.map((r) => r.name) });
-  return { lines, items, slotCount: chosen.length, planned, floor };
+  const items = [
+    ...toShoppingItems(chosen.filter((x) => x.dish.style !== 'buy').flatMap((x) => linesForWeek(x.dish, x.recipe))),
+    ...chosen.filter((x) => x.dish.style === 'buy').map((x) => ({ name: x.recipe.name, category: aisleFor(x.recipe.name), amount: String(x.dish.short) })),
+  ];
+  // the aisle his own list has filed each thing under, then the shared word table
+  const { guessCategory, loadCategoryMemory } = await import('./shoppingCategory.js');
+  const memory = await loadCategoryMemory();
+  const placed = appendRegulars(forTheShop(items), recurring, { exclude: recipes.map((r) => r.name) })
+    .map((i) => { const g = guessCategory(i.name, memory); return g?.sure && g.category ? { ...i, category: g.category } : i; });
+  return {
+    lines: prepLines({ week, cook, plan, refusedHits, treatsLeftOff, busy }),
+    items: placed,
+    slotCount: chosen.length,
+    planned: plan.shapes.training.planned.p,
+    floor: plan.targets.protein || null,
+    weekStart: start,
+  };
 }
 
 async function recordExistsThisWeek() {
@@ -239,7 +300,7 @@ export async function runMealPrep(vaultPath, { force = false } = {}) {
   if (!slotCount) return { skipped: true, reason: 'rotation empty' };
 
   const weekLong = mondayOf(new Date(), { weeksBack: -1 }).toLocaleDateString('en-GB', { day: '2-digit', month: 'long' });
-  const title = `Meal prep — week of ${weekLong}`;
+  const title = `Meal prep, week of ${weekLong}`;
   const record = {
     id: randomUUID().slice(0, 8),
     kind: 'meal-prep',

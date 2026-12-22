@@ -74,7 +74,7 @@ export function intakeRouter(vaultPath) {
       const { getProfile } = await import('../lib/profile.js');
       const stored = (await getProfile(vaultPath))?.intake;
       if (!stored?.facts) return res.status(400).json({ error: 'there is no Intake to edit yet — set your numbers first' });
-      const facts = mergeFacts(stored.facts, req.body?.change || {});
+      const facts = mergeFacts(stored.facts, req.body?.change || {}, { on: stored.on || null });
       const plan = compute(facts);
       const d = describe(facts, plan);
       const id = randomUUID().slice(0, 8);

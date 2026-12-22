@@ -16,8 +16,8 @@
 // about 8 points higher. These are guides from the literature, printed as
 // guides, never as a diagnosis.
 
-import { PACE, bodyFat } from './intake.js';
-import { weighInsOf, computeWeightTrend } from './healthData.js';
+import { PACE, bodyFat, bodyFatNow } from './intake.js';
+import { weighInsOf, computeWeightTrend, nearestWeighIn } from './healthData.js';
 import { weightSlope } from './fuelReview.js';
 
 export const WINDOW_DAYS = 28;
@@ -27,8 +27,12 @@ export const BAND_TARGET = 14; // the cut aims for the top of the lean-bulk band
 export const CUT_FLOOR = 12; // below this a physique cut has done its job
 export const WOMEN_OFFSET = 8;
 const HRV_DROP = 0.10; // the last 7 days at least 10% under the prior 21
+const MOVING_KG = 0.15; // a week: under this the scale is not saying he is losing
+export const LOOK_AGAIN_DAYS = 42; // an estimate by eye older than this is worth another look
 
 const r1 = (n) => Math.round(n * 10) / 10;
+const r2 = (n) => Math.round(n * 100) / 100;
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const fmt = (n) => Number(n).toLocaleString('en-AU');
 const dayNum = (iso) => Math.round(new Date(`${iso}T12:00:00Z`).getTime() / 86400000);
@@ -43,8 +47,30 @@ export function methodWords(m) {
 const PHASE_OF = { lose: 'cut', maintain: 'maintain', gain: 'gain' };
 const PHASE_WORDS = { cut: 'cutting', maintain: 'maintaining', gain: 'gaining' };
 
+/**
+ * THE FINISH LINE (22 Dec 2026, his ask: "achieve my goal as quickly as
+ * possible"). How far the cut has to run, on the scale: the weight at which the
+ * lean mass he has is `target`% fat, and the weeks to it at the rate his scale
+ * shows (his chosen pace when it shows none). `low` and `high` are the same sum
+ * at each end of his body-fat range, because an estimate by eye moves the line
+ * by weeks and he should see that. Pure.
+ */
+export function finishLine({ bf, range = null, target, weightKg, weightOn = null, perWeekKg = null, paceKg }) {
+  if (bf == null || !(weightKg > 0)) return null;
+  const measured = perWeekKg != null && perWeekKg <= -MOVING_KG;
+  const rate = measured ? -perWeekKg : paceKg;
+  const kgAt = (p) => (weightKg * (1 - p / 100)) / (1 - target / 100);
+  const weeksAt = (p) => { const go = weightKg - kgAt(p); return go <= 0 ? 0 : Math.max(1, Math.ceil(go / rate - 1e-9)); };
+  const weeks = weeksAt(bf);
+  return {
+    pct: target, kg: r1(kgAt(bf)), toGoKg: Math.max(0, r1(weightKg - kgAt(bf))), weeks, reached: bf <= target,
+    low: range ? weeksAt(range[0]) : null, high: range ? weeksAt(range[1]) : null,
+    ratePerWeek: r2(rate), measured, from: r1(weightKg), on: weightOn, by: weightOn ? addDays(weightOn, weeks * 7) : null,
+  };
+}
+
 // THE PHASE VERDICT. bf is a number or null; returns the `phase` object.
-export function phaseVerdict({ bf, sex, goal, pace, weightKg, goalFor }) {
+export function phaseVerdict({ bf, range = null, sex, goal, pace, weightKg, weightOn = null, perWeekKg = null, goalFor }) {
   const current = PHASE_OF[goal] || null;
   const off = sex === 'female' ? WOMEN_OFFSET : 0;
   const top = LEAN_BULK_TOP + off, target = BAND_TARGET + off, floor = CUT_FLOOR + off;
@@ -60,16 +86,12 @@ export function phaseVerdict({ bf, sex, goal, pace, weightKg, goalFor }) {
   }
   // weeks to the top of the band at his pace, lean mass held constant
   const paceKg = (PACE[pace] || PACE.steady).kcal / 1000;
-  let weeksToBand = 0;
-  if (bf > target && Number.isFinite(weightKg) && weightKg > 0) {
-    const lean = weightKg * (1 - bf / 100);
-    const toLose = weightKg - lean / (1 - target / 100);
-    weeksToBand = Math.max(1, Math.ceil(toLose / paceKg));
-  } else if (bf > target) {
-    weeksToBand = null; // no weight to compute from
-  }
-  const paceWords = PACE[pace] ? `his ${pace} pace` : 'a steady pace';
-  const weeksWords = weeksToBand ? `about ${weeksToBand} week${weeksToBand === 1 ? '' : 's'} to ${target}% at ${paceWords}` : `the weeks to ${target}% are unknown without a weight`;
+  const line = finishLine({ bf, range, target, weightKg, weightOn, perWeekKg, paceKg });
+  const finish = current === 'cut' ? line : null;
+  const weeksToBand = bf > target ? line?.weeks ?? null : 0; // null: no weight to compute from
+  const paceWords = line?.measured ? `the ${line.ratePerWeek} kg a week he is losing` : PACE[pace] ? `his ${pace} pace` : 'a steady pace';
+  const across = line && line.low != null && line.low !== line.high ? ` (${line.low} to ${line.high} across the body-fat estimate)` : '';
+  const weeksWords = weeksToBand ? `about ${weeksToBand} week${weeksToBand === 1 ? '' : 's'} to ${target}% at ${paceWords}${across}` : `the weeks to ${target}% are unknown without a weight`;
   const then = `Then a lean bulk${goalFor ? ` for ${goalFor}` : ''}.`;
   const lead = `A lean bulk usually starts at or below ${bandWords}`;
   let fits, advice;
@@ -93,7 +115,7 @@ export function phaseVerdict({ bf, sex, goal, pace, weightKg, goalFor }) {
     fits = true;
     advice = `At ${bf}% he is inside the lean-bulk band (${bandWords}). A lean bulk is open to him whenever he chooses.`;
   }
-  return { current, fits, advice, weeksToBand, band: [floor, top] };
+  return { current, fits, advice, weeksToBand, finish, band: [floor, top] };
 }
 
 // THE STANDING. Pure: everything is handed in.
@@ -125,28 +147,42 @@ export function computeStanding({ intake = null, goals = null, health = [], sess
 
   // ---- body composition: a recent Apple Health reading beats an estimate
   const hDay = [...days].reverse().find((d) => bodyFat(d.bodyFatPct) != null);
-  let bf = null, range = null, method = null, source = null;
+  let bf = null, range = null, method = null, source = null, readKg = null, readOn = null;
   if (hDay && (!intake?.on || hDay.date >= intake.on || bodyFat(facts.bodyFatPct) == null)) {
     bf = bodyFat(hDay.bodyFatPct); method = 'health'; source = `Apple Health, ${hDay.date}`;
+    readOn = hDay.date; readKg = nearestWeighIn(weighIns, hDay.date, { within: 3 })?.kg ?? null;
   } else if (bodyFat(facts.bodyFatPct) != null) {
     bf = bodyFat(facts.bodyFatPct);
     range = Array.isArray(facts.bodyFatRange) && facts.bodyFatRange.length === 2 && facts.bodyFatRange.every((x) => Number.isFinite(Number(x)))
       ? facts.bodyFatRange.map(Number) : null;
     method = facts.bodyFatMethod || null;
-    source = `the Intake${intake?.on ? `, ${intake.on}` : ''}`;
+    readOn = facts.bodyFatOn || intake?.on || null;
+    readKg = num(facts.bodyFatKg) ?? num(facts.weightKg);
+    source = `the Intake${readOn ? `, ${readOn}` : ''}`;
   }
-  const leanKg = bf != null && Number.isFinite(weightKg) ? r1(weightKg * (1 - bf / 100)) : null;
+  // the estimate is true of the weight it was read at: what he has lost since
+  // comes off the fat (lib/intake.js), and every line below reasons from today
+  const today0 = bf != null && Number.isFinite(weightKg) ? bodyFatNow({ weightKg, bodyFatPct: bf, bodyFatRange: range, bodyFatKg: readKg }) : null;
+  const carried = !!today0?.lostKg;
+  const leanKg = today0?.leanKg ?? null;
   const goalFor = Array.isArray(goals?.goalMuscles) && goals.goalMuscles.length
     ? `his goal muscles (${goals.goalMuscles.slice(0, 4).join(', ')}${goals.goalMuscles.length > 4 ? ', and more' : ''})`
     : null;
-  const phase = phaseVerdict({ bf, sex: facts.sex, goal: facts.goal, pace: facts.pace, weightKg, goalFor });
-  const bodyComp = { pct: bf, range, method, methodWords: methodWords(method), source, leanKg, weightKg: Number.isFinite(weightKg) ? weightKg : null };
+  const phase = phaseVerdict({ bf: today0?.pct ?? bf, range: today0?.range ?? range, sex: facts.sex, goal: facts.goal, pace: facts.pace, weightKg, weightOn: weight.latestDate, perWeekKg: weight.perWeekKg, goalFor });
+  const bodyComp = {
+    pct: bf, range, method, methodWords: methodWords(method), source, leanKg, weightKg: Number.isFinite(weightKg) ? weightKg : null,
+    readOn, readKg, now: today0 ? { pct: today0.pct, range: today0.range, lostKg: today0.lostKg } : null,
+    // by eye, and long enough ago (or enough weight ago) that a second look would say more than the sum does
+    lookAgain: method !== 'health' && bf != null && !!readOn && (dayNum(today) - dayNum(readOn) >= LOOK_AGAIN_DAYS || (today0?.lostKg || 0) >= 1.5),
+  };
 
   if (bf == null) {
     lines.push('Body fat: unknown. No Apple Health reading and no estimate in the Intake.');
   } else {
     const how = [range ? `estimate ${range[0]}-${range[1]}%` : null, methodWords(method)].filter(Boolean).join(', ');
-    lines.push(`Body fat: ~${bf}%${how ? ` (${how})` : ''}, from ${source}.${leanKg != null ? ` Lean mass about ${leanKg} kg.` : ' Lean mass unknown without a weight.'}`);
+    lines.push(carried
+      ? `Body fat: about ${today0.pct}% now${today0.range ? ` (${today0.range[0]}-${today0.range[1]}%)` : ''}, if the ${today0.lostKg} kg lost since was fat. The reading was ${bf}%${how ? ` (${how})` : ''} at ${readKg} kg, ${source}. Lean mass about ${leanKg} kg.`
+      : `Body fat: ~${bf}%${how ? ` (${how})` : ''}, from ${source}.${leanKg != null ? ` Lean mass about ${leanKg} kg.` : ' Lean mass unknown without a weight.'}`);
   }
   lines.push(phase.current
     ? `Phase: ${phase.current}${facts.pace && phase.current !== 'maintain' ? `, ${facts.pace} pace` : ''}. Fits his goal: ${phase.fits == null ? 'unknown' : phase.fits ? 'yes' : 'no'}.`
@@ -218,7 +254,7 @@ export function computeStanding({ intake = null, goals = null, health = [], sess
   else if (bf == null) strategy = phase.advice;
   else {
     const est = [range ? `estimate ${range[0]}-${range[1]}%` : null, methodWords(method)].filter(Boolean).join(', ');
-    strategy = `He is ${PHASE_WORDS[phase.current]} at ~${bf}%${est ? ` (${est})` : ''}. ${phase.advice}`;
+    strategy = `He is ${PHASE_WORDS[phase.current]} at ${carried ? `about ${today0.pct}% now (${bf}%${est ? `, ${est},` : ''} less the ${today0.lostKg} kg lost since)` : `~${bf}%${est ? ` (${est})` : ''}`}. ${phase.advice}`;
   }
 
   return { bodyComp, phase, activity, recovery, weight, lines, strategy };
@@ -251,4 +287,10 @@ export async function standingContext(vaultPath) {
   ]);
   const s = computeStanding({ intake: profile?.intake || null, goals, health, sessions, today });
   return formatStanding(s, review?.last?.lines);
+}
+
+/** His weight around a day, from the scale. What an estimate saved that day belongs to. */
+export async function weightNear(on, { within = 10 } = {}) {
+  const { loadRecentDays } = await import('./healthData.js');
+  return nearestWeighIn(weighInsOf(await loadRecentDays(120).catch(() => [])), on, { within })?.kg ?? null;
 }

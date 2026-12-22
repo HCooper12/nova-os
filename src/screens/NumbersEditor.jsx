@@ -3,6 +3,7 @@ import { TextAction, Segmented, Select, Chip, Rail } from '../Controls.jsx';
 import { NumberRoll } from '../NumberRoll.jsx';
 import { ACTIVITY, PACE, GOALS, compute, mergeFacts, bodyFat } from '../../server/lib/intake.js';
 import { VISUAL_BANDS, GUIDE_URL, estimateBodyFat } from '../../server/lib/bodyFatEstimate.js';
+import { localDateISO } from '../localDate.js';
 
 // YOUR NUMBERS, EDITABLE (26 Oct 2026, his ask): "I should be able to go back
 // and edit it without going back through the entire process again." The
@@ -262,6 +263,9 @@ function BodyFatEstimator({ sex, heightCm, start, onUse, onClose }) {
         <TextAction tone="faint" onClick={onClose}>Cancel</TextAction>
         <TextAction disabled={!est} onClick={() => est && onUse({
           bodyFatPct: est.pct, bodyFatRange: [est.lo, est.hi], bodyFatMethod: est.method,
+          // the day he looked: the same band picked again weeks later is a new
+          // reading of a lighter body, so it has to save (lib/intake.js)
+          bodyFatOn: localDateISO(),
           waistCm: waistCm ?? null, neckCm: neckCm ?? null, hipCm: hipCm ?? null,
         })}>Use this estimate</TextAction>
       </span>

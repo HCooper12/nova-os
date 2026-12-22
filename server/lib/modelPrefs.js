@@ -295,6 +295,14 @@ export const LANES = [
     off: 'Studies are refused; the Researcher can still read a link into a note.',
   },
   {
+    // CHEF, ASKED (22 Dec 2026): the food half of the coaching team, read-only,
+    // from the plan he shares with Coach (lib/onePlan.js). Any agent can consult
+    // him (lib/consult.js).
+    id: 'chef-ask', label: 'Chef · questions', group: 'coach', def: 'sonnet', defEffort: 'low',
+    hint: 'answers about food, cooking and shopping from the plan he shares with Coach, read-only',
+    off: 'Agents that ask Chef are told he is off and answer without him; the shared plan still reaches Coach.',
+  },
+  {
     // his ask, 31 Oct 2026: the weekly set ranges must come from research,
     // not the house default. Code decides when it runs; the model decides
     // only the numbers and the reasons; code validates them (coachRanges.js)

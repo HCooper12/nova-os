@@ -21,6 +21,7 @@ import net from 'node:net';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { PHOTO_FOLDER } from '../server/lib/photoWall.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = 'scratch-server';
@@ -58,7 +59,8 @@ const shim = path.join(scratch, 'shim');
 await mkdir(path.join(scratch, 'projects'), { recursive: true });
 console.error(`${TOOL}: copying server/data and the vault into ${scratch}`);
 execFileSync('cp', ['-R', path.join(ROOT, 'server', 'data'), dataCopy]);
-execFileSync('rsync', ['-a', '--exclude', '.trash', `${liveVault}/`, `${vaultCopy}/`]);
+// his private photos never leave their folder, not even for a rehearsal copy
+execFileSync('rsync', ['-a', '--exclude', '.trash', '--exclude', PHOTO_FOLDER, `${liveVault}/`, `${vaultCopy}/`]);
 // Notion and web push keep their credentials in the data dir: off the COPY
 for (const f of ['integrations/notion.json', 'push.json', 'push-keys.json', 'push-held.json']) await rm(path.join(dataCopy, f), { force: true });
 await mkdir(shim, { recursive: true });

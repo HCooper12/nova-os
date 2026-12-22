@@ -200,14 +200,15 @@ export async function buildDebriefContext(vaultPath, now = new Date(), { weekSta
   });
   add('weight', async () => 'BODYWEIGHT: ' + weightTrendLine(await loadRecentDays(28)));
   add('nutrition-week', async () => {
-    const { loadRecentDays: loadRecentNutritionDays } = await import('./nutritionLog.js');
-    const days = (await loadRecentNutritionDays(7)) || [];
-    if (!days.length) return 'NUTRITION, LAST 7 DAYS: no tracked days.';
-    const met = days.filter((d) => d.floorMet === true).length;
-    const tracked = days.filter((d) => d.floorMet != null).length;
-    const avgP = Math.round(days.reduce((s, d) => s + (d.p || 0), 0) / days.length);
-    return `NUTRITION, LAST 7 DAYS: protein floor met ${met}/${tracked} tracked days; avg ${avgP}g protein/day.`;
+    // seven real days, full ones only (lib/foodRead.js): this used to read the
+    // last seven LOGGED days and call them "last 7 days", however old they were
+    const { foodReadLine } = await import('./foodRead.js');
+    return foodReadLine({ now, window: 7 });
   });
+  // the same table his Coach chat and Chef read (lib/onePlan.js), so the
+  // week's words and the plan can never name two different changes
+  add('one-plan', async () => (await import('./onePlan.js')).onePlanContext(vaultPath, { who: 'coach' }));
+  add('between-them', async () => (await import('./chefCoach.js')).talkContext({ hours: 7 * 24, max: 10 }));
   add('streaks', async () => {
     const s = await computeStreaks(vaultPath);
     return `STREAKS: workout ${s.workoutStreak}${s.workoutStreakUnit === 'sessions' ? ' scheduled sessions in a row' : 'd'}, step-goal ${s.stepGoalStreak}d, sleep-goal ${s.sleepGoalStreak}d${s.lastWorkoutDate ? `; last session ${s.lastWorkoutDate}` : ''}.`;

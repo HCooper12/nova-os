@@ -442,16 +442,18 @@ async function recovery(vaultPath, { days } = {}) {
   return `Recovery, last ${shown.length} days (oldest first):\n${rows.join('\n') || 'no days recorded'}\nDeload signal: ${signal.advise ? 'YES, ' : 'no, '}${signal.reason}.`;
 }
 
+// full days only, a half-logged day named as one (lib/foodRead.js). This tool
+// used to call every partly logged day "missed" and average them all in, and on
+// 22 Dec 2026 the model read it back to him as "you are eating half your protein".
 async function nutrition(vaultPath, { days } = {}) {
-  const { loadRecentDays } = await import('./nutritionLog.js');
+  const { loadCalendarDays } = await import('./nutritionLog.js');
+  const { foodReadText, fullyLogged } = await import('./foodRead.js');
+  const { localDateISO } = await import('./localDate.js');
   const n = intIn(days, 1, 28, 7);
-  const list = await loadRecentDays(n);
-  if (!list.length) return 'No tracked food days in that window.';
-  const rows = list.map((d) => `${d.date}: ${Math.round(d.p || 0)} g protein (floor ${d.floorG ?? '?'} g, ${d.floorMet ? 'met' : 'missed'}), ${Math.round(d.kcal || 0)} kcal${d.targetKcal ? ` (target ${Math.round(d.targetKcal)})` : ''}`);
-  const avgP = Math.round(list.reduce((s, d) => s + (d.p || 0), 0) / list.length);
-  const avgK = Math.round(list.reduce((s, d) => s + (d.kcal || 0), 0) / list.length);
-  const met = list.filter((d) => d.floorMet === true).length;
-  return `Food, ${list.length} tracked days (oldest first):\n${rows.join('\n')}\nAverage ${avgP} g protein and ${avgK} kcal a day; protein floor met ${met} of ${list.length} days.`;
+  const list = await loadCalendarDays(n);
+  const today = localDateISO();
+  const rows = list.filter((d) => d.date < today && fullyLogged(d)).map((d) => `${d.date}: ${Math.round(d.p || 0)} g protein (floor ${d.floorG ?? '?'} g, ${d.floorMet ? 'met' : 'missed'}), ${Math.round(d.kcal || 0)} kcal${d.targetKcal ? ` (target ${Math.round(d.targetKcal)})` : ''}`);
+  return [foodReadText(list, { today, window: n }), rows.length ? `The full days (oldest first):\n${rows.join('\n')}` : ''].filter(Boolean).join('\n');
 }
 
 async function standing(vaultPath) {
@@ -467,6 +469,7 @@ async function goalsAndBlock(vaultPath) {
   parts.push(await goalsContext(vaultPath).catch((e) => `His goals could not be read: ${e.message}.`));
   parts.push(await blockContext(vaultPath).catch(() => 'The training block could not be read.'));
   parts.push((await injuriesContext(vaultPath).catch(() => null)) || 'No open injuries.');
+  parts.push(await (await import('./onePlan.js')).onePlanContext(vaultPath, { short: true }).catch(() => 'The plan he shares with Chef could not be read.'));
   return parts.join('\n');
 }
 

@@ -1,3 +1,4 @@
+import { fullyLogged } from './foodRead.js';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { mondayOf } from './cadence.js';
 import { existsSync } from 'node:fs';
@@ -438,7 +439,8 @@ async function composeWeekly(vaultPath, now) {
   try {
     const days = await loadNutritionDays(14);
     const score = (from, to) => {
-      const tracked = days.filter((d) => inWeek(d.date, from, to) && d.floorMet != null);
+      // a half-logged day is not a missed one (lib/foodRead.js)
+      const tracked = days.filter((d) => inWeek(d.date, from, to) && d.floorMet != null && fullyLogged(d));
       return { hit: tracked.filter((d) => d.floorMet).length, of: tracked.length };
     };
     const week = score(thisMon);

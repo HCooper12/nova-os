@@ -116,14 +116,15 @@ export function compute(f) {
   if (bf != null) {
     // Katch-McArdle: resting burn from lean mass, so it does not over-count
     // fat as tissue that burns energy — his chosen formula (26 Oct 2026)
-    leanKg = Math.round(w * (1 - bf / 100) * 10) / 10;
+    const lean = leanFrom(f);
+    leanKg = lean.leanKg;
     bmr = Math.round(370 + 21.6 * leanKg);
     bmrFormula = 'katch-mcardle';
-    lines.push(`Resting burn (BMR, Katch-McArdle): 370 + 21.6 × ${leanKg} kg lean mass (${w} kg at ${bf}% fat) = ${bmr} kcal`);
+    lines.push(`Resting burn (BMR, Katch-McArdle): 370 + 21.6 × ${leanKg} kg lean mass (${lean.lostKg ? `${bf}% fat at ${lean.fromKg} kg, when it was estimated; the ${lean.lostKg} kg lost since is counted as fat` : `${w} kg at ${bf}% fat`}) = ${bmr} kcal`);
     // an estimated range: say what its width is worth, so the middle is not mistaken for a measurement
     const rg = Array.isArray(f.bodyFatRange) && f.bodyFatRange.length === 2 ? f.bodyFatRange.map(Number) : null;
     if (rg && rg.every(Number.isFinite) && rg[1] > rg[0]) {
-      const at = (p) => Math.round((370 + 21.6 * w * (1 - p / 100)) * ACTIVITY[f.activity].factor);
+      const at = (p) => Math.round((370 + 21.6 * lean.fromKg * (1 - p / 100)) * ACTIVITY[f.activity].factor);
       lines.push(`Body fat is an estimate, ${rg[0]}–${rg[1]}%${f.bodyFatMethod ? ` (${methodWords(f.bodyFatMethod)})` : ''}; ${bf}% is its middle. Across the range the daily burn runs ${at(rg[1])}–${at(rg[0])} kcal.`);
     }
   } else {
@@ -182,16 +183,44 @@ export function bodyFat(v) {
   return Number.isFinite(n) && n >= 3 && n <= 60 ? Math.round(n * 10) / 10 : null;
 }
 
+// THE BODY THE ESTIMATE WAS READ FROM (22 Dec 2026). "20%" read at 90 kg is
+// true of him at 90 kg. Laid over 88 kg it says 1.6 of the 2 kg he lost was
+// muscle, trims his target for it, and puts the end of the cut weeks further off
+// than it is.
+// So a body fat keeps the weight it was read at (`bodyFatKg`), and what he has
+// lost since comes off the fat. At about his deficit, lifting and eating this
+// much protein, trials find lean mass holds on average (Murphy and Koehler
+// 2022), so it is the fair assumption, and it is printed as one. A gain is not
+// carried: part of it is muscle, so the figure is laid over the new weight.
+export function leanFrom({ weightKg, bodyFatPct, bodyFatKg = null } = {}) {
+  const w = Number(weightKg), bf = bodyFat(bodyFatPct), at = Number(bodyFatKg);
+  if (bf == null || !(w > 0)) return null;
+  const fromKg = at > w ? at : w;
+  return { leanKg: Math.round(fromKg * (1 - bf / 100) * 10) / 10, fromKg, lostKg: Math.round((fromKg - w) * 10) / 10 };
+}
+
+/** The same estimate, true of the body he has today. */
+export function bodyFatNow({ weightKg, bodyFatPct, bodyFatRange = null, bodyFatKg = null } = {}) {
+  const lean = leanFrom({ weightKg, bodyFatPct, bodyFatKg });
+  if (!lean) return null;
+  const w = Number(weightKg);
+  const at = (p) => Math.round(((w - lean.fromKg * (1 - p / 100)) / w) * 1000) / 10;
+  const rg = Array.isArray(bodyFatRange) && bodyFatRange.length === 2 && bodyFatRange.every((x) => Number.isFinite(Number(x))) ? bodyFatRange.map(Number) : null;
+  return lean.lostKg ? { pct: at(bodyFat(bodyFatPct)), range: rg ? rg.map(at) : null, ...lean } : { pct: bodyFat(bodyFatPct), range: rg, ...lean };
+}
+
 // The facts that do not change week to week. An edit keeps them unless he
 // names a new value, so changing his pace never asks his height again.
 export const STABLE_FACTS = ['sex', 'heightCm'];
 // facts that no interview question asks: the weekly calibration, and how a
 // body fat figure was arrived at (bodyFatEstimate.js), kept beside it
-export const EXTRA_FACTS = ['tdeeAdjust', 'tdeeAdjustOn', 'bodyFatRange', 'bodyFatMethod', 'waistCm', 'neckCm', 'hipCm'];
+export const EXTRA_FACTS = ['tdeeAdjust', 'tdeeAdjustOn', 'bodyFatRange', 'bodyFatMethod', 'bodyFatKg', 'bodyFatOn', 'waistCm', 'neckCm', 'hipCm'];
 
 // An edit: the stored facts, with only what he changed laid over them. A key
 // he did not send keeps its stored value; a null clears an optional one.
-export function mergeFacts(stored, change) {
+// `on` is the day the stored answers were saved: the date of an estimate that
+// has none of its own.
+export function mergeFacts(stored, change, { on = null } = {}) {
   const out = { ...(stored || {}) };
   for (const [k, v] of Object.entries(change || {})) {
     if (!QUESTIONS.some((q) => q.key === k) && !EXTRA_FACTS.includes(k)) continue;
@@ -201,7 +230,19 @@ export function mergeFacts(stored, change) {
   }
   // a body fat typed by hand drops the estimate it no longer came from
   if (change && 'bodyFatPct' in change && !('bodyFatRange' in change)) { delete out.bodyFatRange; if (!('bodyFatMethod' in change)) delete out.bodyFatMethod; }
-  if (out.bodyFatPct == null) { delete out.bodyFatRange; delete out.bodyFatMethod; }
+  // A NEW LOOK (a new figure, or the same band picked again on a new day) is
+  // stamped with the day and his weight then when it is saved (inbox.js, which
+  // can read the scale). Anything else leaves the estimate on the weight and
+  // the day it was made, however the weight moves after it.
+  const looked = change && (change.bodyFatPct != null || change.bodyFatOn != null);
+  if (out.bodyFatPct == null) for (const k of ['bodyFatRange', 'bodyFatMethod', 'bodyFatKg', 'bodyFatOn']) delete out[k];
+  else if (looked) {
+    if (change.bodyFatKg == null) delete out.bodyFatKg;
+    if (change.bodyFatOn == null) delete out.bodyFatOn;
+  } else {
+    if (out.bodyFatKg == null && stored?.weightKg != null) out.bodyFatKg = Number(stored.weightKg);
+    if (out.bodyFatOn == null && on) out.bodyFatOn = on;
+  }
   if (out.goal === 'maintain') delete out.pace;
   else if (out.goal && !out.pace) out.pace = 'steady';
   return out;
@@ -210,7 +251,7 @@ export function mergeFacts(stored, change) {
 // The card he approves: the numbers, and every step that made them.
 export function describe(f, plan) {
   const head = `${plan.targetKcal} kcal a day · ${plan.proteinG} g protein · ${plan.fatG} g fat · ${plan.carbsG} g carbs`;
-  const who = `${f.sex}, ${f.age}, ${f.heightCm} cm, ${f.weightKg} kg${bodyFat(f.bodyFatPct) != null ? ` at ${bodyFat(f.bodyFatPct)}% fat` : ''}, ${ACTIVITY[f.activity].label}; goal: ${f.goal}${f.pace && f.goal !== 'maintain' ? ` (${f.pace})` : ''}`;
+  const who = `${f.sex}, ${f.age}, ${f.heightCm} cm, ${f.weightKg} kg${bodyFat(f.bodyFatPct) == null ? '' : leanFrom(f)?.lostKg ? ` (${bodyFat(f.bodyFatPct)}% fat when you were ${leanFrom(f).fromKg} kg)` : ` at ${bodyFat(f.bodyFatPct)}% fat`}, ${ACTIVITY[f.activity].label}; goal: ${f.goal}${f.pace && f.goal !== 'maintain' ? ` (${f.pace})` : ''}`;
   const body = [`**${head}**`, '', `From: ${who}.`, '', ...plan.lines.map((l) => `- ${l}`), f.eating ? `\nEating style he asked the plan to respect: ${f.eating}` : ''].join('\n');
   return { title: `Your numbers: ${head}`, body };
 }

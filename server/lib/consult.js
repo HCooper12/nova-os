@@ -52,10 +52,20 @@ export const AGENTS = {
   },
   coach: {
     label: 'the Coach',
-    what: 'his strength and conditioning coach: his program, every logged session, recovery, nutrition and Fuel, injuries and goals. Ask it anything about training, recovery or food.',
+    what: 'his strength and conditioning coach: his program, every logged session, recovery, injuries and goals, and how his food serves them (he and Chef work from one plan). Ask it anything about training or recovery, and about food when training is the point.',
     lane: 'coach',
     canConsult: true,
     ask: (vaultPath, q, o) => askCoach(vaultPath, q, o),
+  },
+  // CHEF (22 Dec 2026): the food half of the same coaching team as the Coach.
+  // The two share one plan (lib/onePlan.js), already in both their prompts, so
+  // he is asked for judgement, never for a figure the asker can read.
+  chef: {
+    label: 'Chef',
+    what: 'the food half of his coaching team, working from the same plan as the Coach: what he eats on training and rest days, his recipes, what is cooked, what to cook, swap or buy, and how a meal moves his calories and protein. Ask him about food, cooking, prep or shopping, and when a training change has a food side.',
+    lane: 'chef-ask',
+    canConsult: true,
+    ask: (vaultPath, q, o) => askChef(vaultPath, q, o),
   },
   leader: {
     label: 'the Leader',
@@ -641,6 +651,12 @@ async function askResearcher(vaultPath, q, o = {}) {
 async function askLibrarian(vaultPath, q, o = {}) {
   const { runLibrarianAsk } = await import('./librarianAsk.js');
   return runLibrarianAsk(vaultPath, q, { from: o.from, question: o.question || '', chain: o.chain || [], ledger: o.ledger || null });
+}
+
+// Chef's own lane: the plan he shares with the Coach, his recipes, the fridge.
+async function askChef(vaultPath, q, o = {}) {
+  const { runChefAsk } = await import('./chefAsk.js');
+  return runChefAsk(vaultPath, q, { from: o.from, question: o.question || '', chain: o.chain || [], ledger: o.ledger || null });
 }
 
 // Code reads the calendar; no model is needed to list what is booked.

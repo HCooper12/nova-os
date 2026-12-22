@@ -626,7 +626,7 @@ export async function coachLiveLine(vaultPath) {
   } catch { bits.push('his plans FAILED to load this turn'); }
   try {
     const { listRecords } = await import('./inboxStore.js');
-    const COACH_ROUTES = new Set(['progression-tune', 'routine-edit', 'injury-log', 'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'exercise-remap', 'exercise-rename', 'schedule-edit', 'train-today', 'exercise-audit']);
+    const COACH_ROUTES = new Set(['progression-tune', 'routine-edit', 'injury-log', 'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'exercise-remap', 'exercise-rename', 'schedule-edit', 'train-today', 'exercise-audit', 'meal-plan']);
     const cutoff = Date.now() - 7 * 86400000;
     const recent = (await listRecords()).filter((r) => COACH_ROUTES.has(r.decision?.route) && new Date(r.createdAt || 0).getTime() > cutoff);
     if (recent.length) {
@@ -647,11 +647,24 @@ export async function coachLiveLine(vaultPath) {
       ? `progression now: ${count('weight') + count('reps') + count('outgrown')} step${count('weight') + count('reps') + count('outgrown') === 1 ? '' : 's'} earned, ${count('quality')} held for quality`
       : 'progression now: nothing earned or held');
   } catch { bits.push('progression state FAILED to compute this turn'); }
+  // THE ONE PLAN on a resumed turn (22 Dec 2026): today's line moves with every
+  // meal, so it rides the facts; the rest is a block, sent again only when it
+  // changed (coachTurn.js liveDelta).
+  let onePlan = null;
+  try {
+    const { loadOnePlan, onePlanText, todayLine } = await import('./onePlan.js');
+    const plan = await loadOnePlan(vaultPath);
+    bits.push(`today's training and food: ${todayLine(plan).replace(/;/g, ',').replace(/\.$/, '')}`);
+    onePlan = onePlanText(plan, { who: 'coach', today: false });
+    const talk = await (await import('./chefCoach.js')).talkContext();
+    if (talk) onePlan += `\n${talk}`;
+  } catch { bits.push('the plan you share with Chef FAILED to load this turn'); }
   // His program and Coach's own cards, as the record has them. Joined with
   // single newlines on purpose: the whole preamble stays ONE paragraph, which
   // is how agentSessions.cleanTurnText knows it is plumbing, not his words.
   const blocks = [];
   try { blocks.push(await programContext(vaultPath)); } catch { blocks.push('HIS PROGRAM FAILED to load this turn — read Wiki/Health/Workout Routines.md before proposing anything'); }
+  if (onePlan) blocks.push(onePlan);
   try { blocks.push(await coachCardsContext()); } catch { blocks.push('YOUR CARDS FAILED to load this turn'); }
   return [`LIVE UPDATE (recomputed this turn — supersedes earlier numbers in this conversation): ${bits.join('; ')}.`, ...blocks]
     .join('\n').replace(/\n{2,}/g, '\n');
@@ -1065,7 +1078,7 @@ export function parseCoachProposals(text) {
   return { cleanText: cleanText.replace(/\n{3,}/g, '\n\n').trim(), proposals, parseErrors, badLines };
 }
 
-const EDIT_ACTIONS = ['swap', 'add', 'remove', 'targets', 'tune', 'injury', 'goal', 'block', 'resource', 'learn', 'remap', 'rename', 'reorder', 'schedule', 'move', 'create', 'today'];
+const EDIT_ACTIONS = ['swap', 'add', 'remove', 'targets', 'tune', 'injury', 'goal', 'block', 'resource', 'learn', 'remap', 'rename', 'reorder', 'schedule', 'move', 'create', 'today', 'meal'];
 
 // THE FIELDS COACH ACTUALLY WRITES (25 Sep 2026). Between 11:01 and 11:26 that
 // morning six of his twelve PROPOSE lines were refused and never became cards:
@@ -1076,7 +1089,7 @@ const EDIT_ACTIONS = ['swap', 'add', 'remove', 'targets', 'tune', 'injury', 'goa
 // the field it reached for is accepted, the same stance the glass takes
 // (src/visualBeats.js normaliseSpec). Nothing is guessed: a name still has to
 // match his library or routine exactly, or loosely and uniquely.
-const ACTION_ALIASES = { 'today-only': 'today', 'today only': 'today', session: 'today', drop: 'remove', delete: 'remove', retarget: 'targets', relocate: 'move', insert: 'add', replace: 'swap', relabel: 'rename', retitle: 'rename', 'new-routine': 'create', 'create-routine': 'create', 'add-routine': 'create', 'new routine': 'create' };
+const ACTION_ALIASES = { 'today-only': 'today', 'today only': 'today', session: 'today', drop: 'remove', delete: 'remove', retarget: 'targets', relocate: 'move', insert: 'add', replace: 'swap', relabel: 'rename', retitle: 'rename', 'new-routine': 'create', 'create-routine': 'create', 'add-routine': 'create', 'new routine': 'create', 'meal-plan': 'meal', 'meal plan': 'meal', rotation: 'meal' };
 export function normaliseProposal(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const p = { ...raw };
@@ -1095,6 +1108,11 @@ export function normaliseProposal(raw) {
     p.to = first('to', 'newName', 'rename', 'as', 'add', 'with');
   }
   if (p.action === 'create') p.routine = first('routine', 'name', 'routineName', 'to');
+  if (p.action === 'meal') {
+    p.slot = first('slot', 'meal', 'from');
+    p.to = first('to', 'dish', 'recipe', 'add', 'with');
+    p.days = first('days', 'day', 'on');
+  }
   if (p.action === 'move') {
     p.exercise = first('exercise', 'name', 'exerciseName', 'remove', 'add');
     const from = first('from', 'fromRoutine', 'source');
@@ -1255,6 +1273,8 @@ const targetsPhrase = (p) => {
 // Two cards that ask the same thing are one card. Coach re-sends a change it
 // thinks was lost; he should not be pushed twice for it.
 export function proposalKey(route, p = {}) {
+  // a meal card is what each slot becomes, whatever its reason or its numbers
+  if (route === 'meal-plan') return JSON.stringify([route, (p.changes || []).map((c) => [c.slot, c.op, c.recipeId || null, c.days || 'every'])]);
   return [route, p.action, p.routineId, p.fromRoutineId, p.removeExerciseId, p.addExerciseId || nameKey(p.addName), p.position,
     p.day, p.exerciseId, p.muscleGroup, p.targetSets, p.targetRepsLow, p.targetRepsHigh, p.area, p.metric, p.insight, p.url, p.newName].map((x) => (x == null ? '' : String(x))).join('|');
 }
@@ -1486,6 +1506,11 @@ export async function validateCoachEdit(vaultPath, rawIn, { asked = null, planne
       title: `Coach: target — ${metric} ${value}${raw.unit || ''}${by ? ` by ${by}` : ''}`,
     };
   }
+
+  // "meal" changes what one slot of his meal plan holds (22 Dec 2026). Coach
+  // could see that a plan ran well over and could only talk about it; food
+  // and training are one plan, so they are one set of cards.
+  if (action === 'meal') return mealChange(vaultPath, raw);
 
   // "schedule" puts a routine (or rest) on ONE weekday. His review found
   // Push on Monday AND Tuesday — back to back — and Coach had no way to
@@ -1722,8 +1747,61 @@ export function hisWordsOf(question) {
 
 // Which rails an action's card rides. A move, like an add or a swap, is a
 // routine edit.
+// The slot he or Coach means, by its label or the word people use for it.
+const SLOT_WORDS = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', 'meal one': 'breakfast', 'meal two': 'lunch', 'meal three': 'dinner', preworkout: 'preworkout', 'pre workout': 'preworkout' };
+export function slotNamed(rotation, name) {
+  const k = nameKey(name);
+  if (!k) return null;
+  return (rotation.order || []).find((key) => nameKey(rotation.labels?.[key]) === k || nameKey(key) === k)
+    || (SLOT_WORDS[k] && (rotation.order || []).includes(SLOT_WORDS[k]) ? SLOT_WORDS[k] : null);
+}
+
+// One meal change, checked against his real rotation, his recipes and what he
+// refuses to eat; the before and after for both kinds of day is code's.
+async function mealChange(vaultPath, raw) {
+  const { loadRecipeData } = await import('./recipes.js');
+  const { loadRotation, DAY_KINDS, DAY_KINDS_SHOWN } = await import('./rotation.js');
+  const { recipes } = await loadRecipeData(vaultPath);
+  const rotation = await loadRotation(vaultPath, recipes);
+  const slots = rotation.order.map((k) => rotation.labels[k]).join(', ');
+  const slot = slotNamed(rotation, raw.slot);
+  if (!slot) throw refuse(raw.slot ? `no meal called "${raw.slot}" in his plan (it has: ${slots})` : `a meal change names the slot in "slot" (his plan has: ${slots})`);
+  const label = rotation.labels[slot];
+  const said = nameKey(raw.days).replace(/ days?$/, '');
+  const days = ['training', 'rest'].includes(said) ? said : 'every';
+  if (!DAY_KINDS_SHOWN && (raw.skip === true || days !== 'every') && !raw.to) throw refuse('his Fuel page cannot leave a meal out on one kind of day yet: say that part in words and drop this line');
+  if (days !== 'every' && !(DAY_KINDS_SHOWN && DAY_KINDS.includes(days))) throw refuse('his Fuel page cannot show different meals on training and rest days yet, so leave "days" out: the change is for every day');
+  const now = rotation.slots[slot];
+  const skip = raw.skip === true || /^(skip|none|nothing|leave out)$/i.test(String(raw.to || ''));
+  let change;
+  if (skip) {
+    if (days === 'every') throw refuse(`leaving a meal out is for one kind of day; to change ${label} for every day, name the dish in "to"`);
+    if (!now) throw refuse(`${label} has nothing in it to leave out`, 'substance');
+    change = { slot, slotLabel: label, op: 'skip', recipeId: null, name: null, was: now.name, days };
+  } else {
+    const r = pickNamed(recipes, raw.to, (x) => x.name, 'his recipes');
+    if (!r) throw refuse(raw.to ? `no recipe called "${raw.to}" in his collection; name one of his own dishes exactly` : 'a meal change names the dish in "to"');
+    if (days === 'every' && now?.id === r.id) throw refuse(`${label} is already ${r.name}`, 'substance');
+    const { profileContext } = await import('./profile.js');
+    const { refusedFoods } = await import('./profileFacts.js');
+    const { refusedInPlan } = await import('./mealPrep.js');
+    const no = refusedInPlan([r], refusedFoods(await profileContext(vaultPath, { only: ['fuel'] }).catch(() => '')))[0];
+    if (no) throw refuse(`${r.name} has ${no.food} in it, and he has said he won't eat that`, 'substance');
+    change = { slot, slotLabel: label, op: 'focus', recipeId: r.id, name: r.name, was: now?.name || null, days };
+  }
+  const { loadOnePlan, effectOf, effectLine } = await import('./onePlan.js');
+  let effect = null; let line = null;
+  try { const plan = await loadOnePlan(vaultPath); effect = effectOf(plan, [change], recipes); line = effectLine(effect, plan); } catch { /* the card stands without its numbers, and says none */ }
+  const when = days === 'every' ? '' : ` on ${days} days`;
+  return {
+    payload: { action: 'meal', changes: [change], effect, effectLine: line, reason: String(raw.reason || '').slice(0, 300) },
+    title: skip ? `Coach: leave out ${label}${when} (${change.was})` : `Coach: ${label} → ${change.name}${when}${change.was ? ` (was ${change.was})` : ''}`,
+  };
+}
+
 export function routeForAction(action) {
-  return action === 'today' ? 'train-today'
+  return action === 'meal' ? 'meal-plan'
+    : action === 'today' ? 'train-today'
     : action === 'remap' ? 'exercise-remap'
     : action === 'rename' ? 'exercise-rename'
     : action === 'tune' ? 'progression-tune'
@@ -1790,7 +1868,7 @@ export async function createCoachEditRecord(vaultPath, { question, proposal, sou
 // coach that never learns whether its advice landed can't improve.
 export async function adviceContext(days = 14) {
   const { listRecords } = await import('./inboxStore.js');
-  const COACH_ROUTES = new Set(['progression-tune', 'routine-edit', 'injury-log', 'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'schedule-edit', 'train-today', 'exercise-audit', 'exercise-rename']);
+  const COACH_ROUTES = new Set(['progression-tune', 'routine-edit', 'injury-log', 'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'schedule-edit', 'train-today', 'exercise-audit', 'exercise-rename', 'meal-plan']);
   const cutoff = Date.now() - days * 86400000;
   // fuel-cross findings are kind-based (no route — approving files nothing) and
   // his reasoned "no" to one belongs in front of the Coach exactly like a

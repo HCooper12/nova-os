@@ -75,7 +75,8 @@ export async function computePreferences(vaultPath) {
 
   // 2) protein-floor adherence: weekend vs weekday, from the nutrition archive
   try {
-    const days = (await loadNutritionDays(28)).filter((d) => d.floorMet != null);
+    const { fullyLogged } = await import('./foodRead.js'); // a half-logged day is not a missed one
+    const days = (await loadNutritionDays(28)).filter((d) => d.floorMet != null && fullyLogged(d));
     if (days.length >= 6) {
       const wk = days.filter((d) => !isWeekend(d.date));
       const we = days.filter((d) => isWeekend(d.date));

@@ -2,7 +2,8 @@
 // off-plan regulars labelled, the SHORT warning's computed fix.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShoppingItems, aggregateAmounts, appendRegulars, floorFix } from '../lib/mealPrep.js';
+import { toShoppingItems, aggregateAmounts, appendRegulars, floorFix, linesForWeek, servesThePlan, prepLines, forTheShop } from '../lib/mealPrep.js';
+import { cookList, dayKinds, dayShape } from '../lib/onePlan.js';
 
 test('amounts: same unit sums; mixed units, a missing amount or a pack form → no number; one line keeps its own', () => {
   assert.equal(aggregateAmounts(['1kg', '500g']), '~1.5kg');
@@ -63,4 +64,54 @@ test('floorFix: the single swap that closes the most gap — only when it clears
   assert.equal(floorFix({ slots: { lunch: { id: 'wrap', name: 'Chicken Wrap', macros: { p: 70 } } }, recipes, gap: 60 }), null);
   assert.equal(floorFix({ slots, recipes, gap: 0 }), null);
   assert.equal(floorFix({ slots: {}, recipes, gap: 30 }), null);
+});
+
+// ---- 22 Dec 2026: the prep reads the training. Five cards had been filed and
+// none approved: every dish was bought once whatever the week held.
+const DISH = (id, name, kcal, p) => ({ id, name, macros: { kcal, p, c: 0, f: 0 }, focus: true });
+const ROTATION = {
+  order: ['breakfast', 'lunch', 'snack', 'extra-3'],
+  labels: { breakfast: 'Meal 1', lunch: 'Meal 2', snack: 'Snack', 'extra-3': 'Post-workout' },
+  options: { breakfast: [DISH('omelette', 'Omelette', 637, 69)], lunch: [DISH('kibble', 'Boy-kibble', 800, 70)], snack: [DISH('yopro', 'YoPRO pouch', 120, 20)], 'extra-3': [DISH('shake', 'Shake', 300, 40)] },
+};
+const BANK = [
+  { id: 'omelette', name: 'Omelette', servings: 1, ingredients: [{ qty: '', name: '4 eggs' }, { qty: '', name: '50g spinach' }] },
+  { id: 'kibble', name: 'Boy-kibble', servings: 6, ingredients: [{ name: '— Bowl —', group: true }, { qty: '', name: '1 kg beef mince' }, { qty: '', name: 'Salt' }] },
+  { id: 'shake', name: 'Shake', servings: 1, ingredients: [{ qty: '', name: '1/2 banana' }] },
+  { id: 'yopro', name: 'YoPRO pouch', ingredients: [] },
+];
+const WEEK = () => dayKinds({ today: '2026-12-24', start: '2026-12-28', schedule: { tuesday: 'a', thursday: 'a', saturday: 'a' }, routines: [{ id: 'a', name: 'Push', exercises: [] }] });
+const COOK = () => cookList({ week: WEEK(), shapes: { training: dayShape('training', ROTATION), rest: dayShape('rest', ROTATION) }, recipes: BANK, fridge: {}, today: '2026-12-24' });
+
+test('each dish is counted for the days that hold it: seven omelettes, one pot, and shakes for the training days only', () => {
+  const by = Object.fromEntries(COOK().map((c) => [c.recipeId, c]));
+  assert.deepEqual([by.omelette.short, by.kibble.batches, by.shake.short, by.yopro.short], [7, 1, 3, 7]);
+  assert.deepEqual(linesForWeek(by.omelette, BANK[0]), ['28 eggs', '350g spinach']);
+  assert.deepEqual(linesForWeek(by.kibble, BANK[1]), ['1 kg beef mince', 'Salt'], 'one pot is the recipe as written, and a heading is not an ingredient');
+  assert.deepEqual(linesForWeek(by.shake, BANK[2]), ['1½ banana']);
+  // a recipe that does not say how many it makes keeps its amounts
+  assert.deepEqual(linesForWeek({ style: 'unknown', short: 7, makes: null }, { ingredients: [{ qty: '', name: '500g beef' }] }), ['500g beef']);
+});
+
+test('the card says the week, the pot and what it covers, and points at the one change instead of ordering around it', () => {
+  const cook = COOK();
+  const plan = { fix: { changes: [{ slot: 'lunch', slotLabel: 'Meal 2', op: 'focus', name: 'Works Burger', was: 'Boy-kibble', days: 'every' }] }, targets: { kcal: 2200 }, shapes: { training: { whole: { kcal: 3055 }, verdict: { state: 'over' } }, rest: { verdict: { state: 'over' } } } };
+  const text = prepLines({ week: WEEK(), cook, plan, treatsLeftOff: 2, busy: [{ day: 'Thursday' }] }).join(' ');
+  assert.match(text, /^3 training days and 4 rest days\. Cook 1 batch of Boy-kibble \(6 meals, covering 6 of 7 days\)\./);
+  assert.match(text, /3,055 kcal with your usual dinner, against 2,200\. Before you shop, I would make Meal 2 Works Burger instead of Boy-kibble\./);
+  assert.match(text, /Thursday is busy and a training day, so take a cooked meal with you\./);
+  assert.match(text, /2 treats you log often are left off the list\./);
+  assert.doesNotMatch(text, /[—–]|undefined/);
+});
+
+test('on a cut the list holds food that serves it: fruit and protein yes, nine gingerbread Oreos no', () => {
+  assert.equal(servesThePlan({ name: 'Oreo Double Stuff Gingerbread (1 cookie)', macros: { p: 0.6, f: 3.3, kcal: 70 } }, 'cut'), false, 'ginger in the name does not make it fruit');
+  assert.equal(servesThePlan({ name: 'Mystery', macros: {} }, 'cut'), false, 'no numbers, no claim');
+  assert.equal(servesThePlan({ name: 'Banana', macros: { p: 1.3, f: 0.4, kcal: 105 } }, 'cut'), true);
+  assert.equal(servesThePlan({ name: 'High protein wrap', macros: { p: 20, kcal: 200 } }, 'cut'), true);
+  assert.equal(servesThePlan({ name: 'Oreo', macros: { p: 0.6, kcal: 70 } }, 'gain'), true, 'off a cut the list is his');
+});
+
+test('a shop sells whole bananas and no ice', () => {
+  assert.deepEqual(forTheShop([{ name: 'Banana', amount: '2½' }, { name: 'Ice cubes', amount: '20-25' }, { name: 'Spinach', amount: '350g' }, { name: 'Avocado', amount: '½' }]).map((i) => [i.name, i.amount]), [['Banana', '3'], ['Spinach', '350g'], ['Avocado', '1']]);
 });

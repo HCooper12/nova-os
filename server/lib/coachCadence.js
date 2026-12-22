@@ -111,27 +111,45 @@ export async function morningReadiness(vaultPath) {
     const inj = injuryLine(await listInjuries(vaultPath), { records: await listRecords().catch(() => []) });
     if (inj) lines.push(inj);
   } catch { /* no read, no line */ }
+  // CHEF AND COACH'S ONE CHANGE (22 Dec 2026, lib/onePlan.js), in place of a
+  // fuel finding of its own: said the morning it becomes true, then not again
+  // for a week. The same sentence every morning is how a true thing gets ignored.
   try {
-    // the cross-reference agent's sharpest finding rides the morning card —
-    // fuel advice lands best BEFORE the day's eating, not in a debrief
-    const { crossCheck } = await import('./fuelCross.js');
-    const result = await crossCheck(vaultPath);
-    const top = result.findings.find((f) => f.severity === 'high') || result.findings[0];
-    // a source that could not be read is the morning's fuel news, not a
-    // reason to go quiet — silence here used to read as "all clear"
-    if (result.couldntLook) lines.push(`Fuel: ${result.couldntLook}.`);
-    else if (top) lines.push(`Fuel: ${top.line}`);
-  } catch { /* no findings, no line */ }
+    const { loadOnePlan } = await import('./onePlan.js');
+    const line = await moveLine(await loadOnePlan(vaultPath));
+    if (line) lines.push(line);
+  } catch { /* no plan, no line */ }
   const sent = await send(lines.join(' '), 'coach-morning');
   if (sent) await markSent('morning');
   return sent ? lines.join(' ') : null;
+}
+
+// The one change, once per week it stays true. A plan with a hole in what it
+// could read says what it could not see: silence would read as "all clear".
+export const MOVE_AGAIN_DAYS = 7;
+export async function moveLine(plan, { now = Date.now() } = {}) {
+  if (plan?.failed?.length) return `Chef and Coach could not check the plan today: ${plan.failed.join(', ')} could not be read.`;
+  const m = plan?.move;
+  if (!m) return null;
+  const s = await loadState();
+  const said = s.moveSaid || {};
+  if (said.key === m.key && now - new Date(said.at).getTime() < MOVE_AGAIN_DAYS * 86_400_000) return null;
+  s.moveSaid = { key: m.key, at: new Date(now).toISOString() };
+  await mkdir(path.dirname(STATE_PATH), { recursive: true }).catch(() => {});
+  await writeFile(STATE_PATH, JSON.stringify(s, null, 2));
+  return `${m.bold} ${m.lead === 'chef' ? `Chef: ${m.chef}` : `Coach: ${m.coach}`}`;
 }
 
 // ---- structural fuel findings land in the Inbox, once a week per key -----
 // Informational records on the rails: approving files them, nothing writes.
 // A finding that persists is a pattern; a pattern deserves a receipt he can
 // act on, not just a line that scrolls past in a chat.
-export async function raiseFuelFindings(vaultPath) {
+//
+// `kept` (22 Dec 2026, and how the running server calls it): the record is
+// filed as noted, never waiting. He turned most of these down, because a
+// yes changed nothing, and his rule since is that a thing with no decision in
+// it does not wait for review. What to DO about it is the one plan's to say.
+export async function raiseFuelFindings(vaultPath, { kept = false } = {}) {
   const { crossCheck } = await import('./fuelCross.js');
   const { createRecord, listRecords } = await import('./inboxStore.js');
   const result = await crossCheck(vaultPath);
@@ -183,8 +201,9 @@ export async function raiseFuelFindings(vaultPath) {
       finding: f.data ? { kind: `fuel:${f.data.kind}`, ...f.data, metric: f.metric ?? null } : { metric: f.metric ?? null },
       text: `Fuel × training: ${line}`,
       source: 'coach',
-      mode: 'draft',
-      status: 'pending',
+      mode: kept ? 'auto' : 'draft',
+      status: kept ? 'filed' : 'pending',
+      ...(kept ? { auto: true, notice: true, destination: null, filedAt: nowIso, autoReason: 'Noted for Chef and Coach. Nothing to decide.' } : {}),
       createdAt: nowIso,
     }));
     raised[f.key] = nowIso;
@@ -344,6 +363,18 @@ export async function debriefFacts(vaultPath, session, deps = {}) {
     const latest = [...days].reverse().find((d) => d.hrv != null || d.sleepAsleepMinutes != null);
     if (latest) facts.push(`Recovery today: HRV ${latest.hrv != null ? Math.round(latest.hrv) : '—'} (${latest.date}), sleep ${latest.sleepAsleepMinutes ? (latest.sleepAsleepMinutes / 60).toFixed(1) + 'h' : latest.sleepSuspect ? 'unconfirmed (the recording was far shorter than his usual and he has not said whether it was real; do not cite a sleep figure)' : '—'}.`);
   } catch { /* no recovery line */ }
+  // CHEF'S HALF (22 Dec 2026): what is left of the day and the dish in his own
+  // plan that closes most of it, so the word at the rack is about both
+  try {
+    const { loadOnePlan, eatNext } = await import('./onePlan.js');
+    const plan = deps.plan !== undefined ? deps.plan : await loadOnePlan(vaultPath);
+    if (plan && plan.date === full.date) {
+      const { getToday } = await import('./foodLog.js');
+      const eatenIds = deps.eatenIds || ((await getToday()).entries || []).map((e) => e.recipeId).filter(Boolean);
+      const next = eatNext(plan, { eatenIds, fridge: plan.fridge || {} });
+      if (next?.line) facts.push(`From Chef, for the rest of today (say it in one short sentence; it is food, not a deadline): ${next.line}`);
+    }
+  } catch { /* no food line */ }
   // CARRY-FORWARD MEMORY: what you said after his last session of this routine
   try {
     const { lastDebriefFor, lastDebriefLine } = await import('./debriefMemory.js');
@@ -421,7 +452,13 @@ export function startCoachCadenceScheduler(vaultPath) {
           .catch((e) => console.log('coach checks failed:', e.message));
       }
       if (h >= 7 && h < 12) await morningReadiness(vaultPath);
-      if (h >= 7 && h < 12) await raiseFuelFindings(vaultPath); // weekly-cooldown inside
+      if (h >= 7 && h < 12) await raiseFuelFindings(vaultPath, { kept: true }); // weekly-cooldown inside
+      // CHEF AND COACH CHECK IN on every tick too: he edits the vault by hand,
+      // and midnight changes what kind of day it is, with no write to hear
+      try {
+        const { checkIn } = await import('./chefCoach.js');
+        for (const r of await checkIn(vaultPath)) console.log(`chef and coach: ${r.from} (${r.kind}) "${r.said}" -> ${r.by}: "${r.answer}"`);
+      } catch (e) { console.log('chef and coach failed:', e.message); }
       // the program review: catch a mis-filed lift, a muscle short for weeks,
       // a lift that has stopped paying — and nudge whatever he left unanswered
       if (h >= 7 && h < 12) {

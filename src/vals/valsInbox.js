@@ -119,6 +119,7 @@ export const ROUTE_META = {
   // which day a training day falls on; unnamed here it wore a NOTE badge
   // (cupertino) and "A route Nova does not name" (summary) — 1 Nov 2026
   'schedule-edit': { label: 'TRAIN WEEK', hue: '89,230,255' },
+  'meal-plan': { label: 'MEALS', hue: '95,232,168' },
   'progression-tune': { label: 'COACH TUNE', hue: '224,178,106' },
   'train-today': { label: 'TODAY ONLY', hue: '224,178,106' },
   'exercise-remap': { label: 'RE-FILED', hue: '89,230,255' },

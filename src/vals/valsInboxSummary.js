@@ -28,7 +28,7 @@ import { briefingGrowKey } from '../motion/growKeys.js';
 // reloads, and a seen card is never marked again.
 const autoSeenOnce = new Set();
 
-const TRAIN_ROUTES = new Set(['routine-edit', 'schedule-edit', 'progression-tune', 'exercise-remap', 'exercise-rename', 'injury-log', 'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'train-today', 'exercise-audit']);
+const TRAIN_ROUTES = new Set(['routine-edit', 'schedule-edit', 'progression-tune', 'exercise-remap', 'exercise-rename', 'injury-log', 'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'train-today', 'exercise-audit', 'meal-plan']);
 const TRAIN_KINDS = new Set(['coach', 'coach-program', 'coach-audit', 'training-check', 'weekly-debrief', 'coach-review', 'exercise-research', 'paper', 'pain-check']);
 const PRACTICE_KINDS = new Set(['practice-skill', 'practice-session', 'practice-status']);
 const REPORT_KINDS = new Set(['research', 'coach-review', 'plan', 'program', 'briefing']);
@@ -88,6 +88,7 @@ function destinationOf(r) {
   switch (route) {
     case 'routine-edit': return p.routineName ? `${p.routineName}, your program` : 'Your program';
     case 'schedule-edit': return 'Your training week';
+    case 'meal-plan': return 'Your meal plan';
     case 'alert-tier': return 'How your alerts reach you';
     case 'train-today': return p.routineName ? `Today's ${p.routineName}` : "Today's session";
     case 'progression-tune': return p.exerciseName ? `${p.exerciseName}'s progression` : 'Your progression';

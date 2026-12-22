@@ -910,6 +910,7 @@ export async function countLines(vaultPath, { recipeId, ingredients, servings = 
       // what the estimate is of: the database food, or Nova's own guess
       source: r.from !== 'estimate' ? null : /^USDA:/.test(r.estimate || '') ? String(r.estimate).replace(/^USDA:\s*/, '') : 'no database match',
       seasoning: !!whole && r.from === 'estimate' && isSeasoning(r.text, r.grams),
+      per100: whole ? { p: round1(r.per100.p), c: round1(r.per100.c), f: round1(r.per100.f), kcal: Math.round(r.per100.kcal) } : null, // for the batch calculator (batchCook.js)
       whole: whole ? { p: round1(whole.p), c: round1(whole.c), f: round1(whole.f), kcal: Math.round(whole.kcal) } : null,
     };
   });

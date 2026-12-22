@@ -1,3 +1,4 @@
+import { fullyLogged } from './foodRead.js';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -153,7 +154,8 @@ export async function buildContexts(vaultPath, slot) {
     lines.push('\n## Actual protein intake, recent days (oldest first — real consumption, not the plan)');
     if (nutritionDays.length) {
       for (const d of nutritionDays) {
-        lines.push(`- ${d.date} — ${d.p}g protein${d.floorG ? ` vs ${d.floorG}g floor (${d.floorMet ? 'met' : 'short'})` : ''}`);
+        // a half-logged day is not a short one (lib/foodRead.js)
+        lines.push(fullyLogged(d) ? `- ${d.date} — ${d.p}g protein${d.floorG ? ` vs ${d.floorG}g floor (${d.floorMet ? 'met' : 'short'})` : ''}` : `- ${d.date} — only partly logged, so it says nothing about what he ate`);
       }
     } else {
       lines.push('- No history yet — this builds up as meals get marked eaten or logged.');

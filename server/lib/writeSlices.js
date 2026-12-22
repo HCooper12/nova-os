@@ -33,6 +33,9 @@ export const WRITE_SLICE_MAP = [
   { test: /^\/food-log(\/|$)/, slices: ['foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays'] },
   // marking a rotation slot eaten (or overriding a variant) feeds fuelCross
   { test: /^\/rotation(\/|$)/, slices: ['rotation', 'fuelCross', 'nutritionWeek', 'foodDays'] },
+  // a pot cooked, corrected or eaten from moves the fridge counts and the
+  // macros his plan shows (lib/batchCook.js), the log, and files a receipt
+  { test: /^\/batches(\/|$)/, slices: ['rotation', 'foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'inbox'] },
   // a declared break from logging (mockup 143) is its own slice
   { test: /^\/fuel\/break$/, slices: ['fuelBreak'] },
   // recipes reach further than they look: rotation renders them, fuelCross

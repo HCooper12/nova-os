@@ -20,7 +20,6 @@ import { sessionOwnerGuard } from './askSession.js';
 import { isDeepAsk, coachDepth } from './intentRouter.js';
 import { loadRecentDays, weightTrendLine, sleepEfficiencyLine, vo2MaxLine } from './healthData.js';
 import { carryoverContext } from './workoutCarryover.js';
-import { loadRecentDays as loadRecentNutritionDays } from './nutritionLog.js';
 import { computeStreaks } from './streaks.js';
 import { preferencesContext } from './learning.js';
 import { localDateISO } from './localDate.js';
@@ -325,6 +324,15 @@ async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liv
         if (pc) parts.push(pc); else failures.push('your program');
       } catch { failures.push('your program'); }
       try {
+        // THE ONE PLAN he shares with Chef (lib/onePlan.js), and what the two
+        // have told each other lately (lib/chefCoach.js): training and food
+        // read off one table, so an answer about either carries both
+        const { onePlanContext } = await import('./onePlan.js');
+        parts.push(await onePlanContext(vaultPath, { who: 'coach' }));
+        const talk = await (await import('./chefCoach.js')).talkContext();
+        if (talk) parts.push(talk);
+      } catch { failures.push('the plan you share with Chef'); }
+      try {
         const { adviceContext } = await import('./coach.js');
         const adv = await adviceContext();
         if (adv) parts.push(adv);
@@ -430,16 +438,10 @@ async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liv
         if (co) parts.push(co);
       } catch { failures.push('carryovers'); }
       try {
-        const nutrition = await loadRecentNutritionDays(7);
-        if (nutrition.length) {
-          const met = nutrition.filter((d) => d.floorMet === true).length;
-          const tracked = nutrition.filter((d) => d.floorMet != null).length;
-          const avgP = Math.round(nutrition.reduce((s, d) => s + (d.p || 0), 0) / nutrition.length);
-          const last = nutrition[nutrition.length - 1];
-          parts.push(`Nutrition (last ${nutrition.length} tracked days): protein floor met ${met}/${tracked}; avg ${avgP}g protein/day; latest ${last.date}: ${Math.round(last.p)}g P, ${Math.round(last.kcal)} kcal.`);
-        } else {
-          parts.push('Nutrition: no tracked days yet.');
-        }
+        // full days only, a half-logged day named as one (lib/foodRead.js):
+        // averaged in, they told him he was eating half his protein
+        const { foodReadLine } = await import('./foodRead.js');
+        parts.push(await foodReadLine({ window: 28 }));
       } catch { failures.push('nutrition'); }
       try {
         // HIS FUEL SYSTEM, not just its aggregates (7 Sep 2026, his ask that

@@ -23,6 +23,7 @@ import { loadRecipeData } from './recipes.js';
 import { getFitnessGoals } from './fitnessGoals.js';
 import { loadSources, unreadable } from './sources.js';
 import { localDateISO } from './localDate.js';
+import { timesAreMeals } from './mealTimes.js';
 
 export const SOURCE_LABEL = { sessions: 'session history', foodLog: 'food log', recipes: 'recipe bank', goals: 'fitness goals', rotation: 'rotation' };
 
@@ -41,7 +42,7 @@ function goalWantsGain(goal) {
 export function goalWantsCut(goal) {
   return /\b(cut|cutting|diet|lean(er)?|lose|losing|loss|deficit|shred|drop)\b/i.test(goal || '');
 }
-// Protein after the session — the window that pays for the work.
+// Protein after the session. A small effect once the day's total is met.
 export const POST_WINDOW_MIN = 180;
 export const POST_PROTEIN_G = 25;
 const MIN_TIMED_TRAINING_DAYS = 5;
@@ -180,10 +181,12 @@ export function analyze({ sessions = [], days = [], profile = null, rotationTota
     }
   }
 
-  // 4 — timing: does protein land after the session? Timed entries only —
-  // a retro log has no clock time and cannot be placed, so it is not
-  // evidence either way (the line says so). One session per day counts.
-  const timedDays = new Map(days.filter((d) => (d.entries || []).some((e) => e.time)).map((d) => [d.date, d]));
+  // 4 — timing: does protein land after the session? Only on days whose times
+  // can be meal times (lib/mealTimes.js): an entry is stamped when it is TYPED,
+  // and a day typed in at 11 pm says nothing about 2 pm. One session a day.
+  // It is a LOW finding on purpose (22 Dec 2026): once the day's total protein
+  // is counted, timing has little or no effect left (Schoenfeld 2013).
+  const timedDays = new Map(days.filter((d) => timesAreMeals(d.entries)).map((d) => [d.date, d]));
   const post = [];
   for (const s of sessions) {
     if (!s.finishedAt || !s.date || s.date < cutoff || post.some((x) => x.date === s.date)) continue;
@@ -205,10 +208,10 @@ export function analyze({ sessions = [], days = [], profile = null, rotationTota
     if (low.length / post.length >= 0.5) {
       findings.push({
         key: 'post-training-protein',
-        severity: 'medium',
+        severity: 'low',
         metric: Math.round((low.length / post.length) * 100),
         data: { kind: 'post-training', low: low.length, of: post.length, grams: POST_PROTEIN_G },
-        line: `On ${low.length} of ${post.length} timed training days, under ${POST_PROTEIN_G}g protein landed within 3h of finishing the session — the window that pays for the work is going empty (timed food entries only; retro logs can't be placed).`,
+        line: `On ${low.length} of ${post.length} training days logged as he ate, under ${POST_PROTEIN_G}g protein landed within 3h of finishing. A small thing next to the day's total, which comes first.`,
       });
     }
   }

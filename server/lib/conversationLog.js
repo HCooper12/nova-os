@@ -182,7 +182,7 @@ const VIA_LABEL = {
   app: 'the app',
 };
 
-const BY_LABEL = { nova: 'You', coach: 'the Coach', leader: 'the Leader', researcher: 'the Researcher', librarian: 'the Librarian', calendar: 'his calendar' };
+const BY_LABEL = { nova: 'You', coach: 'the Coach', chef: 'Chef', leader: 'the Leader', researcher: 'the Researcher', librarian: 'the Librarian', calendar: 'his calendar' };
 
 // For Nova's own context: what he and Nova actually said, across every door
 // and device, so "what did I ask you yesterday" and "like we discussed" are

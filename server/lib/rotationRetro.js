@@ -29,14 +29,19 @@ export async function setRotationEatenOn({ vaultPath, recipes, slot, recipeId, e
   // the slot's own view of the dish first (it carries today's variant
   // macros); the recipe bank when the dish has since left the slot
   const name = inSlot?.name || recipe?.name || null;
-  const macros = inSlot?.macros || recipe?.macros || null;
+  // a meal eaten before the pot was cooked did not come out of it: that day
+  // keeps the recipe's own numbers and the hand count (lib/batchCook.js)
+  const pot = inSlot?.batch && target >= inSlot.batch.cookedOn ? inSlot.batch : null;
+  const written = inSlot?.batch && !pot ? recipe?.alternates?.find((a) => a.id === inSlot.variantId)?.macros || recipe?.macros : inSlot?.macros;
+  const macros = written || recipe?.macros || null;
   if (eaten && !name) throw new Error('that recipe is not in your bank');
   if (eaten && !macros) throw new Error(PENDING_REFUSAL);
 
   const before = await getDay(target);
-  const was = before.entries.some((e) => e.source === 'rotation' && e.slot === slot && e.recipeId === recipeId);
-  const day = await setRotationEntry({ date: target, slot, name, macros, recipeId, consumed: !!eaten });
-  if (was !== !!eaten) {
+  const prior = before.entries.find((e) => e.source === 'rotation' && e.slot === slot && e.recipeId === recipeId) || null;
+  const was = !!prior;
+  const day = await setRotationEntry({ date: target, slot, name, macros, recipeId, consumed: !!eaten, batch: pot });
+  if (was !== !!eaten && !(eaten ? pot : prior?.batchId)) {
     const portions = await getPortions(vaultPath).catch(() => ({}));
     if (Object.prototype.hasOwnProperty.call(portions, recipeId)) {
       await adjustPortions(vaultPath, recipeId, eaten ? -1 : 1, { why: eaten ? `ate (${target})` : `un-ate (${target})` }).catch(() => {});

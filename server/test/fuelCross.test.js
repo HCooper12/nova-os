@@ -174,16 +174,21 @@ test('post-training protein: half or more of timed training days under 25g withi
   const entry = (time, p) => ({ name: 'x', time, macros: { kcal: 400, p, c: 0, f: 0 } });
   // 6 training days, finish 14:00; protein lands at 19:00 on five of them, at 15:00 on one
   const sessions = [1, 2, 3, 4, 5, 6].map((n) => ({ date: iso(n), finishedAt: finishedAt(n, 14) }));
-  const days = [1, 2, 3, 4, 5].map((n) => ({ date: iso(n), entries: [entry('09:00', 30), entry('19:00', 60)] }));
-  days.push({ date: iso(6), entries: [entry('15:00', 40)] });
+  const days = [1, 2, 3, 4, 5].map((n) => ({ date: iso(n), entries: [entry('09:00', 30), entry('12:00', 10), entry('19:00', 60)] }));
+  days.push({ date: iso(6), entries: [entry('09:00', 10), entry('12:00', 10), entry('15:00', 40)] });
   const out = analyze({ sessions, days, profile: null, goal: '' });
   const f = out.find((x) => x.key === 'post-training-protein');
   assert.ok(f, 'five of six timed training days missed the window');
   assert.deepEqual(f.data, { kind: 'post-training', low: 5, of: 6, grams: 25 });
-  assert.match(f.line, /timed food entries only/);
+  assert.equal(f.severity, 'low', 'timing is small next to the day’s total: it never leads');
+  assert.match(f.line, /logged as he ate/);
   // retro logs (no time) are not evidence: with only 3 timed days the join stays silent
   const untimed = days.map((d, i) => (i < 3 ? d : { date: d.date, entries: [{ name: 'x', macros: { kcal: 400, p: 10, c: 0, f: 0 } }] }));
   assert.ok(!analyze({ sessions, days: untimed, profile: null, goal: '' }).find((x) => x.key === 'post-training-protein'));
+  // 22 Dec 2026: he types most days in together at night. Those times are the
+  // typing, and they used to read as "nothing within three hours of training"
+  const typed = days.map((d) => ({ date: d.date, entries: [entry('22:51', 30), entry('22:52', 20), entry('22:54', 60), entry('22:58', 40)] }));
+  assert.ok(!analyze({ sessions, days: typed, profile: null, goal: '' }).find((x) => x.key === 'post-training-protein'), 'a day typed at 11 pm says nothing about 2 pm');
 });
 
 // ---- 7 Oct 2026: the morning after daylight saving began ----

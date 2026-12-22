@@ -35,7 +35,7 @@ import { registerAskJob, settleAskReply } from './claudeCode.js';
 import { whereLine, suppressGlass } from './register.js';
 import { describeForModel } from './verbs.js';
 import { parseVisualStream } from '../../src/visualBeats.js';
-import { gaveUp, agentsFor, webLookup } from './askRoute.js';
+import { gaveUp, agentsFor, webLookup, madeUpSource } from './askRoute.js';
 import { gatherWeb, webCanRun, searchResting, searchQuery, sourcesBlock, withSources } from './localResearch.js';
 import { readSources } from './lookupSprint.js';
 
@@ -81,14 +81,14 @@ function verbLines() {
 
 const TOOL_TEXT_FORM = `To use a tool, reply with ONLY this, then wait for the result:
 <tool_call>{"name":"vault_search","arguments":{"query":"bench press"}}</tool_call>
-Tools: vault_search {"query"} finds matching lines in his notes; vault_read {"path","from","lines"} reads one page (path as search showed it); vault_list {"folder"} lists a folder; ask_agent {"agent","question"} asks one of his agents (coach, researcher, leader, librarian, cfo, stash, calendar).`;
+Tools: vault_search {"query"} finds matching lines in his notes; vault_read {"path","from","lines"} reads one page (path as search showed it); vault_list {"folder"} lists a folder; ask_agent {"agent","question"} asks one of his agents (coach, chef, researcher, leader, librarian, cfo, stash, calendar).`;
 const TOOL_TEXT_WEB = '\nweb_research {"query"} searches the web in Nova\'s browser and reads the top pages.';
 
 // THE AGENTS NOVA ON THIS MAC MAY ASK (29 Oct 2026, his rule: Nova talks with
 // every agent and uses his whole vault without needing Claude to help it, no
 // exceptions). Each runs through its own lane on the shared consult rail
 // (lib/consult.js), exactly as when Claude's Nova asks it.
-export const LOCAL_AGENTS = ['coach', 'researcher', 'leader', 'librarian', 'cfo', 'stash', 'calendar'];
+export const LOCAL_AGENTS = ['coach', 'chef', 'researcher', 'leader', 'librarian', 'cfo', 'stash', 'calendar'];
 
 const clip = (s, n) => {
   const t = String(s || '').replace(/\s+\n/g, '\n').trim();
@@ -206,7 +206,7 @@ export const TOOLS = [
     type: 'function',
     function: {
       name: 'ask_agent',
-      description: 'Ask one of his agents and wait for its answer: coach (training, recovery, food, his program and log), researcher (the published evidence; takes a few minutes, its cited brief lands in his Inbox), leader (work and leading people), librarian (his books, podcasts and articles), cfo (his money), stash (what he owns and restocks), calendar (his next 14 days).',
+      description: 'Ask one of his agents and wait for its answer: coach (training, recovery, his program and log), chef (food: what to cook, eat, swap and buy, on the same plan as the coach), researcher (the published evidence; takes a few minutes, its cited brief lands in his Inbox), leader (work and leading people), librarian (his books, podcasts and articles), cfo (his money), stash (what he owns and restocks), calendar (his next 14 days).',
       parameters: {
         type: 'object',
         properties: {
@@ -577,7 +577,10 @@ export function agentAnswersBlock(results, { sourceTitlesLine = () => '' } = {})
   });
   if (!blocks.length) return '';
   const researched = (results || []).some((r) => r.ok && r.agent === 'researcher');
-  return `[Your agents have answered. Give him your answer built on what they said, in your own voice, not a relay of each. Name whose view shaped it ("the Coach's view is…", "the Researcher found…") and name sources by their titles. Where they disagree, say which you would act on.${researched ? ' Tell him the Researcher\'s cited brief is in his Inbox.' : ''} Never say you cannot answer: they have given you what you need.]\n\n${blocks.join('\n\n')}`;
+  // only the ones who answered are named here: an example that named the
+  // Researcher was copied into an answer nobody had asked him about (22 Dec 2026)
+  const views = (results || []).filter((r) => r.ok).map((r) => `"${r.label}'s view is…"`);
+  return `[Your agents have answered. Give him your answer built on what they said, in your own voice, not a relay of each. Name whose view shaped it${views.length ? ` (${[...new Set(views)].join(', ')})` : ''}, and no one else's. Keep every figure and which way it points: over stays over, short stays short. Name sources by their titles. Where they disagree, say which you would act on.${researched ? ' Tell him the Researcher\'s cited brief is in his Inbox.' : ''} Never say you cannot answer: they have given you what you need.]\n\n${blocks.join('\n\n')}`;
 }
 
 // did he ask Nova to DO something, or only to answer? The words that open
@@ -818,12 +821,16 @@ export function startAskLocal(cwd, { question, sessionId = null, liveLine = '', 
     // job to Claude (lib/askDispatch.js holdForEscalation), whose Nova can ask
     // Coach and the Researcher. A stand-in has no one to hand up to (Claude
     // already failed), and the bench reads the words as written.
-    if (!fallback && !dryRun && gaveUp(reply)) {
+    // so is one that quotes an agent who was never asked: whatever it says next
+    // rests on nothing
+    const invented = !fallback && !dryRun ? madeUpSource(reply, (ctl?.roster || []).filter((a) => a.ok).map((a) => a.agent)) : null;
+    if (invented) console.log(`local ask: it quoted the ${invented}, who was not asked; handed to Claude`);
+    if (!fallback && !dryRun && (invented || gaveUp(reply))) {
       recordRun('ask-nova', { provider: 'local', usd: 0, ms, model: `local:${turn.model}`, inputTokens: turn.inputTokens, outputTokens: turn.outputTokens, error: 'gave up: handed to Claude' });
       console.log(`local ask: gave up after ${turn.used.length} lookup(s) ("${reply.slice(0, 80)}"); handed to Claude`);
-      job.escalateReason = ctl?.roster.length ? 'the model on this Mac could not answer it from what the agents said' : 'the model on this Mac could not answer it';
+      job.escalateReason = invented ? `the model on this Mac quoted the ${invented === 'cfo' ? 'CFO' : invented}, who was not asked` : ctl?.roster.length ? 'the model on this Mac could not answer it from what the agents said' : 'the model on this Mac could not answer it';
       if (ctl?.roster.length && !job.agentAnswers) job.agentAnswers = agentAnswersBlock(ctl.roster.map((a) => ({ ...a, error: a.error || 'no answer' })), { sourceTitlesLine });
-      job.error = failure('it said it could not answer');
+      job.error = failure(invented ? 'it quoted an agent who was not asked' : 'it said it could not answer');
       job.status = 'error';
       return;
     }

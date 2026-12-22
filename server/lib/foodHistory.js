@@ -38,6 +38,9 @@ export async function computeFoodHistory({ days = 45 } = {}) {
     const entries = day.entries || [];
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
+      // a portion of a pot he weighed belongs to that pot (lib/batchCook.js):
+      // logged again from here it would come out of nothing
+      if (e.batchId) continue;
       const key = normalizeName(e.name);
       if (!key) continue;
       // One comparable string, three parts, every part fixed-width so it

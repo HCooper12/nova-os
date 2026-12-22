@@ -18,7 +18,8 @@
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACTIVITY, PACE, compute, mergeFacts, bodyFat } from './intake.js';
+import { ACTIVITY, PACE, compute, mergeFacts, bodyFat, bodyFatNow } from './intake.js';
+import { nearestWeighIn } from './healthData.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATE = () => path.join(process.env.NOVA_DATA_DIR || path.join(__dirname, '..', 'data'), 'fuel-review.json');
@@ -85,16 +86,25 @@ export function reviewNumbers({ intake, weighIns = [], logs = [], health = [], s
   if (bfDay && (bodyFat(facts.bodyFatPct) == null || Math.abs(bodyFat(bfDay.bodyFatPct) - bodyFat(facts.bodyFatPct)) >= 1)) {
     change.bodyFatPct = bodyFat(bfDay.bodyFatPct);
     change.bodyFatMethod = 'health'; // a measured reading replaces an estimated range
+    change.bodyFatOn = bfDay.date;
+    const w = nearestWeighIn(weighIns, bfDay.date);
+    if (w) change.bodyFatKg = w.kg;
     lines.push(`Body fat: ${change.bodyFatPct}% in Apple Health on ${bfDay.date}${bodyFat(facts.bodyFatPct) == null ? ', so the resting burn can use Katch-McArdle' : `, against the ${facts.bodyFatPct}% your numbers use`}.`);
   } else if (bodyFat(facts.bodyFatPct) != null && Array.isArray(facts.bodyFatRange)) {
-    lines.push(`Body fat: your estimate of ${facts.bodyFatRange[0]}–${facts.bodyFatRange[1]}% stands; no measured reading in Apple Health to replace it.`);
+    // the estimate belongs to the weight it was made at (lib/intake.js)
+    const atKg = Number(facts.bodyFatKg) || Number(facts.weightKg);
+    const now = latest ? bodyFatNow({ ...facts, weightKg: latest.kg, bodyFatKg: atKg }) : null;
+    if (now?.lostKg >= 0.5 && now.range) {
+      fig.bodyFat.now = { pct: now.pct, range: now.range, lostKg: now.lostKg, atKg };
+      lines.push(`Body fat: your estimate of ${facts.bodyFatRange[0]}–${facts.bodyFatRange[1]}% was at ${atKg} kg. You are ${now.lostKg} kg lighter, so it is about ${now.range[0]}–${now.range[1]}% now if that was fat. No measured reading in Apple Health.`);
+    } else lines.push(`Body fat: your estimate of ${facts.bodyFatRange[0]}–${facts.bodyFatRange[1]}% stands; no measured reading in Apple Health to replace it.`);
   } else if (bodyFat(facts.bodyFatPct) == null) {
     lines.push('Body fat: none in Apple Health, so the resting burn stays on Mifflin-St Jeor. Katch-McArdle starts the week a reading arrives.');
   }
 
   // 3. activity: Apple Health's active energy and his training, side by side.
   // The level only changes when BOTH say so; one disagreeing is a line, not a card.
-  const base = compute(mergeFacts(facts, { ...change, tdeeAdjust: null }));
+  const base = compute(mergeFacts(facts, { ...change, tdeeAdjust: null }, { on: intake.on || null }));
   const active = health.map((d) => Number(d.activeEnergyKcal)).filter((n) => Number.isFinite(n) && n > 50);
   const perWeek = sessions == null ? null : Math.round((sessions / weeks) * 10) / 10;
   fig.activity = { level: facts.activity, activeDays: active.length, avgActive: null, implied: null, byEnergy: null, perWeek, bySessions: null, changed: null };
@@ -184,7 +194,7 @@ export function reviewNumbers({ intake, weighIns = [], logs = [], health = [], s
   fig.water = waterNote({ weighIns, food: fig.food.days, burn: fig.burn.plausible ? fig.burn.observed : fig.burn.assumed });
   fig.weightChange = 'weightKg' in change ? { from: Number(facts.weightKg), to: change.weightKg } : null;
   if (!Object.keys(change).length) return { verdict, lines, proposal: null, figures: { ...fig, verdict } };
-  const facts2 = mergeFacts(facts, change);
+  const facts2 = mergeFacts(facts, change, { on: intake.on || null });
   const plan2 = compute(facts2);
   const dK = plan2.targetKcal - goalKcal, dP = plan2.proteinG - Number(intake.plan.proteinG);
   fig.next = { kcal: plan2.targetKcal, protein: plan2.proteinG, carbs: plan2.carbsG, fat: plan2.fatG, dKcal: dK, dProtein: dP };

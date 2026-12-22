@@ -157,6 +157,7 @@ function doneSentence(f) {
     if (p.action === 'reorder') return `${p.removeName} is number ${p.position} on ${p.routineName} now`;
     if (p.action === 'targets') return `${p.removeName} on ${p.routineName} is now${sets.replace(/^,/, '')}`;
   }
+  if (f.route === 'meal-plan') return (p.changes || []).map((c) => (c.op === 'skip' ? `${c.slotLabel} is left out on ${c.days} days` : `${c.slotLabel} is ${c.name} now${c.days && c.days !== 'every' ? ` on ${c.days} days` : ''}`)).join(', and ');
   if (f.route === 'schedule-edit') return `${String(p.day || '').replace(/^./, (c) => c.toUpperCase())} is ${p.routineName} now`;
   return plain(f.title);
 }
@@ -230,6 +231,7 @@ function describe(p) {
   if (a === 'remove') return `remove ${name}${p.routine ? ` from ${p.routine}` : ''}`;
   if (a === 'swap') return `swap ${p.remove || p.exercise} for ${p.add}${p.routine ? ` in ${p.routine}` : ''}`;
   if (a === 'schedule') return `${p.day} → ${p.routine}`;
+  if (a === 'meal') return p.skip ? `leave out ${p.slot}` : `make ${p.slot || 'a meal'} ${p.to || '?'}`;
   return `${a || 'a change'}${name ? ` for ${name}` : ''}`;
 }
 
@@ -284,6 +286,8 @@ export function changeSignatures(route, p = {}) {
     if (arriving) sigs.push(`lands|${p.routineId || ''}|${arriving}`);
   } else if (route === 'schedule-edit') {
     if (p.day) sigs.push(`schedule|${p.day}`);
+  } else if (route === 'meal-plan') {
+    for (const c of p.changes || []) sigs.push(`meal|${c.slot}|${c.days || 'every'}`);
   } else if (p.exerciseId) {
     sigs.push(`${route}|${p.exerciseId}`); // tune, remap, resource
   } else if (route === 'injury-log' && nameKey(p.area)) {
@@ -322,7 +326,7 @@ const isWaitingCoachCard = (r) => r?.status === 'pending' && !!r.decision?.route
 // landing on the same routine by another verb, one card per weekday) is
 // still reported as waiting, as before: those are different changes, and
 // which one he wants is his call on the cards.
-const REPLACEABLE = (sig) => sig.startsWith('lift|') || sig.startsWith('progression-tune|');
+const REPLACEABLE = (sig) => sig.startsWith('lift|') || sig.startsWith('progression-tune|') || sig.startsWith('meal|');
 export function waitingConflict(route, payload, records = []) {
   const mine = changeSignatures(route, payload);
   const exact = mine[0];

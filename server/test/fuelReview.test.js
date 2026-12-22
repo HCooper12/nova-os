@@ -299,3 +299,14 @@ test('a kept week with lines and no figures is replayed on the page, like the la
     assert.equal(e.figures?.verified, 'replay', 'replayed from the same records, and it matched its lines');
   } finally { process.env.NOVA_DATA_DIR = saved; }
 });
+
+test('lighter since the estimate: the lean mass holds, so the review does not trim his food for it (22 Dec 2026)', () => {
+  const f = { ...FACTS, weightKg: 90, heightCm: 180, age: 35, pace: 'steady', bodyFatPct: 20, bodyFatRange: [18, 22], bodyFatMethod: 'visual' };
+  const it = intake(f);
+  const weighIns = [{ on: '2026-09-29', kg: 90 }, { on: '2026-10-08', kg: 89.2 }, { on: '2026-10-16', kg: 88.6 }, { on: '2026-10-24', kg: 88 }];
+  const logs = days((date) => ({ date, kcal: 2380, targetKcal: 2480 })); // what he burns, less what the scale says he lost
+  const r = reviewNumbers({ intake: it, weighIns, logs, health: [], sessions: null, today: '2026-10-26' });
+  assert.equal(r.figures.next.kcal, it.plan.targetKcal);
+  assert.deepEqual(r.figures.bodyFat.now, { pct: 18.2, range: [16.1, 20.2], lostKg: 2, atKg: 90 });
+  assert.ok(r.lines.some((l) => /your estimate of 18–22% was at 90 kg\. You are 2 kg lighter, so it is about 16\.1–20\.2% now if that was fat/.test(l)), r.lines.join('\n'));
+});

@@ -211,6 +211,9 @@ async function buildBaseAskContext(vaultPath, { fast = false } = {}) {
     // WHERE HE STANDS (bodyComp.js): the code-computed body, activity and
     // recovery picture, and the phase verdict; then his Protocols page
     { label: 'where he stands', load: async () => (await import('./bodyComp.js')).standingContext(vaultPath) },
+    // the plan Chef and Coach share, short: the figures for a quick question,
+    // and who to consult for more (lib/onePlan.js)
+    { label: "Chef and Coach's plan", load: async () => (await import('./onePlan.js')).onePlanContext(vaultPath, { short: true }) },
     { label: 'protocols', load: async () => (await import('./protocols.js')).protocolsContext(vaultPath, { budget: 1800 }) },
     { label: 'learned preferences', load: () => preferencesContext(vaultPath) },
     { label: 'standing rules', load: () => standingContext(vaultPath) },

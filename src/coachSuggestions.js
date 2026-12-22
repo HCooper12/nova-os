@@ -20,7 +20,7 @@
 // Must match COACH_ROUTES in server/lib/coach.js — a shared contract.
 export const COACH_ROUTES = [
   'routine-edit', 'schedule-edit', 'progression-tune', 'exercise-remap', 'exercise-rename', 'injury-log',
-  'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'train-today', 'exercise-audit',
+  'goal-target', 'training-block', 'exercise-resource', 'coach-learning', 'train-today', 'exercise-audit', 'meal-plan',
 ];
 
 const ONE_TAP_FIX = new Set(['ops', 'remap', 'swap', 'weighted-variant', 'drop', 'tune']);
@@ -193,6 +193,12 @@ function otherChange(route, p) {
     return { headline: `Set your ${bits.join('; ')}`, diff: { type: 'note', glyph: '◎' } };
   }
   if (route === 'goal-target') return { headline: `Target: ${p.metric} ${p.value}${p.unit || ''}${p.by ? ` by ${p.by}` : ''}`, diff: { type: 'note', glyph: '◎' } };
+  // food is part of the program (22 Dec 2026): what the slot becomes, and what
+  // that does to a day, both worked out by code when the card was made
+  if (route === 'meal-plan') {
+    const said = (p.changes || []).map((c) => { const when = c.days && c.days !== 'every' ? ` on ${c.days} days` : ''; return c.op === 'skip' ? `Leave out ${c.slotLabel}${when}` : `${c.slotLabel}: ${c.name}${when}`; });
+    return { headline: said.join('; ') || 'A change to your meals', diff: { type: 'note', glyph: '◐' }, after: p.effectLine || null };
+  }
   if (route === 'training-block') return { headline: `Start a ${p.lengthWeeks}-week ${p.phase} block`, diff: { type: 'note', glyph: '▤' } };
   if (route === 'exercise-resource') return { headline: `Add a form guide for ${p.exerciseName}`, diff: { type: 'note', glyph: '▶' } };
   if (route === 'coach-learning') return { headline: `Remember: ${p.insight}`, diff: { type: 'note', glyph: '✎' } };
@@ -312,7 +318,7 @@ export function buildSuggestion(r, { routines = [], schedule = {}, now = Date.no
     c = route === 'routine-edit' ? routineChange(p, routines)
       : route === 'schedule-edit' ? scheduleChange(p, routines, schedule)
         : otherChange(route, p);
-    c.why = p.reason || r.decision?.reason || '';
+    c.why = [String(p.reason || r.decision?.reason || '').trim().replace(/([^.!?…])$/, c.after ? '$1.' : '$1'), c.after || ''].filter(Boolean).join(' ');
     // HIS WEEKLY RANGES, FROM HIS RESEARCH (31 Oct 2026): every muscle's
     // range drawn, each goal muscle with its reason, and the notes it read
     if (r.rangesProposal?.rows?.length) {

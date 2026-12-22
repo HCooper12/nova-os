@@ -130,3 +130,33 @@ test('an edit keeps what he did not change — his sex and height are never aske
   assert.equal(mergeFacts({ ...stored, bodyFatPct: 18 }, { bodyFatPct: null }).bodyFatPct, undefined, 'null clears an optional fact');
   assert.equal(mergeFacts(stored, { targetKcal: 1500 }).targetKcal, undefined, 'a number is never a fact — only answers are');
 });
+
+test('a body fat is true of the body it was read from: losing weight never costs him lean mass on paper', () => {
+  const f = { sex: 'male', age: 35, heightCm: 180, weightKg: 90, activity: 'moderate', goal: 'lose', pace: 'steady', bodyFatPct: 20, bodyFatRange: [18, 22], bodyFatMethod: 'visual' };
+  const lighter = mergeFacts(f, { weightKg: 88 }, { on: '2026-11-11' });
+  assert.deepEqual([lighter.weightKg, lighter.bodyFatKg, lighter.bodyFatOn], [88, 90, '2026-11-11']);
+  const a = compute(f), b = compute(lighter);
+  assert.equal(b.leanKg, a.leanKg);
+  assert.equal(b.targetKcal, a.targetKcal, 'a lighter week does not trim his food for muscle he still has');
+  assert.match(b.lines[0], /370 \+ 21\.6 × 72 kg lean mass \(20% fat at 90 kg, when it was estimated; the 2 kg lost since is counted as fat\)/);
+  assert.equal(b.proteinG, 176, 'protein still follows the scale');
+  assert.match(describe(lighter, b).body, /88 kg \(20% fat when you were 90 kg\)/, 'the card never pairs the old figure with the new weight');
+  assert.match(describe(f, a).body, /90 kg at 20% fat/);
+  // a second weigh-in keeps the first anchor, not the weight in between
+  assert.equal(mergeFacts(lighter, { weightKg: 87.1 }, { on: '2026-12-21' }).bodyFatKg, 90);
+  assert.equal(mergeFacts(lighter, { pace: 'gentle' }).bodyFatOn, '2026-11-11');
+  // heavier than the reading: part of a gain is muscle, so it is laid over the new weight
+  assert.equal(compute(mergeFacts(f, { weightKg: 91 })).leanKg, 72.8);
+});
+
+test('looking again is a new reading, even when he picks the same band', () => {
+  const f = { weightKg: 90, bodyFatPct: 20, bodyFatRange: [18, 22], bodyFatMethod: 'visual', bodyFatKg: 90, bodyFatOn: '2026-11-11' };
+  const same = mergeFacts(f, { bodyFatOn: '2026-12-22' });
+  assert.deepEqual([same.bodyFatOn, same.bodyFatKg, same.bodyFatPct], ['2026-12-22', undefined, 20], 'its weight is stamped from the scale when it is saved');
+  const leaner = mergeFacts(f, { bodyFatPct: 14, bodyFatRange: [13, 15], bodyFatOn: '2026-12-22' });
+  assert.deepEqual([leaner.bodyFatPct, leaner.bodyFatKg], [14, undefined]);
+  const typed = mergeFacts(f, { bodyFatPct: 15 });
+  assert.deepEqual([typed.bodyFatOn, typed.bodyFatKg], [undefined, undefined]);
+  const gone = mergeFacts(f, { bodyFatPct: null });
+  assert.deepEqual([gone.bodyFatKg, gone.bodyFatOn], [undefined, undefined]);
+});

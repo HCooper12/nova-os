@@ -57,6 +57,17 @@ export async function getPortions(vaultPath) {
   return { ...(await stateFile.load(vaultPath)).counts };
 }
 
+/** { recipeId: { count, at } }: the same counts with when each was last touched,
+ *  so a reader can tell a count from yesterday from one nobody has looked at in
+ *  a fortnight (lib/onePlan.js cookList). `at` is null for a count set by hand
+ *  in the vault, which has no log line. */
+export async function getPortionsDetail(vaultPath) {
+  const { counts, log } = await stateFile.load(vaultPath);
+  const at = {};
+  for (const l of log) if (l?.recipeId && l.at) at[l.recipeId] = l.at;
+  return Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, { count, at: at[id] || null }]));
+}
+
 /** Set an absolute count (cooking a fresh batch from zero, or a correction). */
 export async function setPortions(vaultPath, recipeId, count, { name = null } = {}) {
   const n = Number(count);

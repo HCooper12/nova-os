@@ -177,7 +177,10 @@ export function plainMeaning(r) {
       : '';
   } else if (route === 'routine-edit') s = routineEdit(p, reason);
   else if (route === 'schedule-edit') s = scheduleEdit(p, reason);
-  else if (route === 'alert-tier') s = alertTier(p, r);
+  else if (route === 'meal-plan') {
+    const bits = (p.changes || []).map((c) => { const when = c.days && c.days !== 'every' ? ` on ${c.days} days` : ''; return c.op === 'skip' ? `leaves out ${c.slotLabel}${when}` : `makes ${c.slotLabel} ${clean(c.name)}${when}${c.was ? ` instead of ${clean(c.was)}` : ''}`; });
+    s = bits.length ? `${stop(cap(bits.join(' and ')))}${p.effectLine ? ` ${clean(p.effectLine)}` : ''}${p.reason ? why(p.reason) : ''}` : '';
+  } else if (route === 'alert-tier') s = alertTier(p, r);
   else if (/^project-/.test(route || '')) s = project(route, p, r);
   else if (route) s = filing(route, p, r);
   if (s) return s;

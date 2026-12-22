@@ -371,6 +371,14 @@ export function weighInsOf(days) {
   return weighIns;
 }
 
+/** The weigh-in closest to a day, or null when none is within `within` days of it. */
+export function nearestWeighIn(weighIns, on, { within = 10 } = {}) {
+  const t = Date.parse(`${on}T12:00:00Z`);
+  const gap = (w) => Math.abs(Date.parse(`${w.on}T12:00:00Z`) - t) / 86400000;
+  const best = [...(weighIns || [])].sort((a, b) => gap(a) - gap(b))[0];
+  return best && gap(best) <= within ? best : null;
+}
+
 export function computeWeightTrend(days, today = null) {
   const withW = (days || []).filter((d) => d.weightKg != null && d.weightKg !== 0 && d.date);
   if (!withW.length) return null;

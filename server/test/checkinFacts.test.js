@@ -208,3 +208,9 @@ test('a proposal that leaves calories alone is worded by what changes', () => {
   const plain = checkinModel(load('30nov'), { today: '2026-11-30' }).latest.next.proposal.yesLabel;
   assert.equal(plain, 'Yes, eat 150 less');
 });
+
+test('body fat under "how": an estimate from a heavier body is brought forward, and says so', () => {
+  const run = load('7dec');
+  run.latest.figures.bodyFat = { ...run.latest.figures.bodyFat, range: [18, 22], measuredPct: null, now: { pct: 18.2, range: [16.1, 20.2], lostKg: 2, atKg: 90 } };
+  assert.equal(checkinModel(run, { today: '2026-12-07' }).latest.how[4], 'Body fat was 18–22% at 90 kg. 2 kg lighter, it is about 16.1–20.2% now if that was fat.');
+});

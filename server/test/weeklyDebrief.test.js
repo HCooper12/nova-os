@@ -99,7 +99,7 @@ test('"RECOVERY THIS WEEK" is this week — and the rolling nutrition window say
   }
   const ctx = await buildDebriefContext(vault, new Date('2026-08-12T17:00:00')); // a Wednesday
   assert.match(ctx, /RECOVERY THIS WEEK \(avgs over 2 logged days\)/, 'a `|| true` used to make this a rolling last-7 under a "THIS WEEK" label');
-  assert.match(ctx, /NUTRITION, LAST 7 DAYS/, 'the nutrition log has no week key — the label says what the window is');
+  assert.match(ctx, /FOOD LOG, the last 7 days/, 'the nutrition log has no week key — the label says what the window is');
   assert.doesNotMatch(ctx, /NUTRITION THIS WEEK/);
 });
 

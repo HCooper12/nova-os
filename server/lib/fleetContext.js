@@ -21,6 +21,8 @@ export const KIND_AGENT = {
   'recipe-products': 'Chef',
   // a recipe he captured, put into a rotation slot from its receipt (mockup 146, lib/inbox.js addCaptureToRotation)
   'recipe-rotation': 'Chef',
+  // a pot he cooked and weighed, or put right (lib/batchCook.js)
+  batch: 'Chef',
   // a method learned from videos and podcasts, drafted for his yes (lib/playbookLearn.js)
   playbook: 'Watcher',
   money: 'Money', cfo: 'CFO', research: 'Researcher', studio: 'Studio',

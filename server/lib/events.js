@@ -21,6 +21,15 @@ export function subscribe(res) {
   res.on('close', () => clients.delete(res));
 }
 
+// The server itself may listen too: `onBroadcast` hears every change whichever
+// door it came through (a request, a voice command that ran after its request
+// answered, an approved card). lib/chefCoach.js is why it exists.
+const watchers = new Set();
+export function onBroadcast(fn) {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+}
+
 // `slices` names what the write actually touched (see lib/writeSlices.js) so
 // the client can pull those instead of a whole snapshot. Omitted or null means
 // "unknown" and the client resyncs everything — the old behaviour, unchanged.
@@ -29,6 +38,9 @@ export function broadcast(kind, meta = null) {
   // (broadcast('todos') and friends) — otherwise this stays absent and the
   // client resyncs everything, exactly as before.
   const slices = meta?.slices || slicesForKind(kind);
+  for (const fn of watchers) {
+    try { fn(kind, slices || null); } catch { /* a listener never costs a phone its nudge */ }
+  }
   const line = `data: ${JSON.stringify({ kind, at: Date.now(), ...(meta || {}), ...(slices ? { slices } : {}) })}\n\n`;
   for (const res of clients) {
     try {

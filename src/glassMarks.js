@@ -29,6 +29,8 @@
 // beings file no documents.
 export const FINDERS = {
   coach: { key: 'coach', name: 'Coach', the: 'the Coach', hue: 'var(--nv-m-chest)' },
+  // Chef wears the hue of his being on the Org Map (beings.js mealprep)
+  chef: { key: 'chef', name: 'Chef', the: 'Chef', hue: 'var(--nv-m-shoulders)' },
   researcher: { key: 'researcher', name: 'Researcher', the: 'the Researcher', hue: 'var(--nv-m-quads)' },
   librarian: { key: 'librarian', name: 'Librarian', the: 'the Librarian', hue: 'var(--nv-m-back)' },
   leader: { key: 'leader', name: 'Leader', the: 'the Leader', hue: 'var(--nv-mg)' },

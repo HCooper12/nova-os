@@ -1,6 +1,8 @@
 import matter from 'gray-matter';
 import { createVaultStateFile, createWriteLock } from './vaultStateFile.js';
 import { getPortions, adjustPortions } from './portions.js';
+import { mealsByRecipe } from './batchCook.js';
+import { localDateISO } from './localDate.js';
 
 // THE DAILY ROTATION — v2 (7 Sep 2026, his Fuel brief).
 //
@@ -87,7 +89,30 @@ function normalise(data) {
   for (const [k, label] of Object.entries(LEGACY_SLOT_LABELS)) {
     if ((slots[k] || eaten[k]) && !custom.some((c) => c.key === k)) custom.unshift({ key: k, label });
   }
-  return { version: 2, slots, focus, eaten, eatenDate, overrides, overrideDate: data.overrideDate || null, custom };
+  const shapes = cleanShapes(data.shapes);
+  return { version: 2, slots, focus, eaten, eatenDate, overrides, overrideDate: data.overrideDate || null, custom, ...(shapes ? { shapes } : {}) };
+}
+
+// MEALS THAT FOLLOW THE TRAINING (22 Dec 2026). A training day and a rest day
+// can hold different meals at the same calories (he turned down calorie
+// cycling). `shapes` is only what differs: for each kind of day, the slots left
+// out and the dishes that stand in. Absent on every file he has today, and
+// absent again when the last difference is undone.
+export const DAY_KINDS = ['training', 'rest'];
+// Off until the Fuel screen can show it (mockup 147): a total that quietly
+// leaves out a meal still drawn on the page would be a number he cannot check.
+export const DAY_KINDS_SHOWN = false;
+function cleanShapes(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const kind of DAY_KINDS) {
+    const r = raw[kind];
+    if (!r || typeof r !== 'object') continue;
+    const skip = arr(r.skip); const keep = arr(r.keep);
+    const focus = Object.fromEntries(Object.entries(r.focus || {}).filter(([, v]) => typeof v === 'string' && v));
+    if (skip.length || keep.length || Object.keys(focus).length) out[kind] = { ...(skip.length ? { skip } : {}), ...(keep.length ? { keep } : {}), ...(Object.keys(focus).length ? { focus } : {}) };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 function bodyFor(state, recipesById) {
@@ -105,14 +130,21 @@ function bodyFor(state, recipesById) {
   return `# Daily Rotation\n\nCurrent meal selections, managed via Nova OS. Edit here or in Nova → Fuel. ★ = the option in focus (today's plan), ✓ = eaten today.\n\n${lines.join('\n')}\n`;
 }
 
-function dishFor(state, recipesById, key, id, portions) {
+// A POT HE WEIGHED IS TRUER THAN THE RECIPE'S PAGE (22 Dec 2026). While a dish
+// has an open batch (lib/batchCook.js), a meal of it is a meal of that pot: its
+// weight, its macros, and the fridge count is the pot's meals plus anything he
+// counted by hand before it. `batch` rides on the dish so the log can say which
+// pot it came out of. The batch is of one version of the recipe, and only that.
+function dishFor(state, recipesById, key, id, portions, batches = {}) {
   const r0 = recipesById.get(id);
   if (!r0) return null;
   const altId = effectiveOverrides(state)[key]?.[id] || null;
   const alt = altId ? (r0.alternates || []).find((a) => a.id === altId) : null;
-  const macros = alt && alt.macros ? alt.macros : r0.macros;
+  const b = batches[id] && (batches[id].altId || null) === (alt?.id || null) ? batches[id] : null;
+  const macros = b ? b.macros : alt && alt.macros ? alt.macros : r0.macros;
   const eaten = (effectiveEaten(state)[key] || []).includes(id);
-  const left = portions && Object.prototype.hasOwnProperty.call(portions, id) ? portions[id] : null;
+  const counted = portions && Object.prototype.hasOwnProperty.call(portions, id) ? portions[id] : null;
+  const left = b ? (counted || 0) + b.meals : counted;
   return {
     // macros null only for a recipe whose numbers are not set yet: totals
     // skip it, and `macrosPending` lets a reader say so instead of a 0
@@ -121,10 +153,11 @@ function dishFor(state, recipesById, key, id, portions) {
     variant: alt ? alt.label : null, variantId: alt ? alt.id : null,
     // cooked portions left — null when he has never counted this dish
     portionsLeft: left, out: left === 0,
+    ...(b ? { batch: { id: b.batchId, grams: b.mealG, cookedOn: localDateISO(new Date(b.cookedAt)) } } : {}),
   };
 }
 
-function resolve(state, recipesById, portions) {
+function resolve(state, recipesById, portions, batches = {}) {
   const slots = {};
   const options = {};
   const totals = { p: 0, c: 0, f: 0, kcal: 0 };
@@ -135,7 +168,7 @@ function resolve(state, recipesById, portions) {
   const uncounted = [];
   for (const k of slotKeys(state)) {
     labels[k] = slotLabel(state, k);
-    const dishes = (state.slots[k] || []).map((id) => dishFor(state, recipesById, k, id, portions)).filter(Boolean);
+    const dishes = (state.slots[k] || []).map((id) => dishFor(state, recipesById, k, id, portions, batches)).filter(Boolean);
     options[k] = dishes;
     const focused = dishes.find((d) => d.focus) || dishes[0] || null;
     slots[k] = focused ? { ...focused, options: dishes, optionCount: dishes.length, eatenCount: dishes.filter((d) => d.eaten).length } : null;
@@ -144,7 +177,7 @@ function resolve(state, recipesById, portions) {
     for (const d of dishes) if (d.eaten) add(consumedTotals, d.macros);
   }
   // `portions` rides along so a counted dish that is NOT in today's rotation still shows its fridge count on its recipe
-  return { version: 2, slots, options, order: slotKeys(state), labels, custom: state.custom || [], totals, uncounted, consumedTotals, portions: portions || {} };
+  return { version: 2, slots, options, order: slotKeys(state), labels, custom: state.custom || [], totals, uncounted, consumedTotals, portions: portions || {}, ...(state.shapes ? { shapes: state.shapes } : {}) };
 }
 
 const stateFile = createVaultStateFile({
@@ -157,8 +190,8 @@ const withWriteLock = createWriteLock();
 
 export async function loadRotation(vaultPath, recipes) {
   const recipesById = new Map(recipes.map((r) => [r.id, r]));
-  const [state, portions] = await Promise.all([getState(vaultPath), getPortions(vaultPath).catch(() => ({}))]);
-  return resolve(state, recipesById, portions);
+  const [state, portions, batches] = await Promise.all([getState(vaultPath), getPortions(vaultPath).catch(() => ({})), mealsByRecipe(vaultPath).catch(() => ({}))]);
+  return resolve(state, recipesById, portions, batches);
 }
 
 async function persist(vaultPath, recipesById, state) {
@@ -166,7 +199,8 @@ async function persist(vaultPath, recipesById, state) {
   const frontmatter = { type: 'rotation', updated: today(), ...clean };
   const content = matter.stringify(bodyFor(clean, recipesById), frontmatter);
   await stateFile.write(vaultPath, content, clean);
-  return resolve(clean, recipesById, await getPortions(vaultPath).catch(() => ({})));
+  const [portions, batches] = await Promise.all([getPortions(vaultPath).catch(() => ({})), mealsByRecipe(vaultPath).catch(() => ({}))]);
+  return resolve(clean, recipesById, portions, batches);
 }
 
 function requireSlot(state, slot) {
@@ -259,6 +293,70 @@ export async function setRotationSlot(vaultPath, recipes, slot, recipeId) {
   });
 }
 
+// ---- Coach and Chef's changes --------------------------------------------
+
+/**
+ * Apply a meal card he said yes to: each change makes a dish a slot's plan
+ * (adding it as an option when it is not one) or leaves the slot out, for every
+ * day or one kind of day. Returns what each touched slot held, so Undo puts back
+ * exactly that and nothing else.
+ * @param {{slot:string, op:'focus'|'skip', recipeId?:string, days?:'every'|'training'|'rest'}[]} changes
+ */
+export async function applyMealChanges(vaultPath, recipes, changes) {
+  const recipesById = new Map(recipes.map((r) => [r.id, r]));
+  if (!Array.isArray(changes) || !changes.length) throw new Error('there is no meal change on that card');
+  return withWriteLock(async () => {
+    const state = await getState(vaultPath);
+    const slots = { ...state.slots };
+    const focus = { ...state.focus };
+    const shapes = JSON.parse(JSON.stringify(state.shapes || {}));
+    const shape = (kind) => { shapes[kind] = shapes[kind] || {}; return shapes[kind]; };
+    const touched = [...new Set(changes.map((c) => c.slot))];
+    const prior = { slots: Object.fromEntries(touched.map((k) => [k, state.slots[k] || null])), focus: Object.fromEntries(touched.map((k) => [k, state.focus[k] || null])), shapes: state.shapes || null };
+    for (const c of changes) {
+      requireSlot(state, c.slot);
+      const kinds = DAY_KINDS.includes(c.days) ? [c.days] : DAY_KINDS;
+      if (c.op === 'skip') {
+        for (const k of kinds) { const s = shape(k); s.skip = [...new Set([...(s.skip || []), c.slot])]; s.keep = (s.keep || []).filter((x) => x !== c.slot); }
+        continue;
+      }
+      requireRecipe(recipesById, c.recipeId);
+      const ids = slots[c.slot] || [];
+      if (!ids.includes(c.recipeId)) slots[c.slot] = [...ids, c.recipeId];
+      for (const k of kinds) {
+        // naming a dish for a day puts the slot back on that day
+        if (shapes[k]?.skip) shapes[k].skip = shapes[k].skip.filter((x) => x !== c.slot);
+        if (kinds.length === 1) shape(k).focus = { ...(shapes[k].focus || {}), [c.slot]: c.recipeId };
+        else if (shapes[k]?.focus) delete shapes[k].focus[c.slot];
+      }
+      if (kinds.length > 1) focus[c.slot] = c.recipeId;
+      else if (!focus[c.slot]) focus[c.slot] = c.recipeId;
+    }
+    const next = { ...state, slots, focus };
+    const clean = cleanShapes(shapes);
+    if (clean) next.shapes = clean; else delete next.shapes;
+    return { rotation: await persist(vaultPath, recipesById, next), prior };
+  });
+}
+
+/** Undo for applyMealChanges: the touched slots and the day shapes as they were. */
+export async function restoreMeals(vaultPath, recipes, prior) {
+  const recipesById = new Map(recipes.map((r) => [r.id, r]));
+  if (!prior?.slots) throw new Error('there is nothing to put back');
+  return withWriteLock(async () => {
+    const state = await getState(vaultPath);
+    const slots = { ...state.slots };
+    const focus = { ...state.focus };
+    for (const k of Object.keys(prior.slots)) {
+      if (prior.slots[k]?.length) slots[k] = prior.slots[k]; else delete slots[k];
+      if (prior.focus?.[k]) focus[k] = prior.focus[k]; else delete focus[k];
+    }
+    const next = { ...state, slots, focus };
+    if (prior.shapes) next.shapes = prior.shapes; else delete next.shapes;
+    return persist(vaultPath, recipesById, next);
+  });
+}
+
 // ---- eaten -------------------------------------------------------------
 
 // Tick one option in a slot. Ticking takes a cooked portion off the count
@@ -270,18 +368,29 @@ export async function setOptionEaten(vaultPath, recipes, slot, recipeId, flag) {
     const state = await getState(vaultPath);
     requireSlot(state, slot);
     if (!(state.slots[slot] || []).includes(recipeId)) throw new Error('that recipe is not one of the options in this slot');
-    if (flag) requireCountable(recipesById, recipeId);
+    const pots = await mealsByRecipe(vaultPath).catch(() => ({}));
+    // a recipe whose macros were never set has numbers once he has weighed a pot of it
+    if (flag && !pots[recipeId]) requireCountable(recipesById, recipeId);
     const eaten = { ...effectiveEaten(state) };
     const was = (eaten[slot] || []).includes(recipeId);
     const list = (eaten[slot] || []).filter((id) => id !== recipeId);
     if (flag) list.push(recipeId);
     if (list.length) eaten[slot] = list; else delete eaten[slot];
-    if (!!flag !== was) {
+    // a meal from a weighed pot comes out of the pot (its log entry says so), so
+    // the hand count is left alone; taking the tick back follows the entry
+    const fromPot = flag ? !!pots[recipeId] : await loggedFromPot(slot, recipeId);
+    if (!!flag !== was && !fromPot) {
       const portions = await getPortions(vaultPath).catch(() => ({}));
       if (Object.prototype.hasOwnProperty.call(portions, recipeId)) await adjustPortions(vaultPath, recipeId, flag ? -1 : 1).catch(() => {});
     }
     return persist(vaultPath, recipesById, { ...state, eaten, eatenDate: today() });
   });
+}
+
+async function loggedFromPot(slot, recipeId) {
+  const { getToday } = await import('./foodLog.js');
+  const day = await getToday().catch(() => ({ entries: [] }));
+  return (day.entries || []).some((e) => e.source === 'rotation' && e.slot === slot && e.recipeId === recipeId && e.batchId);
 }
 
 // v1 compat: the focused option.

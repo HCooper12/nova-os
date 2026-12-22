@@ -307,6 +307,7 @@ function how(f) {
     'The line is a straight fit through every weigh-in in the 28 days, so one heavy morning does not decide the week.',
     `Within ${f?.burn?.deadBand ?? 100} kcal of what your numbers assume, nothing changes. Otherwise it moves ${f?.burn?.step ?? 150} at most a week.`,
     bf?.measuredPct != null ? `Body fat is ${bf.measuredPct}% from Apple Health on ${dname(bf.measuredOn)}.`
+      : bf?.now ? `Body fat was ${bf.range[0]}–${bf.range[1]}% at ${bf.now.atKg} kg. ${bf.now.lostKg} kg lighter, it is about ${bf.now.range[0]}–${bf.now.range[1]}% now if that was fat.`
       : bf?.range ? `Body fat stays your ${bf.range[0]}–${bf.range[1]}% estimate until Apple Health has a reading.`
         : 'Body fat: none yet, so your resting burn uses Mifflin-St Jeor.',
   ];

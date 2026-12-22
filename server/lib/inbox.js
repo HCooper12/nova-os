@@ -401,7 +401,7 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
       await setSlotConsumed(vaultPath, recipes, payload.slot, true);
       // the meal joins the food log like any other — so a past day can show it
       const { setRotationEntry } = await import('./foodLog.js');
-      await setRotationEntry({ slot: payload.slot, name: meal.name, macros: meal.macros, recipeId: meal.id, consumed: true }).catch(() => {});
+      await setRotationEntry({ slot: payload.slot, name: meal.name, macros: meal.macros, recipeId: meal.id, consumed: true, batch: meal.batch || null }).catch(() => {});
       const { recordTodaySnapshot } = await import('./nutritionSnapshot.js');
       recordTodaySnapshot(vaultPath).catch(() => {});
       const m = meal.macros || {};
@@ -830,6 +830,20 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
     };
   }
 
+  if (route === 'meal-plan') {
+    // A MEAL CHANGE from Coach or Chef (22 Dec 2026): what one slot holds, for
+    // every day or one kind of day. Undo puts back exactly what the slot held.
+    const { loadRecipeData } = await import('./recipes.js');
+    const { applyMealChanges } = await import('./rotation.js');
+    const { recipes } = await loadRecipeData(vaultPath);
+    const { prior } = await applyMealChanges(vaultPath, recipes, payload.changes || []);
+    const what = (payload.changes || []).map((c) => {
+      const when = c.days && c.days !== 'every' ? ` on ${c.days} days` : '';
+      return c.op === 'skip' ? `${c.slotLabel} is left out${when} now` : `${c.slotLabel} is ${c.name} now${when}${c.was ? `, it was ${c.was}` : ''}`;
+    }).join('; ');
+    return { destination: `Your meals: ${what}`, undo: { route, prior } };
+  }
+
   if (route === 'train-today') {
     // ONE DAY'S SESSION, never the routine (lib/trainToday.js). A lift swapped
     // or added in carries his last real sets for it, the same prefill a lift
@@ -972,9 +986,15 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
     const { compute } = await import('./intake.js');
     const { setTargets } = await import('./recipes.js');
     const { setIntake } = await import('./profile.js');
-    const facts = payload.facts || {};
+    const { localDateISO } = await import('./localDate.js');
+    const on = localDateISO();
+    const facts = { ...(payload.facts || {}) };
+    // a body fat is true of the weight and the day it was read (lib/intake.js)
+    if (facts.bodyFatPct != null) {
+      facts.bodyFatOn ??= on;
+      facts.bodyFatKg ??= (await (await import('./bodyComp.js')).weightNear(facts.bodyFatOn)) ?? facts.weightKg;
+    }
     const plan = compute(facts);
-    const on = new Date().toISOString().slice(0, 10);
     const t = await setTargets(vaultPath, { proteinFloorG: plan.proteinG, targetKcal: plan.targetKcal, weightKg: facts.weightKg, heightCm: facts.heightCm });
     // the goals page holds the same two numbers (and wins on the goal board),
     // so it follows the Intake's yes rather than shadowing it
@@ -1631,6 +1651,22 @@ async function undoRoute(vaultPath, undo) {
   if (undo.route === 'exercise-audit') {
     const { undoAudit } = await import('./exerciseAudit.js');
     return undoAudit(vaultPath, undo);
+  }
+  if (undo.route === 'batch') {
+    const pots = await import('./batchCook.js');
+    if (undo.op === 'create') {
+      await pots.removeBatch(vaultPath, undo.id, { priorPots: undo.priorPots || null });
+      return `${undo.name} is out of the fridge again`;
+    }
+    await pots.restoreBatch(vaultPath, undo.id, undo.prior);
+    return `${undo.name} is as it was`;
+  }
+  if (undo.route === 'meal-plan') {
+    const { loadRecipeData } = await import('./recipes.js');
+    const { restoreMeals } = await import('./rotation.js');
+    const { recipes } = await loadRecipeData(vaultPath);
+    const back = await restoreMeals(vaultPath, recipes, undo.prior);
+    return `put back ${Object.keys(undo.prior.slots).map((k) => `${back.labels[k] || k}${back.slots[k] ? ` (${back.slots[k].name})` : ' (nothing planned)'}`).join(' and ')}`;
   }
   if (undo.route === 'train-today') {
     const { setTrainToday } = await import('./trainToday.js');

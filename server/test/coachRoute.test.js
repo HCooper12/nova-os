@@ -139,3 +139,34 @@ test('real answers from the bench stand', () => {
     'Your best bench is 82.5 kg for 6. Want me to check how it moved this month?',
   ]) assert.equal(coachGaveUp(r), null, r.slice(0, 60));
 });
+
+// 22 Dec 2026: the goal itself, where food and training meet. The model on this
+// Mac answered the first of these with "you are eating half your protein" and a
+// protein figure that is not his. A plain figure is still a lookup.
+test('a question about the goal goes to Claude; a figure he can look up stays on this Mac', () => {
+  const why = 'it is about your goal, with food and training together';
+  for (const q of [
+    'How do I lose fat as fast as possible without losing muscle? What should change this week, food or training?',
+    'How can I build more muscle in my arms while cutting calories',
+    'Am I on track?',
+    'Am I eating enough?',
+    'should my cut be faster',
+    'Is my deficit too big',
+    'What should I change this week',
+    'How do my meals and training fit together',
+    'how do I get leaner by February',
+    'time for a lean bulk',
+  ]) assert.equal(coachNeedsClaude(q).why, why, q);
+  for (const q of [
+    'how much protein have I had today',
+    "what's my calorie target",
+    'did I hit my protein yesterday',
+    'what weight did I bench last session',
+    'I had to cut the session short',
+    'can I cut a set from Push A',
+    'how many sets on Push A',
+    'what weight should I use for hack squats today',
+    'Would my protein smoothie in my breakfast rotation be an okay option?',
+    'What is the optimal pre workout snack or meal?',
+  ]) assert.equal(coachNeedsClaude(q).claude, false, q);
+});

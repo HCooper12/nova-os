@@ -90,7 +90,10 @@ const LIVE_PAIN = /\b(?:pinch(?:ed|ing)?|click(?:ed|ing|s)?|popp?(?:ed|ing)|felt
 export function coachNeedsClaude(question, { liveSession = null } = {}) {
   const raw = String(question || '');
   // askRoute's own: his correction of the last answer, whether a change
-  // landed, "ask Claude"
+  // landed, "ask Claude", and the goal itself where food and training meet
+  // (GOAL_RE, 22 Dec 2026: asked how to lose fat without losing muscle, the
+  // model on this Mac read half-logged days as meals missed and named a protein
+  // target he does not have, without opening the plan he and Chef share)
   const asked = needsClaude(raw);
   if (asked) return { claude: true, why: asked };
   // his own past ("better than last week") is a lookup, not a comparison

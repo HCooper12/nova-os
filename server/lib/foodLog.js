@@ -102,6 +102,14 @@ export function sanitizeExtras(raw) {
   if (code.length >= 8 && code.length <= 14) out.barcode = code;
   return out;
 }
+// FROM A POT HE WEIGHED (22 Dec 2026, lib/batchCook.js): which batch, and how
+// many cooked grams of it. What is left of the batch is worked out from these
+// two fields, so every way an entry can change has to carry them.
+export function batchMark(raw) {
+  const id = String(raw?.batchId || '').trim();
+  const g = Number(raw?.batchG);
+  return id && Number.isFinite(g) && g > 0 ? { batchId: id.slice(0, 20), batchG: Math.round(g * 10) / 10 } : {};
+}
 // An entry's fibre/sugar/sodium is the sum of its lines, but only when EVERY
 // line carries the figure: a partial sum would quietly understate it.
 export function extrasOfItems(items = []) {
@@ -167,11 +175,11 @@ export function macrosOfItems(items = []) {
   return { p: round1(t.p), c: round1(t.c), f: round1(t.f), kcal: Math.round(t.kcal) };
 }
 
-export async function addEntry({ name, macros, source, date, items, words, meal, barcode, fdcId, fibreG, sugarG, sodiumMg }) {
-  return withWriteLock(() => addEntryUnlocked({ name, macros, source, date, items, words, meal, barcode, fdcId, fibreG, sugarG, sodiumMg }));
+export async function addEntry({ name, macros, source, date, items, words, meal, barcode, fdcId, fibreG, sugarG, sodiumMg, batchId, batchG, recipeId }) {
+  return withWriteLock(() => addEntryUnlocked({ name, macros, source, date, items, words, meal, barcode, fdcId, fibreG, sugarG, sodiumMg, batchId, batchG, recipeId }));
 }
 
-async function addEntryUnlocked({ name, macros, source, date, items, words, meal, barcode, fdcId, fibreG, sugarG, sodiumMg }) {
+async function addEntryUnlocked({ name, macros, source, date, items, words, meal, barcode, fdcId, fibreG, sugarG, sodiumMg, batchId, batchG, recipeId }) {
   const target = resolveLogDate(date);
   const day = await loadDay(target);
   const entry = {
@@ -191,7 +199,8 @@ async function addEntryUnlocked({ name, macros, source, date, items, words, meal
   // the meal he named, else the one the clock says (same-day entries only)
   const mealName = cleanMeal(meal) || mealForTime(entry.time);
   if (mealName) entry.meal = mealName;
-  Object.assign(entry, sanitizeExtras({ barcode, fdcId, fibreG, sugarG, sodiumMg }));
+  Object.assign(entry, sanitizeExtras({ barcode, fdcId, fibreG, sugarG, sodiumMg }), batchMark({ batchId, batchG }));
+  if (recipeId && entry.batchId) entry.recipeId = String(recipeId).slice(0, 80);
   // the plate, itemised — and the total becomes the sum of its lines
   const lines = normalizeItems(items);
   if (lines.length) {
@@ -212,7 +221,7 @@ async function addEntryUnlocked({ name, macros, source, date, items, words, meal
 // same per-day store as everything else, keyed by slot so ticking and
 // unticking are idempotent, and carrying the recipe id so the entry can be
 // traced back to what was actually eaten.
-export async function setRotationEntry({ date, slot, name, macros, recipeId, consumed }) {
+export async function setRotationEntry({ date, slot, name, macros, recipeId, consumed, batch = null }) {
   return withWriteLock(async () => {
     const target = resolveLogDate(date);
     const day = await loadDay(target);
@@ -229,6 +238,8 @@ export async function setRotationEntry({ date, slot, name, macros, recipeId, con
         source: 'rotation',
         slot,
         ...(recipeId ? { recipeId } : {}),
+        // a planned meal eaten from a pot he weighed comes out of that pot
+        ...batchMark({ batchId: batch?.id, batchG: batch?.grams }),
       });
     }
     await saveDay(day);
@@ -330,6 +341,8 @@ export function scaleEntry(entry, { factor, itemId, grams } = {}) {
     out.macros = scaleMacros(out.macros, k);
     Object.assign(out, scaleLineExtras(out, k));
   }
+  // twice the portion came out of the same pot; one line re-weighed did not
+  if (out.batchG > 0 && !only) out.batchG = Math.round(out.batchG * k * 10) / 10;
   out.edited = true; // an amended number is not the original estimate
   return { entry: out, factor: Math.round(k * 1000) / 1000 };
 }
@@ -485,7 +498,7 @@ export function sanitizeRestoredEntry(raw, entryId) {
   if (raw.edited) entry.edited = true;
   if (typeof raw.words === 'string' && raw.words.trim()) entry.words = raw.words.replace(/\s+/g, ' ').trim().slice(0, 300);
   if (cleanMeal(raw.meal)) entry.meal = cleanMeal(raw.meal);
-  Object.assign(entry, sanitizeExtras(raw));
+  Object.assign(entry, sanitizeExtras(raw), batchMark(raw));
   if (Array.isArray(raw.items) && raw.items.length) {
     const lines = raw.items.slice(0, ITEM_CAP).map((it) => {
       const line = normalizeItems([it])[0];

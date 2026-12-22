@@ -27,6 +27,7 @@ import { calendarRouter } from './routes/calendar.js';
 import { ingestRouter } from './routes/ingest.js';
 import { recipesRouter } from './routes/recipes.js';
 import { productsRouter } from './routes/products.js';
+import { batchesRouter } from './routes/batches.js';
 import { shoppingListRouter } from './routes/shoppingList.js';
 import { shoppingRouter } from './routes/shopping.js';
 import { workoutsRouter } from './routes/workouts.js';
@@ -222,6 +223,15 @@ async function main() {
     next();
   });
 
+  // CHEF AND COACH (lib/chefCoach.js, 22 Dec 2026): whenever something either
+  // of them owns has changed, the plan they share is read again and what one
+  // told the other is written down. Heard at the broadcast, so it does not
+  // matter which door the change came through.
+  if (process.env.VAULT_PATH) {
+    const [{ onBroadcast }, { noteChange }] = await Promise.all([import('./lib/events.js'), import('./lib/chefCoach.js')]);
+    onBroadcast((kind, slices) => noteChange(process.env.VAULT_PATH, kind, slices));
+  }
+
   // The front door — one input, deterministic routing. Takes the vault PATH,
   // not the Vault object: every lane it dispatches into (Watcher, Researcher,
   // Study, the planner) spawns a CLI with `cwd: vaultPath`, and node throws
@@ -237,6 +247,7 @@ async function main() {
   app.use('/api', ingestRouter(process.env.VAULT_PATH));
   app.use('/api', recipesRouter(process.env.VAULT_PATH));
   app.use('/api', productsRouter(process.env.VAULT_PATH));
+  app.use('/api', batchesRouter(process.env.VAULT_PATH));
   // his products carried to a recipe as it is added, and a version's record
   // kept when one is saved or edited (8 Dec 2026, his yes; products.handleRecipeFood)
   import('./lib/recipes.js').then(({ onRecipeFood }) => onRecipeFood((vaultPath, event) => import('./lib/products.js').then((m) => m.handleRecipeFood(vaultPath, event))))

@@ -67,7 +67,9 @@ test('his real shape: cutting at ~17.5% fits, the lean bulk comes after 14%, wee
   // the block
   const text = formatStanding(s, ['Weight: 82.5 kg on 2026-10-25.']);
   assert.ok(text.startsWith(STANDING_HEAD));
-  assert.match(text, /STRATEGY: He is cutting at ~17\.5% \(estimate 16-19%, visual guide \+ Navy tape\)\. A lean bulk usually starts at or below 12-15%, so the cut comes first: about \d+ weeks? to 14% at his aggressive pace\. Then a lean bulk for his goal muscles/);
+  // half a kilo lost since the reading is already off the fat; the scale moves
+  // too slowly to be a rate, so the weeks are at the pace he chose
+  assert.match(text, /STRATEGY: He is cutting at about 17% now \(17\.5%, estimate 16-19%, visual guide \+ Navy tape, less the 0\.5 kg lost since\)\. A lean bulk usually starts at or below 12-15%, so the cut comes first: about 4 weeks to 14% at his aggressive pace \(2 to 6 across the body-fat estimate\)\. Then a lean bulk for his goal muscles/);
   assert.match(text, /14 of 28 days met his 10,000 target/);
   assert.match(text, /That is a down-trend/);
   assert.match(text, /THIS WEEK'S NUMBERS REVIEW \(code\):\n- Weight: 82\.5 kg/);
@@ -120,4 +122,69 @@ test('days outside the 28-day window are ignored', () => {
   assert.equal(s.activity.stepsAvg, null);
   assert.equal(s.recovery.hrvAvg, null);
   assert.equal(s.activity.sessions, 0);
+});
+
+// ---- THE FINISH LINE (22 Dec 2026). A made-up man, the real fault: a body fat
+// read by eye at one weight was laid over a lighter one, so the loss was called
+// muscle and the end of the cut moved further away.
+const NOV = {
+  on: '2026-11-11',
+  facts: { sex: 'male', age: 35, heightCm: 180, weightKg: 90, bodyFatPct: 20, bodyFatRange: [18, 22], bodyFatMethod: 'visual', activity: 'moderate', goal: 'lose', pace: 'steady' },
+};
+const weighed = (...rows) => rows.map(([date, kg, more = {}]) => ({ date, weightKg: kg, weightMeasuredOn: date, ...more }));
+const LIGHTER = weighed(['2026-11-26', 89.4], ['2026-12-06', 88.9], ['2026-12-11', 88.2], ['2026-12-18', 88]);
+const stand = (over = {}) => computeStanding({ intake: NOV, goals: GOALS, health: LIGHTER, sessions: [], today: '2026-12-22', ...over });
+
+test('what he has lost since the estimate comes off the fat, never off the muscle', () => {
+  const s = stand();
+  assert.equal(s.bodyComp.leanKg, 72, 'the same lean mass the estimate found, not 70.4');
+  assert.deepEqual(s.bodyComp.now, { pct: 18.2, range: [16.1, 20.2], lostKg: 2 });
+  assert.deepEqual([s.bodyComp.pct, s.bodyComp.range, s.bodyComp.readKg, s.bodyComp.readOn], [20, [18, 22], 90, '2026-11-11'], 'what he read is kept as he read it');
+  assert.match(s.lines[0], /^Body fat: about 18\.2% now \(16\.1-20\.2%\), if the 2 kg lost since was fat\. The reading was 20% \(estimate 18-22%, visual guide\) at 90 kg/);
+});
+
+test('the finish line: the weight he is going to, the weeks at the rate his scale shows, and the spread', () => {
+  const f = stand().phase.finish;
+  assert.deepEqual([f.pct, f.kg, f.toGoKg], [14, 83.7, 4.3]);
+  assert.equal(f.measured, true);
+  assert.equal(f.weeks, Math.ceil(4.3 / f.ratePerWeek));
+  assert.ok(f.low < f.weeks && f.high > f.weeks, 'read by eye, so it is a range');
+  assert.equal(f.reached, false);
+  assert.equal(f.on, '2026-12-18');
+  // a scale that is not moving is no rate: the pace he chose, and it says so
+  const flat = stand({ health: weighed(['2026-11-26', 88], ['2026-12-06', 88.1], ['2026-12-18', 88]) });
+  assert.deepEqual([flat.phase.finish.measured, flat.phase.finish.ratePerWeek], [false, 0.5]);
+  assert.match(flat.phase.advice, /at his steady pace/);
+});
+
+test('the line is reached, and nobody keeps him cutting past it', () => {
+  const s = stand({ health: weighed(['2026-12-04', 84.8], ['2026-12-11', 84.1], ['2026-12-18', 83.5]) });
+  assert.equal(s.phase.finish.reached, true);
+  assert.deepEqual([s.phase.finish.toGoKg, s.phase.finish.weeks], [0, 0]);
+  assert.match(s.phase.advice, /already at or under 14%/);
+});
+
+test('a gain is not carried (part of it is muscle), and a goal other than a cut has no finish line', () => {
+  const up = stand({ intake: { ...NOV, facts: { ...NOV.facts, goal: 'gain' } }, health: weighed(['2026-11-26', 90.2], ['2026-12-06', 90.6], ['2026-12-18', 91]) });
+  assert.equal(up.bodyComp.now.lostKg, 0);
+  assert.equal(up.bodyComp.now.pct, 20);
+  assert.equal(up.bodyComp.leanKg, 72.8);
+  assert.equal(up.phase.finish, null);
+});
+
+test('an estimate keeps its own weight and day when the weight on file moves on', () => {
+  const s = stand({ intake: { on: '2026-12-21', facts: { ...NOV.facts, weightKg: 88, bodyFatKg: 90, bodyFatOn: '2026-11-11' } } });
+  assert.equal(s.bodyComp.leanKg, 72);
+  assert.equal(s.bodyComp.readOn, '2026-11-11');
+  assert.match(s.lines[0], /the Intake, 2026-11-11/);
+  assert.equal(s.bodyComp.lookAgain, true, 'six weeks old, or 1.5 kg ago');
+  assert.equal(stand({ intake: { ...NOV, on: '2026-12-10' }, health: weighed(['2026-12-10', 90], ['2026-12-18', 89.4]) }).bodyComp.lookAgain, false);
+});
+
+test('a reading from a scale is laid over the weight of its own day', () => {
+  const s = stand({ health: weighed(['2026-11-26', 89.4], ['2026-12-06', 89, { bodyFatPct: 19 }], ['2026-12-18', 88]) });
+  assert.equal(s.bodyComp.method, 'health');
+  assert.equal(s.bodyComp.leanKg, 72.1, '89 kg at 19%');
+  assert.equal(s.bodyComp.now.lostKg, 1);
+  assert.equal(s.bodyComp.lookAgain, false, 'the scale looks again by itself');
 });

@@ -3,7 +3,7 @@
 // model answered a training-science question with "I cannot answer" twice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needsClaude, gaveUp, knowledgeKind, agentsFor } from '../lib/askRoute.js';
+import { needsClaude, gaveUp, knowledgeKind, agentsFor, madeUpSource } from '../lib/askRoute.js';
 
 const HIS_QUESTION = 'When it comes to something like a bench press exercise, especially for maximizing chest growth and muscle growth, what would be the best version to be able to complete? Does it really matter if I did a standard barbell bench press or a machine chest press?';
 const HIS_CORRECTION = "You seem to be getting confused. There is nothing relevant to the shoulder that I am referring to. I'm literally just asking you a simple question. So you should be conducting the research, asking coach, checking any research in my vault, everything that you should be referring to so that you can answer that question. Which is better for muscle growth and chest growth in terms of Physical development. Is it a machine press or is it a barbell bench press? What is going to be more effective overall? And why?";
@@ -148,4 +148,28 @@ test('a proper research brief stays Claude\'s; a research question is still the 
   }
   assert.equal(needsClaude('What does the research say about creatine timing?'), null);
   assert.ok(ids('What does the research say about creatine timing?').includes('researcher'));
+});
+
+// ---- 22 Dec 2026: food and training are one plan. The Coach's answer to "what
+// should I cook on Sunday so next week's food fits my training" was exact; the
+// model on this Mac turned "over" into "short" and added a finding from a
+// Researcher nobody had asked.
+test('his goal, and what he cooks for it, go to Claude; a food figure is still a lookup', () => {
+  for (const q of ["What should I cook on Sunday so next week's food fits my training?", 'help me with meal prep for the week', 'swap my meals around', 'What should change this week, food or training?', 'am I on track']) assert.ok(needsClaude(q), q);
+  for (const q of ['how much protein have I had today', 'what is in the Works Burger recipe', 'what did I weigh last week', 'how many Works Burgers are in the fridge', 'add eggs to the shopping list', 'log a banana']) assert.equal(needsClaude(q), null, q);
+});
+
+test('a question about cooking reaches Chef, by his ground or by his name', () => {
+  assert.ok(agentsFor('Should I freeze the leftovers or eat them this week?').some((a) => a.agent === 'chef'));
+  assert.ok(agentsFor('What does Chef think about oats?').some((a) => a.agent === 'chef'));
+  assert.ok(!agentsFor('Should I deload this week?').some((a) => a.agent === 'chef'));
+});
+
+test('an answer that leans on an agent who was never asked is caught', () => {
+  const said = "The Coach's view is that your plan leaves you short. The Researcher found no evidence that frozen burgers lose anything.";
+  assert.equal(madeUpSource(said, ['coach']), 'researcher');
+  assert.equal(madeUpSource(said, ['coach', 'researcher']), null);
+  assert.equal(madeUpSource('Chef says cook the kibble on Sunday.', ['coach']), 'chef');
+  assert.equal(madeUpSource('Ask the Coach about that, or the Librarian for the book.', []), null, 'naming someone is not quoting them');
+  assert.equal(madeUpSource('Your head coach at the gym says hi.', ['chef']), null, 'a coach who is not his agent');
 });

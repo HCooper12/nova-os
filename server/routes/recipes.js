@@ -566,10 +566,11 @@ export function recipesRouter(vaultPath) {
           macros: chosen.macros,
           recipeId: chosen.id,
           consumed: !!consumed,
+          batch: chosen.batch || null,
         }).catch(() => {});
       }
       recordTodaySnapshot(vaultPath).catch(() => {});
-      res.json(rotation);
+      res.json(chosen?.batch || !consumed ? await loadRotation(vaultPath, recipes) : rotation);
     } catch (err) {
       res.status(writeStatus(err)).json({ error: err.message });
     }
@@ -615,10 +616,12 @@ export function recipesRouter(vaultPath) {
       const rotation = await setOptionEaten(vaultPath, recipes, slot, recipeId, !!eaten);
       const dish = (rotation.options?.[slot] || []).find((d) => d.id === recipeId);
       if (dish) {
-        await setRotationEntry({ slot, name: dish.name, macros: dish.macros, recipeId: dish.id, consumed: !!eaten }).catch(() => {});
+        await setRotationEntry({ slot, name: dish.name, macros: dish.macros, recipeId: dish.id, consumed: !!eaten, batch: dish.batch || null }).catch(() => {});
       }
       recordTodaySnapshot(vaultPath).catch(() => {});
-      res.json(rotation);
+      // a meal from a pot he weighed is out of it once the log holds it, so the
+      // count he gets back is read after that write (lib/batchCook.js)
+      res.json(dish?.batch || !eaten ? await loadRotation(vaultPath, recipes) : rotation);
     } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }
   });
 

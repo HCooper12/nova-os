@@ -1,5 +1,6 @@
 import { loadRecentDays } from './foodLog.js';
 import { normalizeName } from './foodHistory.js';
+import { timesAreMeals } from './mealTimes.js';
 
 // WHAT HE ACTUALLY EATS, OVER TIME.
 //
@@ -30,7 +31,13 @@ export async function computeFoodPatterns({ days = 21 } = {}) {
 
   // 1) FIRST MEAL. A late first meal is the single most common reason a
   // protein floor is missed — the day starts already behind.
-  const firsts = all.map((d) => {
+  // Only on days whose times can be meal times (lib/mealTimes.js): most of his
+  // days are typed in together at night, and those times are the typing.
+  const timed = all.filter((d) => timesAreMeals(d.entries));
+  if (timed.length < MIN_DAYS) {
+    lines.push(`WHEN he eats is NOT KNOWN: only ${timed.length} of ${all.length} logged days have times that could be meals. The rest were typed in together, so their times are when he wrote them down. Never tell him his first meal is late, that his protein comes late, or that he missed a window after training.`);
+  }
+  const firsts = (timed.length < MIN_DAYS ? [] : timed).map((d) => {
     const hours = (d.entries || []).map(hourOf).filter((h) => h != null);
     return hours.length ? Math.min(...hours) : null;
   }).filter((h) => h != null);
@@ -40,13 +47,13 @@ export async function computeFoodPatterns({ days = 21 } = {}) {
     const hh = Math.floor(avg);
     const mm = String(Math.round((avg - hh) * 60)).padStart(2, '0');
     const late = firsts.filter((h) => h >= 12).length;
-    lines.push(`First meal averages ${hh}:${mm} across ${firsts.length} logged days${late ? `; ${late} of them started at midday or later` : ''}.`);
+    lines.push(`First meal averages ${hh}:${mm} across ${firsts.length} days logged as he ate${late ? `; ${late} of them started at midday or later` : ''}.`);
   }
 
   // 2) WHERE THE PROTEIN LANDS. Front-loaded vs back-loaded is actionable in
   // a way a daily total never is.
   const split = { early: 0, late: 0 };
-  for (const d of all) {
+  for (const d of timed.length < MIN_DAYS ? [] : timed) {
     for (const e of d.entries || []) {
       const h = hourOf(e);
       const p = Number(e.macros?.p) || 0;

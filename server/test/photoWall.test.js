@@ -5,9 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, chmod, rm } from 'node:fs/promises';
-import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { raisePhotoWall, eyeBin, WALLED_BIN, PHOTO_WALL_REL } from '../lib/photoWall.js';
 import { vaultRead, vaultList, vaultSearch } from '../lib/localAsk.js';
 import { sandboxed } from '../lib/sandbox.js';
@@ -92,4 +93,12 @@ test('the wall goes up before any lane is loaded', () => {
   // without it could start no agent at all
   const row = execFileSync('git', ['ls-files', '-s', WALLED_BIN], { cwd: path.dirname(WALLED_BIN), encoding: 'utf8' });
   assert.match(row, /^100755 /);
+});
+
+test('no rehearsal copy of the vault ever carries the photos (22 Dec 2026)', () => {
+  const dir = fileURLToPath(new URL('../../scripts/', import.meta.url));
+  const copies = readdirSync(dir).filter((f) => /\.(mjs|cjs|js|sh)$/.test(f))
+    .flatMap((f) => readFileSync(path.join(dir, f), 'utf8').split('\n').filter((l) => /['"`]?rsync['"`]?/.test(l) && /vault/i.test(l) && !/^\s*\/\//.test(l)).map((l) => [f, l]));
+  assert.ok(copies.length >= 2, 'the two scripts that copy the vault are found');
+  for (const [f, l] of copies) assert.match(l, /'--exclude', PHOTO_FOLDER/, `${f} copies the vault with the photos in it`);
 });
