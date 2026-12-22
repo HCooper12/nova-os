@@ -69,7 +69,7 @@ import { pageMove, pageKey } from './pageMoveRule.js';
 import { startSkyRest } from './skyRest.js';
 import { EdgeBack } from './EdgeBack.jsx';
 import { NOTE_TYPE_COLOR } from './vals/shared.js';
-import { wishChip } from './vals/quickCapture.js';
+import { wishChip, sharedReceiptIds } from './vals/quickCapture.js';
 import { CURRENT_VERSION, eatOutParams, eatOutHasBudget, ingredientNoun } from './vals/valsRecipes.js';
 import { startDecision, tickedSets } from './sessionGuard.js';
 import { PRACTICE_SCENE_KEY, stripPracticeDirective, stillPreparing, shorten as shortenPractice } from './vals/valsPractice.js';
@@ -11000,6 +11000,7 @@ export default class App extends Component {
     notify({
       id: `capture:${r.id}`,
       duration: ISLAND_RECEIPT_MS,
+      minShow: ISLAND_RECEIPT_MS, // three buttons to read: a nudge waiting behind it does not cut it short
       card: {
         label: 'RECIPE SAVED',
         what: r.receipt.name,
@@ -11018,7 +11019,7 @@ export default class App extends Component {
   landCaptureRecipes(inbox) {
     const conn = getConnection();
     if (!conn) return;
-    const recent = new Set(this.state.qcRecent || []);
+    const recent = new Set([...(this.state.qcRecent || []), ...sharedReceiptIds(inbox?.items || this.state.liveInbox?.items)]);
     const ids = (inbox?.items || []).filter((r) => recent.has(r.id) && r.kind === 'recipe-video' && r.receipt?.saved && r.receipt.recipeId).map((r) => r.receipt.recipeId);
     const missing = ids.filter((id) => !(this.state.liveRecipes || []).some((x) => x.id === id) && !(this.capLanded ||= new Set()).has(id));
     if (!missing.length) return;

@@ -86,7 +86,7 @@ function Saved({ c }) {
             {!c.rotation && c.addToRotation && (
               <Interactive as="button" type="button" className="nv-cr-main" onClick={c.addToRotation} disabled={c.busy} haptic="tick">Add to the rotation</Interactive>
             )}
-            {c.rotation && <span style={{ flex: 1 }} />}
+            {c.rotation && <span className="was">Take it back out of your recipes</span>}
             {c.undo && <Interactive as="button" type="button" className="nv-cr-undo" onClick={c.busy ? undefined : c.undo} haptic="tick" aria-label={`Undo: take ${c.name} back out of your recipes`}>Undo</Interactive>}
           </div>
           {c.error && <p className="nv-cr-err" role="alert">{c.error}</p>}

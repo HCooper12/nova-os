@@ -256,3 +256,19 @@ test('kept in mind: auto Coach learnings and notices of the last seven days, not
   assert.equal(keptLine(k), '2 Coach notes · 1 notice');
   assert.equal(keptLine({ learnings: 0, notices: 0 }), null);
 });
+
+test('a link shared from another app has its receipt under the box for a day, saved or failed', async () => {
+  const { sharedReceiptIds } = await import('../../src/vals/quickCapture.js');
+  const now = Date.parse('2026-12-22T10:00:00Z');
+  const h = (n) => new Date(now - n * 3600e3).toISOString();
+  const rec = (id, o) => ({ id, kind: 'recipe-video', door: 'share', status: 'filed', createdAt: h(30), stages: { saved: { ok: true, at: h(1) } }, ...o });
+  const items = [
+    rec('saved'),
+    rec('failed', { status: 'error', stages: { read: { ok: false, at: h(2) } } }),
+    rec('older', { stages: { saved: { ok: true, at: h(3) } } }),
+    rec('stale', { stages: { saved: { ok: true, at: h(25) } } }),
+    rec('typed', { door: undefined }),
+    rec('link', { keptAsLink: true }),
+  ];
+  assert.deepEqual(sharedReceiptIds(items, now), ['saved', 'failed']);
+});

@@ -85,6 +85,19 @@ function receiptCard(r, byId, st, app) {
   };
 }
 
+// SHARED FROM ANOTHER APP (mockup 146 frame 5: "the full receipt stays at the
+// top of the Inbox"). This visit's list holds only what he typed here, so a
+// link shared from Instagram, saved or failed, was nowhere he looked. For a
+// day after it settled, the newest two are drawn under the box. Pure.
+export const SHARED_RECEIPT_MS = 24 * 3600e3;
+export function sharedReceiptIds(items, now = Date.now()) {
+  const at = (r) => Date.parse(r.stages?.saved?.at || r.stages?.read?.at || r.createdAt || '');
+  return (items || [])
+    .filter((r) => r.kind === 'recipe-video' && r.door === 'share' && !r.keptAsLink && ['classifying', 'filed', 'error', 'failed'].includes(r.status))
+    .filter((r) => now - at(r) < SHARED_RECEIPT_MS)
+    .sort((a, b) => at(b) - at(a)).slice(0, 2).map((r) => r.id);
+}
+
 const isReceiptCard = (r) => r.kind === 'recipe-video' || r.kind === 'video' || (r.queued && !!linkOf(r.text));
 
 export function quickCaptureModel(st, app) {
@@ -92,7 +105,7 @@ export function quickCaptureModel(st, app) {
   const byId = new Map(items.map((r) => [r.id, r]));
   // what he captured with no Mac sits at the top, saying it is waiting
   const queued = items.filter((r) => r.queued).map((r) => r.id);
-  const recent = [...queued, ...(st.qcRecent || []).filter((id) => !queued.includes(id))].map((id) => byId.get(id)).filter(Boolean);
+  const recent = [...new Set([...queued, ...(st.qcRecent || []), ...sharedReceiptIds(items)])].map((id) => byId.get(id)).filter(Boolean);
   const receipts = recent.filter(isReceiptCard).map((r) => receiptCard(r, byId, st, app));
   const rows = recent.filter((r) => !isReceiptCard(r))
     .map((r) => {
