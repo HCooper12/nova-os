@@ -119,6 +119,8 @@ export function nextMonday(today) {
 function blockModel(block, sessions, today) {
   if (!block) return null;
   const L = block.lengthWeeks;
+  // his yes can set a block to begin next Monday: until then it is ahead of him
+  const notStarted = !!block.startedAt && block.startedAt > today;
   const weeksPast = Math.max(0, block.week - L);
   const deloadTaken = block.ended ? deloadTakenIn(block, sessions) : null;
   const deloadWords = deloadTaken === true ? `after a deload in week ${L}` : deloadTaken === false ? 'with no deload taken' : 'with no deload on record';
@@ -128,12 +130,15 @@ function blockModel(block, sessions, today) {
     plannedWeeks: L,
     week: block.week,
     ended: !!block.ended,
+    notStarted,
     weeksPast,
     startedAt: block.startedAt,
     endsOn: addDays(block.startedAt, 7 * L),
     isDeloadWeek: !!block.isDeloadWeek,
     deloadTaken,
-    line: block.ended
+    line: notStarted
+      ? `Starts ${shortDate(block.startedAt)}: ${L} weeks${block.deloadLastWeek ? `, deload in week ${L}` : ''}.`
+      : block.ended
       ? `Planned as ${L} weeks; you are in week ${block.week} ${deloadWords}.`
       : `Week ${block.week} of ${L}${block.isDeloadWeek ? ', the deload week' : ''}.`,
     // the card's one line (frame 1)
@@ -449,10 +454,10 @@ function detectFindings({ today, block, rotation, schedule, goals, steps, platea
     out.push({
       key: `missed-twice:steps:${steps.lastTwo[1].monday}`,
       kind: 'missed-twice',
-      bold: `Steps missed ${steps.rule.days} of 7 two weeks running.`,
+      bold: `Steps: under your ${steps.rule.days} of 7 days, two weeks running.`,
       rest: 'What gets in the way?',
-      lead: 'Steps missed two weeks running. That is the gap to close first.',
-      cardLine: 'Steps missed two weeks running.',
+      lead: 'Steps came up short two weeks running. That is the gap to close first.',
+      cardLine: 'Steps came up short two weeks running.',
       proposal: null,
     });
   }
@@ -573,7 +578,7 @@ export function composeAll({
       facts: [
         { n: rotation.length, label: rotation.length === 1 ? 'session' : 'sessions' },
         goalDays ? { n: goalDays, label: 'days a week' } : null,
-        b ? { n: b.week, label: b.week === 1 ? 'week in' : 'weeks in' } : null,
+        b && !b.notStarted ? { n: b.week, label: b.week === 1 ? 'week in' : 'weeks in' } : null,
       ].filter(Boolean),
       note: cardFinding?.cardLine || null,
     },

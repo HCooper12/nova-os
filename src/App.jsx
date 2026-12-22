@@ -503,7 +503,7 @@ const CACHED_LIVE_KEYS = [
   'liveNotes', 'liveLibrary', 'liveLeader', 'livePractice', 'liveCalendar', 'liveRecipes', 'liveRecipeProfile', 'liveRotation',
   'liveFoodLog', 'liveFoodHistory', 'liveFoodRecent', 'liveFoodDays', 'liveFuelBreak', 'liveNutritionMonth', 'liveNutritionWeek', 'liveShoppingList', 'liveStash', 'liveProjects', 'liveBeliefsHome', 'liveHealthInsight', 'liveHealthDays', 'liveStreaks',
   'liveWorkoutExercises', 'liveWorkoutMuscleGroups', 'liveWorkoutTrackingTypes',
-  'liveWorkoutRoutines', 'liveWorkoutArchived', 'liveWorkoutSchedule', 'liveWorkoutWeekdays', 'liveWorkoutProgressions', 'liveWorkoutGoals', 'liveGoalBoard', 'liveCarryovers', 'liveTrainOverview',
+  'liveWorkoutRoutines', 'liveWorkoutArchived', 'liveWorkoutSchedule', 'liveWorkoutWeekdays', 'liveWorkoutProgressions', 'liveWorkoutGoals', 'liveGoalBoard', 'liveCarryovers', 'liveTrainOverview', 'liveTrainProgram',
   'liveJournalEntries', 'liveGraph', 'liveInbox', 'liveDispatch', 'liveCompost', 'liveTodoist', 'liveTodos', 'liveGuardian', 'liveMoney',
   // fetched every sync anyway — excluding them just blanked flagship surfaces
   // (About You, Daily Review card, learning panel) on every phone reload
@@ -2419,6 +2419,8 @@ export default class App extends Component {
   componentDidUpdate(prevProps, prevState, motion) {
     // each area in its own colour (mockup 133, src/areaHue.js): re-stamped only when the screen changes
     if (prevState.screen !== this.state.screen) stampArea(this.state.screen);
+    // Your program's card (mockup 145): Train never waits on the rest of the sync for it
+    if (prevState.screen !== this.state.screen && this.state.screen === 'workouts' && !this.state.liveTrainProgram) this.loadTrainProgram();
     // the first log after a gap (mockup 143 frame 7)
     if (prevState.liveFoodLog !== this.state.liveFoodLog || prevState.liveRotation !== this.state.liveRotation) this.noteFirstLogBack(prevState);
     // the Monday check-in: read as Fuel or Home comes up (at most every 10 minutes)

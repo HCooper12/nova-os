@@ -57,6 +57,9 @@ export function valsProgram(app, ctx, v) {
       label: f.label, hasChange: f.hasChange, declineLabel: f.declineLabel,
       state: h ? (h.yes ? 'yes' : 'no') : busy[f.key] ? `busy-${busy[f.key]}` : null,
       yes: h || busy[f.key] ? null : () => app.decideProgram([f], true),
+      // a question with no change behind it is answered in a conversation: a
+      // tick here would claim something was filed
+      ask: f.hasChange || h || busy[f.key] ? null : () => askCoach(`On my program page you said: ${f.bold} ${f.rest || ''} Help me with this one.`),
       no: h || busy[f.key] ? null : () => app.decideProgram([f], false),
     };
   };
@@ -74,12 +77,13 @@ export function valsProgram(app, ctx, v) {
   const b = p.block;
   const block = b ? {
     phase: b.phaseWords,
-    weeks: Array.from({ length: b.plannedWeeks }, (_, i) => ({ n: i + 1, state: b.ended || i + 1 < b.week ? 'done' : i + 1 === b.week ? 'now' : 'ahead' })),
+    weeks: Array.from({ length: b.plannedWeeks }, (_, i) => ({ n: i + 1, state: b.notStarted ? 'ahead' : b.ended || i + 1 < b.week ? 'done' : i + 1 === b.week ? 'now' : 'ahead' })),
     over: b.ended ? { week: b.week } : null,
     line: b.line,
     warn: b.ended,
     ask: b.ended
       ? { text: 'What should the next block be?', run: () => askCoach(`My ${b.plannedWeeks}-week ${b.phase} block from ${b.startedAt} ran to week ${b.week}. What should the next block be?`) }
+      : b.notStarted ? { text: 'How should I start it?', run: () => askCoach(`My next ${b.plannedWeeks}-week ${b.phase} block starts on ${b.startedAt}. How should I start it?`) }
       : { text: 'How is this block going?', run: () => askCoach(`I am in week ${b.week} of my ${b.plannedWeeks}-week ${b.phase} block. How is it going?`) },
   } : null;
 

@@ -31,6 +31,14 @@
 /* ------------------------------------------------------------- the page */
 .nv-pg { position: fixed; inset: 0; overflow: hidden; isolation: isolate; background: var(--nv-void); color: var(--nv-ink);
   animation: nvPgIn var(--nv-spring-smooth-ms, 420ms) var(--nv-spring-smooth, cubic-bezier(.32,.72,0,1)) backwards; }
+/* his Summary ground is the sky: the page stands on the same one Train does,
+   with the mockup's two lights in it */
+:root[data-nv-style="summary"] .nv-pg { 
+  background:
+    radial-gradient(90% 34% at 0% 0%, color-mix(in srgb, var(--nv-cy) 15%, transparent), transparent 72%),
+    radial-gradient(75% 60% at 100% 48%, color-mix(in srgb, var(--nv-vi) 20%, transparent), transparent 74%),
+    linear-gradient(180deg, var(--nv-sky-g1), var(--nv-sky-g2) 60%, var(--nv-sky-g3)); }
+:root[data-nv-style="summary"] .nv-pg-bar { background: linear-gradient(color-mix(in srgb, var(--nv-cy) 7%, var(--nv-sky-g1)) 70%, transparent); }
 @keyframes nvPgIn { from { transform: translateX(30%); opacity: 0; } to { transform: none; opacity: 1; } }
 .nv-pg-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: calc(50px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0;
   display: flex; align-items: center; gap: 10px;
@@ -112,6 +120,7 @@
 .nv-pg-row > p b { color: var(--nv-ink); font-weight: 600; transition: color .3s ease-out; }
 .nv-pg-yn { display: flex; gap: 8px; margin-left: auto; flex: none; }
 .nv-pg-yn .nv-gb.y { color: var(--nv-good); }
+.nv-pg-yn .nv-gb.t { color: var(--nv-m-chest); }
 .nv-pg-yn .nv-gb.n { color: var(--nv-ink60); }
 .nv-pg-done { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; animation: nvPgPop .45s var(--nv-spring-bouncy, ease-out) backwards; }
 .nv-pg-done.y { background: var(--nv-good); color: color-mix(in srgb, var(--nv-void) 90%, black); }

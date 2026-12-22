@@ -267,6 +267,7 @@ function Row({ r }) {
             : (
               <>
                 {r.hasChange && <GlassButton glyph="check" label={r.label || 'Yes'} size={30} className="y" onClick={r.yes} haptic="commit" />}
+                {r.ask && <GlassButton glyph="talk" label="Answer Coach" size={30} className="t" onClick={r.ask} haptic="tick" />}
                 <GlassButton glyph="x" label={r.declineLabel || 'Not this'} size={30} className="n" onClick={r.no} />
               </>
             )}

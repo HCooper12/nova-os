@@ -135,7 +135,7 @@ test('findings: steps missed by his rule two full weeks running, judged so absen
   const low = [];
   for (let i = 1; i <= 16; i++) { const d = new Date(2026, 11, 22 - i, 12); low.push({ date: d.toISOString().slice(0, 10), steps: 4000 }); }
   const f = composeAll({ ...base, health: low }).findings.find((x) => x.kind === 'missed-twice');
-  assert.equal(f.bold, 'Steps missed 5 of 7 two weeks running.');
+  assert.equal(f.bold, 'Steps: under your 5 of 7 days, two weeks running.');
   assert.equal(f.proposal, null);
   // the same weeks with no counts at all are not a miss: nothing arrived
   assert.ok(!composeAll({ ...base, health: [] }).findings.some((x) => x.kind === 'missed-twice'));
@@ -225,4 +225,11 @@ test("Coach's prompt block carries the same facts the page draws", () => {
   assert.match(t, /Planned as 4 weeks; you are in week 10/);
   assert.match(t, /Put Push A on Monday and Legs A on Wednesday/);
   assert.match(t, /Phase: Fat loss/);
+});
+
+test('a block that begins next Monday is ahead of him, never "week 1" already', () => {
+  const p = composeProgram({ today: '2026-12-22', block: { phase: 'accumulation', startedAt: '2026-12-28', lengthWeeks: 4, deloadLastWeek: true, week: 1, ended: false } });
+  assert.equal(p.block.notStarted, true);
+  assert.equal(p.block.line, 'Starts 28 Dec: 4 weeks, deload in week 4.');
+  assert.ok(!p.card.facts.some((f) => /week/.test(f.label) && f.label !== 'days a week'));
 });
