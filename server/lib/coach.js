@@ -555,7 +555,7 @@ export async function coachCardsContext({ now = Date.now(), records = null } = {
   // the newest ten: enough to see what happened to this conversation's cards
   const answered = mine.filter((r) => r.status !== 'pending' && answeredAt(r) && Date.parse(answeredAt(r)) >= dayAgo)
     .sort((a, b) => Date.parse(answeredAt(a)) - Date.parse(answeredAt(b))).slice(-10);
-  const verb = (r) => (r.status === 'filed' ? (r.instructed ? 'applied on his word' : 'he approved')
+  const verb = (r) => (r.status === 'filed' ? (r.instructed ? 'applied on his word' : r.auto ? 'kept automatically, not asked' : 'he approved')
     : r.status === 'undone' ? 'he approved, then undid'
       : r.status === 'withdrawn' ? 'you took it back'
         : r.expired ? 'expired unanswered' : `he turned it down${r.declineReason ? ` ("${r.declineReason}")` : ''}`);
@@ -1771,6 +1771,13 @@ export async function createCoachEditRecord(vaultPath, { question, proposal, sou
       payload,
     },
   };
+  // A LEARNING IS KEPT IN MIND, NOT ASKED (his instruction, 22 Dec 2026): it
+  // files at once through the same fileDecision his yes uses, auto, with its
+  // Undo in the Inbox; only a filing that fails waits for him, with its error
+  if (record.decision.route === 'coach-learning') {
+    const { createKeptLearning } = await import('./inboxPolicy.js');
+    return createKeptLearning(vaultPath, record);
+  }
   await createRecord(record);
   return record;
 }
@@ -1793,7 +1800,7 @@ export async function adviceContext(days = 14) {
   if (!records.length) return null;
   // a card Coach took back (WITHDRAW) was never his answer: not "pending", and
   // never a decline to ask him about
-  const line = (r) => `${(r.createdAt || '').slice(5, 10)} ${r.decision?.title || r.text} → ${r.status === 'filed' ? 'APPROVED'
+  const line = (r) => `${(r.createdAt || '').slice(5, 10)} ${r.decision?.title || r.text} → ${r.status === 'filed' ? (r.auto && r.decision?.route === 'coach-learning' ? 'kept in mind automatically (he was not asked)' : 'APPROVED')
     : r.status === 'withdrawn' ? 'you took it back before he answered'
       : r.status === 'undone' ? 'approved, then undone by him'
         : r.status === 'discarded' ? (r.declineReason ? `declined — his reason: "${r.declineReason}" (reason is ON RECORD: never re-ask why; if the data genuinely contradicts it, you may make the counter-case ONCE)` : 'declined (no reason recorded — ask why once, briefly, next time it naturally fits)')

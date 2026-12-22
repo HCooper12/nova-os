@@ -175,6 +175,7 @@ export function receiptLines({ filed = [], refused = [], withdrawn = [], announc
     // a consulted Coach's answer reaches him through another agent, so the
     // Undo is named: it is in the Inbox, not under this answer
     if (f.status === 'done') lines.push(`Done: ${doneSentence(f)}.${announce ? ' Undo is in your Inbox.' : ''}`);
+    else if (f.status === 'kept') { if (announce) lines.push(`Kept in mind: ${plain(f.payload?.insight || f.title)}. Undo is in your Inbox.`); }
     else if (f.instructed && f.error) lines.push(`Not done yet: ${plain(f.title)}. ${toHim(f.error)}. It is waiting for your yes on the Coach tab.`);
     else if (announce && (f.duplicate || f.reused)) lines.push(`Already waiting on your call, so not filed again: ${plain(f.title)}.`);
     else if (announce && !was.length) lines.push(`On a card for your yes on the Coach tab: ${plain(f.title)}.`);
@@ -424,7 +425,14 @@ export async function fileChanges(vaultPath, { question, ok = [], deps = {}, loo
       const replaced = await replaceWaiting(supersede, record, { store, by: 'coach' });
       for (const r of replaced) gone.add(r.id);
       const item = { recordId: record.id, title: record.decision?.title || c.title, route: c.route, payload: c.payload, instructed: c.proposal?.instructed === true, reused, ...(replaced.length ? { replaced } : {}) };
-      if (item.instructed && direct) {
+      // a learning is kept at creation (lib/inboxPolicy.js): already filed,
+      // never approved twice
+      if (record.status === 'filed' && record.auto) {
+        item.status = 'kept';
+        item.destination = record.destination || null;
+      } else if (record.status === 'discarded' && record.expired) {
+        item.status = 'known'; // the page already says it; nothing was written
+      } else if (item.instructed && direct) {
         try {
           const done = await approve(record.id);
           item.status = 'done';

@@ -123,6 +123,22 @@ export function parseSpokenGateReply(text) {
 // model from the Inbox.
 // ---------------------------------------------------------------------------
 
+// THE QUESTION IS NOT ASKED ANY MORE (his instruction, 22 Dec 2026). Twelve
+// "Pick a model" cards sat in his Inbox and he never answered one. A weekly
+// lane now runs on its keep option, the model his board (Settings) sets for
+// it, and nothing is filed. The board stays his control; the card is gone.
+// `run` is injectable for tests; the real lanes take no model, which IS the
+// keep option (each falls back to modelFor(its board lane)).
+export const SCHEDULED_LANES = ['pattern-scout', 'distill'];
+export async function runScheduledLane(vaultPath, lane, { run = null } = {}) {
+  if (!SCHEDULED_LANES.includes(lane)) throw new Error(`unknown scheduled gate lane: ${lane}`);
+  const go = run || (lane === 'pattern-scout'
+    ? (await import('./patternScout.js')).runPatternScout
+    : (await import('./distill.js')).runDistillation);
+  return go(vaultPath, { model: undefined });
+}
+
+// Kept for a card raised before 22 Dec that he still taps; nothing calls it now.
 export async function raiseWeeklyModelChoice(lane) {
   const meta = GATE_LANES[lane];
   if (!meta) throw new Error(`unknown gate lane: ${lane}`);

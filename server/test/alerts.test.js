@@ -155,14 +155,16 @@ test('tier next: pending only — no push, no Inbox record', async () => {
   assert.equal(A.pendingAlerts().length, 1);
 });
 
-test('tier later: an Inbox record (kind alert, pending, no undoData), nothing on the island', async () => {
+test('tier later: an Inbox record (kind alert, a filed notice never pending, no undoData), nothing on the island', async () => {
   await reset();
   const out = await A.raiseAlert({ ...base, tier: 'later' });
   assert.equal(sent.length, 0);
   assert.equal(A.pendingAlerts().length, 0);
   assert.equal(records.length, 1);
   assert.equal(records[0].kind, 'alert');
-  assert.equal(records[0].status, 'pending');
+  assert.equal(records[0].status, 'filed', 'a notice: nothing for him to decide (22 Dec 2026)');
+  assert.equal(records[0].auto, true);
+  assert.equal(records[0].notice, true);
   assert.equal(records[0].undoData, undefined);
   assert.equal(records[0].alertId, out.id);
 });

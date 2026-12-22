@@ -13,7 +13,8 @@
 //           Passes standby; still honours quiet hours unless `urgent`.
 //   next  — waits for the next app open (the island) and the start of his
 //           next spoken turn ("One thing first: …"). No push.
-//   later — an Inbox record only (kind 'alert'), on the existing rails.
+//   later — an Inbox record only (kind 'alert'), filed as a notice: never
+//           pending, nothing for him to decide (22 Dec 2026).
 // The anatomy is code-written and bounded: a LABEL (≤14, upper case), WHAT
 // (one sentence, ≤90), WHERE (a time, a place or a record), SOURCE ("from
 // Apple Health"), and at most ONE action (a verb the registry can run, or a
@@ -380,13 +381,21 @@ export async function raiseAlert(input = {}) {
       out.recordId = existing.id;
       out.existing = true;
     } else {
+      // A NOTICE, NEVER A REVIEW (his instruction, 22 Dec 2026: "acknowledge
+      // as extra data"). Recorded already seen by Nova: filed, auto, with no
+      // undo because nothing was written. The receipt row below still counts
+      // it raised (alertStats), with acted left empty, as before.
       const rec = await d.createRecord({
         id: randomUUID().slice(0, 8),
         kind: 'alert',
         text: a.what,
         source: 'alert',
         mode: 'review-all',
-        status: 'pending',
+        status: 'filed',
+        auto: true,
+        notice: true,
+        destination: null,
+        filedAt: at,
         createdAt: at,
         alertId: id,
         alert: { label: a.label, what: a.what, where: a.where, source: a.source, action: a.action, kind: a.kind },

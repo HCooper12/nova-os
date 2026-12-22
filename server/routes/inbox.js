@@ -218,6 +218,19 @@ export function inboxRouter(vaultPath) {
     }
   });
 
+  // THE ONE-TIME SWEEP (22 Dec 2026, lib/inboxPolicy.js): what was already
+  // pending under the old rules is set right. Body { dryRun: true } returns
+  // exactly what it would do and touches nothing; dryRun defaults to true,
+  // so only an explicit { dryRun: false } changes a record. Never at boot.
+  router.post('/inbox/sweep', async (req, res) => {
+    try {
+      const { sweepInbox } = await import('../lib/inboxPolicy.js');
+      res.json(await sweepInbox(vaultPath, { dryRun: req.body?.dryRun !== false }));
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.post('/inbox/:id/approve', async (req, res) => {
     try {
       const record = await approveRecord(vaultPath, req.params.id);

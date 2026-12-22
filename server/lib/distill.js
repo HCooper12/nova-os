@@ -298,9 +298,6 @@ export async function undoDistillJob(vaultPath, jobId) {
 
 /* ------------------------------- scheduler ------------------------------- */
 
-// vaultPath: unused now that the gate raises a card instead of running
-// directly — kept in the signature so every scheduler in index.js still
-// takes the same shape.
 export function startDistillScheduler(vaultPath) {
   const tick = async () => {
     const { beat } = await import('./heartbeat.js');
@@ -309,14 +306,11 @@ export function startDistillScheduler(vaultPath) {
       const now = new Date();
       // Saturday onward, so a slept Saturday no longer skips the week.
       if (!weeklyWindowOpen(now, { day: DISTILL_WEEKDAY, hour: DISTILL_HOUR })) return;
-      // The model-choice gate raises an Inbox card instead of running
-      // directly — nobody is at the keyboard when a weekly cron fires to
-      // answer a spoken question, so the run waits for a tap instead.
-      // …unless his board already runs it on Opus: nothing to choose, so the
-      // week's run goes ahead (runDistillation's own guard stops a rerun)
-      const { raiseWeeklyModelChoice, needsGate } = await import('./modelChoice.js');
-      if (needsGate('distill')) await raiseWeeklyModelChoice('distill');
-      else await runDistillation(vaultPath);
+      // No model question (22 Dec 2026): the week's run goes ahead on the
+      // model his board sets for this lane; runDistillation's own guard
+      // stops a rerun.
+      const { runScheduledLane } = await import('./modelChoice.js');
+      await runScheduledLane(vaultPath, 'distill', { run: runDistillation });
     } catch (err) {
       console.error('distillation failed:', err.message);
     }

@@ -340,6 +340,10 @@ const CLOSES_ON_FILE = new Set(['coach-learning', 'routine-edit', 'progression-t
 
 export async function fileDecision(vaultPath, decision, opts = {}) {
   const out = await fileRoute(vaultPath, decision, opts);
+  // KEPT WITHOUT ASKING NEVER CLOSES AN INJURY (22 Dec 2026). A learning Nova
+  // keeps in mind on its own (lib/inboxPolicy.js) passes closeConcerns:false:
+  // closing an Injury Log entry is his decision, so only his own yes does it.
+  if (opts.closeConcerns === false) return out;
   if (!CLOSES_ON_FILE.has(decision.route)) return out;
   const { closeFromCard } = await import('./concernClose.js');
   const p = decision.payload || {};
@@ -2171,22 +2175,33 @@ export async function retryRecord(vaultPath, id) {
 // week's audit receipt and a stale month's CFO report all sat pending forever
 // beside this week's (the audit's config-parity finding).
 const TIME_VALUE_HOURS = {
-  dispatch: 48, review: 48, 'training-check': 48, 'plan-today': 24,
+  dispatch: 48, review: 48, 'plan-today': 24,
   'week-plan': 8 * 24, 'weekly-debrief': 8 * 24, 'brain-week': 8 * 24, 'meal-prep': 8 * 24, 'coach-audit': 8 * 24,
   distill: 7 * 24, 'fuel-cross': 7 * 24,
   // a question about pain he never answered is not asked again (lib/painCheck.js)
   'pain-check': 7 * 24,
   cfo: 14 * 24, stash: 14 * 24,
 };
-export async function expireStaleDrafts() {
+// AN UNANSWERED QUESTION IS SET DOWN, NEVER ANSWERED FOR HIM (22 Dec 2026):
+// a calendar follow-up 48 hours after it was asked, a training check at the
+// end of the day after the session's day (lib/inboxPolicy.js expiryFor). The
+// same marked discard, with the plain reason on the record; nothing is
+// written to the vault, and no reader takes it as a yes or a no.
+export async function expireStaleDrafts({ now: nowAt = new Date() } = {}) {
   const records = await listRecords();
-  const now = Date.now();
+  const now = nowAt.getTime();
   let expired = 0;
+  const { expiryFor, expiryPatch } = await import('./inboxPolicy.js');
   for (const r of records) {
+    const due = expiryFor(r);
+    if (due) {
+      if (now >= due.at) { await updateRecord(r.id, expiryPatch(due.reason, nowAt)); expired++; }
+      continue;
+    }
     const hours = TIME_VALUE_HOURS[r.kind];
     if (!hours || r.status !== 'pending') continue;
     if (now - new Date(r.createdAt).getTime() > hours * 3600e3) {
-      await updateRecord(r.id, { status: 'discarded', discardedAt: new Date().toISOString(), expired: true, error: null });
+      await updateRecord(r.id, { status: 'discarded', discardedAt: nowAt.toISOString(), expired: true, error: null });
       expired++;
     }
   }

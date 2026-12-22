@@ -201,8 +201,8 @@ export async function runReflection(vaultPath, { force = false } = {}) {
   }
   const reflection = normalizeReflection(await runModel(buildReflectionPrompt(context)));
 
-  // learnings → normal approval-gated proposals on the rails — minus what
-  // his What Works page already says (read unclipped: it is one file)
+  // learnings → kept in mind on the rails (filed, auto, undoable) — minus
+  // what his What Works page already says (read unclipped: it is one file)
   const raised = [];
   let learningsKnown = 0;
   let learningsDropped = 0;
@@ -216,9 +216,12 @@ export async function runReflection(vaultPath, { force = false } = {}) {
     try {
       const { validateCoachEdit } = await import('./coach.js');
       const { payload, title } = await validateCoachEdit(vaultPath, { action: 'learn', ...l });
-      const { createRecord } = await import('./inboxStore.js');
       const { randomUUID } = await import('node:crypto');
-      raised.push(await createRecord({
+      // KEPT IN MIND, NOT ASKED (his instruction, 22 Dec 2026): filed at once
+      // through the same fileDecision his yes uses, auto and undoable; a
+      // filing that fails stays pending with its error (lib/inboxPolicy.js)
+      const { createKeptLearning } = await import('./inboxPolicy.js');
+      raised.push(await createKeptLearning(vaultPath, {
         id: randomUUID().slice(0, 8),
         kind: 'coach',
         text: title,

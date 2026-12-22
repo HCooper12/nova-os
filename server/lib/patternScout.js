@@ -259,15 +259,10 @@ export function startPatternScoutScheduler(vaultPath) {
         const { proposed } = await proposeAlertDemotions();
         if (proposed.length) console.log(`pattern scout: proposed ${proposed.length} alert demotion(s)`);
       } catch (e) { console.error('alert demotions failed:', e.message); }
-      // The model-choice gate raises an Inbox card instead of running
-      // directly — this is exactly the connect-the-dots-across-the-vault
-      // work he asked to be offered Opus for, and nobody is at the keyboard
-      // when a weekly cron fires to answer a spoken question.
-      // Unless his board already runs it on Opus: then there is nothing to
-      // choose, and the week's run goes ahead (its own guard stops a rerun).
-      const { raiseWeeklyModelChoice, needsGate } = await import('./modelChoice.js');
-      if (needsGate('pattern-scout')) await raiseWeeklyModelChoice('pattern-scout');
-      else await runPatternScout(vaultPath);
+      // No model question (22 Dec 2026): the week's run goes ahead on the
+      // model his board sets for this lane; its own guard stops a rerun.
+      const { runScheduledLane } = await import('./modelChoice.js');
+      await runScheduledLane(vaultPath, 'pattern-scout', { run: runPatternScout });
     } catch (err) {
       console.error('pattern scout failed:', err.message);
     }

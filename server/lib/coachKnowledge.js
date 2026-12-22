@@ -138,12 +138,15 @@ export async function knowledgeContext(vaultPath) {
 
 // Append one approved learning under its section heading. Returns the exact
 // line written so undo can remove precisely it.
-export async function appendLearning(vaultPath, { insight, kind }) {
+// `notedOn` (YYYY-MM-DD) is the day the thing was NOTICED, when that is not
+// today: a note kept weeks after Coach wrote it carries its own date, so an
+// old observation is never stamped as fresh (stale-data rule; 22 Dec 2026).
+export async function appendLearning(vaultPath, { insight, kind, notedOn }) {
   await ensureSeeded(vaultPath);
   const k = LEARN_KINDS.includes(kind) ? kind : 'works';
   const full = path.join(vaultPath, PLAYBOOK_REL);
   const raw = await readFile(full, 'utf8');
-  const line = `- ${localDateISO()} — ${String(insight).trim()}`;
+  const line = `- ${/^\d{4}-\d{2}-\d{2}$/.test(String(notedOn || '')) ? notedOn : localDateISO()} — ${String(insight).trim()}`;
   const heading = KIND_HEADING[k];
   const idx = raw.indexOf(heading);
   let next;
