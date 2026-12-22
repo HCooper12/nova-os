@@ -73,6 +73,48 @@ export function workoutsRouter(vaultPath) {
     res.status(results.every((r) => !r.ok) ? 422 : 200).json({ results });
   });
 
+  // PROGRESS PHOTOS (mockup 145 frames 5 and 6), PRIVATE. Every route here
+  // sits behind the /api token (index.js, lib/apiAuth.js). The list and the
+  // add answer with metadata only; the bytes leave through the one GET by
+  // id, marked private and never stored by a cache. See lib/progressPhotos.js.
+  router.get('/train/photos', async (req, res, next) => {
+    try {
+      const { listPhotos } = await import('../lib/progressPhotos.js');
+      res.set('Cache-Control', 'private, no-store');
+      res.json(await listPhotos(vaultPath));
+    } catch (err) { next(err); }
+  });
+  router.get('/train/photos/:id', async (req, res, next) => {
+    try {
+      const { photoFile } = await import('../lib/progressPhotos.js');
+      const f = await photoFile(vaultPath, req.params.id);
+      res.set('Cache-Control', 'private, no-store');
+      if (!f) return res.status(404).json({ error: 'that photo is not in Progress Photos' });
+      res.set('Content-Type', f.mime);
+      res.set('X-Content-Type-Options', 'nosniff');
+      const { readFile } = await import('node:fs/promises');
+      res.end(await readFile(f.full));
+    } catch (err) { next(err); }
+  });
+  router.post('/train/photos', async (req, res) => {
+    const { plainCause } = await import('../lib/plainCause.js');
+    try {
+      const { addPhoto } = await import('../lib/progressPhotos.js');
+      const r = await addPhoto(vaultPath, { dataUrl: req.body?.dataUrl, view: req.body?.view, date: req.body?.date });
+      import('../lib/events.js').then(({ broadcast }) => broadcast('inbox')).catch(() => {});
+      res.set('Cache-Control', 'private, no-store');
+      res.json(r);
+    } catch (err) { res.status(400).json({ error: plainCause(err) }); }
+  });
+  // Coach's eye: only on his tap, only these two (lib/coachEye.js)
+  router.post('/train/photos/look', async (req, res) => {
+    const { plainCause } = await import('../lib/plainCause.js');
+    try {
+      const { coachEye } = await import('../lib/coachEye.js');
+      res.json(await coachEye(vaultPath, Array.isArray(req.body?.ids) ? req.body.ids : []));
+    } catch (err) { res.status(err.laneOff ? 409 : 502).json({ error: plainCause(err) }); }
+  });
+
   // The cross-reference agent, on demand: findings now, and (with raise)
   // the same weekly-cooldown Inbox drop the morning scheduler performs.
   // verdict cards (A1) — a question in, a full evidence card out. Every

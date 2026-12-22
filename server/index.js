@@ -1,6 +1,6 @@
 import './lib/tosGuard.js'; // FIRST: Node's fetch must not be able to kill the server over a TOS byte (26 Sep, macOS 27)
 import 'dotenv/config';
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { appendFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ import { productsRouter } from './routes/products.js';
 import { shoppingListRouter } from './routes/shoppingList.js';
 import { shoppingRouter } from './routes/shopping.js';
 import { workoutsRouter } from './routes/workouts.js';
+import { apiAuth } from './lib/apiAuth.js';
 import { journalRouter } from './routes/journal.js';
 import { claudeCodeRouter } from './routes/claudeCode.js';
 import { healthDataRouter } from './routes/healthData.js';
@@ -145,7 +146,7 @@ async function main() {
       return next();
     }
     // V8's parse error quotes the body's text, and a portal body can carry his Mac's password
-    console.log(`malformed JSON body on ${req.method} ${req.originalUrl}: ${req.originalUrl.startsWith('/api/portal/') ? 'the text is withheld (a portal body)' : err.message}`);
+    console.log(`malformed JSON body on ${req.method} ${req.originalUrl}: ${req.originalUrl.startsWith('/api/portal/') ? 'the text is withheld (a portal body)' : req.originalUrl.startsWith('/api/train/photos') ? 'the text is withheld (a progress photo)' : err.message}`);
     return res.status(400).json({ error: `the request body is not valid JSON: ${err.message}`, text: 'Nova could not read that push — the body was not valid JSON.' });
   });
   // fallback for clients (iOS Shortcuts "File" bodies) that send JSON as
@@ -154,9 +155,6 @@ async function main() {
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
 
-  // Compare digests rather than the raw strings: timingSafeEqual needs
-  // equal-length inputs, and hashing first removes any timing signal from
-  // length or content.
   // Request receipts. "Did the phone even reach the Mac?" was unanswerable
   // for a whole afternoon of Shortcut debugging — the same blind spot the
   // health pushlog was built to close. One line per request: what arrived,
@@ -177,23 +175,8 @@ async function main() {
     next();
   });
 
-  const tokenDigest = createHash('sha256').update(token).digest();
-  app.use('/api', (req, res, next) => {
-    const auth = req.headers.authorization || '';
-    const provided = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    const providedDigest = createHash('sha256').update(provided).digest();
-    if (!timingSafeEqual(providedDigest, tokenDigest)) {
-      // Enough shape to diagnose a mismatch from the log, never enough to
-      // leak the secret: length + first 4 chars. "He re-pasted it twice"
-      // is the moment guessing has to stop.
-      console.log(`auth reject ${req.method} ${req.path}: header ${req.headers.authorization ? `present, scheme "${String(req.headers.authorization).split(' ')[0]}", token len ${provided.length}, starts "${provided.slice(0, 4)}"` : 'MISSING entirely'}`);
-      // the spoken surface must FAIL AUDIBLY: its Shortcut speaks the `text`
-      // field, and a bare 401 left Siri silently mute for a whole morning
-      if (req.path === '/ask/sync' || req.path === '/ask/audio') return res.status(401).json({ error: 'unauthorized', text: 'Nova cannot verify this Shortcut — the token does not match. Recopy it from Settings.' });
-      return res.status(401).json({ error: 'unauthorized' });
-    }
-    next();
-  });
+  // the token gate (lib/apiAuth.js, where a test runs the same function)
+  app.use('/api', apiAuth(token));
 
   // A write the phone's Outbox sends again (it timed out, but landed) is
   // answered with the first answer instead of filing twice (lib/idempotency.js).

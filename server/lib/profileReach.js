@@ -57,6 +57,7 @@ export const PROFILE_READERS = [
 // Modules that carry NOVA_LENS but deliberately do not read profileContext.
 export const PROFILE_EXEMPT = {
   'lib/lens.js': 'defines NOVA_LENS; it is not a lane',
+  'lib/coachEye.js': 'one look at two progress photos he picked, against the program facts code computed; it describes only what is visible and ties it to his log, and what he has said about himself is not a thing a photo comparison should read into',
   'lib/profileReach.js': 'this list itself; it names NOVA_LENS in a comment',
   'lib/orgContext.js': 'names NOVA_LENS only in a comment; it is a context block other lanes inherit, not a lane',
   'lib/profileTalk.js': 'the About-you conversation reads the whole page section by section (with state), which is more than profileContext; it carries talkPrefsBlock, checked in its own test',

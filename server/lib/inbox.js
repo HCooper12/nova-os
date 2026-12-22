@@ -1577,6 +1577,11 @@ async function undoRoute(vaultPath, undo) {
     await setGoalSettings(vaultPath, undo.prior || {});
     return `your goals page is back as it was (${Object.keys(undo.prior || {}).join(', ')})`;
   }
+  // a progress photo he added (mockup 145): into its folder's .trash, never deleted
+  if (undo.route === 'progress-photo') {
+    const { trashPhoto } = await import('./progressPhotos.js');
+    return trashPhoto(vaultPath, undo.id);
+  }
   if (undo.route === 'goal-target' && undo.target) {
     const { restoreGoalTarget } = await import('./fitnessGoals.js');
     await restoreGoalTarget(vaultPath, undo.prior);
