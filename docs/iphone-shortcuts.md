@@ -116,6 +116,9 @@ Share any text, link, or article from any app straight into the Inbox.
    - `text` → the *Text* variable
    - `source` → `text`
    - `mode` → `auto-high`
+   - `door` → `share` *(since 22 Dec 2026: tells Nova it came from another
+     app, so a recipe it becomes sends one "Recipe saved" notification and
+     shows its receipt in the app's island the next time you open it)*
 5. **Show notification** — "Sent to Nova".
 
 Articles and tweets land in the vault as a captured note (or queue for
@@ -155,11 +158,26 @@ changed.
    - Request body: `JSON` with fields:
      - `text` → the *Text* variable
      - `source` → `text`
-5. **Show notification** — "Saving the recipe…".
+     - `door` → `share` *(since 22 Dec 2026, as in §2)*
+5. **Show notification** — "Nova has it, reading the recipe now".
 
 Reading the reel takes a minute or so. The recipe then shows up in Fuel,
 and the Inbox record says what was filed ("Recipe bank — …", or
 "Updated — … (photo, servings, source)").
+
+**When it is saved (since 22 Dec 2026).** With `door` → `share` in the body,
+one notification says "Recipe saved: <name> is in your recipes". It is sent
+once, only for a share, and only once the recipe is really in your
+collection; a link that could not be read sends nothing and waits in the
+Inbox with its reason and Try again. The next time you open Nova, a
+"RECIPE SAVED" receipt drops from the island for about seven seconds, with
+Add to the rotation, Open and Undo. A link pasted inside Nova never pushes:
+its receipt is already on screen.
+
+The Siri capture (`/api/inbox/capture/sync`) marks itself as a share
+already, and now answers a link at once with what is really happening
+("Nova has it, reading the recipe now. A notification says when it is
+saved.") instead of waiting.
 
 ## 3 · "Nova Dispatch" — the brief on your lock screen
 
