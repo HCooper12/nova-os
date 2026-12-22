@@ -132,6 +132,10 @@ struct DoorClient: Sendable {
         try await send("wrist/today", method: "GET")
     }
 
+    func steps() async throws(DoorError) -> StepWeek {
+        try await send("wrist/steps", method: "GET")
+    }
+
     func logFood(key: String, times: Double, idempotencyKey: String) async throws(DoorError) -> FoodLogResult {
         var body: [String: Any] = ["key": key]
         if times != 1 { body["times"] = times }

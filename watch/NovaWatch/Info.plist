@@ -39,6 +39,12 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nova records what you say and sends it to your Mac, which hears it and answers.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>NovaOrbit.ttf</string>
+	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>Nova reads the steps your watch counts, so your step count is up to date.</string>
 	<key>NovaDoorURL</key>
 	<string>$(NOVA_DOOR_URL)</string>
 	<key>NovaAppGroup</key>

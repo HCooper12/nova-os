@@ -135,7 +135,7 @@ struct Ring: View {
 
 /// The mockup's 24-unit stroke icons (`#i-*`), drawn as paths.
 enum Glyph {
-    case tick, x, plus, undo, mic, swap, list, right
+    case tick, x, plus, undo, mic, swap, list, right, fork
 
     func path(in r: CGRect) -> Path {
         let s = r.width / 24
@@ -175,6 +175,15 @@ enum Glyph {
                 path.move(to: p(9, y)); path.addLine(to: p(19.5, y))
                 path.move(to: p(4.6, y)); path.addLine(to: p(4.61, y))
             }
+        case .fork:
+            // the house fork and knife (src/Glyph.jsx)
+            path.move(to: p(7, 3)); path.addLine(to: p(7, 21))
+            path.move(to: p(5, 3)); path.addLine(to: p(5, 8))
+            path.addArc(center: p(7, 8), radius: 2 * s, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+            path.addLine(to: p(9, 3))
+            path.move(to: p(16, 21)); path.addLine(to: p(16, 3))
+            path.addCurve(to: p(13, 8), control1: p(14, 3), control2: p(13, 5))
+            path.addLine(to: p(13, 11)); path.addLine(to: p(16, 11))
         case .right:
             path.move(to: p(9, 6)); path.addLine(to: p(15, 12)); path.addLine(to: p(9, 18))
         }

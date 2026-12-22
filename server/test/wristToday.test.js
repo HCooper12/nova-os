@@ -99,3 +99,9 @@ test('logUsual and undoUsual round-trip against the lib; an unknown key throws u
     await assert.rejects(logUsual(vault, 'nope|serving', { now }), { code: 'unknown_usual' });
   } finally { await rm(vault, { recursive: true, force: true }); }
 });
+
+test('the week of steps ends today, and a day with no reading is unknown, not zero', async () => {
+  const { stepWeek } = await import('../lib/wristToday.js');
+  const w = stepWeek([{ date: '2026-12-23', steps: 500 }, { date: '2026-12-21', steps: 9000 }], 10000, new Date(2026, 11, 23, 9));
+  assert.deepEqual([w.goal, w.days.length, w.days[6], w.days[5].steps, w.days[4].steps, w.days.map((d) => d.letter).join('')], [10000, 7, { date: '2026-12-23', letter: 'W', steps: 500, today: true }, null, 9000, 'TFSSMTW']);
+});

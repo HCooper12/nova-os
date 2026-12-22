@@ -16,6 +16,46 @@ struct NovaEntry: TimelineEntry {
     var paired: Bool
 }
 
+/// The core asks nobody for anything: half an hour of minutes, each a new pose.
+struct CoreEntry: TimelineEntry { var date: Date; var since: Date }
+struct CoreProvider: TimelineProvider {
+    func placeholder(in context: Context) -> CoreEntry { CoreEntry(date: .now, since: LivingCore.minute(of: .now)) }
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (CoreEntry) -> Void) { completion(placeholder(in: context)) }
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<CoreEntry>) -> Void) {
+        let m = LivingCore.minute(of: .now)
+        completion(Timeline(entries: (0..<30).map { CoreEntry(date: max(.now, m.addingTimeInterval(Double($0) * 60)), since: m) }, policy: .atEnd))
+    }
+}
+
+/// The steps complication's own clock: the watch counts, so it can ask often, and the
+/// Mac being asleep does not stop it.
+struct StepsProvider: TimelineProvider {
+    func placeholder(in context: Context) -> NovaEntry { NovaEntry(date: .now, today: nil, paired: true) }
+
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (NovaEntry) -> Void) {
+        Task { completion(await entry(ask: false)) }
+    }
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<NovaEntry>) -> Void) {
+        Task { completion(Timeline(entries: [await entry(ask: true)], policy: .after(.now.addingTimeInterval(12 * 60)))) }
+    }
+
+    private func entry(ask: Bool) async -> NovaEntry {
+        let token = TokenStore.read()
+        var snap = SnapshotStore.read()
+        // the base only: worth fetching when it is an hour old or from another day
+        let stale = Steps.readAt(snap?.today.stepsAt).map { $0 < .now.addingTimeInterval(-3600) } ?? true
+        if ask, stale, let token, let fresh = try? await DoorClient(token: token).today() {
+            snap = Snapshot(today: fresh, fetchedAt: .now)
+            SnapshotStore.write(snap!)
+            SnapshotStore.markSeen()
+        }
+        var t = snap?.today ?? Today()
+        let n = StepCounter.allowed ? await StepCounter().today(t) : (Steps.readAt(t.stepsAt) == nil ? nil : t.steps?.value)
+        t.steps = Metric(value: n, goal: t.steps?.goal)
+        return NovaEntry(date: .now, today: t, paired: token != nil)
+    }
+}
+
 struct NovaProvider: TimelineProvider {
     func placeholder(in context: Context) -> NovaEntry { NovaEntry(date: .now, today: nil, paired: true) }
 
@@ -84,8 +124,8 @@ struct LogUsualIntent: AppIntent {
 
 struct CoreWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "nova.core", provider: NovaProvider()) { _ in
-            CoreCircular(size: 44)
+        StaticConfiguration(kind: "nova.core", provider: CoreProvider()) { e in
+            LivingCore(size: 44, since: e.since, pose: LivingCore.pose(at: e.date))
                 .widgetURL(URL(string: "novawatch://talk"))
                 .containerBackground(.black, for: .widget)
         }
@@ -121,14 +161,43 @@ struct ProteinWidget: Widget {
     }
 }
 
+/// One tap to log (his ask, 23 Dec 2026): the day's calories round a plus, and Fuel behind it.
+struct FuelWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "nova.fuel", provider: NovaProvider()) { e in
+            FuelComplication(today: e.today)
+                .widgetURL(URL(string: "novawatch://fuel"))
+                .containerBackground(.black, for: .widget)
+        }
+        .configurationDisplayName("Log food")
+        .description("Opens Fuel, ready to tick a meal or say what you ate.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryInline])
+    }
+}
+
+/// The face a corner or a line of text gives it, with what is left today beside it.
+struct FuelComplication: View {
+    var today: Today?
+    @Environment(\.widgetFamily) private var family
+    private var left: String? { today?.protein?.left.map { "\(Fmt.int($0)) g protein left" } }
+    var body: some View {
+        switch family {
+        case .accessoryInline: Text(left.map { "Fuel: \($0)" } ?? "Log food")
+        case .accessoryCorner: FuelCircular(progress: nil).widgetLabel(left ?? "Log food")
+        default: FuelCircular(progress: today?.kcal?.progress)
+        }
+    }
+}
+
 struct StepsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "nova.steps", provider: NovaProvider()) { e in
+        StaticConfiguration(kind: "nova.steps", provider: StepsProvider()) { e in
             MetricCircular(value: e.today?.steps?.value, progress: e.today?.steps?.progress, c: Nova.steps, text: { Fmt.compact($0) }, fontSize: 13)
+                .widgetURL(URL(string: "novawatch://steps"))
                 .containerBackground(.black, for: .widget)
         }
         .configurationDisplayName("Steps")
-        .description("Steps today against the goal.")
+        .description("Steps today, counted by the watch. Tap for the day and the week.")
         .supportedFamilies([.accessoryCircular])
     }
 }
@@ -156,8 +225,8 @@ struct FuelStackWidget: Widget {
 
 struct TalkStackWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "nova.stack.talk", provider: NovaProvider()) { _ in
-            StackTalkContent()
+        StaticConfiguration(kind: "nova.stack.talk", provider: CoreProvider()) { e in
+            StackTalkContent(at: e.date)
                 .widgetURL(URL(string: "novawatch://talk"))
                 .containerBackground(Nova.row.color, for: .widget)
         }
@@ -172,6 +241,7 @@ struct NovaWidgets: WidgetBundle {
     var body: some Widget {
         CoreWidget()
         NextWidget()
+        FuelWidget()
         ProteinWidget()
         StepsWidget()
         FuelStackWidget()

@@ -36,6 +36,7 @@ struct TalkPanel: Equatable {
 
 enum Route: Hashable {
     case live
+    case steps
     case meal(Meal)
     case estimate
     case portion(Usual)
@@ -95,6 +96,13 @@ final class AppModel {
     @ObservationIgnored var draining = false
     @ObservationIgnored var drainAgain = false
 
+    // steps (StepsView.swift)
+    var steps: Double?
+    var stepHours: [Double] = []
+    var stepMetres: Double?
+    var stepWeek: StepWeek?
+    @ObservationIgnored let counter = StepCounter()
+
     // estimate
     enum EstimatePhase: Equatable {
         case recording
@@ -134,7 +142,9 @@ final class AppModel {
         lookAtRest()
         if paired {
             Task {
+                await countSteps() // the watch's own count is there before the Mac answers
                 await refresh()
+                await countSteps()
                 #if DEBUG
                 // proof runs only: act as a tap would, against the scratch server
                 switch UserDefaults.standard.string(forKey: "novaAction") {

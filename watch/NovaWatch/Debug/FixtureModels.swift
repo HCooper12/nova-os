@@ -88,9 +88,18 @@ extension Fixture {
             m.train = name == "w10" ? Train(state: "rest", next: NextSession(name: "Push B", when: "Tomorrow"))
                 : Train(state: "done", next: NextSession(name: "Push B", when: "Tomorrow"), done: DoneSession(name: "Pull A", sets: 16))
             if name == "w11" { m.finished = FinishResult(name: "Pull A", sets: 16, minutes: 71, prs: [Best(name: "Lat Pulldown", weight: 62.5, reps: 10, was: 60)]) }
+        case "steps":
+            m.today = Today(protein: nil, kcal: nil, steps: Metric(value: 6420, goal: 10000))
+            m.steps = 6420
+            m.stepMetres = 4900
+            m.stepHours = [0, 0, 0, 0, 0, 40, 620, 1480, 310, 220, 180, 560, 900, 240, 150, 330, 1390]
+            m.stepWeek = StepWeek(goal: 10000, days: zip(["T", "F", "S", "S", "M", "T", "W"], [9100.0, 11200, 7600, nil, 10400, 8800, 6420]).enumerated().map { i, d in StepWeek.Day(date: "d\(i)", letter: d.0, steps: d.1, today: i == 6) })
+            m.path = [.steps]
         case "pairing":
             m.paired = false
             pairCode = "482913"
+        case "living":
+            gallery = AnyView(ZStack { Color.black.ignoresSafeArea(); VStack(spacing: 18) { LivingCore(size: 120, since: LivingCore.minute(of: .now)); LivingCore(size: 44, since: LivingCore.minute(of: .now)) } })
         case "widgets", "widgets-face":
             gallery = AnyView(FaceGallery())
         case "widgets-stack":
@@ -149,7 +158,7 @@ struct FaceGallery: View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             HStack {
-                CoreCircular(size: 44)
+                LivingCore(size: 44, since: LivingCore.minute(of: .now))
                 Spacer()
                 Text("10:09").font(.ui(40, .semibold)).tracking(-1.2).monospacedDigit().foregroundStyle(.white)
             }
@@ -163,7 +172,7 @@ struct FaceGallery: View {
                     Spacer()
                     MetricCircular(value: today.steps?.value, progress: today.steps?.progress, c: Nova.steps, text: { Fmt.compact($0) }, fontSize: 13)
                     Spacer()
-                    Color.clear.frame(width: 46, height: 46)
+                    FuelCircular(progress: 0.62)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 18)
             }

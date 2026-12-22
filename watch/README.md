@@ -73,6 +73,17 @@ kept from undoing each other is `src/sessionMerge.js`. The extended session
 (`physical-therapy`) keeps the app up with the wrist down for an hour at a time,
 and a local notice taps the wrist if watchOS puts the app away in a rest.
 
+## The face
+
+- **Log food** (`nova.fuel`) opens Fuel; **Protein** does too; **Steps** opens the
+  steps screen; the core opens Talk, listening.
+- **Steps are the watch's own.** The motion chip is read on the face and in the app
+  (`Shared/Steps.swift`) and added to Apple Health's last figure, so nothing waits
+  for the phone. It needs Motion & Fitness allowed once, in the app.
+- **The living core.** watchOS runs no animation in a complication, but it ticks a
+  timer's text once a second, and `Shared/Fonts/NovaOrbit.ttf` draws the seconds as
+  electrons (made by `make_orbit_font.py`). Wrist down, or Reduce Motion, it is still.
+
 ## Words that differ from the mockup on purpose
 
 - 149 frame 6 (Rest) gains a round undo button beside "+30 s", for a Done tapped

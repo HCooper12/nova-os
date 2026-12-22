@@ -20,6 +20,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>NovaOrbit.ttf</string>
+	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>Nova reads the steps your watch counts, so your step count is up to date.</string>
 	<key>NovaDoorURL</key>
 	<string>$(NOVA_DOOR_URL)</string>
 	<key>NovaAppGroup</key>

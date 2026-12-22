@@ -13,6 +13,39 @@ struct CoreCircular: View {
     }
 }
 
+/// THE CORE, ALIVE ON THE FACE (23 Dec 2026, his ask). watchOS runs no animation in a
+/// complication, but it ticks a timer's text every second, and here the seconds are
+/// set in a font whose digits are electrons (Shared/Fonts/make_orbit_font.py). So
+/// one goes round every ten seconds, one every minute, and the core turns with the
+/// minute. Wrist down, or Reduce Motion on, it is the still core.
+struct LivingCore: View {
+    var size: CGFloat = 44
+    var since: Date
+    var pose: Double = 3.2
+    @Environment(\.isLuminanceReduced) private var asleep
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            NovaCoreView(size: size, still: true, pose: pose).id(pose).transition(.opacity)
+            if !asleep, !reduceMotion {
+                Text(timerInterval: since...since.addingTimeInterval(86_400), countsDown: false)
+                    .font(.custom("NovaOrbit", fixedSize: size))
+                    .foregroundStyle(LinearGradient(colors: [.white, Nova.cy.color], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .lineLimit(1)
+                    .frame(width: size, height: size)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("Talk to Nova")
+    }
+
+    /// The whole minute before `d`, so the electrons stand where the second hand does.
+    static func minute(of d: Date) -> Date { Date(timeIntervalSince1970: (d.timeIntervalSince1970 / 60).rounded(.down) * 60) }
+    static func pose(at d: Date) -> Double { 3.2 + (d.timeIntervalSince1970 / 60).rounded(.down).truncatingRemainder(dividingBy: 240) * 1.37 }
+}
+
 /// `.frect`: Nova / the next thing / protein to go.
 struct NextRectangular: View {
     var today: Today?
@@ -59,6 +92,23 @@ struct MetricCircular: View {
             }
         }
         .frame(width: 46, height: 46)
+    }
+}
+
+/// Fuel as a button on the face: a fork and knife, ringed by the day's calories.
+struct FuelCircular: View {
+    var progress: Double?
+    var body: some View {
+        ZStack {
+            Circle().fill(Nova.compBG.color)
+            if let progress {
+                Ring(fraction: progress, color: Nova.kcal, width: 4 * 46 / 40)
+                    .frame(width: 34 * 46 / 40, height: 34 * 46 / 40)
+            }
+            GlyphView(glyph: .fork, size: 21, lineWidth: 2.2).foregroundStyle(Nova.protein.color)
+        }
+        .frame(width: 46, height: 46)
+        .accessibilityLabel("Log food")
     }
 }
 
@@ -118,9 +168,10 @@ struct PlusDisc: View {
 
 /// "Nova, Tap to talk".
 struct StackTalkContent: View {
+    var at: Date? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            CoreCircular(size: 36)
+            if let at { LivingCore(size: 36, since: LivingCore.minute(of: at), pose: LivingCore.pose(at: at)) } else { CoreCircular(size: 36) }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Nova").font(.ui(15, .semibold)).foregroundStyle(.white)
                 Text("Tap to talk").font(.ui(11.5, .medium)).foregroundStyle(Nova.t3(Nova.nova))

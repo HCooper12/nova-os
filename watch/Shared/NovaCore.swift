@@ -827,6 +827,8 @@ struct NovaCoreView: View {
     var size: CGFloat
     var state: CoreState = .rest
     var still: Bool = false
+    /// the moment a still core is caught at; a face shows a new one each minute
+    var pose: Double = 3.2
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var luminanceReduced
@@ -840,7 +842,7 @@ struct NovaCoreView: View {
         Group {
             if paused {
                 Canvas { ctx, _ in
-                    box.engine(size: size, scale: displayScale).draw(&ctx, t: 3.2, state: state, still: true)
+                    box.engine(size: size, scale: displayScale).draw(&ctx, t: pose, state: state, still: true)
                 }
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { tl in

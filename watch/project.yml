@@ -30,6 +30,7 @@ targets:
       - path: NovaWatch
         excludes: ["Info*.plist"]
       - path: Shared
+        excludes: ["Fonts/*.py"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.haydencooper.novaos.watch
@@ -53,6 +54,7 @@ targets:
       - path: NovaWatchWidgets
         excludes: ["Info*.plist"]
       - path: Shared
+        excludes: ["Fonts/*.py"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.haydencooper.novaos.watch.widgets

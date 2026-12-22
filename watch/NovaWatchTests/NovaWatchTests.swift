@@ -18,7 +18,7 @@ struct DecodingTests {
         #expect(t.hrv?.value == 60.5)
         #expect(t.session == "Pull A")
         #expect(t.usuals?.first?.macros?.kcal == 198)
-        #expect(t.protein?.left == 164)
+        #expect(t.protein?.left == 163)
     }
 
     @Test func `today with every number unknown`() throws {

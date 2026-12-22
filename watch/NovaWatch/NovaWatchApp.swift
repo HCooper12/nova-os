@@ -63,6 +63,7 @@ struct RootView: View {
                 .navigationDestination(for: Route.self) { r in
                     switch r {
                     case .live: LiveView()
+                    case .steps: StepsView()
                     case let .meal(m): MealView(meal: m)
                     case .estimate: EstimateView()
                     case let .portion(u): PortionView(usual: u, times: Fixture.portionTimes ?? 1)
@@ -74,6 +75,7 @@ struct RootView: View {
                 // novawatch://talk from the core complication and the stack card
                 if url.host() == "talk" { model.path = []; model.page = 0; model.tapTalk() }
                 if url.host() == "fuel" { model.path = []; model.page = 1 }
+                if url.host() == "steps" { model.path = [.steps] }
                 if url.host() == "train" { model.page = 2; model.path = model.live == nil ? [] : [.live] }
             }
         }

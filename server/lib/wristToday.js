@@ -1,6 +1,7 @@
 import { buildWidgetToday } from './widgetToday.js';
 import { addEntry, removeEntry, removeEntryOn, getDay, loadRecentDays } from './foodLog.js';
 import { recordDaySnapshot } from './nutritionSnapshot.js';
+import { localDateISO } from './localDate.js';
 // ONE implementation of "what he usually eats now": the phone's own folding
 // (src/relogFacts.js is pure, and the server already imports from ../../src).
 import { buildRelog, usualNow, logPayload, RAIL_MAX } from '../../src/relogFacts.js';
@@ -69,6 +70,20 @@ export async function buildWristToday(vaultPath, { now = new Date() } = {}) {
   } catch (err) {
     return { ...base, usuals: null, usualsError: err.message };
   }
+}
+
+/** The last seven days of steps with his goal. A day with no reading is null, never 0. Pure. */
+export function stepWeek(days, goal, now = new Date()) {
+  return { goal: goal ?? null, days: Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + i, 12);
+    const date = localDateISO(d), n = days.find((x) => x?.date === date)?.steps;
+    return { date, letter: 'SMTWTFS'[d.getDay()], steps: typeof n === 'number' && Number.isFinite(n) ? n : null, ...(i === 6 ? { today: true } : {}) };
+  }) };
+}
+export async function buildWristSteps({ now = new Date() } = {}) {
+  const { loadRecentDays: healthDays } = await import('./healthData.js');
+  const t = await buildWidgetToday(process.env.VAULT_PATH, { now });
+  return stepWeek(await healthDays(10), t.steps.goal, now);
 }
 
 async function totals(vaultPath) {

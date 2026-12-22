@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { buildWristToday, logUsual, undoUsual } from '../lib/wristToday.js';
+import { buildWristSteps, buildWristToday, logUsual, undoUsual } from '../lib/wristToday.js';
 import { eatOnWrist, wristMeals, nextToEat } from '../lib/wristMeals.js';
 import { buildWristTrain, beginOnWrist, setOnWrist, finishOnWrist } from '../lib/wristTrain.js';
 
@@ -56,6 +56,11 @@ export function wristRouter(vaultPath) {
     if (typeof slot !== 'string' || !slot || typeof recipeId !== 'string' || !recipeId || typeof eaten !== 'boolean') return res.status(400).json({ error: 'which meal?' });
     if (!okTimes(times)) return res.status(400).json({ error: 'times must be between 0.25 and 4 in quarter steps' });
     try { res.json(await eatOnWrist(vaultPath, { slot, recipeId, eaten, times })); tell('write', FOOD); } catch (err) { say(res, Object.assign(err, { status: err.status || (/invalid slot|not one of|macros first/i.test(err.message) ? 409 : 500) })); }
+  });
+
+  // the week behind the steps complication, as Apple Health has it
+  router.get('/wrist/steps', async (req, res) => {
+    try { res.json(await buildWristSteps()); } catch (err) { say(res, err); }
   });
 
   router.get('/wrist/train', async (req, res) => {

@@ -104,3 +104,21 @@ struct TrainQueueTests {
         #expect(q.items.map(\.idempotencyKey) == ["set-1-000000", "food-0000000"])
     }
 }
+
+@Suite("Steps, from the watch itself")
+struct StepsTests {
+    @Test func `Health's figure is the base and the watch adds what it has counted since`() {
+        #expect(Steps.live(mac: 4000, today: 3500, since: 250) == 4250)
+        #expect(Steps.live(mac: 167, today: 900, since: 20) == 900) // Health is behind: the watch knows better
+        #expect(Steps.live(mac: nil, today: 900, since: nil) == 900)
+        #expect(Steps.live(mac: 4000, today: nil, since: nil) == 4000)
+        #expect(Steps.live(mac: nil, today: nil, since: nil) == nil)
+    }
+    @Test func `yesterday's reading is no base for today`() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-23T01:00:00Z")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Australia/Melbourne")!
+        #expect(Steps.readAt("2026-12-22T23:12:52.199Z", now: now, calendar: cal) != nil)
+        #expect(Steps.readAt("2026-12-22T10:00:00Z", now: now, calendar: cal) == nil)
+        #expect(Steps.readAt(nil, now: now, calendar: cal) == nil)
+    }
+}
