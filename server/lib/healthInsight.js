@@ -7,7 +7,7 @@ import { loadRecentDays } from './healthData.js';
 import { loadSessions } from './workoutSessions.js';
 import { listEntries as listJournalEntries, isHisOwnEntry, journalAuthorName } from './journal.js';
 import { loadRecipeData } from './recipes.js';
-import { loadRotation } from './rotation.js';
+import { loadRotation, uncountedNote } from './rotation.js';
 import { fetchEventsForDay } from './calendar.js';
 import { getToday as getFoodLogToday } from './foodLog.js';
 import { loadRecentDays as loadRecentNutritionDays } from './nutritionLog.js';
@@ -138,7 +138,7 @@ export async function buildContexts(vaultPath, slot) {
     const foodLogTotals = foodLog.entries.reduce((a, e) => ({ p: a.p + e.macros.p, c: a.c + e.macros.c, f: a.f + e.macros.f, kcal: a.kcal + e.macros.kcal }), { p: 0, c: 0, f: 0, kcal: 0 });
     const consumedP = Math.round(rotation.consumedTotals.p + foodLogTotals.p);
     lines.push('\n## Today\'s nutrition');
-    lines.push(`- Planned: Protein ${Math.round(rotation.totals.p)}g${profile?.proteinFloorG ? ` (floor ${profile.proteinFloorG}g)` : ''}, Carbs ${Math.round(rotation.totals.c)}g, Fat ${Math.round(rotation.totals.f)}g, Energy ${Math.round(rotation.totals.kcal)} kcal${profile?.targetKcal ? ` (target ${profile.targetKcal})` : ''}`);
+    lines.push(`- Planned: Protein ${Math.round(rotation.totals.p)}g${profile?.proteinFloorG ? ` (floor ${profile.proteinFloorG}g)` : ''}, Carbs ${Math.round(rotation.totals.c)}g, Fat ${Math.round(rotation.totals.f)}g, Energy ${Math.round(rotation.totals.kcal)} kcal${profile?.targetKcal ? ` (target ${profile.targetKcal})` : ''}${uncountedNote(rotation)}`);
     lines.push(`- Actually eaten so far (marked-eaten rotation meals + logged extras): ${consumedP}g protein`);
     todayFacts.push(`- Protein eaten so far today: ${consumedP}g${profile?.proteinFloorG ? ` of the ${profile.proteinFloorG}g floor` : ''}.`);
     if (foodLog.entries.length) {

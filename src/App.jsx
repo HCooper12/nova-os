@@ -3032,10 +3032,6 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) return;
     const on = !(this.state.liveRotation?.options?.[slot] || []).some((d) => d.id === recipeId);
-    // a recipe whose macros are not set yet can't join the plan (the server
-    // refuses too — rotation.js requireCountable); say it before the round trip
-    const recipe = on ? (this.state.liveRecipes || []).find((r) => r.id === recipeId) : null;
-    if (recipe && !recipe.macros) { haptic('warn'); this.toastMsg('Add its macros first — the plan can’t count it without them'); return; }
     haptic('tick');
     this.applyRotation(api.setRotationOption(conn, slot, recipeId, on), 'Rotation update failed');
   }
@@ -3061,6 +3057,9 @@ export default class App extends Component {
   toggleOptionEaten(slot, recipeId, eaten) {
     const conn = getConnection();
     if (!conn) return;
+    // a meal with no macros can sit in the rotation, and eating it would log
+    // no numbers (the server refuses too, rotation.js requireCountable)
+    if (eaten && (this.state.liveRotation?.options?.[slot] || []).some((d) => d.id === recipeId && !d.macros)) { haptic('warn'); this.toastMsg('Add its macros first, so the meal you log has numbers'); return; }
     haptic(eaten ? 'commit' : 'tick');
     // optimistic, like the slot tick: he is standing in a kitchen
     const rot = this.state.liveRotation;

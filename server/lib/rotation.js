@@ -114,8 +114,7 @@ function dishFor(state, recipesById, key, id, portions) {
   const eaten = (effectiveEaten(state)[key] || []).includes(id);
   const left = portions && Object.prototype.hasOwnProperty.call(portions, id) ? portions[id] : null;
   return {
-    // macros null only for a recipe whose numbers are not set yet (it can no
-    // longer be added, but a hand-edited file could still hold one): totals
+    // macros null only for a recipe whose numbers are not set yet: totals
     // skip it, and `macrosPending` lets a reader say so instead of a 0
     id, name: r0.name, macros: macros || null, ...(macros ? {} : { macrosPending: true }), eaten, consumed: eaten,
     focus: state.focus[key] === id,
@@ -132,6 +131,8 @@ function resolve(state, recipesById, portions) {
   const consumedTotals = { p: 0, c: 0, f: 0, kcal: 0 };
   const add = (t, m) => { if (!m) return; t.p += m.p || 0; t.c += m.c || 0; t.f += m.f || 0; t.kcal += m.kcal || 0; };
   const labels = {};
+  // the meals today's plan rests on that have no numbers: `totals` is short by them
+  const uncounted = [];
   for (const k of slotKeys(state)) {
     labels[k] = slotLabel(state, k);
     const dishes = (state.slots[k] || []).map((id) => dishFor(state, recipesById, k, id, portions)).filter(Boolean);
@@ -139,10 +140,11 @@ function resolve(state, recipesById, portions) {
     const focused = dishes.find((d) => d.focus) || dishes[0] || null;
     slots[k] = focused ? { ...focused, options: dishes, optionCount: dishes.length, eatenCount: dishes.filter((d) => d.eaten).length } : null;
     if (focused) add(totals, focused.macros);
+    if (focused && !focused.macros) uncounted.push(focused.name);
     for (const d of dishes) if (d.eaten) add(consumedTotals, d.macros);
   }
   // `portions` rides along so a counted dish that is NOT in today's rotation still shows its fridge count on its recipe
-  return { version: 2, slots, options, order: slotKeys(state), labels, custom: state.custom || [], totals, consumedTotals, portions: portions || {} };
+  return { version: 2, slots, options, order: slotKeys(state), labels, custom: state.custom || [], totals, uncounted, consumedTotals, portions: portions || {} };
 }
 
 const stateFile = createVaultStateFile({
@@ -174,13 +176,22 @@ function requireRecipe(recipesById, recipeId) {
   if (!recipesById.has(recipeId)) throw new Error('unknown recipe id');
 }
 // A recipe filed with its macros NOT SET (29 Sep 2026, recipes.js
-// PENDING_MACROS_LINE) cannot join the plan: `totals` would count it as
-// nothing, and a tick would log a meal with no numbers. Refused plainly, at
-// every door that puts a dish in a slot or on the plate.
-export const PENDING_REFUSAL = 'Add its macros first — the plan can\'t count it without them';
+// PENDING_MACROS_LINE) may join the rotation (mockup 146 frame 3, 22 Dec 2026:
+// "add the meal directly into my rotation if I choose"). It is a choice about
+// what to cook, and needs no numbers. `totals` skips it and `uncounted` names
+// it, so no reader can pass a short total off as the whole plan. EATING it is
+// still refused plainly: that would log a meal with no numbers.
+export const PENDING_REFUSAL = 'Add its macros first, so the meal you log has numbers';
 function requireCountable(recipesById, recipeId) {
   const r = recipesById.get(recipeId);
   if (r && !r.macros) throw new Error(`${r.name}: ${PENDING_REFUSAL}`);
+}
+
+/** ", not counting X (its macros are not set)", or '' when the total is whole. */
+export function uncountedNote(rotation) {
+  const u = rotation?.uncounted || [];
+  if (!u.length) return '';
+  return `, not counting ${u.length > 1 ? `${u.slice(0, -1).join(', ')} and ${u.at(-1)} (their` : `${u[0]} (its`} macros are not set)`;
 }
 
 // ---- options -----------------------------------------------------------
@@ -188,7 +199,6 @@ function requireCountable(recipesById, recipeId) {
 export async function addSlotOption(vaultPath, recipes, slot, recipeId) {
   const recipesById = new Map(recipes.map((r) => [r.id, r]));
   requireRecipe(recipesById, recipeId);
-  requireCountable(recipesById, recipeId);
   return withWriteLock(async () => {
     const state = await getState(vaultPath);
     requireSlot(state, slot);
@@ -232,7 +242,7 @@ export async function setSlotFocus(vaultPath, recipes, slot, recipeId) {
 // the verb "make lunch works burger" should never wipe his other options.
 export async function setRotationSlot(vaultPath, recipes, slot, recipeId) {
   const recipesById = new Map(recipes.map((r) => [r.id, r]));
-  if (recipeId) { requireRecipe(recipesById, recipeId); requireCountable(recipesById, recipeId); }
+  if (recipeId) requireRecipe(recipesById, recipeId);
   return withWriteLock(async () => {
     const state = await getState(vaultPath);
     requireSlot(state, slot);

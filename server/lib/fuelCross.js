@@ -86,7 +86,8 @@ export async function crossCheck(vaultPath, deps = {}) {
     failed.push(...r.failed);
   }
   return {
-    findings: analyze({ sessions, days, profile, rotationTotals: rotation?.totals || null, goal: goals?.goal || '', targetHistory: goals?.targetHistory || [] }),
+    findings: analyze({ sessions, days, profile, // a plan with an uncounted meal in it cannot be judged short of the floor
+      rotationTotals: rotation?.uncounted?.length ? null : rotation?.totals || null, goal: goals?.goal || '', targetHistory: goals?.targetHistory || [] }),
     sources: { ok: !failed.length, failed },
     couldntLook: failed.length ? `couldn't check fuel × training — ${unreadable(failed, SOURCE_LABEL)}` : null,
     computedAt: new Date().toISOString(),

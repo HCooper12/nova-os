@@ -240,6 +240,7 @@ export async function buildInstruments(vaultPath, { now = new Date() } = {}) {
     out.fuel = {
       ok: planned > 0,
       planned, eaten, floor,
+      uncounted: rotation?.uncounted || [],
       pace,
       behind: pace != null ? Math.max(0, pace - eaten) : null,
       // the repair view lights the same muscles the session worked

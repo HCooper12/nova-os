@@ -162,9 +162,14 @@ test('a share from another app pushes "Recipe saved" exactly once, and only that
   assert.equal(islandReceiptDue({ ...r, door: undefined }, card, new Set()), false);
 });
 
-test('into the rotation: refused plainly without macros; filed on the rails with its own Undo when they are set', async () => {
+test('into the rotation: with or without macros, filed on the rails with its own Undo, and never counted as zero', async () => {
   const noMac = await startRecipeImport(vault, 'https://www.recipetineats.com/proof-nomac/', '', job('Proof No Macros'));
-  await assert.rejects(() => addCaptureToRotation(vault, noMac.id, 'lunch'), /macros/i);
+  const nm = await addCaptureToRotation(vault, noMac.id, 'lunch');
+  const dish = nm.rotation.options.lunch.find((d) => d.name === 'Proof No Macros');
+  assert.equal(dish.macros, null);
+  assert.equal(dish.macrosPending, true);
+  assert.deepEqual(nm.rotation.uncounted, ['Proof No Macros']);
+  await undoRecord(vault, nm.record.id);
 
   const rec = await startRecipeImport(vault, 'https://www.recipetineats.com/proof-rot/', '', job('Proof Rotation Bowl', { statedPerServing: { p: 40, c: 50, f: 10, kcal: 450 } }));
   const r = await getRecord(rec.id);

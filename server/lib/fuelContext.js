@@ -13,7 +13,7 @@
 // training, health and history.
 
 import { loadRecipeData } from './recipes.js';
-import { loadRotation } from './rotation.js';
+import { loadRotation, uncountedNote } from './rotation.js';
 import { getPortions } from './portions.js';
 import { getToday, totalsOf } from './foodLog.js';
 
@@ -66,7 +66,7 @@ export async function fuelContext(vaultPath) {
   if (slotLines.length) {
     lines.push(`- Today's rotation (★ = the one that counts toward the plan; ✓ = ticked eaten):`);
     lines.push(...slotLines);
-    lines.push(`- Rotation as planned: ${macroLine(rotation.totals)} · eaten so far from it: ${macroLine(rotation.consumedTotals)}`);
+    lines.push(`- Rotation as planned: ${macroLine(rotation.totals)}${uncountedNote(rotation)} · eaten so far from it: ${macroLine(rotation.consumedTotals)}`);
   } else {
     lines.push('- Today\'s rotation is empty — nothing is planned.');
   }

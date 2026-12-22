@@ -3,7 +3,7 @@ import { splitAmount } from './shoppingList.js';
 import { laneSkipped } from './modelPrefs.js';
 import { mondayOf } from './cadence.js';
 import { loadRecipeData } from './recipes.js';
-import { loadRotation } from './rotation.js';
+import { loadRotation, uncountedNote } from './rotation.js';
 import { createRecord, listRecords } from './inboxStore.js';
 import { profileContext } from './profile.js';
 import { refusedFoods, refusedIn } from './profileFacts.js';
@@ -182,7 +182,9 @@ export async function composeMealPrep(vaultPath) {
     lines.push('The rotation has no meals set — pick recipes on the Recipes screen and re-run.');
   } else {
     lines.push(`Keeping this week's plan (your call: same meals, little variance): ${slotList}.`);
-    if (floor) {
+    if (floor && planned < floor && rotation.uncounted?.length) {
+      lines.push(`Protein plan: ${planned}g against the ${floor}g floor${uncountedNote(rotation)}. Add those macros and I can judge it.`);
+    } else if (floor) {
       lines.push(planned >= floor
         ? `Protein plan: ${planned}g against the ${floor}g floor ✓`
         : `⚠ Protein plan: ${planned}g against the ${floor}g floor — ${floor - planned}g SHORT.${(() => { const fix = floorFix({ slots: rotation.slots, recipes, gap: floor - planned }); return fix ? ` ${fix.line[0].toUpperCase()}${fix.line.slice(1)}.` : ' No single swap in the bank closes half of that — the gap stands.'; })()}`);

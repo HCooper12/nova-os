@@ -2514,8 +2514,8 @@ export async function undoRecord(vaultPath, id) {
 
 // ADD TO THE ROTATION, FROM THE RECEIPT (mockup 146 frame 3). A recipe a
 // capture saved goes into one of his rotation slots through the rotation's
-// own write (rotation.addSlotOption, which refuses a recipe whose macros are
-// not set, plainly), and the tap is a record on the rails: filed, with the
+// own write (rotation.addSlotOption; one whose macros are not set joins
+// uncounted, never as a zero), and the tap is a record on the rails: filed, with the
 // undoData that takes it back out of that slot. The capture's receipt keeps
 // where it went, so the Inbox draws "In your rotation as <slot>".
 export async function addCaptureToRotation(vaultPath, id, slot) {

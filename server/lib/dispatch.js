@@ -8,7 +8,7 @@ import { loadRecentDays } from './healthData.js';
 import { loadRecentDays as loadNutritionDays } from './nutritionLog.js';
 import { fetchEventsForDay } from './calendar.js';
 import { loadRecipeData } from './recipes.js';
-import { loadRotation } from './rotation.js';
+import { loadRotation, uncountedNote } from './rotation.js';
 import { getToday as getFoodLogToday, totalsOf as foodTotalsOf } from './foodLog.js';
 import { loadExerciseLibrary } from './exercises.js';
 import { loadRoutines, WEEKDAYS, ACTIVE_REST } from './workouts.js';
@@ -178,7 +178,7 @@ async function composeMorning(vaultPath, now) {
     const eaten = Math.round(foodTotalsOf(foodLog.entries).p);
     const planned = Math.round(rotation.totals.p);
     const floor = profile?.proteinFloorG || null;
-    lines.push(`**Fuel.** Rotation plans ${planned}g protein${floor ? ` against your ${floor}g floor` : ''}; ${eaten > 0 ? `${eaten}g already down` : 'nothing marked eaten yet'}.`);
+    lines.push(`**Fuel.** Rotation plans ${planned}g protein${floor ? ` against your ${floor}g floor` : ''}${uncountedNote(rotation)}; ${eaten > 0 ? `${eaten}g already down` : 'nothing marked eaten yet'}.`);
   } catch {
     lines.push('**Fuel.** Rotation unavailable.');
   }

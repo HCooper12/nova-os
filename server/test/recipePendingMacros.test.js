@@ -30,7 +30,7 @@ const {
   parseRecipeCollection, insertRecipeIntoRaw, addRecipe, loadRecipes, editRecipe, removeRecipe,
   renameCurrentVersion, PENDING_MACROS_LINE, updateQuickRefRow,
 } = await import('../lib/recipes.js');
-const { addSlotOption, setRotationSlot, setOptionEaten, loadRotation } = await import('../lib/rotation.js');
+const { addSlotOption, setRotationSlot, setOptionEaten, loadRotation, uncountedNote } = await import('../lib/rotation.js');
 const { fuelContext } = await import('../lib/fuelContext.js');
 const { createVoiceProposal } = await import('../lib/voiceActions.js');
 const { approveRecord, undoRecord } = await import('../lib/inbox.js');
@@ -130,13 +130,22 @@ test('updateQuickRefRow finds a dash row by name', () => {
 
 /* ------------------------------ the rotation ----------------------------- */
 
-test('a pending recipe is refused a rotation slot, plainly, at every door', async () => {
+test('a pending recipe joins the rotation uncounted and named, and cannot be ticked eaten', async () => {
   await addRecipe(vault, PENDING);
   const recipes = await loadRecipes(vault);
-  await assert.rejects(() => addSlotOption(vault, recipes, 'preworkout', 'kinder-bueno-oats'), /Add its macros first — the plan can't count it without them/);
-  await assert.rejects(() => setRotationSlot(vault, recipes, 'preworkout', 'kinder-bueno-oats'), /Add its macros first/);
-  const rot = await loadRotation(vault, recipes);
-  assert.ok(!(rot.options.preworkout || []).some((d) => d.id === 'kinder-bueno-oats'), 'nothing was written');
+  const before = (await loadRotation(vault, recipes)).totals.kcal;
+  const rot = await addSlotOption(vault, recipes, 'preworkout', 'kinder-bueno-oats');
+  const kb = rot.options.preworkout.find((d) => d.id === 'kinder-bueno-oats');
+  assert.equal(kb.macros, null, 'never a zero');
+  assert.equal(kb.macrosPending, true);
+  assert.equal(rot.totals.kcal, before, 'the total does not move');
+  // the only meal in its slot, so the plan rests on it: the total says so
+  assert.deepEqual(rot.uncounted, ['Kinder Bueno Oats']);
+  assert.equal(uncountedNote(rot), ', not counting Kinder Bueno Oats (its macros are not set)');
+  assert.equal(uncountedNote({ uncounted: ['A', 'B'] }), ', not counting A and B (their macros are not set)');
+  assert.equal(uncountedNote({ uncounted: [] }), '');
+  await assert.rejects(() => setOptionEaten(vault, recipes, 'preworkout', 'kinder-bueno-oats', true), /Add its macros first/);
+  await setRotationSlot(vault, recipes, 'preworkout', null);
   // a real recipe still goes in
   await addSlotOption(vault, recipes, 'preworkout', 'yopro-yogurt');
   // and a pending dish already in a slot (a hand-edited file) can't be ticked
