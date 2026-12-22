@@ -145,6 +145,33 @@ struct DoorClient: Sendable {
         return try await send("wrist/food/\(safe)/undo", json: body, idempotencyKey: IdempotencyKey.make())
     }
 
+    func meal(slot: String, recipeId: String, eaten: Bool, times: Double, idempotencyKey: String) async throws(DoorError) -> MealResult {
+        var body: [String: Any] = ["slot": slot, "recipeId": recipeId, "eaten": eaten]
+        if times != 1 { body["times"] = times }
+        return try await send("wrist/meal", json: body, idempotencyKey: idempotencyKey)
+    }
+
+    func train() async throws(DoorError) -> Train {
+        try await send("wrist/train", method: "GET")
+    }
+
+    func begin(routineId: String?, carryoverId: String?, startedAt: Double, idempotencyKey: String) async throws(DoorError) -> LiveReply {
+        var body: [String: Any] = ["startedAt": startedAt]
+        if let routineId { body["routineId"] = routineId }
+        if let carryoverId { body["carryoverId"] = carryoverId }
+        return try await send("wrist/train/begin", json: body, idempotencyKey: idempotencyKey)
+    }
+
+    func set(startedAt: Double, exerciseId: String, turn: Int, set: Int, weight: Double, reps: Int, done: Bool, at: Double,
+             idempotencyKey: String) async throws(DoorError) -> LiveReply {
+        try await send("wrist/train/set", json: ["startedAt": startedAt, "exerciseId": exerciseId, "turn": turn, "set": set,
+                                                 "weight": weight, "reps": reps, "done": done, "at": at], idempotencyKey: idempotencyKey)
+    }
+
+    func finish(startedAt: Double, endedAt: Double, idempotencyKey: String) async throws(DoorError) -> FinishResult {
+        try await send("wrist/train/finish", json: ["startedAt": startedAt, "endedAt": endedAt], idempotencyKey: idempotencyKey, timeout: 60)
+    }
+
     func estimate(audio: Data) async throws(DoorError) -> Estimate {
         try await send("wrist/food/estimate", body: audio, contentType: "audio/mp4", timeout: Self.estimateTimeout)
     }

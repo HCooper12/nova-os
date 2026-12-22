@@ -41,8 +41,7 @@ struct RootView: View {
             PairingView(fixtureCode: Fixture.pairCode)
         } else {
             NavigationStack(path: $model.path) {
-                // Home, then Fuel, a crown turn apart (the mockup's page order;
-                // Train, Jobs and Inbox come in later iterations)
+                // Talk, Fuel, Train, a swipe apart (mockup 149)
                 TabView(selection: $model.page) {
                     TalkView()
                         .tag(0)
@@ -56,11 +55,15 @@ struct RootView: View {
                             a.title = "Fuel"
                             a.isEligibleForHandoff = true
                         }
+                    TrainPage()
+                        .tag(2)
                 }
                 .tabViewStyle(.verticalPage)
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Route.self) { r in
                     switch r {
+                    case .live: LiveView()
+                    case let .meal(m): MealView(meal: m)
                     case .estimate: EstimateView()
                     case let .portion(u): PortionView(usual: u, times: Fixture.portionTimes ?? 1)
                     case .kept: KeptView()
@@ -71,6 +74,7 @@ struct RootView: View {
                 // novawatch://talk from the core complication and the stack card
                 if url.host() == "talk" { model.path = []; model.page = 0; model.tapTalk() }
                 if url.host() == "fuel" { model.path = []; model.page = 1 }
+                if url.host() == "train" { model.page = 2; model.path = model.live == nil ? [] : [.live] }
             }
         }
     }

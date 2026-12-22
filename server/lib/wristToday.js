@@ -27,8 +27,8 @@ const lean = (days) => (days || []).map((d) => ({
  *  different days (relogFacts.usualNow). Same order as the phone's rail:
  *  newest first, from the first RAIL_MAX foods. Foods already logged today are
  *  NOT hidden: the phone's rail keeps them (it shows "Today 12:10"), so does
- *  this. Rotation dishes are left out by the phone; the server has no rotation
- *  list here, so none are excluded.
+ *  this. Rotation dishes are left out, as the phone leaves them out: they are
+ *  the planned meals drawn above these rows.
  *  days: [{ date, entries:[{ id, name, time?, macros }] }]  -> at most 6 */
 const asUsual = (f, times = 1) => {
   // times scales the amount he last logged; at 1 this is byte-identical to the
@@ -37,8 +37,8 @@ const asUsual = (f, times = 1) => {
   return { key: f.key, name: pl.name, macros: pl.macros, count: f.count, lastDate: f.last.date };
 };
 
-export function usualsFor({ days = [], now = new Date() } = {}) {
-  const R = buildRelog({ days, rotationNames: [], now });
+export function usualsFor({ days = [], now = new Date(), rotationNames = [] } = {}) {
+  const R = buildRelog({ days, rotationNames, now });
   return R.foods.slice(0, RAIL_MAX)
     .filter((f) => usualNow(f, now))
     .slice(0, USUALS_MAX)
@@ -53,14 +53,19 @@ export function foodByKey({ days = [], now = new Date(), key, times = 1 } = {}) 
   return f ? asUsual(f, times) : null;
 }
 
-async function usualsNow(now) {
-  return usualsFor({ days: lean(await loadRecentDays(HISTORY_DAYS)), now });
+// the planned meals sit above them on the watch, so they are not offered twice
+async function usualsNow(now, meals) {
+  const rotationNames = (meals || []).flatMap((m) => [m.name, ...(m.options || []).map((o) => o.name)]).filter(Boolean);
+  return usualsFor({ days: lean(await loadRecentDays(HISTORY_DAYS)), now, rotationNames });
 }
 
 export async function buildWristToday(vaultPath, { now = new Date() } = {}) {
-  const base = await buildWidgetToday(vaultPath, { now });
+  const { wristMeals } = await import('./wristMeals.js');
+  // null when they could not be read: the watch then says so, never "no meals"
+  const [day, meals] = await Promise.all([buildWidgetToday(vaultPath, { now }), wristMeals(vaultPath).catch(() => null)]);
+  const base = { ...day, meals };
   try {
-    return { ...base, usuals: await usualsNow(now) };
+    return { ...base, usuals: await usualsNow(now, meals) };
   } catch (err) {
     return { ...base, usuals: null, usualsError: err.message };
   }

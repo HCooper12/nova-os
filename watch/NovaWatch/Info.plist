@@ -35,6 +35,7 @@
 	<array>
 		<string>com.haydencooper.novaos.talk</string>
 		<string>com.haydencooper.novaos.fuel</string>
+		<string>com.haydencooper.novaos.train</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nova records what you say and sends it to your Mac, which hears it and answers.</string>
@@ -44,6 +45,10 @@
 	<string>group.com.haydencooper.novaos.watch</string>
 	<key>NovaKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)com.haydencooper.novaos.watch.shared</string>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>physical-therapy</string>
+	</array>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKWatchOnly</key>

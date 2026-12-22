@@ -16,7 +16,7 @@ import { BeliefsPage } from './BeliefsPage.jsx';
 import { Ico, Tile, NavRow, SwitchRow, Group, HeaderCard, ActRow, Stages, Val } from './SettingsKit.jsx';
 import {
   VoicePage, NotifPage, AppearancePage, CheckPage, YouPage, CalendarsPage, ModelsPage, ModelGroupPage,
-  SnapshotsPage, BrowserPage, NotionPage, TabsPage, TrainPage,
+  SnapshotsPage, BrowserPage, NotionPage, WatchPage, TabsPage, TrainPage,
 } from './SettingsPages.jsx';
 
 // SETTINGS, DIRECTION A ("Rows"): his pick on 7 Oct 2026: "Love the rows
@@ -75,6 +75,7 @@ function RootPage({ P, open, q, setQ }) {
           ) : null}
           <Group label="Connected" i={5}>
             <NavRow k="mac" tile={<Tile icon="laptop" hue={R.mac.tile === 'good' ? 'var(--s-good)' : 'var(--nv-ink40)'} />} label="The Mac" value={R.mac.value} ok={R.mac.ok} onOpen={() => open('mac')} />
+            <NavRow k="watch" tile={<Tile icon="watch" />} label="Apple Watch" value={R.watch.value} staleAt={P.staleAt} onOpen={() => open('watch')} />
             <NavRow k="cals" tile={<Tile icon="cal" />} label="Calendars" value={R.cals.value} staleAt={P.staleAt} onOpen={() => open('cals')} />
             <NavRow k="browser" tile={<Tile icon="globe" />} label="Research browser" value={R.browser.value} staleAt={P.staleAt} onOpen={() => open('browser')} />
             <NavRow k="notion" tile={<Tile icon="notion" />} label="Notion" value={R.notion.value} staleAt={P.staleAt} onOpen={() => open('notion')} />
@@ -177,6 +178,7 @@ function PageBody({ id, P, open }) {
   if (id.startsWith('mg:')) return <ModelGroupPage P={P} id={id.slice(3)} />;
   if (id === 'snap') return <SnapshotsPage P={P} />;
   if (id === 'mac') return <MacPage P={P} />;
+  if (id === 'watch') return <WatchPage P={P} />;
   if (id === 'browser') return <BrowserPage P={P} />;
   if (id === 'notion') return <NotionPage P={P} />;
   if (id === 'tabs') return <TabsPage P={P} />;

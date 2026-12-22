@@ -8,7 +8,7 @@ import { lineKey } from '../productKey.js';
 import { alreadyOn } from '../shopAsk.js';
 import { receiptView } from '../shopReceipt.js';
 import { weekDishes, weekReceipt, MAX_BATCHES } from '../shopWeek.js';
-import { slotRole } from '../mealDay.js';
+import { ROTATION_SLOT_DEFS, slotDefFor as slotDef } from '../mealSlots.js';
 import { kcalFromMacros } from '../fuelRead.js';
 import { readFacts } from '../foodReadFacts.js';
 import { dtf } from './fmt.js';
@@ -601,12 +601,7 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
 
 // the standard rotation slots' chip letter and hue; shared with the capture
 // receipt's slot picker (mockup 146), which must wear the same colours
-export const ROTATION_SLOT_DEFS = [
-  { key: 'preworkout', label: 'P', name: 'Pre-workout', hue: '199,120,158' },
-  { key: 'breakfast', label: '1', name: 'Meal 1', hue: '214,142,74' },
-  { key: 'lunch', label: '2', name: 'Meal 2', hue: '90,150,224' },
-  { key: 'dinner', label: '3', name: 'Meal 3', hue: '95,105,190' },
-];
+export { ROTATION_SLOT_DEFS };
 
 export function valsRecipes(app, ctx) {
   const st = app.state;
@@ -638,17 +633,10 @@ export function valsRecipes(app, ctx) {
   // meals he has added — the server's `order` and `labels` are the truth;
   // SLOT_DEFS only supplies a hue and a chip letter for the standard ones.
   // 12 Oct: Pre-workout + Meal 1-3, then the "+" meals and snacks.
-  const CUSTOM_HUE = '199,99,99';
   const rotationOrder = rotation?.order || SLOT_DEFS.map((s) => s.key);
   // a snack and a post-workout wear a hue of their own (mockup 147), on the tile,
   // the day bar and the week alike; any other meal he adds keeps the shared one
-  const slotDefFor = (key) => {
-    const own = SLOT_DEFS.find((s) => s.key === key);
-    if (own) return own;
-    const name = rotation?.labels?.[key] || key;
-    const post = slotRole(key, name) === 'post', snack = /snack/i.test(name);
-    return { key, label: snack ? 'S' : '+', name, hue: post ? '150,120,210' : snack ? '86,178,132' : CUSTOM_HUE, custom: true };
-  };
+  const slotDefFor = (key) => slotDef(key, rotation?.labels?.[key] || key);
   // the meals with no place today (lib/rotation.js), less any he opened anyway
   const opened = st.mealsOpened && st.mealsOpened.date === rotation?.today?.date ? st.mealsOpened.slots : [];
   const offNow = new Set(st.foodLogDate ? [] : (rotation?.today?.off || []).filter((k) => !opened.includes(k)));

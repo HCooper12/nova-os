@@ -59,6 +59,7 @@ struct Today: Codable, Equatable, Sendable {
     var session: String?
     var usuals: [Usual]?
     var usualsError: String?
+    var meals: [Meal]? = nil
 }
 
 struct LoggedEntry: Codable, Equatable, Sendable {
@@ -201,6 +202,14 @@ enum Fmt {
         var parts: [String] = []
         if let k = m?.kcal { parts.append("\(int(k)) kcal") }
         if let p = m?.p { parts.append("\(int(p)) g") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// "60 g · 600 kcal": protein first, as the meals are written
+    static func grams(_ m: Macros?) -> String? {
+        var parts: [String] = []
+        if let p = m?.p { parts.append("\(int(p)) g") }
+        if let k = m?.kcal { parts.append("\(int(k)) kcal") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

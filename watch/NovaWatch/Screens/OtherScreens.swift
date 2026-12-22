@@ -160,15 +160,80 @@ struct PortionView: View {
 struct CrownTicks: View {
     var on: Int
     var c: RGB
+    var count = 9
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            ForEach(0..<9, id: \.self) { i in
+            ForEach(0..<count, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 1)
                     .fill(i == on ? c.color : Nova.crownOff.color)
                     .frame(width: i == on ? 9 : 4, height: 2)
             }
         }
         .animation(.snappy(duration: 0.25), value: on)
+    }
+}
+
+// MARK: A planned meal, more or less of it (mockup 149)
+
+/// Hold a meal: the crown changes how much he ate, in halves; the arrows swap to the
+/// other dish for that slot.
+struct MealView: View {
+    @Environment(AppModel.self) private var model
+    var meal: Meal
+    @State private var times = 1.0
+    @State private var crown = 1.0
+    @State private var pick: String?
+    private let c = Nova.protein
+
+    private var dish: MealOption {
+        if let o = meal.options?.first(where: { $0.id == pick ?? meal.id }) { return o }
+        return MealOption(id: meal.id ?? "", title: meal.title, name: meal.name, macros: meal.macros)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ScreenTint(c: c)
+            ScreenTitle(text: "Fuel", c: c)
+            CrownTicks(on: max(0, min(6, Int((times * 2).rounded()) + 1)), c: c, count: 7)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 5).padding(.top, 46)
+            VStack(spacing: 0) {
+                Text(meal.label).font(.ui(16, .semibold)).tracking(-0.16).lineLimit(1).foregroundStyle(.white)
+                Text(dish.name ?? dish.title).font(.ui(12.5, .medium)).foregroundStyle(Nova.t2(c)).multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.85).padding(.top, 2).padding(.horizontal, 6)
+                    .id(dish.id).transition(.opacity)
+                Spacer(minLength: 4)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("×").font(.ui(30, .semibold)).opacity(0.7)
+                    Text(Portion.label(times)).font(.ui(52, .heavy)).tracking(-1.56).contentTransition(.numericText(value: times))
+                }
+                .foregroundStyle(Nova.protein.color)
+                .frame(height: 52)
+                if let line = Fmt.grams(dish.macros?.scaled(times)) {
+                    Text(line).font(.ui(12.5, .medium)).foregroundStyle(Nova.t2(c)).padding(.top, 6).contentTransition(.numericText())
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 6) {
+                    if let o = meal.options, o.count > 1 {
+                        RoundButton(glyph: .swap, label: "The other dish for \(meal.label)") {
+                            let i = o.firstIndex { $0.id == dish.id } ?? 0
+                            withAnimation(.snappy) { pick = o[(i + 1) % o.count].id }
+                        }
+                    }
+                    PillButton(title: "Ate it", kind: .go) {
+                        model.path.removeAll { if case .meal = $0 { true } else { false } }
+                        model.eat(meal, id: dish.id, eaten: true, times: times)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(EdgeInsets(top: 34, leading: 10, bottom: 10, trailing: 10))
+        }
+        .screenFrame()
+        .toolbar(.hidden, for: .navigationBar)
+        .focusable()
+        .digitalCrownRotation($crown, from: 0.5, through: 3, by: 0.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+        .onChange(of: crown) { _, v in withAnimation(.snappy(duration: 0.3)) { times = min(3, max(0.5, (v * 2).rounded() / 2)) } }
     }
 }
 
@@ -181,22 +246,24 @@ struct KeptView: View {
     /// the sentence: the mockup's words under a fixture, and what is true live
     var sentence: String { FixtureText.keptSentence ?? "I can't reach the Mac. I will send this when it is back." }
     private let c = Nova.or
+    /// the food only: a workout's sets wait quietly and say so on Train
+    private var food: [PendingWrite] { model.kept.filter { $0.session == nil } }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ScreenTint(c: c)
             ScreenTitle(text: "Fuel", c: c)
             Page {
-                StatusLine(text: model.kept.isEmpty ? "Sent" : "Kept on the watch", c: model.kept.isEmpty ? Nova.say : c)
+                StatusLine(text: food.isEmpty ? "Sent" : "Kept on the watch", c: food.isEmpty ? Nova.say : c)
                 Balanced {
-                    Text(model.kept.isEmpty ? "The Mac has it now." : sentence)
+                    Text(food.isEmpty ? "The Mac has it now." : sentence)
                         .font(.serif(17, .medium)).lineHeight(.exact(points: 17 * 1.2 - 0.5)).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .offset(y: -2)
                 .padding(.top, 8)
                 Spacer(minLength: 4)
-                if let w = model.kept.last {
+                if let w = food.last {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(w.name).font(.ui(15, .semibold)).lineLimit(1).foregroundStyle(.white)
@@ -205,7 +272,7 @@ struct KeptView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(model.kept.count > 1 ? "\(model.kept.count) waiting" : "Waiting")
+                        Text(food.count > 1 ? "\(food.count) waiting" : "Waiting")
                             .font(.ui(11.5, .semibold)).foregroundStyle(c.color)
                     }
                     .padding(.vertical, 9).padding(.horizontal, 11)
@@ -218,7 +285,7 @@ struct KeptView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task {
             // try again while this screen is up
-            while !Task.isCancelled, !model.kept.isEmpty, !model.isFixture {
+            while !Task.isCancelled, !food.isEmpty, !model.isFixture {
                 try? await Task.sleep(for: .seconds(15))
                 await model.drain()
             }
@@ -295,7 +362,7 @@ struct PairingView: View {
                         .foregroundStyle(.white)
                         .padding(.top, 6)
                     Spacer(minLength: 4)
-                    Text("Open Pair a watch in Nova on your phone and enter this code.")
+                    Text("In Nova on your phone: Settings, then Apple Watch.")
                         .font(.ui(11.5, .medium)).foregroundStyle(Nova.t3(c)).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let s = model.pairSentence {

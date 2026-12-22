@@ -61,6 +61,7 @@ export function demoSettingsSeed() {
       { file: 'Inbox/Captures.md', stamp: '08:15' },
     ],
     browser: { chrome: true, profileExists: true },
+    watches: [{ id: 'demo', name: 'Apple Watch', createdAt: '2026-12-01T09:00:00Z', lastSeenAt: null }],
     notion: { connected: true, botName: 'Nova', workspaceName: "Hayden's workspace", journalShared: true },
     about: {
       focus: 'Getting stronger while work is busy',

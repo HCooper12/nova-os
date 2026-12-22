@@ -2,6 +2,8 @@ import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createWriteLock } from './vaultStateFile.js';
+import { mergeWatch, tickedCount } from '../../src/sessionMerge.js';
 
 // Server-side mirror of the in-progress workout session. The device copy
 // (localStorage) is first line; this is the belt-and-braces second line that
@@ -36,11 +38,43 @@ async function readArchive() {
   try { return JSON.parse(await readFile(ARCHIVE_PATH(), 'utf8')); } catch { return null; }
 }
 
+// TWO WRITERS SINCE THE WATCH (23 Dec 2026): the phone sends its whole copy, the
+// wrist sends one set. Every read-then-write below runs one at a time, and a
+// phone's copy is merged with what the wrist logged (src/sessionMerge.js).
+const locked = createWriteLock();
+async function writeDraft(draft) {
+  await mkdir(dataRoot(), { recursive: true });
+  const tmp = DRAFT_PATH() + '.tmp';
+  await writeFile(tmp, JSON.stringify(draft, null, 2), 'utf8');
+  await rename(tmp, DRAFT_PATH());
+}
+const endOf = (a) => (a?.reason === 'finished' && a.startedAt ? { startedAt: a.startedAt, by: a.by || null, sessionId: a.sessionId || null, routineName: a.routineName || null, ticked: a.ticked || 0, missed: a.missed || [], at: a.clearedAt } : null);
+
+/** The last workout that was finished, so the other device can put its copy down. */
+export async function lastFinish({ within = 12 * 3600_000, now = Date.now() } = {}) {
+  const end = endOf(await readArchive());
+  return end && now - end.at < within ? end : null;
+}
+
+/** Change the live session in place: `fn(session)` returns the next one. Null when there is none. */
+export async function editSessionDraft(fn) {
+  return locked(async () => {
+    const draft = await getSessionDraft();
+    if (!draft?.workoutSession) return null;
+    const next = await fn(draft.workoutSession);
+    if (!next || next === draft.workoutSession) return draft;
+    const out = { ...draft, workoutSession: next, savedAt: Date.now(), capturedAt: Date.now() };
+    await writeDraft(out);
+    return out;
+  });
+}
+
 // capturedAt: when the CLIENT snapshotted this state (its savedAt), so an
 // in-flight echo of a pre-discard state identifies itself. Absent (older
 // clients) falls back to arrival time — the race stays possible for them
 // but nothing breaks.
-export async function saveSessionDraft({ workoutSession, editingSessionId, capturedAt }) {
+export function saveSessionDraft(body) { return locked(() => saveNow(body)); }
+async function saveNow({ workoutSession, editingSessionId, capturedAt } = {}) {
   if (!workoutSession || !Array.isArray(workoutSession.exercises)) throw new Error('a session draft needs exercises');
   const captured = Number(capturedAt) || Date.now();
   const archive = await readArchive();
@@ -49,6 +83,9 @@ export async function saveSessionDraft({ workoutSession, editingSessionId, captu
   if (archive?.clearedAt && archive.reason !== 'replaced' && captured < archive.clearedAt) {
     return { saved: false, dropped: 'a deliberate clear is newer than this state — stale echo ignored' };
   }
+  // finished on the other device: a copy still open here must not bring it back
+  const end = endOf(archive);
+  if (end && !editingSessionId && end.startedAt === workoutSession.startedAt) return { saved: false, ended: end };
   await mkdir(dataRoot(), { recursive: true });
   // A DIFFERENT SESSION NEVER WRITES OVER LOGGED WORK UNARCHIVED (26 Sep 2026).
   // A Begin tap after a reload built a fresh session over a recovered one; the
@@ -58,11 +95,11 @@ export async function saveSessionDraft({ workoutSession, editingSessionId, captu
   if (prior?.workoutSession && prior.workoutSession.startedAt !== workoutSession.startedAt && tickedIn(prior.workoutSession) > 0) {
     await writeFile(ARCHIVE_PATH(), JSON.stringify({ ...prior, clearedAt: Date.now(), reason: 'replaced' }, null, 2), 'utf8');
   }
-  const tmp = DRAFT_PATH() + '.tmp';
-  const draft = { workoutSession, editingSessionId: editingSessionId || null, savedAt: Date.now(), capturedAt: captured };
-  await writeFile(tmp, JSON.stringify(draft, null, 2), 'utf8');
-  await rename(tmp, DRAFT_PATH());
-  return { saved: true, savedAt: draft.savedAt };
+  const merged = mergeWatch(workoutSession, prior?.workoutSession);
+  const draft = { workoutSession: merged, editingSessionId: editingSessionId || null, savedAt: Date.now(), capturedAt: captured };
+  await writeDraft(draft);
+  // the phone had not seen a set his wrist logged: it gets the joined copy back
+  return { saved: true, savedAt: draft.savedAt, ...(merged !== workoutSession ? { workoutSession: merged } : {}) };
 }
 
 export async function getSessionDraft() {
@@ -106,19 +143,26 @@ export async function getDiscardedDraft({ sessions = [] } = {}) {
 // reason: 'finished' (the session was saved — the archive is only the echo
 // tombstone) or 'discarded' (recoverable for a week). Unknown → discarded,
 // the safe side.
-export async function clearSessionDraft({ reason } = {}) {
+export function clearSessionDraft(opts) { return locked(() => clearNow(opts)); }
+async function clearNow({ reason, by = null, sessionId = null, missed = [] } = {}) {
   const draft = await getSessionDraft();
+  // the other device already finished it: this clear is that device's copy being
+  // put down, and must not wipe the note that says what was finished
+  if (!draft && reason === 'finished' && endOf(await readArchive())) return { cleared: true, recoverable: false };
+  const ws = draft?.workoutSession;
+  const end = reason === 'finished' && ws ? { startedAt: ws.startedAt, routineName: ws.routineName, ticked: tickedCount(ws), by, ...(sessionId ? { sessionId } : {}), ...(missed.length ? { missed } : {}) } : {};
   try { await unlink(DRAFT_PATH()); } catch { /* already gone */ }
   try {
     await mkdir(dataRoot(), { recursive: true });
     // the archive doubles as the tombstone — one file, one truth
-    await writeFile(ARCHIVE_PATH(), JSON.stringify({ ...(draft || {}), clearedAt: Date.now(), reason: reason === 'finished' ? 'finished' : 'discarded' }, null, 2), 'utf8');
+    await writeFile(ARCHIVE_PATH(), JSON.stringify({ ...(draft || {}), ...end, clearedAt: Date.now(), reason: reason === 'finished' ? 'finished' : 'discarded' }, null, 2), 'utf8');
   } catch { /* best-effort — worst case is the old race, not a new failure */ }
   return { cleared: true, recoverable: !!draft && reason !== 'finished' };
 }
 
 // Undo a discard: the archived draft becomes the live draft again.
-export async function restoreDiscardedDraft() {
+export function restoreDiscardedDraft() { return locked(restoreNow); }
+async function restoreNow() {
   const a = await getDiscardedDraft();
   if (!a) throw new Error('no discarded workout is available to restore');
   await mkdir(dataRoot(), { recursive: true });

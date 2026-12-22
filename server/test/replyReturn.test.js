@@ -50,7 +50,7 @@ test('App reads it: shown at once on return, never spoken stale; the record and 
   assert.match(branch, /this\.noteSpeechUnavailable\(\[rest\], 'you were away when it arrived'\);/);
   assert.doesNotMatch(branch, /speakNewSentences|speakTtsSentence|queueTtsFinalize/);
   // back in front of him: the job and the conversation record, at once
-  assert.match(app, /this\.askVisH = \(\) => \{ if \(document\.visibilityState === 'visible'\) \{ this\.pollAskNow\(\); this\.loadConversationRecord\(\); \} \};/);
+  assert.match(app, /this\.askVisH = \(\) => \{ if \(document\.visibilityState === 'visible'\) \{ this\.pollAskNow\(\); this\.loadConversationRecord\(\);/);
   // a relaunch: the ask (with its lane) and the quick session come back
   assert.match(app, /if \(conn && pendingWorthResuming\(pending, Date\.now\(\)\)\) \{/);
   assert.match(app, /this\.attachAskPoll\(conn, pending\.jobId, \{ agent: pending\.agent \|\| null, lastRunningAt: pending\.askedAt \}\);/);

@@ -23,6 +23,7 @@ const MARKS = {
   calm: <><circle cx="12" cy="12" r="4" /><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2" /></>,
   dock: <><rect x="3" y="13.5" width="18" height="7" rx="3.5" /><path d="M7.5 17h.01M12 17h.01M16.5 17h.01M7 4.5h10M9 8.5h6" /></>,
   dumbbell: <path d="M3 10v4M6 8v8M18 8v8M21 10v4M6 12h12" />,
+  watch: <><rect x="6.5" y="6.5" width="11" height="11" rx="3.2" /><path d="M9 6.5 9.6 3h4.8l.6 3.5M9 17.5l.6 3.5h4.8l.6-3.5" /></>,
   laptop: <><rect x="4" y="5" width="16" height="11" rx="1.6" /><path d="M2 19.5h20" /></>,
   cal: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,

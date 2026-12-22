@@ -11,6 +11,9 @@ enum FixtureText {
     /// Mac directly and capture is not built, so live words differ (see README)
     static var keptSentence: String? = nil
     static var unreachableNote: String? = nil
+    static var restLeft: Double? = nil
+    static var trained: Int? = nil
+    static var scrollTo: String? = nil
 }
 
 /// Proof fixtures. The values are only ever set by the Debug-only code in

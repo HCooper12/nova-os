@@ -708,3 +708,16 @@ textarea.nv-set-fin { min-height: 84px; padding: 10px 12px; font: 400 16px/1.4 v
   .nv-set-card { background: color-mix(in srgb, var(--nv-void) 88%, white); }
   .nv-set-search { background: color-mix(in srgb, var(--nv-void) 90%, white); }
 }
+
+/* Pair a watch: the steps joined by one line, as every flow is */
+.nv-set-steps { list-style: none; margin: 0; padding: 16px; display: grid; gap: 18px; }
+.nv-set-steps li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; position: relative; font: 400 var(--t15, 15px)/1.4 var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-set-steps li:not(:last-child)::before { content: ''; position: absolute; left: 12px; top: 26px; bottom: -18px; width: 2px; background: var(--s-sep); }
+.nv-set-steps li.on:not(:last-child)::before { background: var(--nv-cy); }
+.nv-set-steps i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 13px/1 var(--nv-font-ui); font-style: normal; color: var(--nv-ink60); box-shadow: inset 0 0 0 1.5px var(--s-sep); }
+.nv-set-steps .now { color: var(--nv-ink); } .nv-set-steps .now i { box-shadow: inset 0 0 0 2px var(--nv-cy); color: var(--nv-ink); }
+.nv-set-steps .on i { background: var(--nv-cy); color: var(--nv-void, #06070d); box-shadow: none; }
+.nv-set-steps li > span { padding-top: 2px; display: grid; gap: 10px; }
+.nv-set-steps em { font-style: normal; color: var(--nv-warn); font-size: 14px; }
+.nv-set-coderow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.nv-set-coderow .nv-set-fin { font: 600 24px/1 var(--nv-font-mono); letter-spacing: .08em; min-height: 52px; min-width: 0; }

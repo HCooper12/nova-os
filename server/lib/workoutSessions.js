@@ -304,7 +304,10 @@ export async function completeSession(vaultPath, input) {
       }
     }
 
-    const now = new Date();
+    // a finish kept on the watch with no signal arrives later than it happened:
+    // the watch says when it was, within two days and never ahead of now
+    const said = Number(input.finishedAt);
+    const now = Number.isFinite(said) && said <= Date.now() && said > Date.now() - 2 * 86400_000 ? new Date(said) : new Date();
     // LOCAL date, not UTC — toISOString() stamped yesterday's date on any
     // session finished before ~10am AEST, which broke "done today" streaks,
     // the training-week panel, and carryover logic for morning workouts.

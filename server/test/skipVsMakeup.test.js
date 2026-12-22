@@ -118,8 +118,10 @@ test('THE WIRING: a make-up session must not adopt the routine id', async () => 
   assert.ok(at > 0, 'startCarryoverSession is gone');
   // to the end of the method, not a guessed character count
   const fn = app.slice(at, app.indexOf('\n  rescheduleCarryoverTo(', at));
-  assert.match(fn, /routineId: 'carryover'/,
-    'a make-up session now logs under a real routine id — partial sessions will read as skipped work');
-  assert.match(fn, /sourceRoutineName: carryover\.sourceRoutineName/,
-    'the make-up lost the name it is finishing, which every surface reads');
+  // the rule moved to src/sessionBuild.js, shared with the watch: asked, not read
+  assert.match(fn, /buildCarryoverSession\(carryover/, 'the phone builds a make-up some other way than the watch does');
+  const { buildCarryoverSession } = await import('../../src/sessionBuild.js');
+  const s = buildCarryoverSession({ id: 'c1', sourceRoutineName: 'Upper Body', sourceRoutineId: 'r9', exercises: [] });
+  assert.deepEqual([s.routineId, s.sourceRoutineName, s.sourceRoutineId, s.carryoverId], ['carryover', 'Upper Body', 'r9', 'c1'],
+    'a make-up session now logs under a real routine id, or lost the name it is finishing');
 });

@@ -609,6 +609,61 @@ export function BrowserPage({ P }) {
   );
 }
 
+// ---------------------------------------------------------- apple watch --
+
+// PAIR A WATCH (23 Dec 2026): the page the watch tells him to open. Three steps on
+// one line, because the watch has to be awake for the last one: open Nova on the
+// watch, type the six figures it shows, and the watch collects its own key.
+export function WatchPage({ P }) {
+  const W = P.watch;
+  const [code, setCode] = useState('');
+  const digits = code.replace(/\D/g, '').slice(0, 6);
+  const step = W.done ? 3 : W.approved ? 2 : W.open ? 1 : 0;
+  const send = () => { if (digits.length === 6 && !W.busy) W.approve(digits); };
+  // leaving the page shuts pairing again
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => W.close(), []);
+  useEffect(() => { if (W.done) setCode(''); }, [W.done]);
+  return (
+    <>
+      <HeaderCard tile={<Tile lg icon="watch" />} title="Apple Watch" text="Talk to Nova, tick your meals and log your workout from your wrist, with the phone left behind." />
+      {W.list.length ? (
+        <Group label="Paired" i={1}>
+          {W.list.map((d) => (
+            <ActRow key={d.id} label={d.name} sub={d.sub}><TextAction tone="warn" onClick={d.unpair}>Unpair</TextAction></ActRow>
+          ))}
+        </Group>
+      ) : null}
+      <Group label={W.list.length ? 'Pair another' : 'Pair a watch'} i={2} foot="Pairing opens for ten minutes and shuts itself. Each watch gets a key of its own, so unpairing one leaves the rest alone.">
+        {step === 0 ? (
+          <ActRow label="Start pairing" sub={W.error || 'Have the watch on your wrist, with Nova open on it.'}>
+            <TextAction onClick={W.busy ? undefined : W.start} disabled={W.busy}>{W.busy ? 'Opening' : 'Start'}</TextAction>
+          </ActRow>
+        ) : (
+          <ol className="nv-set-steps">
+            <li className="on"><i>1</i><span>Open Nova on the watch. It shows six figures.</span></li>
+            <li className={step > 1 ? 'on' : 'now'}>
+              <i>2</i>
+              <span>
+                <label htmlFor="nv-set-code">Type them here</label>
+                {step === 1 ? (
+                  <span className="nv-set-coderow">
+                    <input id="nv-set-code" className="nv-set-fin" inputMode="numeric" autoComplete="one-time-code" placeholder="000 000" value={digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits}
+                      onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} />
+                    <TextAction onClick={digits.length === 6 && !W.busy ? send : undefined} disabled={digits.length !== 6 || W.busy}>{W.busy ? 'Checking' : 'Pair'}</TextAction>
+                  </span>
+                ) : null}
+                {W.error ? <em role="status">{W.error}</em> : null}
+              </span>
+            </li>
+            <li className={step > 2 ? 'on' : step === 2 ? 'now' : ''}><i>3</i><span role="status">{step > 2 ? `${W.done} is paired.` : step === 2 ? 'Keep the watch awake. It is collecting its key.' : 'The watch collects its key and opens.'}</span></li>
+          </ol>
+        )}
+      </Group>
+    </>
+  );
+}
+
 // --------------------------------------------------------------- notion --
 
 // HIS KEY, PASTED FROM HIS PHONE. The field clears the moment Save is

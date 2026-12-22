@@ -3,33 +3,16 @@ import { loadExerciseLibrary, addCustomExercise, MUSCLE_GROUPS, TRACKING_TYPES }
 import { canonicalGroup, legacyGroup } from '../lib/muscleSecondary.js';
 import { loadRoutines, loadArchivedRoutines, createRoutine, updateRoutine, deleteRoutine, archiveRoutine, restoreRoutine, reorderRoutines, setRoutineRotation, setScheduleDay, WEEKDAYS } from '../lib/workouts.js';
 import { loadExerciseState } from '../lib/exerciseState.js';
-import { variantFor } from '../lib/sessionPrefill.js';
 import { exerciseRecency } from '../lib/exerciseRecency.js';
-import { loadSessions, completeSession, updateSession, deleteSession, completedCountByRoutine } from '../lib/workoutSessions.js';
-import { computeProgressions, draftSessionSummary, normalizeQuickPlan } from '../lib/coach.js';
+import { loadSessions, updateSession, deleteSession, completedCountByRoutine } from '../lib/workoutSessions.js';
+import { computeProgressions, normalizeQuickPlan } from '../lib/coach.js';
+import { finishSession } from '../lib/finishSession.js';
+import { annotateRoutines } from '../lib/routineView.js';
 import { startQuickSession } from '../lib/claudeCode.js';
 import { getFitnessGoals, setFitnessGoals, goalsContext } from '../lib/fitnessGoals.js';
 import { profileContext } from '../lib/profile.js';
 import { loadRecentDays } from '../lib/healthData.js';
 import { listCarryovers, addCarryover, rescheduleCarryover, removeCarryover, carryoverContext, setCarryoverFlags } from '../lib/workoutCarryover.js';
-
-// With no history of its own, a lift starts from its most recent grip or
-// width variant (lib/sessionPrefill.js variantFor), carried as startSets +
-// startFrom so lastSets stays this lift's own truth.
-function annotateRoutines(routines, exerciseState, completedCounts, tunes = [], library = []) {
-  return routines.map((r) => ({
-    ...r,
-    completedCount: completedCounts[r.id] || 0,
-    exercises: r.exercises.map((e) => {
-      const state = exerciseState[e.exerciseId];
-      const tune = tunes.find((t) => t.exerciseId === e.exerciseId) || null;
-      const own = state && Array.isArray(state.lastSets) && state.lastSets.length;
-      const variant = own ? null : variantFor(library, exerciseState, e.exerciseId);
-      const start = variant ? { startSets: exerciseState[variant.id].lastSets, startFrom: `${variant.name}, last time (${exerciseState[variant.id].lastDate || 'date unknown'})` } : {};
-      return { ...e, lastSets: state ? state.lastSets : [], lastDate: state ? state.lastDate : null, tune, ...start };
-    }),
-  }));
-}
 
 export function workoutsRouter(vaultPath) {
   const router = Router();
@@ -487,34 +470,8 @@ export function workoutsRouter(vaultPath) {
 
   router.post('/workouts/sessions', async (req, res, next) => {
     try {
-      const session = await completeSession(vaultPath, req.body);
-      // D2 — the reward moment: PRs computed HERE, synchronously, so the
-      // save response carries them and the client can celebrate on the spot
-      // (Telegram still pings separately via celebratePRs).
-      let prs = [];
-      try {
-        const { prsInSession } = await import('../lib/trainingAnalytics.js');
-        const all = await loadSessions(vaultPath, { limit: 60 });
-        const full = all.find((s2) => s2.date === session.date && s2.routineId === session.routineId) || session;
-        prs = prsInSession(all, full).slice(0, 3);
-      } catch { /* a missing celebration is a non-event */ }
-      // A REPLAY (the offline outbox re-POSTing a save whose response was
-      // lost) must not re-fire anything outbound — the debrief and the PR
-      // ping already went out when the session was first committed, and a
-      // second buzz for a workout he finished once is exactly the kind of
-      // thing that teaches him to ignore Nova. The PRs above are recomputed
-      // and returned regardless: reading them changes nothing, and if the
-      // first response never arrived he has not yet had his moment.
-      if (!session.replayed) {
-        // Coach's receipt rides the rails — never blocks the save
-        draftSessionSummary(vaultPath, session).catch(() => {});
-        // a PR detected on save is celebrated the moment it exists — the
-        // cadence engine's only event-driven (non-clock) message
-        import('../lib/coachCadence.js').then(({ celebratePRs }) => celebratePRs(vaultPath, session)).catch(() => {});
-        // the coach at the rack: one unprompted reaction to THIS session,
-        // composed from computed facts, delivered via Telegram (item 3)
-        import('../lib/coachCadence.js').then(({ sessionDebrief }) => sessionDebrief(vaultPath, session)).catch(() => {});
-      }
+      // one finish for the phone and the watch (lib/finishSession.js)
+      const { session, prs } = await finishSession(vaultPath, req.body);
       res.json({ session, prs });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -534,8 +491,12 @@ export function workoutsRouter(vaultPath) {
   });
   router.get('/workouts/session-draft', async (req, res, next) => {
     try {
-      const { getSessionDraft } = await import('../lib/sessionDraft.js');
-      res.json({ draft: await getSessionDraft() });
+      const { getSessionDraft, lastFinish } = await import('../lib/sessionDraft.js');
+      const draft = await getSessionDraft();
+      // the phone asks again while a workout is open, for the sets his watch has
+      // logged (src/sessionMerge.js): nothing new is said in a few bytes
+      if (draft && Number(req.query.since) === draft.savedAt) return res.json({ same: true });
+      res.json({ draft, ...(draft ? {} : { ended: await lastFinish() }) });
     } catch (err) {
       next(err);
     }

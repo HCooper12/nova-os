@@ -11,11 +11,11 @@ private func data(_ s: String) -> Data { Data(s.utf8) }
 struct DecodingTests {
     @Test func `today, the contract's own example`() throws {
         let json = """
-        {"at":"2026-11-17T01:19:55.448Z","date":"2026-11-17","protein":{"value":2,"goal":166},"kcal":{"value":198,"goal":2210},"steps":{"value":3222,"goal":10000},"stepsAt":"2026-11-17T01:00:00Z","hrv":{"value":63.4,"date":"2026-11-16","lo":55.9,"hi":83.3,"verdict":"strained"},"session":"Pull A","usuals":[{"key":"rice cakes with banana and honey|serving","name":"Rice cakes with banana and honey","macros":{"p":2,"c":45,"f":1,"kcal":198},"count":17,"lastDate":"2026-11-17"}]}
+        {"at":"2026-11-17T01:19:55.448Z","date":"2026-11-17","protein":{"value":2,"goal":165},"kcal":{"value":198,"goal":2200},"steps":{"value":3000,"goal":10000},"stepsAt":"2026-11-17T01:00:00Z","hrv":{"value":60.5,"date":"2026-11-16","lo":50.5,"hi":70.5,"verdict":"strained"},"session":"Pull A","usuals":[{"key":"rice cakes with banana and honey|serving","name":"Rice cakes with banana and honey","macros":{"p":2,"c":45,"f":1,"kcal":198},"count":17,"lastDate":"2026-11-17"}]}
         """
         let t = try DoorJSON.decode(Today.self, from: data(json))
-        #expect(t.protein == Metric(value: 2, goal: 166))
-        #expect(t.hrv?.value == 63.4)
+        #expect(t.protein == Metric(value: 2, goal: 165))
+        #expect(t.hrv?.value == 60.5)
         #expect(t.session == "Pull A")
         #expect(t.usuals?.first?.macros?.kcal == 198)
         #expect(t.protein?.left == 164)
@@ -23,7 +23,7 @@ struct DecodingTests {
 
     @Test func `today with every number unknown`() throws {
         let json = """
-        {"at":null,"date":"2026-11-17","protein":{"value":null,"goal":166},"kcal":{"value":198,"goal":null},"steps":null,"hrv":null,"session":null,"usuals":null,"usualsError":"The food log could not be read."}
+        {"at":null,"date":"2026-11-17","protein":{"value":null,"goal":165},"kcal":{"value":198,"goal":null},"steps":null,"hrv":null,"session":null,"usuals":null,"usualsError":"The food log could not be read."}
         """
         let t = try DoorJSON.decode(Today.self, from: data(json))
         #expect(t.protein?.value == nil)
@@ -54,10 +54,10 @@ struct DecodingTests {
     }
 
     @Test func `food log, undo and estimate`() throws {
-        let log = try DoorJSON.decode(FoodLogResult.self, from: data(#"{"entry":{"id":"e1","name":"Tuna wrap","macros":{"p":34,"c":null,"f":null,"kcal":430}},"date":"2026-11-17","protein":{"value":36,"goal":166},"kcal":{"value":628,"goal":null}}"#))
+        let log = try DoorJSON.decode(FoodLogResult.self, from: data(#"{"entry":{"id":"e1","name":"Tuna wrap","macros":{"p":34,"c":null,"f":null,"kcal":430}},"date":"2026-11-17","protein":{"value":36,"goal":165},"kcal":{"value":628,"goal":null}}"#))
         #expect(log.entry.id == "e1")
         #expect(log.kcal?.goal == nil)
-        let undo = try DoorJSON.decode(UndoResult.self, from: data(#"{"removed":true,"protein":{"value":2,"goal":166},"kcal":{"value":198,"goal":2210}}"#))
+        let undo = try DoorJSON.decode(UndoResult.self, from: data(#"{"removed":true,"protein":{"value":2,"goal":165},"kcal":{"value":198,"goal":2200}}"#))
         #expect(undo.removed == true)
         let est = try DoorJSON.decode(Estimate.self, from: data(#"{"estimateId":"est1","heard":"Two eggs on toast and a long black","name":"Eggs on toast","lines":[{"name":"2 eggs","kcal":148},{"name":"Toast, 2 slices","kcal":190},{"name":"Long black","kcal":4}],"macros":{"p":19,"c":30,"f":11,"kcal":342}}"#))
         #expect(est.lines.count == 3)
@@ -134,8 +134,8 @@ struct QueueTests {
         PendingWrite(idempotencyKey: "key-\(n)-0000", kind: .usual(key: n, times: 1), name: n, macros: nil, keptAt: .now)
     }
 
-    private func result(_ id: String) -> FoodLogResult {
-        FoodLogResult(entry: LoggedEntry(id: id, name: nil, macros: nil), date: nil, protein: nil, kcal: nil)
+    private func result(_ id: String) -> Reply {
+        .food(FoodLogResult(entry: LoggedEntry(id: id, name: nil, macros: nil), date: nil, protein: nil, kcal: nil))
     }
 
     @Test func `kept writes survive a relaunch`() {
@@ -183,7 +183,7 @@ struct QueueTests {
             if w.name == "a" { throw .server(status: 404, message: "That food is no longer in your recent log.", retryAfter: nil) }
             return result(w.name)
         }
-        #expect(out.first == .gone("That food is no longer in your recent log."))
+        if case let .gone(w, say) = out.first { #expect(w.name == "a" && say == "That food is no longer in your recent log.") } else { Issue.record("not dropped") }
         #expect(q.items.isEmpty)
     }
 

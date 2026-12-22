@@ -586,6 +586,20 @@ export function valsSettings(app, ctx, v) {
     sub: rt.on ? 'After each tick, the ring counts down on the tick’s own spot. Tap it to skip.' : 'Off. The tick stays put after every set.',
   } : null;
 
+  // ----------------------------------------------------------- apple watch --
+  const wl = demo ? D.watches : st.liveWatches;
+  const watchHeld = demo ? held(true) : held(!!wl, !!st.watchesError);
+  const day = (t) => new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const wp = st.watchPair || null;
+  const watch = {
+    value: mv(!wl ? '' : wl.length ? (wl.length === 1 ? 'Paired' : `${wl.length} paired`) : 'Not paired', watchHeld),
+    list: (wl || []).map((d) => ({ id: d.id, name: d.name, sub: `Paired ${day(d.createdAt)}${d.lastSeenAt ? ` · last here ${day(d.lastSeenAt)} ${new Date(d.lastSeenAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}` : ''}`, unpair: demo ? () => app.toastMsg('Demo: this would unpair the watch') : () => app.unpairWatch(d.id) })),
+    open: !!wp?.open, busy: !!wp?.busy, approved: !!wp?.approved, done: wp?.done || null, error: wp?.error || '',
+    start: demo ? () => app.toastMsg('Demo: pairing needs your Mac') : () => app.openWatchPairing(),
+    close: () => app.closeWatchPairing(),
+    approve: (code) => app.approveWatch(code),
+  };
+
   // ----------------------------------------------------------------- rows --
   const macTile = demo || offline ? 'grey' : 'good';
   const macText = mac.status;
@@ -596,6 +610,7 @@ export function valsSettings(app, ctx, v) {
     tabs: { value: tabs.value },
     train: train ? { value: train.on ? `Rest timer · ${train.label}` : 'Rest timer off' } : null,
     mac: { value: { text: macText, loading: false, stale: false }, ok: mac.ok, tile: macTile },
+    watch: { value: watch.value },
     cals: { value: mv(cals.connected && calList.length ? `${shown} of ${calList.length} shown` : '', calHeld) },
     browser: { value: browser.value },
     notion: { value: notion.value },
@@ -673,7 +688,7 @@ export function valsSettings(app, ctx, v) {
       summary: style === 'summary',
       coreStyle: st.coreStyle,
       statusBanner: !!v.statusBanner,
-      beliefs, you, rows, voice, notif, app: app_, check, cals, models, snap, mac, browser, notion, tabs, train,
+      beliefs, you, rows, voice, notif, app: app_, check, cals, models, snap, mac, watch, browser, notion, tabs, train,
       wake: voice.wake,
       calm: app_.calm,
     },

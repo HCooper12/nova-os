@@ -6,14 +6,19 @@
 // finish path lives in App.jsx.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { finishOf } from '../../src/sessionBuild.js';
 import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8');
 const finish = app.slice(app.indexOf('  finishWorkoutSession() {'), app.indexOf('  finishWorkoutSession() {') + 9000);
 
 test("the finish's clientKey is the session's, never a fresh random per tap", () => {
-  assert.match(finish, /clientKey: session\.clientKey \|\| `session-\$\{session\.routineId\}-\$\{session\.startedAt/);
-  assert.doesNotMatch(finish, /clientKey:\s*\(globalThis\.crypto\?\.randomUUID/);
+  // the rule lives in src/sessionBuild.js since 23 Dec 2026, shared with the watch
+  assert.match(finish, /= finishOf\(session/);
+  const s = { routineId: 'r1', startedAt: 42, exercises: [] };
+  assert.equal(finishOf(s).payload.clientKey, 'session-r1-42');
+  assert.equal(finishOf(s).payload.clientKey, finishOf({ ...s }).payload.clientKey, 'two taps, or two devices, one key');
+  assert.equal(finishOf({ ...s, clientKey: 'mine' }).payload.clientKey, 'mine');
 });
 
 test('a second finish of the same session is refused before any re-render', () => {

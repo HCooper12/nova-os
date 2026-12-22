@@ -140,7 +140,7 @@ test('search finds settings by every word, and opens each on its own page', () =
   assert.deepEqual(searchSettings('').length, 0);
   assert.equal(searchSettings('zebra').length, 0);
   assert.ok(searchSettings('hologram').some((x) => x.lit === 'core'));
-  assert.equal(SEARCH_INDEX.length, 29, 'the mockup indexes 28 settings, and What Nova believes (7 Nov) is the 29th');
+  assert.equal(SEARCH_INDEX.length, 30, 'the mockup indexes 28 settings; What Nova believes (7 Nov) and Pair a watch (23 Dec) make 30');
   assert.deepEqual(searchSettings('believes').map((x) => [x.page, x.lit]), [['you', 'beliefs']]);
 });
 

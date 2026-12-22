@@ -106,7 +106,8 @@ import { makeupsToday, dayLine } from './makeupJoin.js';
 import { PROFILE_SECTIONS, normaliseSections, knowsOf, sectionTitle, isProfileTalkVoice, isProfileResumeVoice, isProfileStopVoice, profilePauseLine } from './profileSections.js';
 import { profileCoverage } from '../server/lib/profileCoverage.js';
 import { plainCause } from '../server/lib/plainCause.js';
-import { fitSets, applyDrops } from './fitSets.js';
+import { buildSession, buildCarryoverSession, finishOf } from './sessionBuild.js';
+import { mergeWatch, tickedCount } from './sessionMerge.js';
 import { readVideoLink, readLink } from './videoDrop.js';
 import { isLongForm } from './captureTag.js';
 import { journalActions } from './journalActions.js';
@@ -143,7 +144,7 @@ import { briefCounts, briefDoneLine, briefCard } from './briefCounts.js';
 import { countsAsEmpty, afterEmpty } from './listenRules.js';
 import { runMicCheck } from './micCheck.js';
 import { measureGlass, glassSummary } from './glassMeter.js';
-import { applyTrainToday, todayPlanFor } from './trainToday.js';
+import { todayPlanFor } from './trainToday.js';
 import { IslandFeed } from './IslandFeed.jsx';
 import { ModelChoicePrompt } from './ModelChoicePrompt.jsx';
 import { CoachApplySheet } from './CoachApplySheet.jsx';
@@ -1272,7 +1273,7 @@ export default class App extends Component {
     // and the conversation record too (1 Nov 2026): a reply another door
     // finished, or one this phone committed before iOS froze it, is in the
     // thread the moment he is back (a GET; mergeRecord keeps what is here)
-    this.askVisH = () => { if (document.visibilityState === 'visible') { this.pollAskNow(); this.loadConversationRecord(); } };
+    this.askVisH = () => { if (document.visibilityState === 'visible') { this.pollAskNow(); this.loadConversationRecord(); this.checkSharedSession(); } };
     document.addEventListener('visibilitychange', this.askVisH);
     window.addEventListener('pageshow', this.askVisH);
     // HE IS HERE (src/greetDue.js): a touch, a key, or the page coming into
@@ -2390,7 +2391,9 @@ export default class App extends Component {
           if (!line.startsWith('data:')) continue;
           let payload = null;
           try { payload = JSON.parse(line.slice(5)); } catch { /* not JSON — treat as untagged */ }
-          if (payload?.kind === 'hello') continue; // the stream handshake, not a write
+          if (payload?.kind === 'hello') { this.checkSharedSession(); continue; } // the stream handshake, not a write
+          // his watch began, logged or finished a workout (src/sessionMerge.js)
+          if (payload?.kind === 'session') { this.checkSharedSession(); continue; }
           // the browser hand took a step — put it on the glass, not in a resync
           if (payload?.kind === 'browseLive' && payload.id) { this.pullBrowseLive(payload.id); continue; }
           this.queueStreamRefresh(payload);
@@ -2515,8 +2518,9 @@ export default class App extends Component {
           this.draftUploadT = setTimeout(() => {
             const conn = getConnection();
             const s = this.state.workoutSession;
-            if (!conn || !s) return;
+            if (!conn || !s || s === this.sharedSessionTook) return;
             api.saveSessionDraft(conn, { workoutSession: s, editingSessionId: this.state.editingSessionId, capturedAt: this.sessionSavedAt || this.state.workoutSessionSavedAt || Date.now() })
+              .then((r) => this.takeSharedSession(r))
               // the weekly volume bars count the live session now, so once the
               // draft has landed, pull the overview again — the bars move as he
               // ticks instead of only when he finishes (his ask, mid-workout)
@@ -2533,6 +2537,8 @@ export default class App extends Component {
           const conn = getConnection();
           const reason = this.sessionEndReason || 'discarded';
           this.sessionEndReason = null;
+          // put down here: a copy still on the Mac must not walk back in as "from your watch"
+          this.sessionPutDown = prevState.workoutSession?.startedAt || null;
           if (conn) api.clearSessionDraft(conn, reason).catch(() => {});
         }
       } catch { /* storage full/blocked — in-memory still works */ }
@@ -2641,6 +2647,58 @@ export default class App extends Component {
   //     when every refresh was a full one — with targeted syncs, a dropped
   //     tag is a slice that silently never updates. So the burst is queued
   //     and flushed at the end of the window instead.
+  // ONE WORKOUT, WHICHEVER HE PICKS UP (mockup 149, 23 Dec 2026). The Mac holds the
+  // shared copy; his watch writes single sets into it. The phone asks for it when
+  // the watch has just written, on coming back into view, and after each upload.
+  checkSharedSession() {
+    const conn = getConnection();
+    if (!conn || document.visibilityState !== 'visible' || this.sharedSessionBusy) return;
+    this.sharedSessionBusy = true;
+    const mine = this.state.workoutSession;
+    api.getSessionDraft(conn, mine ? this.sharedSessionAt : null)
+      .then((r) => this.takeSharedSession(r.draft ? { workoutSession: r.draft.workoutSession, savedAt: r.draft.savedAt, editingSessionId: r.draft.editingSessionId } : r))
+      .catch(() => { /* the next change, or the next look, asks again */ })
+      .finally(() => { this.sharedSessionBusy = false; });
+  }
+  takeSharedSession(r) {
+    if (r?.savedAt) this.sharedSessionAt = r.savedAt;
+    const mine = this.state.workoutSession;
+    if (this.state.editingSessionId || r?.editingSessionId) return;
+    if (!mine) {
+      const ws = r?.workoutSession;
+      if (!ws || ws.from !== 'watch' || ws.startedAt === this.sessionPutDown) return;
+      this.sharedSessionTook = ws; // it came from the Mac, so it is not sent straight back
+      this.setState({ workoutSession: ws, workoutSessionSavedAt: r.savedAt || Date.now(), workoutsView: 'session' });
+      this.toastMsg(`Your watch started ${ws.routineName}. Either one can log it`);
+      return;
+    }
+    if (r?.workoutSession) {
+      const next = mergeWatch(mine, r.workoutSession);
+      if (next !== mine) this.setState((s) => ({ workoutSession: mergeWatch(s.workoutSession, r.workoutSession) }));
+      return;
+    }
+    const end = r?.ended;
+    if (!end || end.startedAt !== mine.startedAt || end.by !== 'watch') return;
+    const here = tickedCount(mine);
+    // finished on the watch before this phone's sets had reached the Mac: nothing
+    // is put down; finishing here updates the workout the watch saved
+    if (here > (end.ticked || 0) && end.sessionId) {
+      this.setState({ editingSessionId: end.sessionId });
+      this.toastMsg(`Your watch saved ${mine.routineName} with ${end.ticked} sets; this phone has ${here}. Finish here to update it`);
+      return;
+    }
+    this.sessionEndReason = 'finished';
+    const t = new Date(); t.setDate(t.getDate() + 1);
+    this.setState({
+      workoutsView: 'routines', openRoutineId: null, workoutSession: null, sessionCancelConfirm: false,
+      finishMissed: end.missed?.length ? end.missed : null,
+      finishMissedDate: `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`,
+      finishMissedRoutine: mine.sourceRoutineName || mine.routineName,
+    });
+    this.refreshWorkoutRoutines();
+    this.loadCarryovers();
+    this.toastMsg(`${mine.routineName} saved from your watch, ${end.ticked} set${end.ticked === 1 ? '' : 's'}`);
+  }
   queueStreamRefresh(payload) {
     if (!this.pendingSlices) this.pendingSlices = new Set();
     const tagged = Array.isArray(payload?.slices) && payload.slices.length > 0;
@@ -7002,58 +7060,8 @@ export default class App extends Component {
   makeupJoinsFor(routine) {
     return makeupsToday({ routineId: routine?.id, schedule: this.state.liveWorkoutSchedule || {}, dayPlans: this.state.liveDayPlans || [], carryovers: this.state.liveCarryovers || [] }).join;
   }
-  carryoverExercises(carryover) {
-    const routines = this.state.liveWorkoutRoutines || [];
-    const lastSetsFor = (exId) => {
-      for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.lastSets?.length) return e.lastSets; }
-      for (const r of routines) { const e = r.exercises.find((x) => x.exerciseId === exId); if (e?.startSets?.length) return e.startSets; }
-      return null;
-    };
-    const lib = this.state.liveWorkoutExercises || [];
-    return carryover.exercises.map((e) => {
-      const last = lastSetsFor(e.exerciseId);
-      const sets = last && last.length
-        ? last.map((s) => ({ weight: s.weight, reps: s.reps, done: false }))
-        : Array.from({ length: e.targetSets }, () => ({ weight: 0, reps: e.targetRepsLow || 0, done: false }));
-      // a carry-over row keeps no muscle of its own; the library's is the truth
-      const muscleGroup = e.muscleGroup || lib.find((x) => x.id === e.exerciseId)?.muscleGroup || '';
-      return { exerciseId: e.exerciseId, name: e.name, muscleGroup, trackingType: e.trackingType, targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh, coach: null,
-        last: last && last.length ? { date: null, sets: last.map((s) => ({ weight: s.weight, reps: s.reps })) } : null,
-        sets };
-    });
-  }
   startWorkoutSession(routine, { join = true } = {}) {
     if (this.guardSessionStart({ routineId: routine.id })) return;
-    const progressions = this.state.liveWorkoutProgressions || {};
-    const exercises = routine.exercises.map((e) => {
-      // never done under this name: its grip/width variant's last sets
-      // (server startSets, labelled startFrom), else the honest empty default
-      const base = e.lastSets?.length ? e.lastSets : e.startSets?.length ? e.startSets : null;
-      let sets = fitSets(base, e.targetSets)?.map((s) => ({ weight: s.weight, reps: s.reps, done: false }))
-        || Array.from({ length: e.targetSets }, () => ({ weight: 0, reps: e.targetRepsLow, done: false }));
-      // Coach progression: earned suggestions nudge the PREFILL only — what
-      // gets logged is whatever actually happens on the floor.
-      const coach = progressions[`${routine.id}:${e.exerciseId}`] || null;
-      // a 'quality' prescription deliberately changes NO number — the whole
-      // point is the same weight done better, so the prefill is left alone
-      if (coach && coach.kind !== 'quality') {
-        sets = sets.map((s) => coach.kind === 'weight'
-          ? { ...s, weight: Math.round((Number(s.weight) + coach.delta) * 10) / 10 }
-          : { ...s, reps: Number(s.reps) + coach.delta });
-      }
-      // DROP SETS: the routine's last n sets are drops, stepping down from the
-      // top set (src/fitSets.js); Coach's weight nudge moves the top, so the
-      // drops are re-derived from it rather than kept
-      if (e.dropSets) sets = applyDrops(sets, e.dropSets, { keepRecorded: coach && coach.kind === 'weight' ? 0 : (base ? base.length : 0) });
-      return { exerciseId: e.exerciseId, name: e.name, muscleGroup: e.muscleGroup, trackingType: e.trackingType, targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh, ...(e.dropSets ? { dropSets: e.dropSets } : {}), coach,
-        // last time's truth rides along — with a coach-nudged prefill the
-        // comparison is otherwise invisible mid-session
-        last: e.lastSets && e.lastSets.length ? { date: e.lastDate || null, sets: e.lastSets.map((s) => ({ weight: s.weight, reps: s.reps })) } : null,
-        focusNote: e.tune?.focus || null,
-        cues: e.cues || null,
-        startFrom: !e.lastSets?.length && e.startSets?.length ? e.startFrom || null : null,
-        sets };
-    });
     // A SESSION GROWS OUT OF THE CARD HE TAPPED (13 Oct 2026, his call:
     // "the card grows into the session ... Apple fitness like"). The move is
     // getSnapshotBeforeUpdate's, as for every way into a session; no view
@@ -7062,8 +7070,6 @@ export default class App extends Component {
     // (src/trainToday.js); the routine is as written for the next one
     const today = todayPlanFor(this.state.liveTrainToday, routine.id);
     const joins = join ? this.makeupJoinsFor(routine) : [];
-    const planned = [...applyTrainToday(exercises, today),
-      ...joins.flatMap((c) => this.carryoverExercises(c).map((x) => ({ ...x, joinedFrom: { carryoverId: c.id, routineName: c.sourceRoutineName } })))];
     // ONE COMMIT IN (fluidity round 4): the page's own state is adopted for
     // this session here (the keys SessionSummary's adopt() would set a commit
     // later, src/vals/valsSessionSummary.js), and the saved-at stamp starts
@@ -7071,9 +7077,9 @@ export default class App extends Component {
     const startedAt = Date.now();
     this.setState({
       workoutsView: 'session',
-      workoutSession: { routineId: routine.id, routineName: routine.name, exercises: planned, startedAt, ...(today ? { todayPlan: true } : {}),
-        // the make-ups riding at the end: saving clears each one he did
-        ...(joins.length ? { joined: joins.map((c) => ({ carryoverId: c.id, sourceRoutineName: c.sourceRoutineName, sourceRoutineId: c.sourceRoutineId || null, forDate: c.forDate, plannedAs: c.plannedAs || null, exercises: c.exercises })) } : {}) },
+      // the rule is shared with the watch (src/sessionBuild.js), so a workout
+      // begun on his wrist opens with these same lifts and numbers
+      workoutSession: buildSession({ routine, progressions: this.state.liveWorkoutProgressions || {}, today, joins, routines: this.state.liveWorkoutRoutines || [], library: this.state.liveWorkoutExercises || [], startedAt }),
       sessionCancelConfirm: false,
       workoutSessionSavedAt: startedAt,
       sessionSumKey: String(startedAt), sessionSumLift: null, sessionSumSel: null, sessionSumPad: null,
@@ -7244,28 +7250,10 @@ export default class App extends Component {
     // sessionFinishing lock is React state, so a second tap inside the same
     // frame got past it. The flag below holds before any re-render does.
     if (this.finishingSessionAt === session.startedAt) return;
-    // Only ticked sets are history — an exercise with nothing ticked was
-    // skipped and must not appear in the record at all.
-    const exercises = session.exercises
-      .filter((e) => !e.skipped) // dropped for today — never enters history
-      .map((e) => ({
-        exerciseId: e.exerciseId,
-        name: e.name,
-        // EVERY cockpit field rides the save — rir/setType/note/anomaly/pain
-        // were being captured on screen and silently dropped here (found
-        // 20 Aug while wiring the PR moment; the server validated them all
-        // along). Data he typed must never evaporate between UI and disk.
-        sets: e.sets.filter((s) => s.done).map((s) => ({
-          weight: Number(s.weight) || 0, reps: Number(s.reps) || 0,
-          rpe: s.rpe ? Number(s.rpe) : undefined, done: true,
-          ...(s.rir !== '' && s.rir != null ? { rir: Number(s.rir) } : {}),
-          ...(s.setType && s.setType !== 'working' ? { setType: s.setType } : {}),
-        })),
-        ...(e.note ? { note: e.note } : {}),
-        ...(e.anomaly ? { anomaly: true } : {}),
-        ...(e.pain ? { pain: e.pain } : {}),
-      }))
-      .filter((e) => e.sets.length);
+    // what is saved, what was left undone and which make-ups it clears: one
+    // rule with the watch's finish (src/sessionBuild.js)
+    const { payload, missed, joinedClear, carryoverId } = finishOf(session, { cutShort: this.state.sessionCutShort || null });
+    const { exercises } = payload;
     if (!exercises.length) {
       // a refusal — his finger did something and nothing happened
       this.toastFail('Nothing ticked yet — tick the sets you actually did, then finish');
@@ -7281,38 +7269,6 @@ export default class App extends Component {
       }).catch((e) => this.toastMsg('Could not update session: ' + e.message));
       return;
     }
-    // exercises with nothing ticked are "missed" — offer to push them to a day
-    // (a joined make-up's untouched lifts are already owed on their own row)
-    const missed = session.exercises
-      .filter((e) => !e.joinedFrom && !e.sets.some((s) => s.done))
-      .map((e) => ({ exerciseId: e.exerciseId, name: e.name, muscleGroup: e.muscleGroup, trackingType: e.trackingType, targetSets: e.targetSets, targetRepsLow: e.targetRepsLow, targetRepsHigh: e.targetRepsHigh }));
-    const carryoverId = session.carryoverId || null;
-    // THE MAKE-UPS THAT RODE AT THE END (mockup 128): each one he did any of
-    // is cleared, and what he left of it stays owed on the same day
-    const joinedClear = (session.joined || []).map((j) => {
-      const mine = session.exercises.filter((e) => e.joinedFrom?.carryoverId === j.carryoverId);
-      const did = new Set(mine.filter((e) => e.sets.some((x) => x.done)).map((e) => e.exerciseId));
-      if (!did.size) return null;
-      return { ...j, left: (j.exercises || []).filter((e) => !did.has(e.exerciseId)) };
-    }).filter(Boolean);
-    const payload = { routineId: session.routineId, routineName: session.routineName, exercises,
-      // Stamped ONCE per finish, before either send path can run: the direct
-      // POST and the offline-outbox replay below share this object, so the
-      // server sees the same key twice and files the workout once. Without it
-      // a lost RESPONSE (the request having landed) filed a second session.
-      // The key is the SESSION's, not the tap's: a second finish of the same
-      // workout (a double tap, a retry) sends the same key, and the server's
-      // clientKey check files it once. A fresh UUID per call is what let the
-      // 14 Oct Pull through twice.
-      clientKey: session.clientKey || `session-${session.routineId}-${session.startedAt || Date.now()}`,
-      // the finishing-early reason (cockpit chips) rides the record so the
-      // Coach can notice the pattern and open the restructure conversation
-      ...(this.state.sessionCutShort ? { cutShort: this.state.sessionCutShort } : {}),
-      // a quick session's WHY (Coach's one-line rationale) is part of its record
-      ...(session.rationale ? { rationale: session.rationale } : {}),
-      // a make-up names the routine it finished, so the day stays made up
-      // after the carry-over row is gone (his report, 26 Sep)
-      ...(session.routineId === 'carryover' && session.sourceRoutineName ? { sourceRoutineName: session.sourceRoutineName, ...(session.sourceRoutineId ? { sourceRoutineId: session.sourceRoutineId } : {}) } : {}) };
     // THE TAP IS THE ONLY GESTURE the record's chime will ever get: iOS lets
     // only a tap start audio, and the server's answer arrives a moment later.
     // So Finish arms the effects context here; a confirmed record plays its
@@ -7473,12 +7429,8 @@ export default class App extends Component {
   setFinishMissedDate(date) { this.setState({ finishMissedDate: date }); }
   startCarryoverSession(carryover) {
     if (this.guardSessionStart({ carryoverId: carryover.id })) return;
-    const exercises = this.carryoverExercises(carryover);
-    this.setState({ workoutsView: 'session', editingSessionId: null, workoutSession: { routineId: 'carryover', startedAt: Date.now(), routineName: `${carryover.sourceRoutineName} — makeup`,
-      // the UNDERLYING routine, so a second push-forward names the routine and
-      // not the display title — "Push — makeup — makeup" was breaking the
-      // one-row-per-date-and-routine match in workoutCarryover.js
-      sourceRoutineName: carryover.sourceRoutineName, sourceRoutineId: carryover.sourceRoutineId || null, carryoverId: carryover.id, exercises }, sessionCancelConfirm: false });
+    this.setState({ workoutsView: 'session', editingSessionId: null, sessionCancelConfirm: false,
+      workoutSession: buildCarryoverSession(carryover, { routines: this.state.liveWorkoutRoutines || [], library: this.state.liveWorkoutExercises || [] }) });
   }
   // "KEEP IT SEPARATE" (mockup 128): the make-up runs on its own after the
   // day's workout. The card changes at once; Undo joins it again.
@@ -10200,6 +10152,54 @@ export default class App extends Component {
     this.loadQuietHours();
     this.loadBrowserStatus();
     this.loadNotionStatus();
+    this.loadWatches();
+  }
+  // HIS WATCHES (23 Dec 2026). The watch has always said "Open Pair a watch in Nova
+  // on your phone", and that page did not exist: he had to be walked through it.
+  loadWatches() {
+    const conn = getConnection();
+    if (!conn) return Promise.resolve();
+    return api.wristDevices(conn)
+      .then(({ devices }) => this.setState({ liveWatches: (devices || []).filter((d) => !d.revokedAt), watchesError: false }))
+      .catch(() => this.setState({ watchesError: true }));
+  }
+  // pairing is shut to the internet until he asks for it here, and shuts itself
+  openWatchPairing() {
+    const conn = getConnection();
+    if (!conn) return;
+    this.setState({ watchPair: { busy: true, error: '' } });
+    api.wristPairOpen(conn)
+      .then(({ openUntil }) => this.setState({ watchPair: { open: true, until: Date.parse(openUntil), error: '' } }))
+      .catch((e) => this.setState({ watchPair: { open: false, error: e.message } }));
+  }
+  closeWatchPairing() {
+    const conn = getConnection();
+    if (this.state.watchPair?.open && !this.state.watchPair.approved && conn) api.wristPairClose(conn).catch(() => {});
+    this.setState({ watchPair: null });
+  }
+  approveWatch(code) {
+    const conn = getConnection();
+    if (!conn) return;
+    const known = (this.state.liveWatches || []).map((d) => d.id);
+    this.setState((s) => ({ watchPair: { ...s.watchPair, busy: true, error: '' } }));
+    api.wristPairApprove(conn, code).then(() => {
+      this.setState({ watchPair: { open: true, approved: true, busy: true, error: '' } });
+      // the watch collects its key within a couple of seconds, while it is awake
+      let n = 0;
+      const look = () => this.loadWatches().then(() => {
+        const got = (this.state.liveWatches || []).find((d) => !known.includes(d.id));
+        if (got) { haptic('commit'); this.setState({ watchPair: { done: got.name } }); return; }
+        n += 1;
+        if (n < 30 && this.state.watchPair?.approved) setTimeout(look, 2000);
+        else if (this.state.watchPair?.approved) this.setState({ watchPair: { open: false, error: 'The watch has not collected its key. Open Nova on the watch and pair again.' } });
+      });
+      look();
+    }).catch((e) => this.setState((s) => ({ watchPair: { ...s.watchPair, busy: false, error: e.message } })));
+  }
+  unpairWatch(id) {
+    const conn = getConnection();
+    if (!conn) return;
+    api.wristUnpair(conn, id).then(() => this.loadWatches()).then(() => this.toastMsg('That watch can no longer reach Nova')).catch((e) => this.toastMsg('Could not unpair it: ' + e.message));
   }
   // One lane, one field. The server answers with the whole board, so what
   // renders after a write is always the server's truth rather than a guess.

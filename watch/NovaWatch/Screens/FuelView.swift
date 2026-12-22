@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Fuel (mockup 119, w02): what is left today, the usuals for this hour as
-/// one-tap rows, and "Say it" for anything new.
+/// Fuel (mockups 119 and 149): what is left today, today's planned meals to tick, then
+/// what he often has at this hour, and "Say it" for anything new. The crown scrolls it.
 struct FuelView: View {
     @Environment(AppModel.self) private var model
     private let c = Nova.protein
@@ -9,37 +9,99 @@ struct FuelView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ScreenTint(c: c)
-            ScreenTitle(text: "Fuel", c: c)
-            Page {
-                FuelHero(protein: model.today?.protein, kcal: model.today?.kcal, loading: model.today == nil)
-                    .padding(.bottom, 8)
-                usuals
-                Spacer(minLength: 4)
-                PillButton(title: "Say it", kind: .tinted(Nova.vi), glyph: .mic) { model.startEstimate() }
+            ScrollViewReader { r in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        FuelHero(protein: model.today?.protein, kcal: model.today?.kcal, loading: model.today == nil)
+                            .padding(.bottom, 8)
+                        meals
+                        usuals
+                        PillButton(title: "Say it", kind: .tinted(Nova.vi), glyph: .mic) { model.startEstimate() }.padding(.top, 6).id("say")
+                    }
+                    // a vertical page is laid out 9 pt taller than the glass (see screenFrame)
+                    .padding(EdgeInsets(top: 34, leading: 10, bottom: 19, trailing: 10))
+                }
+                .scrollIndicators(.hidden)
+                // what scrolls under the title and the clock fades before it meets them
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.1), .init(color: .black, location: 0.15)], startPoint: .top, endPoint: .bottom))
+                .onAppear { if let to = FixtureText.scrollTo { r.scrollTo(to, anchor: .bottom) } }
             }
+            ScreenTitle(text: "Fuel", c: c)
         }
         .screenFrame()
     }
 
+    @ViewBuilder private var meals: some View {
+        if let rows = model.today?.meals {
+            ForEach(rows, id: \.key) { m in
+                MealRow(meal: m, say: model.mealSay[m.slot], tap: { model.tapMeal(m) }, hold: { if !m.isOpen { model.path.append(.meal(m)) } })
+                    .padding(.bottom, 4)
+            }
+            if model.waitingFood > 0 {
+                StatusLine(text: "\(model.waitingFood) kept here until the Mac answers", c: Nova.or).padding(.leading, 4).padding(.vertical, 3)
+            }
+        } else if model.today == nil {
+            // loading: the rows' own shapes, empty
+            ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 15).fill(Nova.row.color).frame(height: 42).padding(.bottom, 4) }
+        }
+    }
+
     @ViewBuilder private var usuals: some View {
-        if let list = model.today?.usuals {
-            ForEach(list.prefix(Screen.small ? 1 : 2)) { u in
+        if let list = model.today?.usuals, !list.isEmpty {
+            if model.today?.meals?.isEmpty == false {
+                Text("You often have now").font(.ui(11.5, .semibold)).foregroundStyle(Nova.t3(c)).padding(.leading, 4).padding(.top, 6).padding(.bottom, 5)
+            }
+            ForEach(list.prefix(3)) { u in
                 UsualRow(usual: u, state: model.rows[u.key] ?? .idle,
                          tap: { model.tapUsual(u) },
                          hold: { model.path.append(.portion(u)) })
                     .padding(.bottom, 4)
             }
-            if list.isEmpty {
-                Text("Nothing usual at this hour yet.").font(.ui(11.5, .medium)).foregroundStyle(Nova.t3(c)).padding(.top, 4)
-            }
         } else if let err = model.today?.usualsError {
-            Text(err).font(.ui(11.5, .medium)).foregroundStyle(Nova.t3(c)).padding(.top, 4)
-        } else if model.today == nil {
-            // loading: the rows' own shapes, empty
-            ForEach(0..<(Screen.small ? 1 : 2), id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 15).fill(Nova.row.color).frame(height: 42).padding(.bottom, 4)
-            }
+            Text(err).font(.ui(11.5, .medium)).foregroundStyle(Nova.t3(c)).padding(.vertical, 4)
         }
+    }
+}
+
+/// `.mrow`: a planned meal in its slot's colour. Tap: eaten, tap again: not.
+struct MealRow: View {
+    var meal: Meal
+    var say: String?
+    var tap: () -> Void
+    var hold: () -> Void
+    private let c = Nova.protein
+
+    var body: some View {
+        let hue = meal.hue.count == 3 ? RGB(r: meal.hue[0] / 255, g: meal.hue[1] / 255, b: meal.hue[2] / 255) : Nova.grey
+        HStack(spacing: 8) {
+            Text(meal.letter).font(.ui(12, .bold)).foregroundStyle(Nova.dotInk.color)
+                .frame(width: 24, height: 24)
+                .background(RoundedRectangle(cornerRadius: 8).fill(hue.color))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(meal.title).font(.ui(14, .semibold)).lineLimit(1).minimumScaleFactor(0.82).truncationMode(.tail)
+                    .foregroundStyle(meal.isEaten ? AnyShapeStyle(Nova.t3(c)) : AnyShapeStyle(.white))
+                Text(say ?? (meal.isOpen ? "not planned" : Fmt.grams(meal.macros) ?? "no numbers yet"))
+                    .font(.ui(11.5, .medium)).foregroundStyle(say != nil ? Nova.or.color : Nova.t3(c)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ZStack {
+                Circle().strokeBorder(Nova.ringOff.color, lineWidth: 2).opacity(meal.isEaten ? 0 : 1)
+                Circle().fill(Nova.say.color).opacity(meal.isEaten ? 1 : 0)
+                GlyphView(glyph: .tick, size: 14, lineWidth: 3).foregroundStyle(RGB(0x03170e).color).opacity(meal.isEaten ? 1 : 0)
+            }
+            .frame(width: 24, height: 24)
+            .scaleEffect(meal.isEaten ? 1.06 : 1)
+            .animation(.bouncy(duration: 0.45), value: meal.isEaten)
+        }
+        .padding(.leading, 8).padding(.trailing, 9)
+        .frame(height: 42)
+        .background(RoundedRectangle(cornerRadius: 15).fill(Nova.row.color))
+        .contentShape(RoundedRectangle(cornerRadius: 15))
+        .onTapGesture(perform: tap)
+        .onLongPressGesture(minimumDuration: 0.5, perform: hold)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(meal.isEaten ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(meal.isOpen ? "Say what you ate" : "Ticks it as eaten. Hold to change how much.")
     }
 }
 
@@ -118,7 +180,7 @@ struct UsualRow: View {
                     switch state {
                     case .undo: Text("tap to undo").foregroundStyle(Nova.say.color)
                     case let .said(s): Text(s).foregroundStyle(Nova.or.color)
-                    default: Text(Fmt.macrosLine(usual.macros) ?? " ").foregroundStyle(Nova.t3(c))
+                    default: Text(Fmt.grams(usual.macros) ?? " ").foregroundStyle(Nova.t3(c))
                     }
                 }
                 .font(.ui(11.5, .medium)).lineLimit(1)
@@ -167,9 +229,8 @@ struct RowBadge: View {
                 ProgressView().controlSize(.mini).tint(Nova.say.color).frame(width: 30, height: 30)
             default:
                 GlyphView(glyph: .plus, size: 16)
-                    .foregroundStyle(Nova.say.color)
+                    .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Nova.say.mix(0.22, Nova.buttonN).color))
                     .transition(.scale(scale: 0.7).combined(with: .opacity))
             }
         }

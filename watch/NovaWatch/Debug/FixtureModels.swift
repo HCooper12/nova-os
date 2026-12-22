@@ -64,6 +64,30 @@ extension Fixture {
             FixtureText.time = "1:52 pm"
             FixtureText.unreachableNote = "Logging and capture still work here. Questions need the Mac awake."
             m.talk = .unreachable(lastSeen: .now)
+        case "w1", "w2", "w3":
+            m.today = Mock149.today
+            m.page = 1
+            if name == "w2" { FixtureText.scrollTo = "say" }
+            if name == "w3" { m.path = [.meal(Mock149.today.meals![2])] }
+        case "w4":
+            m.train = Train(state: "planned", plan: TrainPlan(routineId: "r", name: "Pull A", line: "8 lifts, 16 sets, 75 min", lifts: Mock149.lifts(done: 0)))
+            m.page = 2
+        case "w5", "w6", "w7", "w8", "w9":
+            m.today = Mock149.today
+            m.page = 2
+            let done = name == "w8" ? 16 : name == "w7" ? 2 : name == "w9" ? 5 : name == "w6" ? 1 : 0
+            let s = LiveSession(startedAt: 0, name: "Pull A", lifts: Mock149.lifts(done: done))
+            m.live = s
+            m.cursor = s.nextLift(after: 0).flatMap { Cursor.at(s, lift: $0) } ?? Cursor.at(s, lift: 7)
+            m.gym = name == "w5" ? .set : name == "w6" ? .rest : name == "w7" ? .list : .finish
+            if name == "w6" { FixtureText.restLeft = 72; m.restTotal = 90 * 326.7 / (326.7 - 110) * 72 / 90 / 1.0; m.restEnds = .now + 72; m.undoable = m.cursor }
+            FixtureText.trained = 71
+            m.path = [.live]
+        case "w10", "w11":
+            m.page = 2
+            m.train = name == "w10" ? Train(state: "rest", next: NextSession(name: "Push B", when: "Tomorrow"))
+                : Train(state: "done", next: NextSession(name: "Push B", when: "Tomorrow"), done: DoneSession(name: "Pull A", sets: 16))
+            if name == "w11" { m.finished = FinishResult(name: "Pull A", sets: 16, minutes: 71, prs: [Best(name: "Lat Pulldown", weight: 62.5, reps: 10, was: 60)]) }
         case "pairing":
             m.paired = false
             pairCode = "482913"
@@ -75,6 +99,37 @@ extension Fixture {
             break
         }
         return m
+    }
+}
+
+/// Mockup 149's meals and lifts.
+enum Mock149 {
+    static func meal(_ slot: String, _ l: String, _ hue: [Double], _ label: String, _ t: String, _ name: String?, _ p: Double, _ k: Double, eaten: Bool = false, open: Bool = false, role: String = "meal") -> Meal {
+        Meal(slot: slot, letter: l, hue: hue, label: label, role: role, id: open ? nil : slot, title: t, name: name, macros: open ? nil : Macros(p: p, c: nil, f: nil, kcal: k), eaten: eaten, open: open, options: nil)
+    }
+    static let today: Today = {
+        var t = Today(protein: Metric(value: 60, goal: 165), kcal: Metric(value: 600, goal: 2200), steps: nil)
+        var two = meal("lunch", "2", [90, 150, 224], "Meal 2", "Boy-kibble", "Beef mince boy-kibble", 70, 900)
+        two.options = [MealOption(id: "lunch", title: "Boy-kibble", name: "Beef mince boy-kibble", macros: two.macros), MealOption(id: "wb", title: "Works Burger", name: "Works Burger", macros: Macros(p: 55, c: nil, f: nil, kcal: 600))]
+        t.meals = [meal("preworkout", "P", [199, 120, 158], "Pre-workout", "Rice cakes", "Rice cakes with banana and honey", 3, 160, role: "pre"),
+                   meal("breakfast", "1", [214, 142, 74], "Meal 1", "Baked Omelette", "High Protein Baked Omelette", 60, 600, eaten: true),
+                   two,
+                   meal("snack", "S", [86, 178, 132], "Snack", "YoPRO pouch", nil, 15, 130, role: "extra"),
+                   meal("dinner", "3", [95, 105, 190], "Meal 3", "Dinner", nil, 0, 0, open: true)]
+        t.usuals = [Usual(key: "tuna", name: "Tuna wrap", macros: Macros(p: 34, c: nil, f: nil, kcal: 430), count: nil, lastDate: nil)]
+        return t
+    }()
+    static func lifts(done: Int) -> [Lift] {
+        let rows: [(String, String, [LastSet])] = [("Incline Dumbbell Curl", "Incline Curl", [LastSet(weight: 15, reps: 10), LastSet(weight: 15, reps: 10)]), ("Wide-Grip Lat Pulldown", "Lat Pulldown", []), ("Cable Hammer Curls", "Hammer Curls", []),
+            ("T Bar Close Grip Row", "T Bar Row", [LastSet(weight: 60, reps: 12), LastSet(weight: 60, reps: 10)]), ("Face Pull", "Face Pull", []), ("Reverse Pec Deck", "Reverse Pec Deck", []), ("Seated Cable Row", "Cable Row", []), ("Chest-Supported Row", "Chest-Supported Row", [])]
+        var n = done
+        return rows.enumerated().map { i, r in
+            let sets = (0..<2).map { k in
+                defer { n -= 1 }
+                return LiftSet(weight: r.2.first?.weight ?? 40, reps: r.2.isEmpty ? 10 : r.2[k].reps, done: n > 0)
+            }
+            return Lift(exerciseId: "e\(i)", turn: 0, name: r.0, title: r.0, short: r.1, sets: sets, target: "2 × 6–12", last: r.2, rest: 90, step: 2.5)
+        }
     }
 }
 

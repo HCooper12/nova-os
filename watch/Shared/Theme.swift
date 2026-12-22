@@ -44,6 +44,9 @@ enum Nova {
     static let row = RGB(0x17181e)       // .urow, .plat.n, .wd.n
     static let buttonN = RGB(0x1d1f27)   // .bt.n, the plus base
     static let compBG = RGB(0x15161b)    // .comp
+    static let segOff = RGB(0x2a2d38)    // .segs i
+    static let ringOff = RGB(0x4a4e5c)   // .mrow .o
+    static let dotInk = RGB(0x0b0f26)    // the letter on a slot's tile
     static let crownOff = RGB(0x3a3e4b)  // .crown i
 
     /// --t2: color-mix(--c 42%, #eef1f8)
@@ -132,7 +135,7 @@ struct Ring: View {
 
 /// The mockup's 24-unit stroke icons (`#i-*`), drawn as paths.
 enum Glyph {
-    case tick, x, plus, undo, mic
+    case tick, x, plus, undo, mic, swap, list, right
 
     func path(in r: CGRect) -> Path {
         let s = r.width / 24
@@ -157,6 +160,23 @@ enum Glyph {
             path.move(to: p(5.5, 11.5))
             path.addArc(center: p(12, 11.5), radius: 6.5 * s, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
             path.move(to: p(12, 18)); path.addLine(to: p(12, 21))
+        case .swap:
+            // two arrows chasing each other (the mockup's #i-swap)
+            path.move(to: p(4.5, 11))
+            path.addArc(center: p(12, 11), radius: 7.5 * s, startAngle: .degrees(180), endAngle: .degrees(318), clockwise: false)
+            path.addLine(to: p(19.5, 8.6))
+            path.move(to: p(19.5, 3.8)); path.addLine(to: p(19.5, 8.6)); path.addLine(to: p(14.7, 8.6))
+            path.move(to: p(19.5, 13))
+            path.addArc(center: p(12, 13), radius: 7.5 * s, startAngle: .degrees(0), endAngle: .degrees(138), clockwise: false)
+            path.addLine(to: p(4.5, 15.4))
+            path.move(to: p(4.5, 20.2)); path.addLine(to: p(4.5, 15.4)); path.addLine(to: p(9.3, 15.4))
+        case .list:
+            for y in [7.0, 12.0, 17.0] {
+                path.move(to: p(9, y)); path.addLine(to: p(19.5, y))
+                path.move(to: p(4.6, y)); path.addLine(to: p(4.61, y))
+            }
+        case .right:
+            path.move(to: p(9, 6)); path.addLine(to: p(15, 12)); path.addLine(to: p(9, 18))
         }
         return path
     }

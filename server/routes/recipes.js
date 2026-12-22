@@ -4,10 +4,11 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { loadRecipeData, addRecipe, addAlternate, promoteAlternate, editRecipe, recipeMetaError, editableFields } from '../lib/recipes.js';
-import { loadRotation, setRotationSlot, setSlotConsumed, setSlotVariant, addSlotOption, removeSlotOption, setSlotFocus, setOptionEaten, addCustomSlot, removeCustomSlot, renameCustomSlot } from '../lib/rotation.js';
+import { loadRotation, setRotationSlot, setSlotConsumed, setSlotVariant, addSlotOption, removeSlotOption, setSlotFocus, addCustomSlot, removeCustomSlot, renameCustomSlot } from '../lib/rotation.js';
 import { getPortions, setPortions, adjustPortions, clearPortions } from '../lib/portions.js';
 import { recordTodaySnapshot, recordDaySnapshot } from '../lib/nutritionSnapshot.js';
 import { setRotationEntry, resolveLogDate } from '../lib/foodLog.js';
+import { tickMeal } from '../lib/mealTick.js';
 // a write the Mac could not do (iCloud refused the vault read) is 503, never
 // "bad input": the phone keeps it and sends it again (his ticks, 10 Dec)
 import { writeStatus } from '../lib/requestErrors.js';
@@ -613,12 +614,8 @@ export function recipesRouter(vaultPath) {
         recordDaySnapshot(vaultPath, out.date).catch(() => {});
         return res.json(out);
       }
-      const rotation = await setOptionEaten(vaultPath, recipes, slot, recipeId, !!eaten);
-      const dish = (rotation.options?.[slot] || []).find((d) => d.id === recipeId);
-      if (dish) {
-        await setRotationEntry({ slot, name: dish.name, macros: dish.macros, recipeId: dish.id, consumed: !!eaten, batch: dish.batch || null }).catch(() => {});
-      }
-      recordTodaySnapshot(vaultPath).catch(() => {});
+      // one tick for the phone and the watch (lib/mealTick.js)
+      const { rotation, dish } = await tickMeal(vaultPath, recipes, { slot, recipeId, eaten: !!eaten });
       // a meal from a pot he weighed is out of it once the log holds it, so the
       // count he gets back is read after that write (lib/batchCook.js)
       res.json(dish?.batch || !eaten ? await loadRotation(vaultPath, recipes) : rotation);

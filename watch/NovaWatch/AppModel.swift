@@ -35,6 +35,8 @@ struct TalkPanel: Equatable {
 }
 
 enum Route: Hashable {
+    case live
+    case meal(Meal)
     case estimate
     case portion(Usual)
     case kept
@@ -73,6 +75,26 @@ final class AppModel {
     // fuel
     var rows: [String: RowState] = [:]
 
+    // meals: a tap shows at once and is sent behind it (TrainModel.swift)
+    var mealSay: [String: String] = [:]
+
+    // the workout (TrainModel.swift)
+    var train: Train?
+    var trainSay: String?
+    var live: LiveSession?
+    var cursor: Cursor?
+    var carried: [String: Double] = [:]
+    var restEnds: Date?
+    var restTotal: Double = 90
+    var gym: GymScreen = .set
+    var finished: FinishResult?
+    var saving = false
+    var undoable: Cursor?
+    @ObservationIgnored var restTask: Task<Void, Never>?
+    @ObservationIgnored let alarm = RestAlarm()
+    @ObservationIgnored var draining = false
+    @ObservationIgnored var drainAgain = false
+
     // estimate
     enum EstimatePhase: Equatable {
         case recording
@@ -99,15 +121,17 @@ final class AppModel {
         if !fixture {
             today = SnapshotStore.read()?.today
             kept = queue.items
+            recallTrain()
         }
     }
 
-    private var door: DoorClient { DoorClient(token: TokenStore.read()) }
+    var door: DoorClient { DoorClient(token: TokenStore.read()) }
 
     // MARK: arriving
 
     func becameActive() {
         guard !isFixture else { return }
+        lookAtRest()
         if paired {
             Task {
                 await refresh()
@@ -116,6 +140,8 @@ final class AppModel {
                 switch UserDefaults.standard.string(forKey: "novaAction") {
                 case "log-first": if let u = today?.usuals?.first { page = 1; tapUsual(u) }
                 case "fuel": page = 1
+                case "train": page = 2
+                case let a? where a.hasPrefix("gym:"): await walk(a.dropFirst(4).split(separator: ",").map(String.init))
                 default: break
                 }
                 #endif
@@ -139,24 +165,29 @@ final class AppModel {
         } catch {
             handle(error)
         }
+        await refreshTrain()
     }
 
-    private func seen() {
+    func seen() {
         lastSeen = .now
         SnapshotStore.markSeen()
     }
 
-    private func handle(_ e: DoorError) {
+    func handle(_ e: DoorError) {
         if e == .revoked { unpair() }
     }
 
-    private func unpair() {
+    func unpair() {
         TokenStore.clear()
         SnapshotStore.clear()
         paired = false
         today = nil
         path = []
         talk = .rest
+        TrainStore.clear()
+        train = nil
+        live = nil
+        cursor = nil
         startPairing()
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -377,7 +408,7 @@ final class AppModel {
         }
     }
 
-    private func applyLog(_ r: FoodLogResult) {
+    func applyLog(_ r: FoodLogResult) {
         withAnimation(.smooth(duration: 0.55)) {
             if let p = r.protein { today?.protein = p }
             if let k = r.kcal { today?.kcal = k }
@@ -385,7 +416,7 @@ final class AppModel {
         persistToday()
     }
 
-    private func persistToday() {
+    func persistToday() {
         guard let today else { return }
         SnapshotStore.write(Snapshot(today: today, fetchedAt: .now))
         WidgetCenter.shared.reloadAllTimelines()
@@ -397,20 +428,53 @@ final class AppModel {
         path.append(.kept)
     }
 
-    /// Sends what was kept on the watch, oldest first, each with its own key.
+    /// Sends what was kept on the watch, oldest first, each with its own key. One pass
+    /// at a time: a set tapped while another is on its way goes in the next pass.
     func drain() async {
-        guard !isFixture, !queue.items.isEmpty else { kept = queue.items; return }
-        let client = door
-        let outcomes = await queue.drain { w throws(DoorError) in try await client.send(w) }
-        for o in outcomes {
-            switch o {
-            case let .sent(r): seen(); applyLog(r)
-            case .revoked: unpair()
-            default: break
+        guard !isFixture else { return }
+        if draining { drainAgain = true; return }
+        draining = true
+        defer { draining = false }
+        repeat {
+            drainAgain = false
+            guard !queue.items.isEmpty else { break }
+            let client = door
+            let outcomes = await queue.drain { w throws(DoorError) in try await client.send(w) }
+            for o in outcomes {
+                switch o {
+                case let .sent(w, r): seen(); took(r, for: w)
+                case let .gone(w, say): refused(w, say)
+                case let .held(_, say): trainSay = say
+                case .revoked: unpair()
+                case .stillAway: break
+                }
             }
-        }
+        } while drainAgain
         withAnimation(.smooth) { kept = queue.items }
     }
+
+    #if DEBUG
+    /// Proof runs only: the taps a workout is made of, one after another.
+    private func walk(_ steps: [String]) async {
+        page = 2
+        for s in steps {
+            switch s {
+            case "begin": begin()
+            case "done": done()
+            case "undo": undoSet()
+            case "skip": endRest(tap: false)
+            case "up": turn(by: 1)
+            case "reps": cursor?.field = .reps
+            case "list": gym = .list
+            case "finish": gym = .finish
+            case "save": finish()
+            case "meal": if let m = today?.meals?.first(where: { !$0.isOpen }) { page = 1; tapMeal(m) }
+            default: if let n = Double(s) { try? await Task.sleep(for: .seconds(n)); continue }
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+    }
+    #endif
 
     // MARK: estimate ("Say it")
 

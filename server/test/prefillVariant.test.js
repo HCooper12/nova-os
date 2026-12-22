@@ -43,8 +43,11 @@ test('a one-arm lift is never filled from a two-arm one, nor a machine from a ba
 });
 
 test('the session start uses the variant only when the lift has no sets of its own, and says so', async () => {
-  const app = await readFile(path.join(ROOT, 'src', 'App.jsx'), 'utf8');
-  assert.match(app, /const base = e\.lastSets\?\.length \? e\.lastSets : e\.startSets\?\.length \? e\.startSets : null;/);
+  const { sessionExercises } = await import('../../src/sessionBuild.js');
+  const e = { exerciseId: 'a', name: 'A', targetSets: 1, targetRepsLow: 8, startSets: [{ weight: 50, reps: 6 }], startFrom: 'Wide A, last time' };
+  const of = (x) => sessionExercises({ id: 'r', exercises: [x] })[0];
+  assert.deepEqual([of(e).sets[0].weight, of(e).startFrom], [50, 'Wide A, last time']);
+  assert.deepEqual([of({ ...e, lastSets: [{ weight: 40, reps: 9 }] }).sets[0].weight, of({ ...e, lastSets: [{ weight: 40, reps: 9 }] }).startFrom], [40, null]);
   const ss = await readFile(path.join(ROOT, 'src', 'screens', 'SessionSummary.jsx'), 'utf8');
   assert.match(ss, /started from <b>\{L\.startFrom\}<\/b>/);
 });

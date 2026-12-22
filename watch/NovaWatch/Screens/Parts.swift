@@ -37,20 +37,22 @@ func litText(_ text: String, lit: Int, color: Color, dim: Double) -> Text {
 
 /// `.bt`: a 38 pt pill in the screen's colour (`go` is jade with dark ink).
 struct PillButton: View {
-    enum Kind { case tinted(RGB), go, neutral }
+    enum Kind { case tinted(RGB), go, neutral, stop }
     var title: String
     var kind: Kind
     var glyph: Glyph? = nil
+    var height: CGFloat = 38
+    var size: CGFloat = 16
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let glyph { GlyphView(glyph: glyph, size: 18) }
-                Text(title).font(.ui(16, .semibold))
+                Text(title).font(.ui(size, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 38)
+            .frame(height: height)
             .foregroundStyle(fg)
             .background(Capsule().fill(bg))
             .contentShape(Capsule())
@@ -63,6 +65,7 @@ struct PillButton: View {
         case let .tinted(c): c.mix(0.7, RGB(0xffffff)).color
         case .go: RGB(0x03170e).color
         case .neutral: .white
+        case .stop: RGB(0xff8b93).color
         }
     }
     private var bg: Color {
@@ -70,6 +73,7 @@ struct PillButton: View {
         case let .tinted(c): c.mix(0.24, Nova.btnBase).color
         case .go: Nova.say.color
         case .neutral: Nova.buttonN.color
+        case .stop: Nova.contest.mix(0.26, Nova.btnBase).color
         }
     }
 }
