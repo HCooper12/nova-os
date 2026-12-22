@@ -212,7 +212,7 @@ function NumField({ value, min, max, integer, onValue, onCommit, label }) {
 // by the US Navy tape method and relative fat mass. The arithmetic and the
 // combining rule are server/lib/bodyFatEstimate.js, imported, so what this
 // shows is what the plan will use.
-function BodyFatEstimator({ sex, heightCm, start, onUse, onClose }) {
+export function BodyFatEstimator({ sex, heightCm, start, onUse, onClose }) {
   const startBand = VISUAL_BANDS.find((b) => Array.isArray(start.bodyFatRange) && b.lo === start.bodyFatRange[0] && b.hi === start.bodyFatRange[1])?.id || null;
   const [bandId, setBandId] = useState(startBand);
   const [waistCm, setWaist] = useState(start.waistCm ?? null);

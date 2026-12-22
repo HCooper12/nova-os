@@ -15,6 +15,7 @@ import { FoodReadSlot } from '../FoodReadCard.jsx';
 import { CheckinPage } from '../CheckinViews.jsx';
 import { FIcon } from '../FuelIcon.jsx';
 import { ShopWeekCart, ShopWeekReceipt } from '../ShopWeek.jsx';
+import { ChefCoachCard } from '../ChefCoach.jsx';
 import { useSearchMotion } from '../motion/useSearchMotion.js';
 import { SearchCount } from '../motion/SearchCount.jsx';
 
@@ -527,6 +528,9 @@ function RecipesPage({ v }) {
           )}
         </div>
       )}
+
+      {/* Chef and Coach (mockup 147), the same card the summary page shows */}
+      {v.chefCoach?.fuel && <ChefCoachCard c={v.chefCoach.fuel} />}
 
       {/* the mockup's rotation: horizontal tick-cards — the action taken 4x
           a day gets the biggest targets on the screen. One component, both

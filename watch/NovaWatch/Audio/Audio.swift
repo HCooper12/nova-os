@@ -57,53 +57,73 @@ final class Recorder {
     }
 }
 
-/// Speaks Nova's sentence on the watch and reports each word as it is said,
-/// so the caption lights word by word with the voice.
+/// Speaks Nova's answer in NOVA'S OWN VOICE (23 Dec 2026, his ask: "the voice to
+/// be the same as the phone and Mac version"). The Mac makes the sound, a
+/// sentence at a time: the first plays as soon as it lands while the next is
+/// already on its way, so a long answer starts quickly and never stops dead. The
+/// caption lights word by word from how far through its sentence the voice is.
+///
+/// There is no second voice to fall back on. When the Mac cannot be heard the
+/// words are on the screen and Nova stays quiet, because the watch speaking as
+/// somebody else is the thing he asked to be rid of.
 @MainActor
-final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
-    private let synth = AVSpeechSynthesizer()
-    private var onWord: ((Int) -> Void)?
-    private var onDone: (() -> Void)?
-    private var text = ""
+final class Speaker: NSObject {
+    private var player: AVAudioPlayer?
+    private var task: Task<Void, Never>?
 
-    override init() {
-        super.init()
-        synth.delegate = self
-    }
+    var isSpeaking: Bool { task != nil }
 
-    func speak(_ text: String, onWord: @escaping (Int) -> Void, onDone: @escaping () -> Void) {
-        self.text = text
-        self.onWord = onWord
-        self.onDone = onDone
+    func speak(_ text: String, fetch: @escaping (String) async -> Data?, onWord: @escaping (Int) -> Void, onDone: @escaping () -> Void) {
+        stop()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
         try? AVAudioSession.sharedInstance().setActive(true)
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "en-AU") ?? AVSpeechSynthesisVoice(language: "en-US")
-        synth.speak(u)
+        let parts = Self.sentences(text)
+        task = Task { [weak self] in
+            var said = 0
+            var next: Task<Data?, Never>? = parts.first.map { p in Task { await fetch(p) } }
+            for (i, part) in parts.enumerated() {
+                let audio = await next?.value ?? nil
+                if Task.isCancelled { return }
+                next = i + 1 < parts.count ? Task { [p = parts[i + 1]] in await fetch(p) } : nil
+                let words = Self.count(part)
+                if let audio { await self?.play(audio, words: words) { onWord(said + $0) } }
+                if Task.isCancelled { next?.cancel(); return }
+                said += words
+                onWord(said - 1)
+            }
+            self?.task = nil
+            onDone()
+        }
     }
 
+    private func play(_ data: Data, words: Int, onWord: (Int) -> Void) async {
+        guard let p = try? AVAudioPlayer(data: data), p.play() else { return }
+        player = p
+        while p.isPlaying, !Task.isCancelled {
+            if p.duration > 0 { onWord(min(words - 1, Int(Double(words) * p.currentTime / p.duration))) }
+            try? await Task.sleep(for: .milliseconds(70))
+        }
+        p.stop()
+        player = nil
+    }
+
+    /// Silence at once: the sound, the sentence on its way, and everything after it.
     func stop() {
-        onDone = nil
-        synth.stopSpeaking(at: .immediate)
+        task?.cancel()
+        task = nil
+        player?.stop()
+        player = nil
     }
 
-    /// The index of the word that holds a character offset.
-    nonisolated static func wordIndex(in text: String, at offset: Int) -> Int {
-        let prefix = text.prefix(offset)
-        return prefix.split(separator: " ", omittingEmptySubsequences: true).count - (prefix.hasSuffix(" ") || prefix.isEmpty ? 0 : 1)
-    }
+    nonisolated static func count(_ s: String) -> Int { max(1, s.split(whereSeparator: \.isWhitespace).count) }
 
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance: AVSpeechUtterance) {
-        let loc = r.location
-        Task { @MainActor in
-            self.onWord?(Self.wordIndex(in: self.text, at: loc))
+    /// Whole sentences, short ones joined so the voice does not stutter.
+    nonisolated static func sentences(_ text: String) -> [String] {
+        var out: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { s, _, _, _ in
+            guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return }
+            if let last = out.last, last.count < 24 { out[out.count - 1] = last + " " + t } else { out.append(t) }
         }
-    }
-
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in
-            self.onDone?()
-            self.onDone = nil
-        }
+        return out.isEmpty ? [text] : out
     }
 }

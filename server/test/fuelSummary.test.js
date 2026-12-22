@@ -305,8 +305,8 @@ test('App renders the sheet only under summary, and the Fuel vals go last', () =
   // 13 Dec 2026: the Monday check-in's stage sits between them, so the
   // summary Fuel can read its door (mockup 136)
   assert.match(compose, /const withCheckin = \{ \.\.\.withProgram, \.\.\.valsCheckin\(app, ctx, withProgram\) \};/);
-  assert.match(compose, /const withFuel = \{ \.\.\.withCheckin, \.\.\.valsFuelSummary\(app, ctx, withCheckin\) \};/);
-  assert.match(compose, /\['trainSummary', valsTrainSummary\],[\s\S]*?\['checkin', valsCheckin\],\s*\['fuelSummary', valsFuelSummary\],/);
+  assert.match(compose, /const withFuel = \{ \.\.\.withChef, \.\.\.valsFuelSummary\(app, ctx, withChef\) \};/);
+  assert.match(compose, /\['trainSummary', valsTrainSummary\],[\s\S]*?\['checkin', valsCheckin\],[\s\S]*?\['chefCoach', valsChefCoach\],\s*\['fuelSummary', valsFuelSummary\],/);
   // the Recipes list is its own history entry, and popstate closes it
   assert.match(app, /novaView: 'fuelRecipes'/);
   assert.match(app, /\.\.\.this\.pagesFromHistory\(\)/);

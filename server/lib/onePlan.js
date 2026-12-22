@@ -24,6 +24,7 @@
 
 import { WEEK_DAYS } from '../../src/rotationRule.js';
 import { servingsOf } from '../../src/recipeScale.js';
+import { slotRole, offSlots, dishOn } from '../../src/mealDay.js';
 import { addDays, estMinutes } from './trainProgram.js';
 
 export const OVER_OK = 75; // kcal past the target that still counts as on it
@@ -33,6 +34,8 @@ export const BIG_MEAL_KCAL = 350; // an unplanned entry this size is a meal, not
 export const MIN_BIG_MEALS = 8; // fewer than this and his usual dinner is not known
 export const OPEN_MEAL_DAYS = 60;
 export const FRIDGE_FRESH_DAYS = 5; // a count nobody has touched for longer is asked about
+export const FREEZER_FRESH_DAYS = 90; // frozen, or a pot he weighed and was told to freeze (src/batchMath.js)
+export const PASSED_DAYS = 28; // his no to a meal change holds this long, for the card and for both agents
 export const FULL_DAY_MIN = 5; // fully logged days needed before protein is judged
 export const FAST_KG_PER_WEEK = 1.0; // his line, 7 Nov (fuelChecks.js holds the twin)
 export const MUSCLE_SAFE_PCT = 0.7; // % of bodyweight a week that kept muscle in Garthe 2011
@@ -55,23 +58,16 @@ const listWords = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).joi
 
 /* ---------------------------------------------------------------- the week -- */
 
-// What a slot is for. Pre- and post-workout meals belong to a workout, so a
-// rest day has neither. Meals 1 to 3 are the day's spine: an empty one is an
-// OPEN meal (he eats something, it is just not planned). The rest are extras.
-export function slotRole(key, label = '') {
-  const t = `${key} ${label}`.toLowerCase();
-  if (/\bpre[\s-]?(work|train)/.test(t)) return 'pre';
-  if (/\bpost[\s-]?(work|train)/.test(t)) return 'post';
-  if (['breakfast', 'lunch', 'dinner'].includes(key)) return 'meal';
-  return 'extra';
-}
+// what a slot is for, and which meals a kind of day leaves out: one rule with
+// the rotation and the Fuel page (src/mealDay.js)
+export { slotRole };
 
 /**
  * The kind of each day from `today` on: training when a session is logged, a
  * make-up is planned for it, or its weekday holds a routine; else rest. A
  * logged session always wins, because what he did beats what was scheduled.
  */
-export function dayKinds({ today, start = today, days = 7, schedule = {}, routines = [], sessions = [], makeups = [] }) {
+export function dayKinds({ today, start = today, days = 7, schedule = {}, routines = [], sessions = [], makeups = [], dayPlans = [] }) {
   const byId = new Map(routines.map((r) => [r.id, r]));
   const setsOf = (r) => (r?.exercises || []).reduce((n, e) => n + (Number(e.targetSets) || 0), 0);
   return Array.from({ length: days }, (_, i) => {
@@ -85,6 +81,10 @@ export function dayKinds({ today, start = today, days = 7, schedule = {}, routin
     }
     const mk = makeups.find((m) => m.date === date);
     if (mk) return { ...base, kind: 'training', state: 'planned', makeup: true, session: { id: mk.routineId || null, name: mk.name, sets: mk.sets || null } };
+    // a date with a plan of its own (two sessions that day, lib/extraWorkouts.js)
+    // beats the weekday's template
+    const dated = (dayPlans.find((p) => p?.date === date)?.routineIds || []).map((x) => byId.get(x)).filter(Boolean);
+    if (dated.length) return { ...base, kind: 'training', state: 'planned', session: { id: dated[0].id, name: dated.map((x) => x.name).join(' and '), sets: dated.reduce((n, x) => n + setsOf(x), 0), minutes: estMinutes(dated.reduce((n, x) => n + (x.exercises || []).length, 0)) } };
     const id = schedule?.[weekday];
     const r = id && id !== ACTIVE_REST ? byId.get(id) : null;
     if (r) return { ...base, kind: 'training', state: 'planned', session: { id: r.id, name: r.name, sets: setsOf(r), minutes: estMinutes((r.exercises || []).length) } };
@@ -126,15 +126,13 @@ const addTo = (t, m, k = 1) => { t.p += k * (m?.p || 0); t.c += k * (m?.c || 0);
  * day; without one the only difference is the workout meals.
  */
 export function dayShape(kind, rotation) {
-  const saved = rotation?.shapes?.[kind] || {};
-  const skip = new Set(saved.skip || []);
+  const off = new Set(offSlots(kind, rotation || {}));
   const slots = (rotation?.order || []).map((key) => {
     const label = rotation.labels?.[key] || key;
     const role = slotRole(key, label);
     const dishes = rotation.options?.[key] || [];
-    const chosen = dishes.find((d) => d.id === saved.focus?.[key]) || dishes.find((d) => d.focus) || dishes[0] || null;
-    const off = skip.has(key) || (kind === 'rest' && (role === 'pre' || role === 'post') && !(saved.keep || []).includes(key));
-    const state = off ? 'off' : chosen ? 'planned' : role === 'meal' ? 'open' : 'empty';
+    const chosen = dishOn(kind, key, dishes, rotation?.shapes);
+    const state = off.has(key) ? 'off' : chosen ? 'planned' : role === 'meal' ? 'open' : 'empty';
     return { key, label, role, state, dish: chosen ? { id: chosen.id, name: chosen.name, macros: chosen.macros || null } : null, options: dishes };
   });
   return { kind, slots };
@@ -356,14 +354,15 @@ export function cookList({ week, shapes, recipes = [], fridge = {}, made = {}, t
     const style = !lines ? 'buy' : makes == null ? 'unknown' : makes >= 3 ? 'cook' : 'fresh';
     const f = fridge[row.recipeId];
     const age = f?.at && today ? dayGap(String(f.at).slice(0, 10), today) : null;
-    const stale = !!f && f.count > 0 && age != null && age > FRIDGE_FRESH_DAYS;
+    const kept = f?.frozen || f?.pot;
+    const stale = !!f && f.count > 0 && age != null && age > (kept ? FREEZER_FRESH_DAYS : FRIDGE_FRESH_DAYS);
     const have = f && !stale ? Math.max(0, Number(f.count) || 0) : 0;
     const short = Math.max(0, row.need - have);
     // whole batches, to the nearest: seven days from a pot of six is one pot and
     // one day of something else, never twelve meals
     const batches = style === 'cook' && short ? Math.max(1, Math.round(short / makes)) : style === 'fresh' && short ? r1(short / (makes || 1)) : null;
     out.push({
-      ...row, style, makes, have, short, batches,
+      ...row, style, makes, have, short, batches, ...(have && f?.frozen ? { frozen: true } : {}),
       covers: style === 'cook' && batches ? Math.min(short, batches * makes) : short,
       ...(stale ? { stale: { count: f.count, on: String(f.at).slice(0, 10) } } : {}),
       runsOut: short ? row.dates[Math.min(have, row.dates.length - 1)] : null,
@@ -402,9 +401,11 @@ export function proteinDays({ nutrition = [], today, protein, kcal }) {
 // spread, because a body fat read by eye moves it by weeks.
 export function finishWords(f) {
   if (!f) return null;
-  if (f.reached) return `By your estimate you are at ${f.pct}% body fat, where the cut ends.`;
+  const span = f.far ? `your ${f.far.pct} to ${f.pct}% range` : null;
+  if (f.done) return `By your estimate you are at ${f.far ? f.far.pct : f.pct}% body fat, the lean end of ${span || 'the cut'}. The cut is over.`;
+  if (f.reached) return `By your estimate you are inside ${span || `${f.pct}% body fat`}, so you can start building whenever you like.${f.far ? ` ${f.far.pct}% is about ${f.far.toGoKg} kg further.` : ''}`;
   const spread = f.low != null && f.high != null && f.low !== f.high ? `, and anywhere from ${f.low} to ${f.high} because your body fat was read by eye` : '';
-  return `About ${f.toGoKg} kg to go to ${f.pct}% body fat, where the cut ends: around ${plural(f.weeks, 'week')} at ${f.measured ? 'this pace' : 'the pace you chose'}${spread}.`;
+  return `About ${f.toGoKg} kg to go to ${f.pct}% body fat, ${f.far ? `the top of ${span}` : 'where the cut ends'}: around ${plural(f.weeks, 'week')} at ${f.measured ? 'this pace' : 'the pace you chose'}${spread}.${f.far ? ` ${f.far.pct}% is ${f.far.toGoKg} kg away, around ${plural(f.far.weeks, 'week')}.` : ''}`;
 }
 
 function verdictLine({ phase, pace, perWeekSessions, gap, proteinRead, finish }) {
@@ -436,6 +437,9 @@ function verdictLine({ phase, pace, perWeekSessions, gap, proteinRead, finish })
 // The one thing that matters now, and what each of them does about it. Ranked
 // by how much it moves the goal (design/CHEF-AND-COACH.md): only the first is
 // put to him, because two levers pulled in one week cannot be read.
+/** The change on the table, in one string: what his yes and his no are answers TO. */
+export const signOf = (changes) => (changes || []).map((c) => [c.slot, c.op, c.recipeId || '', c.days || 'every'].join(':')).sort().join('|');
+
 function mattersOf(ctx) {
   const { phase, pace, checks, shapes, fix, proteinRead, sets, steps, cook, gap, targets, open, today, finish, deficit } = ctx;
   const out = [];
@@ -450,9 +454,11 @@ function mattersOf(ctx) {
   // to check that with his own eyes and start building. Until he does, both of
   // them would keep him in a deficit that no longer buys anything.
   if (phase === 'cut' && finish?.reached) {
-    add({ key: 'cut-done', rank: 1.5, lead: 'chef', bold: 'By the numbers, the cut is done.',
-      rest: `You are at about ${finish.pct}% body fat by your estimate. Pick your photo band again before you switch, because that was read by eye.`,
-      chef: `If it agrees, calories go up${deficit ? ` by about ${fmt(deficit + 250)} a day` : ''} and protein stays where it is.`,
+    // inside his range it is his call when; at the lean end of it, it is time
+    add({ key: finish.done || !finish.far ? 'cut-done' : 'cut-range', rank: 1.5, lead: 'chef',
+      bold: finish.done || !finish.far ? 'By the numbers, the cut is done.' : `You are inside your ${finish.far.pct} to ${finish.pct}% range.`,
+      rest: `You are at about ${finish.now ?? finish.pct}% body fat by your estimate. Pick your photo band again before you switch, because that was read by eye.`,
+      chef: `${finish.done || !finish.far ? 'If it agrees,' : 'If it agrees, say when you want to build:'} calories go up${deficit ? ` by about ${fmt(deficit + 250)} a day` : ''} and protein stays where it is.`,
       coach: 'Then the sets on your goal muscles climb toward the top of their ranges. That is when the size comes.' });
   }
   if (phase === 'cut' && pace.state === 'still' && pace.weighIns >= 4) {
@@ -473,7 +479,7 @@ function mattersOf(ctx) {
       rest: `Your average is ${proteinRead.avg} g.`,
       chef: 'Eat the highest protein meal in your plan before anything else.', coach: phase === 'cut' ? 'In a deficit this is what keeps the muscle your sets are asking for.' : 'This is what your sets are built from.' });
   }
-  if (fix?.changes?.length) {
+  if (fix?.changes?.length && !ctx.passed) {
     const t = shapes.training.verdict; const r = shapes.rest.verdict;
     const worst = Math.max(t.over, r.over);
     const kind = worst > OVER_OK ? 'over' : t.state === 'protein' || r.state === 'protein' ? 'protein' : 'under';
@@ -526,12 +532,12 @@ function lastSessionOf(sessions) {
 
 export function composeOnePlan({
   today, phase = null, goal = null, goalMuscles = [], targets = {}, extraToday = 0, deficit = null,
-  schedule = {}, routines = [], sessions = [], makeups = [],
+  schedule = {}, routines = [], sessions = [], makeups = [], dayPlans = [],
   rotation = null, recipes = [], fridge = {}, made = {}, foodDays = [], nutrition = [], live = null, gap = null, refused = () => false,
-  weight = {}, perWeekSessions = null, checks = [], muscleWeek = null, steps = null, block = null, deload = null, finish = null, bodyFat = null,
+  weight = {}, perWeekSessions = null, checks = [], muscleWeek = null, steps = null, block = null, deload = null, finish = null, bodyFat = null, declined = [],
 }) {
   const open = usualOpenMeal(foodDays, { today });
-  const week = dayKinds({ today, days: 7, schedule, routines, sessions, makeups });
+  const week = dayKinds({ today, days: 7, schedule, routines, sessions, makeups, dayPlans });
   const bank = recipes.filter((r) => r.macros && !/treat/i.test(r.category || '') && r.macros.kcal >= 200 && r.macros.kcal <= 800 && r.macros.p >= 25)
     .map((r) => ({ id: r.id, name: r.name, macros: r.macros }));
   const nums = { kcal: targets.kcal || null, protein: targets.protein || null };
@@ -555,7 +561,12 @@ export function composeOnePlan({
   const blind = !!(gap?.active || gap?.onBreak);
   const proteinRead = blind ? { judged: false, full: 0 } : proteinDays({ nutrition, today, protein: nums.protein, kcal: nums.kcal });
   const cook = planned ? cookList({ week: week.filter((d) => !(d.today && d.state === 'done')), shapes, recipes, fridge, made, today }) : [];
-  const matters = mattersOf({ phase, pace, checks, shapes, fix, proteinRead, sets: muscleWeek, steps, cook, gap, targets: nums, open, today, finish, deficit });
+  // he said no to exactly this change: neither of them raises it again until it
+  // has been a month, or the change itself is a different one
+  const sign = signOf(fix?.changes);
+  const no = sign ? (declined || []).find((d) => d.sign === sign && dayGap(String(d.at).slice(0, 10), today) <= PASSED_DAYS) : null;
+  const passed = no ? { sign, on: String(no.at).slice(0, 10), what: listWords(fix.changes.map(changeWords)) } : null;
+  const matters = mattersOf({ passed, phase, pace, checks, shapes, fix, proteinRead, sets: muscleWeek, steps, cook, gap, targets: nums, open, today, finish, deficit });
 
   const t0 = week[0];
   const shape = shapes[t0.kind];
@@ -573,7 +584,7 @@ export function composeOnePlan({
       openMeals: shape.openMeals, target, eaten,
       left: target && eaten ? { kcal: r0(target - eaten.kcal), p: nums.protein ? Math.max(0, r0(nums.protein - eaten.p)) : null } : null,
     },
-    week, shapes, open, fix, cook,
+    week, shapes, open, fix, cook, passed,
     move: matters[0] || null, matters,
     program: programOf(schedule, routines),
     lastSession: lastSessionOf(sessions),
@@ -645,7 +656,7 @@ export function onePlanText(plan, { who = 'coach', today = true } = {}) {
   if (plan.phase === 'cut' && plan.deficit >= 400) L.push(`- The honest limit: his planned deficit is ${fmt(plan.deficit)} kcal a day. Around 500 a day, trials show strength still rises and lean mass mostly stops rising (Murphy and Koehler 2022, an estimate across mixed studies). So this phase holds muscle and builds strength; size comes after the cut. Say it this way if he asks why his arms are not growing faster.`);
   if (plan.finish) {
     const f = plan.finish; const b = plan.bodyFat;
-    L.push(`- THE FINISH LINE of this phase: ${f.reached ? `reached by the numbers (about ${f.pct}% body fat, ${f.from} kg)` : `${f.pct}% body fat, near ${f.kg} kg. He is at ${f.from} kg, so ${f.toGoKg} kg to go: around ${plural(f.weeks, 'week')} at ${f.measured ? `the ${f.ratePerWeek} kg a week his scale shows` : 'his chosen pace'}${f.low != null ? `, ${f.low} to ${f.high} across the estimate` : ''}`}.${b?.readPct != null && b.lostKg ? ` It rests on ${b.readPct}% read by eye at ${b.readKg} kg${b.readOn ? ` (${dayWords(b.readOn)})` : ''}, with the ${b.lostKg} kg lost since counted as fat.` : ''} After it comes a lean bulk for his goal muscles: calories up, sets up. Judge a change by whether it brings this nearer while his lifts hold, and give the date as a range.${b?.lookAgain ? ' The estimate is due a second look (Settings › You, the photo bands); suggest it once if the finish comes up.' : ''}`);
+    L.push(`- THE FINISH LINE of this phase${f.far ? ` (${f.far.pct} to ${f.pct}% body fat${f.chosen ? ', his own choice' : ''}: from ${f.pct}% he can start building, at ${f.far.pct}% the cut is over)` : ''}: ${f.reached ? `${f.done ? 'the lean end is reached' : 'he is inside it'} by the numbers (about ${f.now ?? f.pct}%, ${f.from} kg)` : `${f.pct}% body fat, near ${f.kg} kg. He is at ${f.from} kg, so ${f.toGoKg} kg to go: around ${plural(f.weeks, 'week')} at ${f.measured ? `the ${f.ratePerWeek} kg a week his scale shows` : 'his chosen pace'}${f.low != null ? `, ${f.low} to ${f.high} across the estimate` : ''}${f.far ? `; ${f.far.pct}% is near ${f.far.kg} kg, around ${plural(f.far.weeks, 'week')}` : ''}`}.${b?.readPct != null && b.lostKg ? ` It rests on ${b.readPct}% read by eye at ${b.readKg} kg${b.readOn ? ` (${dayWords(b.readOn)})` : ''}, with the ${b.lostKg} kg lost since counted as fat.` : ''} After it comes a lean bulk for his goal muscles: calories up, sets up. Judge a change by whether it brings this nearer while his lifts hold, and give the date as a range.${b?.lookAgain ? ' The estimate is due a second look (Settings › You, the photo bands); suggest it once if the finish comes up.' : ''}`);
   }
   const w = plan.week.map((d) => `${d.short} ${d.session ? `${d.session.name}${d.state === 'done' ? ' (done)' : ''}` : 'rest'}`).join(', ');
   L.push(`- The next 7 days: ${w}.`);
@@ -660,6 +671,7 @@ export function onePlanText(plan, { who = 'coach', today = true } = {}) {
   if (today) L.push(`- Today: ${todayLine(plan)}`);
   if (plan.move) L.push(`- THE CHANGE THAT MATTERS NOW (one at a time; ${plan.move.lead === 'chef' ? 'Chef' : 'Coach'} leads it): ${plan.move.bold} ${plan.move.rest} Chef: ${plan.move.chef} Coach: ${plan.move.coach}`);
   else L.push('- Nothing needs changing this week. Say so if he asks; do not invent a change.');
+  if (plan.passed) L.push(`- HE SAID NO on ${dayWords(plan.passed.on)} to: ${plan.passed.what}. Leave it alone unless he asks about his meals; if he does, say he passed on it and offer something else.`);
   const later = plan.matters.slice(1).map((m) => m.bold);
   if (later.length) L.push(`- Waiting behind it (do not raise unless he asks): ${later.join(' ')}`);
   const cook = plan.cook.filter((c) => c.short && c.style !== 'buy').slice(0, 4);
@@ -699,7 +711,7 @@ export async function loadOnePlan(vaultPath, { now = new Date(), deps = {} } = {
   const { loadRecipeData } = await import('./recipes.js');
   const recipeData = await safe('recipes', deps.recipes || (() => loadRecipeData(vaultPath)), { recipes: [], profile: null });
   const recipes = recipeData.recipes || [];
-  const [rotation, fridge, made, foodDays, gap, extra, checks, overview, makeup, refused] = await Promise.all([
+  const [rotation, fridge, made, foodDays, gap, extra, checks, overview, makeup, refused, dayPlans, declined] = await Promise.all([
     safe('rotation', deps.rotation || (async () => (await import('./rotation.js')).loadRotation(vaultPath, recipes)), null),
     safe('fridge', deps.fridge || (async () => fridgeOf(await (await import('./portions.js')).getPortionsDetail(vaultPath), await (await import('./batchCook.js')).mealsByRecipe(vaultPath))), {}),
     safe('his last pots', deps.made || (async () => (await import('./batchCook.js')).lastMakes(vaultPath)), {}),
@@ -721,6 +733,8 @@ export async function loadOnePlan(vaultPath, { now = new Date(), deps = {} } = {
       const list = refusedFoods(await profileContext(vaultPath, { only: ['fuel'] }));
       return (name) => !!refusedIn(name, list);
     }), () => false),
+    safe('days with their own plan', deps.dayPlans || (async () => (await import('./extraWorkouts.js')).listDayPlans({ from: today, to: addDays(today, 6) })), []),
+    safe('what he said no to', deps.declined || (async () => (await (await import('./chefCoach.js')).readTalk()).declined), []),
   ]);
   const { computeStanding } = await import('./bodyComp.js');
   const { resolveTargets } = await import('./goalBoard.js');
@@ -740,7 +754,7 @@ export async function loadOnePlan(vaultPath, { now = new Date(), deps = {} } = {
     targets: { kcal: targets.kcal.value, protein: targets.protein.value },
     extraToday: Number(extra) || 0,
     deficit: plan?.tdee && plan?.targetKcal ? r0(plan.tdee - plan.targetKcal) : null,
-    schedule: inp.schedule, routines: inp.routines, sessions: inp.sessions, makeups: makeup,
+    schedule: inp.schedule, routines: inp.routines, sessions: inp.sessions, makeups: makeup, dayPlans, declined,
     rotation, recipes, fridge, made, foodDays, nutrition: inp.nutrition, live: inp.todayLive, gap, refused,
     weight: { perWeekKg: standing?.weight?.perWeekKg ?? null, kg: standing?.weight?.latestKg ?? null, on: standing?.weight?.latestDate ?? null, weighIns: standing?.weight?.weighIns || 0 },
     finish: standing?.phase?.finish || null,

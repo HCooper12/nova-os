@@ -202,7 +202,29 @@ final class AppModel {
         switch talk {
         case .rest, .done, .failed, .unreachable: startListening()
         case .listening: finishListening()
-        case .thinking, .speaking: break
+        // a tap always means "enough" (23 Dec 2026, his ask): the voice stops on the
+        // word it is on and the answer stays to be read; a question still being
+        // thought about is let go
+        case let .speaking(_, text, _): stopSpeaking(text)
+        case .thinking:
+            talkTask?.cancel()
+            withAnimation(.smooth(duration: 0.3)) { panel = nil; talk = .rest }
+        }
+    }
+
+    private func stopSpeaking(_ text: String) {
+        speaker.stop()
+        withAnimation(.smooth(duration: 0.25)) { talk = .done(text: text) }
+        restSoon(after: 6000)
+    }
+
+    /// Back to the clock after the answer has been there to read.
+    private func restSoon(after ms: Int) {
+        talkTask?.cancel()
+        talkTask = Task {
+            try? await Task.sleep(for: .milliseconds(ms))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth(duration: 0.6)) { self.panel = nil; self.talk = .rest }
         }
     }
 
@@ -282,17 +304,14 @@ final class AppModel {
     private func speak(_ text: String, heard: String?) {
         guard !text.isEmpty else { talk = .done(text: ""); return }
         withAnimation(.smooth(duration: 0.3)) { talk = .speaking(heard: heard, text: text, lit: 0) }
-        speaker.speak(text, onWord: { [weak self] i in
+        let door = self.door
+        speaker.speak(text, fetch: { try? await door.say($0) }, onWord: { [weak self] i in
             guard let self, case let .speaking(h, t, lit) = self.talk else { return }
             withAnimation(.easeOut(duration: 0.3)) { self.talk = .speaking(heard: h, text: t, lit: max(lit, i + 1)) }
         }, onDone: { [weak self] in
             guard let self else { return }
             withAnimation(.smooth(duration: 0.3)) { self.talk = .done(text: text) }
-            self.talkTask = Task {
-                try? await Task.sleep(for: .milliseconds(3600))
-                guard !Task.isCancelled else { return }
-                withAnimation(.smooth(duration: 0.6)) { self.panel = nil; self.talk = .rest }
-            }
+            self.restSoon(after: 3600)
         })
     }
 

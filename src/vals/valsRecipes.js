@@ -8,6 +8,7 @@ import { lineKey } from '../productKey.js';
 import { alreadyOn } from '../shopAsk.js';
 import { receiptView } from '../shopReceipt.js';
 import { weekDishes, weekReceipt, MAX_BATCHES } from '../shopWeek.js';
+import { slotRole } from '../mealDay.js';
 import { kcalFromMacros } from '../fuelRead.js';
 import { readFacts } from '../foodReadFacts.js';
 import { dtf } from './fmt.js';
@@ -639,7 +640,18 @@ export function valsRecipes(app, ctx) {
   // 12 Oct: Pre-workout + Meal 1-3, then the "+" meals and snacks.
   const CUSTOM_HUE = '199,99,99';
   const rotationOrder = rotation?.order || SLOT_DEFS.map((s) => s.key);
-  const slotDefFor = (key) => SLOT_DEFS.find((s) => s.key === key) || { key, label: '+', name: rotation?.labels?.[key] || key, hue: CUSTOM_HUE, custom: true };
+  // a snack and a post-workout wear a hue of their own (mockup 147), on the tile,
+  // the day bar and the week alike; any other meal he adds keeps the shared one
+  const slotDefFor = (key) => {
+    const own = SLOT_DEFS.find((s) => s.key === key);
+    if (own) return own;
+    const name = rotation?.labels?.[key] || key;
+    const post = slotRole(key, name) === 'post', snack = /snack/i.test(name);
+    return { key, label: snack ? 'S' : '+', name, hue: post ? '150,120,210' : snack ? '86,178,132' : CUSTOM_HUE, custom: true };
+  };
+  // the meals with no place today (lib/rotation.js), less any he opened anyway
+  const opened = st.mealsOpened && st.mealsOpened.date === rotation?.today?.date ? st.mealsOpened.slots : [];
+  const offNow = new Set(st.foodLogDate ? [] : (rotation?.today?.off || []).filter((k) => !opened.includes(k)));
   // an EMPTY legacy Extra slot stays hidden: the server no longer sends one,
   // but a rotation cached on his phone from before 13 Oct still might
   const rotationExtraVisible = st.rotationShowExtra || !!rotation?.slots?.extra;
@@ -652,6 +664,8 @@ export function valsRecipes(app, ctx) {
       key: s.key,
       name: s.name,
       hue: s.hue,
+      letter: s.label,
+      off: offNow.has(s.key),
       custom: !!s.custom,
       recipeName: filled ? filled.name : null,
       // filled.macros is null only for a recipe whose macros are not set yet
@@ -740,6 +754,7 @@ export function valsRecipes(app, ctx) {
   const shopWeek = st.shopWeek;
   const rotationShop = usingLiveRecipes && rotationSlots.some((s) => s.recipeName) ? {
     open: !!shopWeek,
+    dishes: () => weekDishes({ slots: rotationSlots, rotation, recipes: st.liveRecipes }),
     tap: () => app.shopThisWeek(weekDishes({ slots: rotationSlots, rotation, recipes: st.liveRecipes })),
     receipt: (() => {
       const r = shopWeek ? weekReceipt(shopWeek, app.shopWeekId(shopWeek.tap)) : null;
@@ -751,7 +766,7 @@ export function valsRecipes(app, ctx) {
           cycle: d.state === 'planned' && d.canScale ? () => app.shopWeekBatches(d.key) : null,
           again: d.state === 'skipped' ? () => app.shopWeekAgain(d.key) : null,
           takeOff: () => app.shopWeekTakeOff(d.key),
-          maxBatches: MAX_BATCHES,
+          maxBatches: d.max || MAX_BATCHES,
         })),
         open: () => app.openListFromWeek(),
         undo: () => app.undoShopWeek(),

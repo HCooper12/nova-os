@@ -447,7 +447,7 @@ export const api = {
   addRotationSlot: (conn, label) => post(conn, '/api/rotation/slot', { label }),
   renameRotationSlot: (conn, key, label) => post(conn, `/api/rotation/slot/${encodeURIComponent(key)}/rename`, { label }),
   removeRotationSlot: (conn, key) => post(conn, `/api/rotation/slot/${encodeURIComponent(key)}/remove`, {}),
-  setPortions: (conn, recipeId, count, name) => post(conn, '/api/portions', { recipeId, count, name }),
+  setPortions: (conn, recipeId, count, name, frozen) => post(conn, '/api/portions', { recipeId, count, name, ...(frozen ? { frozen: true } : {}) }),
   adjustPortions: (conn, recipeId, delta, name) => post(conn, '/api/portions/adjust', { recipeId, delta, name }),
   foodLog: (conn, date) => call(conn, `/api/food-log${date ? `?date=${encodeURIComponent(date)}` : ''}`),
   nutritionMonth: (conn) => call(conn, '/api/nutrition-month'),
@@ -809,6 +809,12 @@ export const api = {
   trainParts: (conn, { muscle, answer }) => post(conn, '/api/train/parts', { muscle, answer }),
   fuelCross: (conn) => call(conn, '/api/train/fuel-cross'),
   earned: (conn) => call(conn, '/api/fuel/earned'),
+  // the plan Chef and Coach share (mockup 147): the read, his yes, his no and its
+  // way back, and "look now" after a change he has just made
+  onePlan: (conn) => call(conn, '/api/one-plan'),
+  onePlanYes: (conn, sign) => post(conn, '/api/one-plan/yes', { sign }),
+  onePlanNo: (conn, sign, undo) => post(conn, '/api/one-plan/no', { sign, undo: !!undo }),
+  onePlanLook: (conn) => post(conn, '/api/one-plan/look', {}),
   // mockup 143: the last 30 logged days, slim (the gap model's rail), and a declared break
   foodDays: (conn) => call(conn, '/api/food-log/recent?days=30&slim=1'),
   fuelBreak: (conn) => call(conn, '/api/fuel/break'),

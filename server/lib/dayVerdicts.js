@@ -20,7 +20,7 @@
 import { loadRecentDays } from './healthData.js';
 import { loadRecipeData } from './recipes.js';
 import { loadRotation } from './rotation.js';
-import { getToday as getFoodLogToday } from './foodLog.js';
+import { getToday as getFoodLogToday, totalsOf } from './foodLog.js';
 import { STEP_GOAL } from './streaks.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -54,9 +54,11 @@ export async function loadDayFacts(vaultPath, now = new Date()) {
     const { recipes, profile } = await loadRecipeData(vaultPath);
     const rotation = await loadRotation(vaultPath, recipes);
     const log = await getFoodLogToday();
-    const extra = log.entries.reduce((a, e) => ({ p: a.p + (Number(e.macros?.p) || 0), kcal: a.kcal + (Number(e.macros?.kcal) || 0) }), { p: 0, kcal: 0 });
-    facts.proteinG = Math.round((rotation.consumedTotals?.p || 0) + extra.p);
-    facts.kcal = Math.round((rotation.consumedTotals?.kcal || 0) + extra.kcal);
+    // the log alone is the day: a ticked rotation meal is written INTO it, so
+    // adding the rotation's own eaten total counted every one of them twice
+    const day = totalsOf(log.entries);
+    facts.proteinG = Math.round(day.p);
+    facts.kcal = Math.round(day.kcal);
     facts.proteinFloorG = num(profile?.proteinFloorG);
     facts.kcalTarget = num(profile?.targetKcal);
   } catch { /* no food data, no verdict */ }

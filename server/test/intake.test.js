@@ -1,7 +1,7 @@
 // THE INTAKE — code computes the numbers, every line readable, nothing tuned.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAnswer, compute, describe, QUESTIONS, mergeFacts, bodyFat, STABLE_FACTS } from '../lib/intake.js';
+import { parseAnswer, compute, describe, QUESTIONS, mergeFacts, bodyFat, cutRange, STABLE_FACTS } from '../lib/intake.js';
 
 test('answers arrive the way he says them — units, words, feet and inches', () => {
   assert.equal(parseAnswer('sex', "I'm a bloke").value, 'male');
@@ -159,4 +159,13 @@ test('looking again is a new reading, even when he picks the same band', () => {
   assert.deepEqual([typed.bodyFatOn, typed.bodyFatKg], [undefined, undefined]);
   const gone = mergeFacts(f, { bodyFatPct: null });
   assert.deepEqual([gone.bodyFatKg, gone.bodyFatOn], [undefined, undefined]);
+});
+
+test('where the cut ends is a fact he can state, and it changes no number of his day', () => {
+  const f = { sex: 'male', age: 35, heightCm: 180, weightKg: 90, activity: 'moderate', goal: 'lose', pace: 'steady', bodyFatPct: 20, bodyFatKg: 90, bodyFatOn: '2026-11-11' };
+  const g = mergeFacts(f, { cutTo: [12, 14] });
+  assert.deepEqual(g.cutTo, [12, 14]);
+  assert.equal(compute(g).targetKcal, compute(f).targetKcal);
+  assert.equal(g.bodyFatOn, '2026-11-11', 'it is not a new look at his body');
+  assert.deepEqual([cutRange([14, 12]), cutRange([12]), cutRange('12-14'), cutRange([3, 50])], [[12, 14], null, null, null]);
 });

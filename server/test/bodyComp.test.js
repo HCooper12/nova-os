@@ -188,3 +188,31 @@ test('a reading from a scale is laid over the weight of its own day', () => {
   assert.equal(s.bodyComp.now.lostKg, 1);
   assert.equal(s.bodyComp.lookAgain, false, 'the scale looks again by itself');
 });
+
+// ---- HIS RANGE (23 Dec 2026, his answer to where the cut ends: a range)
+test('the cut ends in the range he chose: near end to start building, lean end to stop', () => {
+  const mine = { ...NOV, facts: { ...NOV.facts, cutTo: [12, 14] } };
+  const f = stand({ intake: mine }).phase.finish;
+  assert.deepEqual([f.pct, f.kg, f.toGoKg], [14, 83.7, 4.3]);
+  assert.deepEqual([f.far.pct, f.far.kg, f.far.toGoKg], [12, 81.8, 6.2]);
+  assert.ok(f.far.weeks > f.weeks);
+  assert.deepEqual([f.chosen, f.reached, f.done], [true, false, false]);
+  assert.match(stand({ intake: mine }).phase.advice, /about 10 weeks to 14%, the top of the 12 to 14% he chose, at the 0\.47 kg a week he is losing/);
+  // the published band stands in when he has never said, and does not claim to be his
+  const d = stand().phase.finish;
+  assert.deepEqual([d.far.pct, d.chosen], [12, false]);
+  assert.doesNotMatch(stand().phase.advice, /he chose/);
+  // another range is another line; nonsense is ignored
+  assert.deepEqual((({ pct, far }) => [pct, far.pct])(stand({ intake: { ...NOV, facts: { ...NOV.facts, cutTo: [15, 11] } } }).phase.finish), [15, 11]);
+  assert.equal(stand({ intake: { ...NOV, facts: { ...NOV.facts, cutTo: [1, 90] } } }).phase.finish.pct, 14);
+});
+
+test('inside the range it is his call; at the lean end the cut is over', () => {
+  const mine = { ...NOV, facts: { ...NOV.facts, cutTo: [12, 14] } };
+  const inside = stand({ intake: mine, health: weighed(['2026-12-04', 84.6], ['2026-12-11', 83.9], ['2026-12-18', 83.2]) });
+  assert.deepEqual([inside.phase.finish.reached, inside.phase.finish.done, inside.phase.fits], [true, false, true]);
+  assert.match(inside.phase.advice, /inside the 12 to 14% he chose: a lean bulk can start whenever he likes/);
+  const over = stand({ intake: mine, health: weighed(['2026-12-04', 82.6], ['2026-12-11', 82], ['2026-12-18', 81.5]) });
+  assert.deepEqual([over.phase.finish.done, over.phase.fits], [true, false]);
+  assert.match(over.phase.advice, /A lean bulk can start now/);
+});

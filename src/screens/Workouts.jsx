@@ -17,6 +17,7 @@ import { useStickToBottom } from '../useStickToBottom.js';
 import { CoachChangesBanner, CoachSuggestionDeck } from '../CoachSuggestions.jsx';
 import { RingTile } from '../RingTile.jsx';
 import { ProgramCard, ProgramPage } from '../ProgramPage.jsx';
+import { ChefCoachTrain, CoachPageTurn } from '../ChefCoach.jsx';
 import { TrainSummary } from './TrainSummary.jsx';
 import { SessionSummary } from './SessionSummary.jsx';
 import { ConsultFlow } from '../motion/ConsultFlow.jsx';
@@ -1267,7 +1268,13 @@ function GoalsCoachPane({ v }) {
                 )}
               </div>
             )}
-            {v.coachMsgs.map((m, i) => (
+            {v.coachMsgs.map((m, i) => (m.page && m.who !== 'system' ? (
+              <CoachPageTurn key={i} m={m}>
+                {m.typing ? <TypeText text={m.text} active /> : <ChatMarkdown text={m.text} />}
+                {m.panel && <SafeVisual what={`panel:${m.panel.type}`} resetKey={m.at}><VoicePanel panel={m.panel} /></SafeVisual>}
+                {(m.proposal || m.proposals) && !m.page.meals.length && <ChangesPointer list={m.proposals || [m.proposal]} />}
+              </CoachPageTurn>
+            ) : (
               <div key={i} style={m.wrapStyle}>
                 <div style={m.bubbleStyle}>
                   <span style={m.tagStyle}>{m.tag}</span> {m.typing ? <TypeText text={m.text} active /> : <ChatMarkdown text={m.text} />}
@@ -1291,12 +1298,12 @@ function GoalsCoachPane({ v }) {
                 {(m.proposal || m.proposals) && <ChangesPointer list={m.proposals || [m.proposal]} />}
                 </div>
               </div>
-            ))}
+            )))}
             <ConsultFlow lane="coach" live={v.coachWorking} />
             {v.coachBusy && <Meta as="div" tone="cyan" style={{ textTransform: 'none', letterSpacing: 0 }}>» Coach reading your training history…▍</Meta>}
           </div>
           {v.coachChips?.length > 0 && (
-            <div style={css("display:flex;gap:7px;flex-wrap:wrap;margin-top:10px")}>
+            <div className="nv-cc-chips" data-run={v.coachMsgs[0]?.page && v.coachMsgs.length ? '' : undefined} style={css("display:flex;gap:7px;margin-top:10px")}>
               {v.coachChips.map((c) => (
                 <Chip key={c.label} tone={c.tone === 'gold' ? 'gold' : c.tone === 'warn' ? 'warn' : 'quiet'} onClick={c.go}>{c.label}</Chip>
               ))}
@@ -1396,6 +1403,8 @@ export function Workouts({ v }) {
             : <div style={css('color:color-mix(in srgb, var(--nv-ink) 45%, transparent);font:400 12px var(--nv-font-mono);padding:20px 0')}>Syncing today's picture…</div>}
           {/* YOUR PROGRAM (mockup 145): the same card the summary page shows */}
           {v.program?.card && <div style={css('margin-top:14px')}><ProgramCard c={v.program.card} /></div>}
+          {/* Chef and Coach (mockup 147), the same card the summary page shows */}
+          {v.chefCoach?.train && <div style={css('margin-top:14px;display:grid;gap:14px')}><ChefCoachTrain t={v.chefCoach.train} /></div>}
         </div>
       )}
       {v.usingLiveWorkouts && v.trainTab === 'coach' && <GoalsCoachPane v={v} />}

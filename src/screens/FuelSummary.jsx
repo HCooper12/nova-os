@@ -24,6 +24,7 @@ import { FoodReadSlot } from '../FoodReadCard.jsx';
 import { UndoReceipt as Receipt } from '../UndoReceipt.jsx';
 import { GlassButton, MenuButton } from '../GlassButton.jsx';
 import { Glyph } from '../Glyph.jsx';
+import { ChefCoachCard } from '../ChefCoach.jsx';
 
 // THE SUMMARY FUEL PAGE — mockup 59, variation A ("Fuel is the plate"), his
 // pick on 27 Sep 2026. Recipes.jsx returns this under the `summary` style;
@@ -541,103 +542,6 @@ function Log({ log, i }) {
   );
 }
 
-// ------------------------------------------------------------ Right now --
-// One card, one situation (src/fuelNow.js). Silent when nothing applies.
-function NowCard({ n, openKitchen }) {
-  return (
-    <section className="nv-sum-card nv-sum-rise nv-fs-now" data-gr="focus" style={{ '--i': 3, '--nv-sum-tint': 'var(--nv-cy)', '--nv-g2': 'var(--nv-vi)' }} aria-label="Right now">
-      <div className="nv-sum-ch nv-fs-ch">
-        <Tile n="bolt" a="var(--nv-cy)" b="var(--nv-vi)" />
-        <span>Right now</span><i className="nv-fs-live" aria-hidden="true" />
-        <span className="nv-sum-ch-meta">{n.clock}</span>
-      </div>
-      <p className="nv-fs-nowl">{n.line}</p>
-      <p className="nv-fs-nowy">{n.why}</p>
-      {n.proj && (
-        <div className="nv-fs-proj" role="img" aria-label={`${n.proj.now} grams now, ${n.proj.now + n.proj.add} with this meal, of ${n.proj.target}`}>
-          <div className="nv-fs-projbar">
-            <i style={{ width: `${Math.min(100, (n.proj.now / (n.proj.target * 1.3)) * 100)}%` }} />
-            <i className="add" style={{ left: `${Math.min(100, (n.proj.now / (n.proj.target * 1.3)) * 100)}%`, width: `${Math.min(100, (n.proj.add / (n.proj.target * 1.3)) * 100)}%` }} />
-            <b style={{ left: `${100 / 1.3}%` }} />
-          </div>
-          <div className="nv-fs-projk"><span>{n.proj.now} g now</span><span>+{n.proj.add} g → {n.proj.now + n.proj.add} g</span></div>
-        </div>
-      )}
-      {n.actions.length > 0 && (
-        <div className="nv-fs-nowa">
-          {n.actions.map((a, i) => (
-            <Interactive key={a.label} as="span" className={`nv-fs-pill${i === 0 ? ' go' : ''}`} haptic={i === 0 ? 'commit' : 'tick'} focusStyle={NO_RING}
-              onClick={a.kind === 'kitchen' ? openKitchen : a.run || undefined}>{a.label}</Interactive>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-// ---------------------------------------------------------- Today's read --
-// Folded to one line by default (his ask: "normally toggled to be collapsed
-// but I am able to scroll down and log a meal much quicker"). The breakdown
-// and the score are src/fuelRead.js; the planned part is drawn dashed.
-const READ_HUE = { p: ['var(--nv-fs-p)', 'prot'], kcal: ['var(--nv-fs-k)', 'flame'], f: ['var(--nv-fs-f)', 'drop'] };
-function ReadCard({ r }) {
-  const [open, setOpen] = useState(false);
-  const C = 2 * Math.PI * 22;
-  const groups = r.state === 'empty' ? [] : [
-    { key: 'ok', label: r.state === 'done' ? 'Helped' : 'On track', tone: 'good', facts: r.facts.filter((x) => x.ok === true) },
-    { key: 'no', label: r.state === 'done' ? 'Held back' : 'Watch', tone: 'hold', facts: r.facts.filter((x) => x.ok === false) },
-    { key: 'fx', label: 'For reference', tone: 'ref', facts: r.facts.filter((x) => x.ok === null) },
-  ].filter((g) => g.facts.length);
-  return (
-    <section className={`nv-sum-card nv-sum-rise nv-fs-read${open ? ' open' : ''}`} data-gr="focus" style={{ '--i': 4, '--nv-sum-tint': 'var(--nv-vi)', '--nv-g2': r.dots.includes('warn') ? 'var(--nv-fs-hold)' : 'var(--nv-fs-k)', '--nv-g3': 'var(--nv-fs-p)' }} aria-label="Today's read">
-      <Interactive as="div" className="nv-fs-fold" onClick={() => setOpen((o) => !o)} haptic="tick" focusStyle={NO_RING} aria-expanded={open}
-        aria-label={`Today's read. ${r.news}${r.score ? ` Score ${r.score.value}${r.score.projected ? ', projected' : ''}.` : ''} ${open ? 'Fold it' : 'Open it'}`}>
-        <Tile n="read" a="var(--nv-vi)" />
-        <span className="nv-fs-lx">
-          <span className="nv-fs-nm">Today's read
-            {r.dots.length > 0 && <span className="nv-fs-dots" aria-hidden="true">{r.dots.map((d, i) => <i key={i} className={d} />)}</span>}
-            {r.score && <b className="nv-fs-sc">{r.score.value}{r.score.projected ? '*' : ''}</b>}
-          </span>
-          <span className="nv-fs-sv wrap">{r.news}</span>
-        </span>
-        <FIcon n="right" className="nv-fs-cv nv-fs-chev" />
-      </Interactive>
-      <div className="nv-fs-fb"><div>
-        {r.state === 'empty' && <p className="nv-fs-wait">Nothing logged yet today. The read fills in as you log.</p>}
-        {r.score && (
-          <div className="nv-fs-score">
-            <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="22" fill="none" stroke="var(--nv-sum-track)" strokeWidth="6" />
-              <circle cx="28" cy="28" r="22" fill="none" stroke={r.score.value >= 80 ? 'var(--nv-fs-k)' : 'var(--nv-fs-hold)'} strokeWidth="6" strokeLinecap="round"
-                strokeDasharray={r.score.projected ? `${(C * r.score.value / 100).toFixed(1)} ${C}` : C} strokeDashoffset={r.score.projected ? 0 : C * (1 - r.score.value / 100)} transform="rotate(-90 28 28)" /></svg>
-            <span><b>{r.score.value}</b><small>{r.score.projected ? `of 100, projected if ${r.plan} go${r.plan.includes(' and ') ? '' : 'es'} as planned` : 'of 100 · the day as logged'}</small></span>
-          </div>
-        )}
-        {groups.map((g) => (
-          <div key={g.key}>
-            <span className={`nv-fs-grp ${g.tone}`}>{g.label}</span>
-            {g.facts.map((x) => {
-              const hue = x.ok === false ? 'var(--nv-fs-hold)' : READ_HUE[x.key][0];
-              return (
-                <div key={x.key} className="nv-fs-fr">
-                  <Tile n={READ_HUE[x.key][1]} a={hue} />
-                  <span className="nv-fs-lx"><span className="nv-fs-nm">{x.label}</span><span className="nv-fs-sv wrap">{x.sub}</span></span>
-                  <span className="nv-fs-frn">{x.value.toLocaleString('en-AU')}<small>{x.unit}</small></span>
-                  <span className="nv-fs-mt" style={{ '--c': hue }}>
-                    {x.then > x.now && <i className="then" style={{ width: `${(x.then * 100).toFixed(1)}%` }} />}
-                    <i style={{ width: `${(x.now * 100).toFixed(1)}%` }} />
-                    {x.mark != null && <b style={{ left: `${(x.mark * 100).toFixed(1)}%` }} />}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-        {r.score && <p className="nv-fs-how">How this is scored: protein is worth 50 (your share of the floor), calories 50 (less one point for every 2% away from the target). Fat has no target in your profile, so it is shown, not judged.</p>}
-      </div></div>
-    </section>
-  );
-}
-
 // ----------------------------------------------------- one tile per slot --
 // His words (13 Oct): "this should only be one tile for meal one, two and
 // three (as well as the pre-workout tile) plus the ability to click on a
@@ -667,11 +571,21 @@ function SlotRail({ rot, onOpen, onAdd, i }) {
     <div ref={railRef} className="nv-fs-strip nv-sum-rise" style={{ '--i': i }} role="list" aria-label="The rotation, one tile per meal">
       {T.tiles.map((t) => {
         const hue = t.hue ? `rgb(${t.hue})` : 'var(--nv-ink60)';
+        // no place today (mockup 147 frame 5): folded to its edge, a tap has it anyway
+        if (t.off) {
+          return (
+            <Interactive key={t.key} as="div" role="listitem" className="nv-fs-rt off" data-tile={t.key} onClick={t.openAnyway} haptic="tick" focusStyle={NO_RING}
+              style={{ '--h': hue }} aria-label={`${t.slotName}: not today. Have ${t.name} anyway`}>
+              <span className="nv-fs-let" aria-hidden="true">{t.letter || '+'}</span>
+              <em>Not today</em>
+            </Interactive>
+          );
+        }
         if (t.empty) {
           return (
             <Interactive key={t.key} as="div" role="listitem" className="nv-fs-rt empty" data-tile={t.key} onClick={onOpen} haptic="tick" focusStyle={NO_RING}
               style={{ '--h': hue }} aria-label={`${t.slotName}: nothing planned. Pick one`}>
-              <Tile n="plate" a={hue} />
+              <span className="nv-fs-let" aria-hidden="true">{t.letter || '+'}</span>
               <span className="nv-fs-rt-slot">{t.slotName}</span>
               <span className="nv-fs-rt-nm quiet">Nothing here yet</span>
               <span className="nv-fs-skl" aria-hidden="true"><i /><i /></span>
@@ -683,7 +597,7 @@ function SlotRail({ rot, onOpen, onAdd, i }) {
           <div key={t.key} role="listitem" className={`nv-sum-card nv-fs-rt${t.eaten ? ' on' : ''}`} data-gr="back" data-tile={t.key} style={{ '--h': hue, '--nv-sum-tint': hue }}>
             <Interactive as="span" className="nv-fs-rt-body" onClick={onOpen} haptic="tick" focusStyle={NO_RING}
               aria-label={`${t.slotName}: ${t.name}, ${t.p} grams protein, ${t.kcal} kilocalories${t.eaten ? ', eaten' : ''}${t.count > 1 ? `, option ${t.index + 1} of ${t.count}` : ''}. Open the rotation`}>
-              <Tile n="plate" a={hue} />
+              <span className="nv-fs-let" aria-hidden="true">{t.letter || '+'}</span>
               <span className="nv-fs-rt-slot">{t.slotName}</span>
               <span className="nv-fs-rt-nm" key={t.id}>{t.name}{t.variant ? ` · ${t.variant}` : ''}</span>
               <span className="nv-fs-rt-m"><span className="nv-fs-p">{t.p} g</span> · <span className="nv-fs-k">{kc(t.kcal)}</span> kcal</span>
@@ -1177,6 +1091,10 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
             : R.log(railTray.food, amt).then((res) => { toRc(railTray.food, amt, res); setRailTray(null); }))} />
       )}
 
+      {/* CHEF AND COACH (mockup 147): one card in place of "Right now" and
+          "Today's read", under the food box so logging still comes first */}
+      {F.chefCoach && <ChefCoachCard key="chef-coach" c={F.chefCoach} openKitchen={sheets.openKitchen} />}
+
       {/* THE CARDS, in his order and only the ones he keeps on (the Edit
           sheet at the foot, the same one Home's Pinned uses) */}
       {C.runs.map((run, n) => {
@@ -1202,11 +1120,6 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
         }
         return null;
       })}
-
-      {/* "Right now" and "Today's read" sit at the foot (29 Nov, his call:
-          "doesn't feel like I use it"); kept, below the cards he does use */}
-      {F.now && <NowCard n={F.now} openKitchen={sheets.openKitchen} />}
-      {F.read && <ReadCard r={F.read} />}
 
       <div className="nv-fs-foot nv-sum-rise" style={{ '--i': 5 + C.runs.length }}>
         {/* managing is a ⋯ (mockup 144); with one thing to manage it opens

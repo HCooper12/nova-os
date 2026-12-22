@@ -111,3 +111,17 @@ test('the spoken lane being down is said in words, not a bare failure', async ()
   assert.match(out.error, /unreachable/);
   assert.ok(!JSON.stringify(out).includes(MAIN));
 });
+
+test('Nova speaks on the wrist in his own voice: one sentence, behind the watch’s token, the main token kept inside', async () => {
+  seen.length = 0;
+  assert.equal((await post('/wrist/say', { body: JSON.stringify({ text: 'Hi.' }), auth: null })).status, 401);
+  assert.equal((await post('/wrist/say', { body: JSON.stringify({ text: ' ' }) })).status, 400);
+  assert.equal((await post('/wrist/say', { body: JSON.stringify({ text: 'x'.repeat(1300) }) })).status, 413);
+  assert.equal(seen.length, 0);
+  const r = await post('/wrist/say', { body: JSON.stringify({ text: 'Pull A today.' }) });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(seen[0].url, '/api/tts');
+  assert.equal(JSON.parse(seen[0].body.toString()).text, 'Pull A today.');
+  assert.ok(!Buffer.from(await r.arrayBuffer()).includes(MAIN));
+});

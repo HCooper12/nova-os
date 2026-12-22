@@ -227,8 +227,8 @@ export async function buildInstruments(vaultPath, { now = new Date() } = {}) {
     const { recipes, profile } = await loadRecipeData(vaultPath);
     const rotation = await loadRotation(vaultPath, recipes);
     const foodLog = await getFoodLogToday();
-    const extraP = (foodLog?.entries || []).reduce((s, e) => s + (e.macros?.p || 0), 0);
-    const eaten = Math.round((rotation?.consumedTotals?.p || 0) + extraP);
+    // the log alone: a ticked meal is in it, so the rotation's own eaten total would count it twice
+    const eaten = Math.round((foodLog?.entries || []).reduce((s, e) => s + (e.macros?.p || 0), 0));
     const planned = Math.round(rotation?.totals?.p || 0);
     const floor = profile?.proteinFloorG || null;
     // the pace is the straight line from waking to the evening — the number

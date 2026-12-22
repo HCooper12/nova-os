@@ -61,7 +61,7 @@ export async function fuelContext(vaultPath) {
       const fridge = d.portionsLeft == null ? '' : d.out ? ', NONE COOKED' : `, ${d.portionsLeft} cooked`;
       return `${d.name}${marks ? ` (${marks})` : ''} [${macroLine(d.macros)}${fridge}]`;
     });
-    slotLines.push(`  · ${label}: ${parts.join(' / ')}`);
+    slotLines.push(`  · ${label}${rotation.slots?.[key]?.off ? ` (NOT TODAY: it is a ${rotation.today?.kind || ''} day, so this one is left out of the plan)` : ''}: ${parts.join(' / ')}`);
   }
   if (slotLines.length) {
     lines.push(`- Today's rotation (★ = the one that counts toward the plan; ✓ = ticked eaten):`);

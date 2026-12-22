@@ -96,7 +96,7 @@ export function packsFor(need, label) {
 // A DISH, SHORT (mockup 142): "High Protein Baked Omelette" is "the
 // omelette" in a sentence about it; a name that does not shorten cleanly
 // ("Rice cakes with banana and honey", "Cheesy Pizza Bowls") is said whole.
-const NOT_A_DISH = new Set(['bowls', 'bowl', 'meals', 'meal', 'recipe', 'mix', 'prep', 'version', 'batch', 'plate', 'box', 'boxes', 'tray', 'trays', 'containers']);
+export const NOT_A_DISH = new Set(['bowls', 'bowl', 'meals', 'meal', 'recipe', 'mix', 'prep', 'version', 'batch', 'plate', 'box', 'boxes', 'tray', 'trays', 'containers']);
 export function shortDish(name) {
   const s = String(name || '').trim().replace(/\s*\([^)]*\)\s*$/, '');
   if (!s || /\b(with|and)\b|[&,(]/i.test(s)) return null;

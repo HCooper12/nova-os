@@ -137,7 +137,7 @@ export async function buildContexts(vaultPath, slot) {
     const rotation = await loadRotation(vaultPath, recipes);
     const foodLog = await getFoodLogToday();
     const foodLogTotals = foodLog.entries.reduce((a, e) => ({ p: a.p + e.macros.p, c: a.c + e.macros.c, f: a.f + e.macros.f, kcal: a.kcal + e.macros.kcal }), { p: 0, c: 0, f: 0, kcal: 0 });
-    const consumedP = Math.round(rotation.consumedTotals.p + foodLogTotals.p);
+    const consumedP = Math.round(foodLogTotals.p); // the log holds the ticked meals already; adding the rotation's total counted them twice
     lines.push('\n## Today\'s nutrition');
     lines.push(`- Planned: Protein ${Math.round(rotation.totals.p)}g${profile?.proteinFloorG ? ` (floor ${profile.proteinFloorG}g)` : ''}, Carbs ${Math.round(rotation.totals.c)}g, Fat ${Math.round(rotation.totals.f)}g, Energy ${Math.round(rotation.totals.kcal)} kcal${profile?.targetKcal ? ` (target ${profile.targetKcal})` : ''}${uncountedNote(rotation)}`);
     lines.push(`- Actually eaten so far (marked-eaten rotation meals + logged extras): ${consumedP}g protein`);

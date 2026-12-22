@@ -98,7 +98,7 @@ export async function wrapFacts(vaultPath, { now = new Date(), deps = {} } = {})
     floorMet: floorG ? g(eaten.p) >= floorG : null,
     dishes: candidateDishes(rotation, recipes),
     fridge: fridgeStock(rotation, recipes),
-    planNames: Object.values(rotation?.slots || {}).filter(Boolean).map((s) => s.name).filter(Boolean),
+    planNames: Object.values(rotation?.slots || {}).filter((s) => s && !s.off).map((s) => s.name).filter(Boolean),
     planTicked: planFullyTicked(rotation),
     tomorrow,
     weighStaleDays,
@@ -142,7 +142,7 @@ function fridgeStock(rotation, recipes) {
 }
 
 function planFullyTicked(rotation) {
-  const slots = Object.values(rotation?.slots || {}).filter(Boolean);
+  const slots = Object.values(rotation?.slots || {}).filter((s) => s && !s.off); // a meal with no place today is not one he missed
   if (!slots.length) return false;
   return slots.every((s) => s.eaten || (s.eatenCount || 0) > 0);
 }

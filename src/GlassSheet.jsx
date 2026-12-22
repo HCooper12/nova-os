@@ -27,7 +27,10 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 // `children` in place of `card` (25 Sep 2026): the same morph, drag and
 // dismissal for any surface that grows out of a card, such as the planned
 // week behind Train's "Hard sets this week". `label` names the dialog then.
-export function GlassSheet({ card, originEl, onClose, label, children, scrollRef }) {
+// `title` puts the sheet's name on the Close's own line (mockup 147), with a way
+// back beside it when the sheet holds more than one page; `tall` gives it the
+// room a page needs.
+export function GlassSheet({ card, originEl, onClose, label, children, scrollRef, title, onBack, tall }) {
   const drag = useSheetDrag(onClose, { threshold: 80 });
   const closing = useRef(false);
   const bodyRef = useRef(null);
@@ -114,7 +117,7 @@ export function GlassSheet({ card, originEl, onClose, label, children, scrollRef
     <div role="dialog" aria-modal="true" aria-label={label || card?.label || 'Expanded panel'} onClick={close}
       style={css('position:fixed;inset:0;z-index:145;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb, var(--nv-void) 70%, transparent);backdrop-filter:blur(10px);animation:fadeIn var(--nv-dur-base) var(--nv-ease)')}>
       <div ref={(el) => { drag.sheetRef.current = el; if (scrollRef) scrollRef.current = el; }} data-sheet="" onClick={(e) => e.stopPropagation()}
-        style={css('width:100%;max-width:560px;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:var(--nv-radius) var(--nv-radius) 0 0;border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent);border-bottom:none;background:var(--nv-bg1);box-shadow:0 -30px 80px -30px rgba(0,0,0,.9);padding:0 16px calc(18px + env(safe-area-inset-bottom))')}>
+        style={css('width:100%;max-width:560px;' + (tall ? 'height:calc(100dvh - 74px);max-height:100dvh;' : 'max-height:86vh;') + 'overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:var(--nv-radius) var(--nv-radius) 0 0;border:1px solid color-mix(in srgb, var(--nv-ink) 12%, transparent);border-bottom:none;background:var(--nv-bg1);box-shadow:0 -30px 80px -30px rgba(0,0,0,.9);padding:0 16px calc(18px + env(safe-area-inset-bottom))')}>
         {/* the grab zone: handle + close, sticky so it stays under the thumb
             while a tall card scrolls beneath it */}
         {/* the grabber in the middle, Close in its corner (ExerciseSheet's
@@ -123,9 +126,10 @@ export function GlassSheet({ card, originEl, onClose, label, children, scrollRef
             at top:0 Chrome left a ~3px seam under the rounded top where
             scrolled content showed through (seen at 375px, 25 Sep). The
             handle sits exactly where it did. */}
-        <div {...drag.handleProps} style={{ ...drag.handleProps.style, position: 'sticky', top: '-6px', marginTop: '-6px', zIndex: 2, background: 'var(--nv-bg1)', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', padding: '16px 0 8px' }}>
-          <span />
-          <span aria-hidden="true" style={css('width:36px;height:5px;border-radius:3px;background:color-mix(in srgb, var(--nv-ink) 22%, transparent)')} />
+        <div {...drag.handleProps} style={{ ...drag.handleProps.style, position: 'sticky', top: '-6px', marginTop: '-6px', zIndex: 2, background: 'var(--nv-bg1)', display: 'grid', gridTemplateColumns: title ? 'minmax(0, 1fr) auto' : '1fr auto 1fr', alignItems: 'center', padding: '16px 0 8px' }}>
+          {title && <span aria-hidden="true" style={css('grid-column:1 / -1;justify-self:center;margin:-4px 0 10px;width:36px;height:5px;border-radius:3px;background:color-mix(in srgb, var(--nv-ink) 22%, transparent)')} />}
+          {title ? <span style={css('display:flex;align-items:center;gap:10px;min-width:0;font:700 22px var(--nv-font-ui);letter-spacing:-.02em;color:var(--nv-ink)')}>{onBack && <GlassButton glyph="left" size={34} label="Back" onClick={onBack} />}<span style={{ minWidth: 0 }}>{title}</span></span> : <span />}
+          {!title && <span aria-hidden="true" style={css('width:36px;height:5px;border-radius:3px;background:color-mix(in srgb, var(--nv-ink) 22%, transparent)')} />}
           <span style={{ justifySelf: 'end' }}>
             {/* a sheet closes with × (mockup 144) */}
             <GlassButton glyph="x" size={34} label="Close" onClick={close} />

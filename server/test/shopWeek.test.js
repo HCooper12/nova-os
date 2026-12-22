@@ -138,7 +138,7 @@ test('the receipt: counts, the dish line, the stage steps, and the batch cycle',
   const vault = weekReceipt({ ...week(), stage: 'vault' }, idFor);
   assert.equal(vault.steps[2].done, true);
   assert.equal(vault.note, null);
-  assert.deepEqual([1, 2, 3].map(nextBatches), [2, 3, 1]);
+  assert.deepEqual([1, 2, 3].map((n) => nextBatches(n)), [2, 3, 1]);
 });
 
 test('every dish already on the list: nothing new, said plainly', () => {

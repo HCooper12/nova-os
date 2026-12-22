@@ -70,6 +70,7 @@ import { valsIndex } from './valsIndex.js';
 import { valsProgram } from './valsProgram.js';
 import { valsTrainSummary } from './valsTrainSummary.js';
 import { valsFuelSummary } from './valsFuelSummary.js';
+import { valsChefCoach } from './valsChefCoach.js';
 import { valsInboxSummary } from './valsInboxSummary.js';
 import { valsSessionSummary } from './valsSessionSummary.js';
 import { valsSettings } from './valsSettings.js';
@@ -99,6 +100,8 @@ export const STAGES = [
   // the Monday check-in's page and Fuel door (mockup 136), either idiom; the
   // summary Fuel after it reads the door
   ['checkin', valsCheckin],
+  // Chef and Coach's card (mockup 147), both idioms of Fuel and Train
+  ['chefCoach', valsChefCoach],
   ['fuelSummary', valsFuelSummary], ['inboxSummary', valsInboxSummary],
   ['sessionSummary', valsSessionSummary], ['settings', valsSettings], ['novaThread', valsNovaThread],
 ];
@@ -151,7 +154,9 @@ export function composeVals(app, ctx) {
   // the Monday check-in's page and Fuel door (mockup 136), in either idiom;
   // the summary Fuel below reads its door
   const withCheckin = { ...withProgram, ...valsCheckin(app, ctx, withProgram) };
-  const withFuel = { ...withCheckin, ...valsFuelSummary(app, ctx, withCheckin) };
+  // Chef and Coach's card (mockup 147), for both idioms of Fuel and Train
+  const withChef = { ...withCheckin, ...valsChefCoach(app, ctx, withCheckin) };
+  const withFuel = { ...withChef, ...valsFuelSummary(app, ctx, withChef) };
   const withInbox = { ...withFuel, ...valsInboxSummary(app, ctx, withFuel) };
   // the summary live session (Train round B, mockup 61) reshapes the
   // classic session's rows and the mid-session Coach fields; last of all,

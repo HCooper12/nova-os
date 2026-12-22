@@ -46,8 +46,8 @@ const listWords = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).joi
 export async function readTalk() {
   try {
     const s = JSON.parse(await readFile(FILE(), 'utf8'));
-    return { seen: s.seen || null, exchanges: Array.isArray(s.exchanges) ? s.exchanges : [] };
-  } catch { return { seen: null, exchanges: [] }; }
+    return { seen: s.seen || null, exchanges: Array.isArray(s.exchanges) ? s.exchanges : [], declined: Array.isArray(s.declined) ? s.declined : [] };
+  } catch { return { seen: null, exchanges: [], declined: [] }; }
 }
 async function writeTalk(next) {
   await mkdir(dataRoot(), { recursive: true });
@@ -171,7 +171,7 @@ function scaleAnswer(plan) {
   if (p.state === 'unknown') return `One reading says little on its own. ${p.weighIns < 3 ? `${3 - p.weighIns} more and I can say how fast it is moving.` : 'I need readings further apart to say how fast it is moving.'}`;
   const rate = `${Math.abs(p.perWeekKg)} kg a week ${p.perWeekKg < 0 ? 'down' : 'up'} across ${plural(p.weighIns, 'weigh-in')}`;
   if (plan.phase === 'cut') {
-    if (plan.finish?.reached) return `${rate}. By the numbers the cut is done, so look at your photo band again before I raise your food.`;
+    if (plan.finish?.reached) return `${rate}. ${plan.finish.done || !plan.finish.far ? 'By the numbers the cut is done' : `That is inside your ${plan.finish.far.pct} to ${plan.finish.pct}% range`}, so look at your photo band again before I raise your food.`;
     if (p.state === 'fast') return `${rate}. Past 1 kg a week it starts to cost muscle, so eat a little more this week.`;
     if (p.state === 'still') return `Flat across ${plural(p.weighIns, 'weigh-in')}. If that holds, food or steps have to move.`;
     const left = plan.finish ? ` About ${plan.finish.toGoKg} kg to go.` : '';
@@ -194,7 +194,7 @@ export function answerTo(change, plan, { was = null, now = null, eatenIds = [], 
     if (change.kind === 'lighter') return { by: 'chef', text: cut ? 'Then today is not a day to eat under your target. Protein first.' : 'Food holds where it is.' };
     if (change.kind === 'week') {
       const a = was ? sessionsIn(was.program) : null; const b = now ? sessionsIn(now.program) : null;
-      const workout = t.slots.filter((s) => (s.role === 'pre' || s.role === 'post') && s.dish).map((s) => s.label);
+      const workout = t.slots.filter((s) => (s.role === 'pre' || s.role === 'post') && s.dish && s.state !== 'off').map((s) => s.label);
       const follows = workout.length && a !== b ? `${plural(b, 'training day')} a week now, and ${listWords(workout)} ${workout.length === 1 ? 'follows' : 'follow'} them. ` : '';
       return { by: 'chef', text: `${follows}${foodVerdict(plan, was)}` };
     }
@@ -239,8 +239,24 @@ export async function checkIn(vaultPath, { now = new Date(), deps = {} } = {}) {
       const a = answerTo(c, plan, { was: state.seen, now: reading, eatenIds, fridge: plan.fridge || {} });
       return { id: randomUUID().slice(0, 8), at: now.toISOString(), kind: c.kind, from: c.by, said: c.said, by: a.by, answer: a.text, fits: reading.fits };
     });
-    await writeTalk({ seen: reading, exchanges: [...state.exchanges, ...rows].slice(-MAX_EXCHANGES) });
+    await writeTalk({ ...state, seen: reading, exchanges: [...state.exchanges, ...rows].slice(-MAX_EXCHANGES) });
     return rows;
+  });
+}
+
+/**
+ * His no to the change on the table, and its Undo. Kept beside the exchanges so
+ * the card, Coach and Chef all hear it: lib/onePlan.js stops raising that exact
+ * change for a month. Returns what is held now.
+ */
+export async function decline(sign, { undo = false, now = new Date() } = {}) {
+  if (!sign || typeof sign !== 'string' || sign.length > 600) throw new Error('which change?');
+  return withLock(async () => {
+    const state = await readTalk();
+    const rest = state.declined.filter((d) => d.sign !== sign);
+    const declined = undo ? rest : [...rest, { sign, at: now.toISOString() }].slice(-40);
+    await writeTalk({ ...state, declined });
+    return declined;
   });
 }
 
@@ -267,6 +283,7 @@ export function noteChange(vaultPath, kind, slices = null, { settleMs = SETTLE_M
   timer = setTimeout(() => {
     timer = null;
     Promise.resolve().then(() => run(vaultPath)).then((rows) => {
+      if (rows?.length) import('./events.js').then(({ broadcast }) => broadcast('one-plan', { slices: ['onePlan'] })).catch(() => {});
       for (const r of rows || []) console.log(`chef and coach: ${r.from} (${r.kind}) "${r.said}" -> ${r.by}: "${r.answer}"`);
     }).catch((e) => console.log(`chef and coach failed: ${e.message}`));
   }, settleMs);

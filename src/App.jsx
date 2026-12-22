@@ -37,7 +37,7 @@ import { photosToAsk, pruneRecipePhotos } from './artCache.js';
 import { alreadyOn, onAmount } from './shopAsk.js';
 import { planAdd } from './shopReceipt.js';
 import { portionNoun } from './recipeEditDiff.js';
-import { planWeek, nextBatches } from './shopWeek.js';
+import { planWeek, nextBatches, dishesForNeeds, MAX_BATCHES } from './shopWeek.js';
 import { gapFromState, todayFood, firstFoodToday } from './foodGapState.js';
 import { shortDate } from './foodGap.js';
 import { OfflineMark } from './OfflineCard.jsx';
@@ -501,7 +501,7 @@ export function restoreFoodScanPhotos() {
 
 const CACHED_LIVE_KEYS = [
   'liveNotes', 'liveLibrary', 'liveLeader', 'livePractice', 'liveCalendar', 'liveRecipes', 'liveRecipeProfile', 'liveRotation',
-  'liveFoodLog', 'liveFoodHistory', 'liveFoodRecent', 'liveFoodDays', 'liveFuelBreak', 'liveNutritionMonth', 'liveNutritionWeek', 'liveShoppingList', 'liveStash', 'liveProjects', 'liveBeliefsHome', 'liveHealthInsight', 'liveHealthDays', 'liveStreaks',
+  'liveFoodLog', 'liveFoodHistory', 'liveFoodRecent', 'liveFoodDays', 'liveFuelBreak', 'liveOnePlan', 'liveNutritionMonth', 'liveNutritionWeek', 'liveShoppingList', 'liveStash', 'liveProjects', 'liveBeliefsHome', 'liveHealthInsight', 'liveHealthDays', 'liveStreaks',
   'liveWorkoutExercises', 'liveWorkoutMuscleGroups', 'liveWorkoutTrackingTypes',
   'liveWorkoutRoutines', 'liveWorkoutArchived', 'liveWorkoutSchedule', 'liveWorkoutWeekdays', 'liveWorkoutProgressions', 'liveWorkoutGoals', 'liveGoalBoard', 'liveCarryovers', 'liveTrainOverview', 'liveTrainProgram',
   'liveJournalEntries', 'liveGraph', 'liveInbox', 'liveDispatch', 'liveCompost', 'liveTodoist', 'liveTodos', 'liveGuardian', 'liveMoney',
@@ -730,6 +730,7 @@ export default class App extends Component {
     liveReviewSummaries: {}, liveReviewStructured: {}, reviewGradesOpen: false,
     liveFoodLog: null, liveFoodHistory: null, liveFoodRecent: null, liveNutritionMonth: null, foodHistoryOpen: false,
     // mockup 143: the slim last 30 logged days (Home's gap rail) and a declared break; the first-log-back receipt
+    liveOnePlan: null, planReceipt: null, planTrainReceipt: null, planFridgeBusy: null, mealsOpened: null,
     liveFoodDays: null, liveFuelBreak: null, foodBackReceipt: null, fuelBreakReceipt: null,
     // PICK IT UP — the chain + supermarket finder on Fuel. Budget fields are
     // strings ('' = blank = ignored); until he edits one, the vals prefill
@@ -2591,6 +2592,7 @@ export default class App extends Component {
     apply('trainToday', (r) => this.setState({ liveTrainToday: r?.today || null }));
     apply('fuelCross', (r) => this.setState({ liveFuelCross: r }));
     apply('earned', (r) => this.setState({ liveEarned: r }));
+    apply('onePlan', (r) => { if (r?.week) this.setState({ liveOnePlan: r }); });
     apply('foodDays', (r) => { if (Array.isArray(r?.days)) this.setState({ liveFoodDays: r.days }); });
     apply('fuelBreak', (r) => this.setState({ liveFuelBreak: r?.break || null }));
     apply('stash', (r) => this.setState({ liveStash: r.categories, liveStashFull: r }));
@@ -2741,6 +2743,7 @@ export default class App extends Component {
       async () => this.setState({ liveFoodLog: await api.foodLog(conn) }),
       async () => { const r = await api.foodDays(conn); if (Array.isArray(r?.days)) this.setState({ liveFoodDays: r.days }); },
       async () => this.setState({ liveFuelBreak: (await api.fuelBreak(conn))?.break || null }),
+      async () => this.setState({ liveOnePlan: await api.onePlan(conn) }),
       async () => this.setState({ liveWrap: await api.wrapDay(conn) }),
       async () => this.setState({ liveRepertoire: await api.repertoireToday(conn) }),
       // carry-overs and make-up days ride the sync: the week strip and Today's
@@ -3257,6 +3260,114 @@ export default class App extends Component {
       this.setState({ liveRotation: rotation });
       this.refreshWrap(); // ticking a meal changes what is left to close the floor
     }).catch((e) => this.toastMsg('Could not adjust portions: ' + e.message));
+  }
+  // ---------- CHEF AND COACH'S CARD (mockup 147) ----------
+  // His yes: the bar settles at once and the write follows. The server works the
+  // change out again, so a card drawn from an older plan writes nothing and the
+  // new one takes its place.
+  planYes() {
+    const conn = getConnection();
+    const d = this.state.liveOnePlan?.decision;
+    if (!d || this.state.planReceipt) return;
+    if (!conn) { this.toastMsg('Your meals live on the Mac. Reconnect and say yes again.'); return; }
+    this.setState({ planReceipt: { decision: d, status: 'saving', recordId: null } });
+    api.onePlanYes(conn, d.sign).then((r) => {
+      this.noteLocalWrite('rotation');
+      this.setState({ planReceipt: { decision: d, status: 'done', recordId: r.record.id }, liveOnePlan: r.view, liveRotation: r.rotation });
+      this.refreshInbox?.();
+    }).catch((e) => {
+      this.setState({ planReceipt: null, ...(e?.detail?.view ? { liveOnePlan: e.detail.view } : null) });
+      this.toastMsg(`Your meals were not changed: ${e.message}`);
+      this.reloadOnePlan();
+    });
+  }
+  reloadOnePlan() {
+    const conn = getConnection();
+    if (!conn) return Promise.resolve();
+    return api.onePlan(conn).then((r) => this.setState({ liveOnePlan: r })).catch(() => {});
+  }
+  planUndo() {
+    const conn = getConnection();
+    const rc = this.state.planReceipt;
+    if (!conn || !rc?.recordId) return;
+    this.setState({ planReceipt: null, liveOnePlan: { ...this.state.liveOnePlan, decision: rc.decision } });
+    api.inboxUndo(conn, rc.recordId)
+      .then(() => Promise.all([this.reloadOnePlan(), api.rotation(conn).then((r) => { this.noteLocalWrite('rotation'); this.setState({ liveRotation: r }); })]))
+      .then(() => this.refreshInbox?.())
+      .catch((e) => { this.toastMsg(`Could not undo: ${e.message}`); this.setState({ planReceipt: rc }); this.reloadOnePlan(); });
+  }
+  clearPlanReceipt() { if (this.state.planReceipt?.status === 'done') this.setState({ planReceipt: null }); }
+  planNo() {
+    const conn = getConnection();
+    const P = this.state.liveOnePlan, d = P?.decision;
+    if (!conn || !d) return;
+    haptic('tick');
+    this.setState({ liveOnePlan: { ...P, decision: null } });
+    const back = () => api.onePlanNo(conn, d.sign, true).then((r) => this.setState({ liveOnePlan: r.view })).catch((e) => this.toastMsg(`Could not bring it back: ${e.message}`));
+    api.onePlanNo(conn, d.sign).then((r) => {
+      this.setState({ liveOnePlan: r.view });
+      tickReceipt({ key: `plan-no:${d.sign}`, label: 'Chef and Coach', done: true, title: 'Your meals stay as they are', undo: back });
+    }).catch((e) => { this.setState({ liveOnePlan: P }); this.toastMsg(`That did not save: ${e.message}`); });
+  }
+  // Talk it over: Coach opens with the change in front of him, as Discuss does
+  planAbout() {
+    const d = this.state.liveOnePlan?.decision;
+    return d ? { id: 'one-plan', plan: true, headline: d.changes.map((c) => `${c.title} ${c.days}`).join(' and '), why: `${d.head} ${d.day.name || 'A rest day'} comes to ${d.before.total.toLocaleString('en-AU')}, ${d.gap}; with the change, ${d.after.total.toLocaleString('en-AU')}.` } : null;
+  }
+  planTalk() {
+    const about = this.planAbout();
+    if (!about) return;
+    this.navigate('workouts', { trainTab: 'coach' });
+    this.setState({ coachDiscuss: 'one-plan', trainTab: 'coach' }, () => {
+      if (!this.state.coachBusy) this.doCoach('Talk me through the change to my meals', { opening: true });
+    });
+  }
+  // a count nobody has touched for days: in the freezer it still counts, or it is gone
+  planFridge(need, answer) {
+    const conn = getConnection();
+    if (!conn || !need?.ask) return;
+    haptic('commit');
+    const was = need.ask.count;
+    this.setState({ planFridgeBusy: need.recipeId });
+    const put = (n, frozen) => api.setPortions(conn, need.recipeId, n, need.name, frozen).then(({ rotation }) => { this.noteLocalWrite('rotation'); this.setState({ liveRotation: rotation }); return this.reloadOnePlan(); });
+    put(answer === 'gone' ? 0 : was, answer === 'frozen')
+      .then(() => tickReceipt({ key: `fridge:${need.recipeId}`, label: need.title, done: true, title: answer === 'gone' ? `No ${need.title} left` : `${was} ${need.title} in the freezer`, undo: () => put(was, false).catch((e) => this.toastMsg(`Could not undo: ${e.message}`)) }))
+      .catch((e) => this.toastMsg(`Could not save that: ${e.message}`))
+      .finally(() => this.setState({ planFridgeBusy: null }));
+  }
+  // everything the coming days need, at the numbers they need
+  planShop(all) {
+    const dishes = dishesForNeeds(all || [], this.state.liveOnePlan?.needs || []);
+    if (!dishes.length) { this.toastMsg('Nothing to buy: the coming days are covered.'); return; }
+    if (this.state.shopWeek) this.setState({ shopWeek: null }, () => this.shopThisWeek(dishes)); else this.shopThisWeek(dishes);
+  }
+  openMealToday(slot) {
+    const date = this.state.liveRotation?.today?.date;
+    if (!date) return;
+    this.setState((s) => ({ mealsOpened: { date, slots: [...new Set([...(s.mealsOpened?.date === date ? s.mealsOpened.slots : []), slot])] } }));
+  }
+  // LOOK AGAIN: his own numbers' save, then the finish line worked out from it
+  planLook(change) { return this.applyNumbers(change).then(() => this.reloadOnePlan()); }
+  // A CHANGE TO HIS WEEK, ANSWERED (frame 9): the receipt goes up at once and
+  // Chef's half joins it when the plan has been read again
+  trainReceipt({ title, sub, undo }) {
+    const conn = getConnection();
+    const at = Date.now();
+    this.setState({ planTrainReceipt: { at, title, sub, undo, chef: null } });
+    clearTimeout(this.trainReceiptTimer);
+    this.trainReceiptTimer = setTimeout(() => this.setState((s) => (s.planTrainReceipt?.at === at ? { planTrainReceipt: null } : null)), 60_000);
+    if (!conn) return;
+    api.onePlanLook(conn).then(({ rows, view }) => {
+      const mine = (rows || []).find((r) => r.kind === 'week' && r.by === 'chef');
+      this.setState((s) => ({ liveOnePlan: view || s.liveOnePlan, planTrainReceipt: s.planTrainReceipt?.at === at && mine ? { ...s.planTrainReceipt, chef: mine.answer } : s.planTrainReceipt }));
+    }).catch(() => {});
+  }
+  undoTrainReceipt() {
+    const r = this.state.planTrainReceipt;
+    if (!r?.undo) return;
+    haptic('tick');
+    this.setState({ planTrainReceipt: null });
+    r.undo();
   }
   toggleSlotConsumed(slot, consumed) {
     const conn = getConnection();
@@ -3843,7 +3954,7 @@ export default class App extends Component {
       carryWrite().then(() => api.setDayPlan(conn, date, ids)).then(() => {
         refresh();
         haptic('commit');
-        tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title: `${dayName}: ${said(names)}`, undo });
+        this.trainReceipt({ title: `${dayName} is ${names.join(' and ')}`, sub: 'that day only', undo });
       }).catch((e) => { refresh(); this.toastMsg('Could not plan the day: ' + e.message); });
       return;
     }
@@ -3863,7 +3974,12 @@ export default class App extends Component {
             : next !== prevTemplate ? `${dayName}s: ${label}`
               : dropped.length && !moved.length ? `${dropped.map((c) => `${c.sourceRoutineName} make-up`).join(' and ')} dropped`
                 : `${dayName}: ${[label, ...kept.map((c) => `${c.sourceRoutineName} make-up`)].join(', then ')}`;
-        tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title, undo });
+        // the weekday itself changed: the receipt is a card on Train with Chef's
+        // answer joined to it (mockup 147 frame 9); anything smaller stays in the island
+        if (next !== prevTemplate && !kept.length && !carryOnly) {
+          const was = !prevTemplate ? 'a rest day' : prevTemplate === 'active-rest' ? 'active rest' : routineName(prevTemplate);
+          this.trainReceipt({ title: `${dayName} is ${label === 'Rest' ? 'a rest day' : label}`, sub: `it was ${was}`, undo });
+        } else tickReceipt({ key: `day-plan:${date}`, label: dayName, done: true, title, undo });
       })
       .catch((e) => { refresh(); this.toastMsg('Could not update schedule: ' + e.message); });
   }
@@ -5896,8 +6012,8 @@ export default class App extends Component {
     // queued after the retract's own update, so `pending` is already trimmed
     this.setState((s) => (s.shopWeek ? { shopWeek: { ...s.shopWeek, cfg, filed, pending: added ? [...s.shopWeek.pending, added] : s.shopWeek.pending, ...(added ? { stage: 'list' } : null) } } : null));
   }
-  shopWeekBatches(slot) { const c = this.state.shopWeek?.cfg?.[slot]; this.editShopWeek(slot, { batches: nextBatches(c?.batches || 1), again: c?.again || false }); }
-  shopWeekAgain(slot) { this.editShopWeek(slot, { again: true, batches: this.state.shopWeek?.cfg?.[slot]?.batches || 1 }); }
+  shopWeekBatches(slot) { const w = this.state.shopWeek; const c = w?.cfg?.[slot]; const from = w?.dishes?.find((d) => d.key === slot)?.batches || 1; this.editShopWeek(slot, { batches: nextBatches(c?.batches || from, Math.max(MAX_BATCHES, from)), again: c?.again || false }); }
+  shopWeekAgain(slot) { const w = this.state.shopWeek; this.editShopWeek(slot, { again: true, batches: w?.cfg?.[slot]?.batches || w?.dishes?.find((d) => d.key === slot)?.batches || 1 }); }
   shopWeekTakeOff(slot) { this.editShopWeek(slot, { removed: true }); }
   undoShopWeek() {
     const w = this.state.shopWeek;
@@ -16253,6 +16369,7 @@ export default class App extends Component {
       const viewing = !ws ? null
         : this.state.sessionSumKey === sumKey && okIdx(this.state.sessionSumLift) ? this.state.sessionSumLift
           : okIdx(ws.voiceCursor) && !ws.exercises[ws.voiceCursor].skipped ? ws.voiceCursor : null;
+      const askedAt = Date.now(); // how long he waited is said beside the answer (mockup 147 frame 10)
       const liveSession = ws && !this.state.editingSessionId
         ? { routineName: ws.routineName, ...(viewing != null ? { viewing } : {}), exercises: ws.exercises.map((e) => ({ name: e.name, skipped: !!e.skipped, sets: e.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: s.rpe || null, done: !!s.done })) })) }
         : null;
@@ -16261,14 +16378,16 @@ export default class App extends Component {
       const stripDirective = (t) => t.replace(/(^|\n)\s*(SHOW|PROPOSE|RESEARCH|CONSULT|WITHDRAW)\s*(\{[\s\S]*)?$/, '');
       // DISCUSSING A SUGGESTION (the deck's Discuss, 25 Sep): his words go to
       // Coach with the card they are about; the chat shows only what he typed
-      const about = this.state.coachDiscuss ? this.coachSuggestionCards().find((c) => c.id === this.state.coachDiscuss) : null;
+      const about = this.state.coachDiscuss === 'one-plan' ? this.planAbout() : this.state.coachDiscuss ? this.coachSuggestionCards().find((c) => c.id === this.state.coachDiscuss) : null;
       // A revised change REPLACES the card: Coach takes its own card back
       // (WITHDRAW, lib/coachProposals.js) instead of leaving him to turn it
       // down — "Turn down both pending curl cards" was his chore on 25 Sep.
       const opener = opening
         ? ' He has just tapped Discuss on this card and said nothing else yet, so open the conversation: in plain words, what the change does to his week (which session, which sets), why you suggested it and what you based it on, what he would give up, and a real alternative if there is one. Then ask him one direct question about it. Short enough to read on his phone.'
         : '';
-      const sendQ = about
+      const sendQ = about?.plan
+        ? `[He tapped Talk on the change you and Chef have on his Fuel page: ${about.headline}. Why: ${about.why} The card is still there for his yes or no.${opening ? ' He has said nothing else yet, so open the conversation: what it does to his day, why, what he gives up, and one real alternative from his own recipes. Then ask him one direct question. Short enough to read on his phone.' : ''}]\n\n${q}`
+        : about
         ? `[He is talking about one of your suggested changes, still waiting on his answer in Train: card ${about.id}, "${about.headline}"${about.routine ? ` (${about.routine.name})` : ''}${about.why ? ` — your reason: "${about.why}"` : ''}. Answer him about it.${opener} If you would now change it, PROPOSE the revised change and end with WITHDRAW {"ids":["${about.id}"]} to take this card back yourself; never ask him to turn it down.]\n\n${q}`
         : q;
       this.flushAttachments(conn).then((attachmentId) => api.askCoach(conn, sendQ, this.state.coachSessionId || null, liveSession, attachmentId)).then(({ jobId }) => {
@@ -16317,7 +16436,7 @@ export default class App extends Component {
             // read as "Coach can't edit my program". It always could; there
             // was simply no way to say yes without leaving the conversation.
             this.finalizeStream('coachChat', {
-              who: 'coach', text: job.result.text,
+              who: 'coach', text: job.result.text, ms: Date.now() - askedAt,
               panel: job.result.panel || undefined,
               // an INSTRUCTED change arrives already applied (status 'done'); a suggestion is open for his tap
               proposal: job.result.proposal ? { ...job.result.proposal, status: job.result.proposal.status || 'open' } : undefined,

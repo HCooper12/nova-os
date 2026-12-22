@@ -104,7 +104,7 @@ export function logRows(entries = []) {
 export function tonightRotation(rotation, slots = []) {
   for (const s of slots || []) {
     const d = rotation?.slots?.[s.key];
-    if (!d || d.consumed) continue;
+    if (!d || d.consumed || d.off) continue; // a meal with no place today is not tonight's
     return {
       slot: s.key,
       slotName: s.name,
@@ -172,7 +172,7 @@ export function rotationStrip(slots = []) {
 export function rotationSlotTiles(slots = []) {
   const tiles = (slots || []).map((s) => {
     const opts = Array.isArray(s?.options) ? s.options : [];
-    if (!opts.length) return { key: s.key, slot: s.key, slotName: s.name, hue: s.hue || null, empty: true };
+    if (!opts.length) return { key: s.key, slot: s.key, slotName: s.name, hue: s.hue || null, empty: true, letter: s.letter || null };
     const ate = opts.find((o) => o.eaten) || null;
     const shown = ate || opts.find((o) => o.focus) || opts[0];
     const index = opts.indexOf(shown);
@@ -182,15 +182,15 @@ export function rotationSlotTiles(slots = []) {
       id: shown.id, name: shown.name, variant: shown.variant || null,
       p: Math.round(num(shown.p)), kcal: Math.round(num(shown.kcal)), c: Math.round(num(shown.c)), f: Math.round(num(shown.f)),
       portionsLeft: shown.portionsLeft ?? null, out: !!shown.out,
-      eaten: !!ate, count: opts.length, index,
+      eaten: !!ate, count: opts.length, index, letter: s.letter || null, off: !!s.off && !ate,
       canSwap: opts.length > 1 && !ate,
       alt: alt ? { id: alt.id, name: alt.name, p: Math.round(num(alt.p)), kcal: Math.round(num(alt.kcal)) } : null,
     };
   });
-  const dishes = tiles.filter((t) => !t.empty);
+  const dishes = tiles.filter((t) => !t.empty && !t.off);
   return {
     tiles,
-    nextIndex: tiles.findIndex((t) => !t.empty && !t.eaten),
+    nextIndex: tiles.findIndex((t) => !t.empty && !t.eaten && !t.off),
     dishes: dishes.length,
     eaten: dishes.filter((t) => t.eaten).length,
   };
@@ -205,7 +205,7 @@ export function likelyNow({ tiles = [], history = [], nowMin = 0 } = {}) {
   const out = [];
   const seen = new Set();
   const add = (x) => { const k = String(x.name || '').toLowerCase(); if (!k || seen.has(k)) return; seen.add(k); out.push(x); };
-  const next = tiles.find((t) => !t.empty && !t.eaten);
+  const next = tiles.find((t) => !t.empty && !t.eaten && !t.off);
   if (next) {
     add({ key: `slot:${next.slot}:${next.id}`, kind: 'tick', slot: next.slot, id: next.id, name: next.name, p: next.p, kcal: next.kcal, why: `${next.slotName} · in focus` });
     if (next.alt) add({ key: `alt:${next.slot}:${next.alt.id}`, kind: 'swapTick', slot: next.slot, id: next.alt.id, name: next.alt.name, p: next.alt.p, kcal: next.alt.kcal, why: `${next.slotName} · the swap` });

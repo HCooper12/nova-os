@@ -73,6 +73,34 @@ export function wristAskRouter({ port, token, fetchImpl = fetch } = {}) {
     return forward(req, res, '/ask/audio', { body: req.body, contentType });
   });
 
+  // NOVA'S OWN VOICE ON THE WRIST (23 Dec 2026, his ask: the same voice as the
+  // phone and the Mac). One sentence at a time, in the voice his own devices last
+  // asked for. The door still carries words he was already sent, nothing else.
+  router.post('/wrist/say', async (req, res) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!text) return res.status(400).json({ error: 'words are required' });
+    if (text.length > 1200) return res.status(413).json({ error: 'one sentence at a time' });
+    try {
+      const { lastSpokenVoice } = await import('../lib/briefWarm.js');
+      const voiceId = await lastSpokenVoice().catch(() => null) || undefined;
+      const until = Date.now() + 18_000;
+      let up;
+      // the voice takes a few seconds to wake after Nova restarts (503): wait for
+      // it, because the watch has no other voice to use meanwhile
+      do {
+        if (up) await new Promise((r) => setTimeout(r, 1500));
+        up = await fetchImpl(`${base}/tts`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, voiceId }),
+          signal: AbortSignal.timeout(Math.max(1000, until - Date.now() + 4000)),
+        });
+      } while (up.status === 503 && Date.now() < until);
+      if (!up.ok) return res.status(up.status === 503 ? 503 : 502).json({ error: 'Nova could not make a sound just now.' });
+      res.set('Content-Type', 'audio/mpeg').set('Cache-Control', 'no-store').send(Buffer.from(await up.arrayBuffer()));
+    } catch (e) { res.status(502).json({ error: `Nova could not make a sound: ${e.message}` }); }
+  });
+
   return router;
 }
 

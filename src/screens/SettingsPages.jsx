@@ -237,16 +237,16 @@ export function AppearancePage({ P }) {
         {/* the preview of mockup 101: two cards that glow as every card will */}
         <div className="nv-set-glowprev" aria-hidden="true">
           <div className="nv-sum-card" style={{ '--nv-sum-tint': 'var(--nv-cy)', '--nv-g2': 'var(--nv-vi)' }}>
-            <span className="nv-tile" style={{ '--a': 'var(--nv-cy)', '--b': 'var(--nv-vi)' }}><FIcon n="bolt" /></span>
-            <b>Right now</b><small>18 g to go</small>
+            <span className="nv-tile" style={{ '--a': 'var(--nv-cy)', '--b': 'var(--nv-vi)' }}><FIcon n="fork" /></span>
+            <b>Today's plate</b><small>18 g to go</small>
           </div>
           <div className="nv-sum-card" style={{ '--nv-sum-tint': 'var(--nv-vi)', '--nv-g2': 'var(--nv-good)', '--nv-g3': 'var(--nv-cy)' }}>
             <span className="nv-tile" style={{ '--a': 'var(--nv-vi)' }}><FIcon n="read" /></span>
-            <b>Today's read</b><small>On track</small>
+            <b>Chef and Coach</b><small>The day fits</small>
           </div>
         </div>
         <SwitchRow k="glowsession" label="Quieter during a session" sub="Soft, one colour, while you lift" on={A.glow.session.on} onToggle={() => A.glow.session.toggle()} />
-        <SwitchRow k="glowback" label="Quieter on background cards" sub="The plate, Likely now, the rotation and the log glow softly; Right now and the read keep the full glow" on={A.glow.back.on} onToggle={() => A.glow.back.toggle()} />
+        <SwitchRow k="glowback" label="Quieter on background cards" sub="The plate, Likely now, the rotation and the log glow softly; Chef and Coach keep the full glow" on={A.glow.back.on} onToggle={() => A.glow.back.toggle()} />
       </Group>
       <Group label="Nova core" k="core" i={5}>
         <div className="nv-set-cores">

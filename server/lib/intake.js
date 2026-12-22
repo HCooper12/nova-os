@@ -199,6 +199,19 @@ export function leanFrom({ weightKg, bodyFatPct, bodyFatKg = null } = {}) {
   return { leanKg: Math.round(fromKg * (1 - bf / 100) * 10) / 10, fromKg, lostKg: Math.round((fromKg - w) * 10) / 10 };
 }
 
+/**
+ * WHERE THE CUT ENDS is his to say (23 Dec 2026: a range, not a point). Two body fats,
+ * leanest first: from the higher one he can start building, at the lower one the
+ * cut is over. Null when he has never said, and then the published band stands.
+ */
+export function cutRange(v) {
+  if (!Array.isArray(v) || v.length !== 2) return null;
+  const [a, b] = v.map(bodyFat);
+  if (a == null || b == null) return null;
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  return lo >= 5 && hi <= 35 ? [lo, hi] : null;
+}
+
 /** The same estimate, true of the body he has today. */
 export function bodyFatNow({ weightKg, bodyFatPct, bodyFatRange = null, bodyFatKg = null } = {}) {
   const lean = leanFrom({ weightKg, bodyFatPct, bodyFatKg });
@@ -214,7 +227,7 @@ export function bodyFatNow({ weightKg, bodyFatPct, bodyFatRange = null, bodyFatK
 export const STABLE_FACTS = ['sex', 'heightCm'];
 // facts that no interview question asks: the weekly calibration, and how a
 // body fat figure was arrived at (bodyFatEstimate.js), kept beside it
-export const EXTRA_FACTS = ['tdeeAdjust', 'tdeeAdjustOn', 'bodyFatRange', 'bodyFatMethod', 'bodyFatKg', 'bodyFatOn', 'waistCm', 'neckCm', 'hipCm'];
+export const EXTRA_FACTS = ['tdeeAdjust', 'tdeeAdjustOn', 'bodyFatRange', 'bodyFatMethod', 'bodyFatKg', 'bodyFatOn', 'waistCm', 'neckCm', 'hipCm', 'cutTo'];
 
 // An edit: the stored facts, with only what he changed laid over them. A key
 // he did not send keeps its stored value; a null clears an optional one.

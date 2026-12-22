@@ -30,24 +30,28 @@ export const WRITE_SLICE_MAP = [
   // — Fuel —
   // a logged meal moves today's totals, both rollups, and the training
   // cross-reference that reads foodLog directly
-  { test: /^\/food-log(\/|$)/, slices: ['foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays'] },
+  { test: /^\/food-log(\/|$)/, slices: ['foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'onePlan'] },
   // marking a rotation slot eaten (or overriding a variant) feeds fuelCross
-  { test: /^\/rotation(\/|$)/, slices: ['rotation', 'fuelCross', 'nutritionWeek', 'foodDays'] },
+  { test: /^\/rotation(\/|$)/, slices: ['rotation', 'fuelCross', 'nutritionWeek', 'foodDays', 'onePlan'] },
   // a pot cooked, corrected or eaten from moves the fridge counts and the
   // macros his plan shows (lib/batchCook.js), the log, and files a receipt
-  { test: /^\/batches(\/|$)/, slices: ['rotation', 'foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'inbox'] },
+  { test: /^\/batches(\/|$)/, slices: ['rotation', 'foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'inbox', 'onePlan'] },
+  // his yes to a meal change rewrites the rotation and files a receipt; his no
+  // and "look now" touch only the plan's own read (mockup 147)
+  { test: /^\/one-plan\/yes$/, slices: ['onePlan', 'rotation', 'fuelCross', 'recipes', 'inbox'] },
+  { test: /^\/one-plan(\/|$)/, slices: ['onePlan'] },
   // a declared break from logging (mockup 143) is its own slice
-  { test: /^\/fuel\/break$/, slices: ['fuelBreak'] },
+  { test: /^\/fuel\/break$/, slices: ['fuelBreak', 'onePlan'] },
   // recipes reach further than they look: rotation renders them, fuelCross
   // reads them, editing one can queue an undo record on the inbox rails, and
   // "add ingredients" writes the shopping list
-  { test: /^\/recipes(\/|$)/, slices: ['recipes', 'rotation', 'fuelCross', 'shoppingList', 'inbox'] },
+  { test: /^\/recipes(\/|$)/, slices: ['recipes', 'rotation', 'fuelCross', 'shoppingList', 'inbox', 'onePlan'] },
 
   // — Train —
   // finishing a session rewrites the overview, the streak, and the fuel
   // cross-reference; routine/exercise edits move the library and the plan
-  { test: /^\/workouts(\/|$)/, slices: ['workoutExercises', 'workoutRoutines', 'workoutGoals', 'trainOverview', 'fuelCross', 'streaks'] },
-  { test: /^\/health-data(\/|$)/, slices: ['healthData', 'healthInsight', 'streaks', 'earned'] },
+  { test: /^\/workouts(\/|$)/, slices: ['workoutExercises', 'workoutRoutines', 'workoutGoals', 'trainOverview', 'fuelCross', 'streaks', 'rotation', 'onePlan'] },
+  { test: /^\/health-data(\/|$)/, slices: ['healthData', 'healthInsight', 'streaks', 'earned', 'onePlan'] },
 
   // — Capture —
   // a journal entry is a real vault note: it lands in the note list and the
@@ -65,7 +69,7 @@ export const WRITE_SLICE_MAP = [
   // — Settings-ish, self-contained —
   { test: /^\/money(\/|$)/, slices: ['money'] },
   // macro targets live on the profile; rotation and fuelCross render against them
-  { test: /^\/profile(\/|$)/, slices: ['profile', 'rotation', 'fuelCross'] },
+  { test: /^\/profile(\/|$)/, slices: ['profile', 'rotation', 'fuelCross', 'onePlan'] },
 
   // DELIBERATELY ABSENT (these must fall through to a full sync):
   //   /intent   — the front door, routes to any surface
@@ -86,7 +90,7 @@ export const KIND_SLICE_MAP = {
   notes: ['notes', 'graph', 'library'],
   money: ['money'],
   calendar: ['calendar'],
-  health: ['healthData', 'healthInsight', 'streaks', 'earned'],
+  health: ['healthData', 'healthInsight', 'streaks', 'earned', 'onePlan'],
   alerts: ['alerts'],
   // 'inbox'  — an approval can write a note, a todo, a list item: untagged
   // 'forge'  — broad, cross-cutting: untagged

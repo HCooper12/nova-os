@@ -37,6 +37,12 @@ const P = {
   info: <><circle cx="12" cy="12" r="8.2" /><path d="M12 11v5.2M12 7.8h.01" /></>,
   up: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
   down: <path d="M12 5v13.5M6 12.5l6 6 6-6" />,
+  // Chef and Coach (mockup 147): the bar and the pot they wear, and a dish made on the day
+  bell: <path d="M4 9.5v5M7 7v10M17 7v10M20 9.5v5M7 12h10" />,
+  pot: <path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM3 10h18M9 6.5c0-1.2 1.2-1.2 1.2-2.5M13.5 6.5c0-1.2 1.2-1.2 1.2-2.5" />,
+  fork: <path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 0-3 2-3 5v3h3v10M16 3v18" />,
+  minus: <path d="M5 12h14" />,
+  snow: <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5" />,
   // Your program (mockup 145): the flag its card and page wear
   flag: <path d="M6 21V4h11l-2 4 2 4H6" />,
   camera: <><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.6-2h5.2l1.6 2h2.3A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5z" /><circle cx="12" cy="13" r="3.4" /></>,

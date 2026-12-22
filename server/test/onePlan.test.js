@@ -305,3 +305,17 @@ test('at the line the thing that matters is to check and start building, ahead o
   // losing too fast still outranks it
   assert.equal(composeOnePlan(base({ finish: { ...FINISH, reached: true }, checks: [{ key: 'losing-too-fast', line: 'Weight is falling about 1.2 kg a week.' }] })).move.key, 'losing-fast');
 });
+
+test('his range has two ends, and both agents say the same thing about each', () => {
+  const far = { pct: 12, kg: 81.8, toGoKg: 6.2, weeks: 13, by: '2027-03-19' };
+  const going = composeOnePlan(base({ finish: { ...FINISH, far, chosen: true, done: false, now: 18.2 }, bodyFat: FAT }));
+  assert.match(going.verdict, /About 4\.3 kg to go to 14% body fat, the top of your 12 to 14% range: around 9 weeks at this pace, .* 12% is 6\.2 kg away, around 13 weeks\./);
+  assert.match(onePlanText(going), /THE FINISH LINE of this phase \(12 to 14% body fat, his own choice: from 14% he can start building, at 12% the cut is over\)/);
+  const inside = composeOnePlan(base({ finish: { ...FINISH, far, chosen: true, reached: true, done: false, now: 13.6, toGoKg: 0, weeks: 0, from: 83.2 }, bodyFat: FAT }));
+  assert.equal(inside.move.key, 'cut-range');
+  assert.equal(inside.move.bold, 'You are inside your 12 to 14% range.');
+  assert.match(inside.move.chef, /say when you want to build: calories go up by about 750 a day/);
+  const done = composeOnePlan(base({ finish: { ...FINISH, far, chosen: true, reached: true, done: true, now: 11.9, toGoKg: 0, weeks: 0, from: 81.5 }, bodyFat: FAT }));
+  assert.equal(done.move.key, 'cut-done');
+  assert.match(done.verdict, /the lean end of your 12 to 14% range\. The cut is over\./);
+});

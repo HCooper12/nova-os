@@ -3,9 +3,7 @@ import { dtf } from './fmt.js';
 import { recentFeed } from '../recipeRecentView.js';
 import { localDateISO } from '../localDate.js';
 import { plateInstrument, proteinLine, logRows, tonightRotation, rotationStrip, rotationSlotTiles, likelyNow } from '../fuelSummaryFacts.js';
-import { fuelRead } from '../fuelRead.js';
 import { shortDate, gapDaysWords, restWords } from '../foodGap.js';
-import { fuelNow, workoutEventFor } from '../fuelNow.js';
 import { getFuelCards, fuelCardRuns, FUEL_CARDS } from '../fuelCards.js';
 import { dayWord, loggedLine } from '../fuelDay.js';
 import { relogMemo, usualNow, whenShort, amountLabel, logPayload } from '../relogFacts.js';
@@ -256,6 +254,8 @@ export function valsFuelSummary(app, ctx, v) {
         ...t,
         toggle: t.empty ? null : () => app.tickRotation(t.slot, t.id, !t.eaten),
         swap: t.canSwap && def?.next ? def.next : null,
+        // folded to its edge today; a tap has it anyway (mockup 147 frame 5)
+        openAnyway: t.off ? () => app.openMealToday(t.slot) : null,
       };
     }),
     nextKey: slotTiles.nextIndex >= 0 ? slotTiles.tiles[slotTiles.nextIndex].key : null,
@@ -265,41 +265,9 @@ export function valsFuelSummary(app, ctx, v) {
   } : null;
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const todayEntries = st.liveFoodLog?.entries || [];
   const fresh = live && !viewingPast;
-  const restPlan = slotTiles.tiles.filter((t) => !t.empty && !t.eaten)
-    .map((t) => ({ label: t.slotName, p: t.p, kcal: t.kcal, c: t.c, f: t.f }));
-  const read = fresh ? fuelRead({
-    logged: todayEntries.length,
-    p: ctx.proteinCurrent || 0, kcal: ctx.kcalCurrent || 0, f: v.dayMacros?.f || 0, c: v.dayMacros?.c || 0,
-    proteinTarget: ctx.proteinTarget ?? null, kcalTarget: ctx.targetKcal ?? null,
-    rest: restPlan,
-  }) : null;
-
-  const routine = ctx.todayRoutine || null;
-  const wEvent = routine ? workoutEventFor(routine.name, st.liveCalendar) : null;
-  const nowRaw = fresh ? fuelNow({
-    nowMin,
-    slots: slotTiles.tiles.map((t) => ({
-      key: t.slot, label: t.slotName, eaten: t.eaten, alt: t.alt,
-      focus: t.empty ? null : { id: t.id, name: t.name, p: t.p, kcal: t.kcal, portionsLeft: t.portionsLeft, out: t.out },
-    })),
-    p: ctx.proteinCurrent || 0, proteinTarget: ctx.proteinTarget ?? null,
-    workout: routine ? { name: routine.name, time: wEvent?.time || null, done: st.liveStreaks?.lastWorkoutDate === todayKey } : null,
-  }) : null;
-  const act = (a) => {
-    const def = slotDefs.find((d) => d.key === a.slot);
-    if (a.kind === 'tick') return () => app.tickRotation(a.slot, a.id, true);
-    if (a.kind === 'swap') return def?.next || null;
-    if (a.kind === 'open') return () => app.openRecipe(a.id);
-    return null; // 'kitchen' is the page's own sheet
-  };
-  const nowCard = nowRaw ? {
-    ...nowRaw,
-    clock: dtf('en-AU', { hour: 'numeric', minute: '2-digit' }).format(now).replace(/\s/g, ' ').toLowerCase(),
-    actions: nowRaw.actions.map((a) => ({ ...a, run: act(a) })),
-  } : null;
+  // "Right now" and "Today's read" were here; Chef and Coach's one card took
+  // their place (mockup 147, his yes 23 Dec 2026: src/vals/valsChefCoach.js)
 
   const likely = fresh ? likelyNow({ tiles: slotTiles.tiles, history: st.liveFoodHistory || [], nowMin }).map((x) => ({
     ...x,
@@ -344,7 +312,7 @@ export function valsFuelSummary(app, ctx, v) {
   // ---- the rotation: one row, and the whole of it behind the row --------
   const slotList = (v.rotationSlots || []).map((s) => ({ key: s.key, name: s.name }));
   const tonight = live ? tonightRotation(ctx.rotation, slotList) : null;
-  const filled = (v.rotationSlots || []).filter((s) => s.recipeName);
+  const filled = (v.rotationSlots || []).filter((s) => s.recipeName && !(s.off && !s.eatenCount));
   // THE STRIP (3 Oct 2026): every dish in every slot, tickable in place,
   // reading and writing the day the log is showing (app.tickRotation)
   const strip = rotationStrip(v.rotationSlots || []);
@@ -513,8 +481,8 @@ export function valsFuelSummary(app, ctx, v) {
       newRecipe: live ? () => app.openAddRecipe() : null,
       likely,
       relog,
-      now: nowCard,
-      read,
+      // Chef and Coach's one card (mockup 147), today only
+      chefCoach: fresh ? v.chefCoach?.fuel || null : null,
       log,
       rotation,
       doors,

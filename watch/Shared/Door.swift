@@ -167,6 +167,22 @@ struct DoorClient: Sendable {
         try await send("wrist/ask/audio", body: audio, contentType: "audio/mp4", timeout: Self.askTimeout)
     }
 
+    /// Nova's own voice, made on the Mac: one sentence as audio, the same voice
+    /// his phone and Mac speak with.
+    func say(_ text: String) async throws(DoorError) -> Data {
+        var r = URLRequest(url: base.appending(path: "wrist/say"))
+        r.httpMethod = "POST"
+        r.timeoutInterval = 25
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["text": text])
+        if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        do {
+            let (data, res) = try await URLSession.shared.data(for: r)
+            guard (res as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { throw DoorError.badReply }
+            return data
+        } catch { throw (error as? DoorError) ?? .badReply }
+    }
+
     /// Fire and forget: a handoff that fails is silent.
     func handoff(kind: String, title: String) async {
         let _: Ignored? = try? await send("wrist/handoff", json: ["kind": kind, "title": title], timeout: 10)

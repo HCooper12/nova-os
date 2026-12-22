@@ -103,12 +103,14 @@ export function planWeek(w, idFor) {
   for (const d of w.dishes || []) {
     const c = cfg[d.key] || {};
     if (c.removed) continue;
-    const batches = Math.min(MAX_BATCHES, Math.max(1, Number(c.batches) || 1));
+    // a week's needs (mockup 147) start a dish at the number the days ahead ask for
+    const max = Math.max(MAX_BATCHES, d.batches || 1);
+    const batches = Math.min(max, Math.max(1, Number(c.batches) || d.batches || 1));
     const gen = c.gen || 0;
     const { lines, scaled } = linesFor(d, batches);
     const here = alreadyOn(cur, lines, d.source);
     const allOn = !c.again && lines.length > 0 && here.missing.length === 0;
-    const base = { key: d.key, slotName: d.slotName, hue: d.hue, name: d.name, source: d.source, batches, fridge: d.fridge, whole: d.whole, canScale: true };
+    const base = { key: d.key, slotName: d.slotName, hue: d.hue, name: d.name, source: d.source, batches, max, fridge: d.fridge, whole: d.whole, canScale: true };
     if (allOn) {
       dishes.push({ ...base, state: 'skipped', lineCount: lines.length, sub: `Already on your list, all ${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`, tone: 'skip', items: [], rows: [] });
       continue;
@@ -149,4 +151,16 @@ export function weekReceipt(w, idFor) {
 }
 
 /** The next batch count when he taps the chip: 1 → 2 → 3 → 1. */
-export const nextBatches = (n) => (n >= MAX_BATCHES ? 1 : n + 1);
+export const nextBatches = (n, max = MAX_BATCHES) => (n >= max ? 1 : n + 1);
+
+/** The rotation's dishes at the numbers the week needs: a dish already covered is
+ * left out, one bought whole is bought that many times, and a recipe that does
+ * not say how many it makes stays at one. */
+export function dishesForNeeds(dishes = [], needs = []) {
+  return needs.filter((n) => n.short > 0).flatMap((n) => {
+    const d = dishes.find((x) => x.id === n.recipeId);
+    if (!d) return [];
+    const batches = n.style === 'buy' ? n.short : n.style === 'cook' ? n.batches || 1 : n.makes ? Math.ceil(n.short / n.makes) : 1;
+    return [{ ...d, batches: Math.max(1, Math.min(14, batches)) }];
+  });
+}

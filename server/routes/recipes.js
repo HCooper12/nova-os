@@ -658,8 +658,8 @@ export function recipesRouter(vaultPath) {
   });
   router.post('/portions', async (req, res) => {
     try {
-      const { recipeId, count, name } = req.body || {};
-      const out = count == null ? await clearPortions(vaultPath, recipeId) : await setPortions(vaultPath, recipeId, count, { name });
+      const { recipeId, count, name, frozen } = req.body || {};
+      const out = count == null ? await clearPortions(vaultPath, recipeId) : await setPortions(vaultPath, recipeId, count, { name, frozen: frozen === true });
       const { recipes } = await loadRecipeData(vaultPath);
       res.json({ ...out, rotation: await loadRotation(vaultPath, recipes) });
     } catch (err) { res.status(writeStatus(err)).json({ error: err.message }); }

@@ -21,6 +21,7 @@ import { NumberRoll } from '../NumberRoll.jsx';
 import { BodyWeekCard, LastWorkedCard, PartSheet } from '../BodyWeek.jsx';
 import { useBodyTap } from '../useBodyTap.js';
 import { ReachLine, ReachBar, ReachDots } from '../ReachMarks.jsx';
+import { ChefCoachTrain } from '../ChefCoach.jsx';
 import { ProgramCard, ProgramPage } from '../ProgramPage.jsx';
 
 // THE SUMMARY TRAIN PAGE — redesign round 1, variation A, his pick (27 Sep
@@ -136,7 +137,7 @@ export function TrainSummary({ v, parts }) {
       <div style={{ maxWidth: '760px', margin: '0 auto' }}>
         {T.view === 'routine' && T.detail ? <RoutinePage d={T.detail} v={v} parts={parts} />
           : T.view === 'history' ? <HistoryPage v={v} parts={parts} />
-            : <GymPage T={T} program={v.program} />}
+            : <GymPage T={T} program={v.program} chefCoach={v.chefCoach?.train} />}
       </div>
       {/* YOUR PROGRAM (mockup 145): a history level of its own over Train */}
       {v.program?.page && <ProgramPage p={v.program.page} photos={v.program.photos} compare={v.program.compare} />}
@@ -146,7 +147,7 @@ export function TrainSummary({ v, parts }) {
   );
 }
 
-function GymPage({ T, program }) {
+function GymPage({ T, program, chefCoach }) {
   return (
     <>
       <h1 className="nv-sum-rise nv-ts-title" style={{ '--i': 0 }}>Train</h1>
@@ -154,6 +155,9 @@ function GymPage({ T, program }) {
         <Hero h={T.hero} />
         {/* mockup 145 frame 1: his program, under today's card */}
         {program?.card && <ProgramCard c={program.card} i={1.5} />}
+        {/* Chef and Coach (mockup 147 frame 9): the thing that matters now, food
+            or training, and a change to his week with Chef's answer joined to it */}
+        {chefCoach && <ChefCoachTrain t={chefCoach} />}
         <Recovery r={T.recovery} />
         <WeekCard w={T.week} />
         {T.walk && <WalkCard w={T.walk} style={{ '--i': 2 }} />}

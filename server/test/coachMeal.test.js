@@ -43,10 +43,28 @@ test('what cannot stand is refused with the reason, before any card exists', asy
   await no({ slot: 'Meal 2', to: 'Quinoa Surprise' }, /no recipe called "Quinoa Surprise"/);
   await no({ slot: 'Meal 2', to: 'Boy Kibble' }, /Meal 2 is already Boy Kibble/, 'substance');
   await no({ slot: 'Meal 2' }, /names the dish in "to"/);
-  // his Fuel page cannot draw a meal left out on one kind of day yet
-  await no({ slot: 'Meal 2', skip: true, days: 'rest' }, /say that part in words/);
-  await no({ slot: 'Meal 2', to: 'Works Burger', days: 'training days' }, /leave "days" out/);
+  // leaving a meal out is for one kind of day, and there must be a meal to leave out
+  await no({ slot: 'Meal 2', skip: true }, /for one kind of day/);
+  await no({ slot: 'Post-workout', skip: true, days: 'training' }, /has nothing in it to leave out/, 'substance');
   assert.equal((await listRecords()).length, 0);
+});
+
+test('one kind of day: a dish of its own, or left out, and the vault page says so in words', async () => {
+  const v = await validateCoachEdit(V, { action: 'meal', slot: 'Meal 2', skip: true, days: 'rest day' });
+  assert.equal(v.title, 'Coach: leave out Meal 2 on rest days (Boy Kibble)');
+  assert.deepEqual(v.payload.changes, [{ slot: 'lunch', slotLabel: 'Meal 2', op: 'skip', recipeId: null, name: null, was: 'Boy Kibble', days: 'rest' }]);
+  const w = await validateCoachEdit(V, { action: 'meal', slot: 'Meal 2', to: 'Works Burger', days: 'training' });
+  assert.equal(w.payload.changes[0].days, 'training');
+  const before = readFileSync(ROT, 'utf8');
+  const recipes = (await loadRecipeData(V)).recipes;
+  const { prior } = await applyMealChanges(V, recipes, [...v.payload.changes, ...w.payload.changes]);
+  assert.match(readFileSync(ROT, 'utf8'), /On rest days: without Meal 2\./);
+  const rot = await loadRotation(V, recipes);
+  assert.equal(dayShape('training', rot).slots.find((s) => s.key === 'lunch').dish.id, 'works-burger');
+  assert.equal(dayShape('rest', rot).slots.find((s) => s.key === 'lunch').state, 'off');
+  await restoreMeals(V, recipes, prior);
+  assert.deepEqual((await loadRotation(V, recipes)).shapes, undefined);
+  assert.equal(readFileSync(ROT, 'utf8').includes('works-burger\n  lunch'), before.includes('works-burger\n  lunch'));
 });
 
 test('from Coach’s reply to a card, his yes, and an Undo that puts back exactly what was there', async () => {

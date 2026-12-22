@@ -7,6 +7,7 @@ import { coachWeekRows } from '../coachWeek.js';
 import { weekData } from '../data.js';
 import { bubble } from './shared.js';
 import { providerNote } from '../conversationSync.js';
+import { ROTATION_SLOT_DEFS } from './valsRecipes.js';
 import { dtf } from './fmt.js';
 import { vtStyle } from '../vtName.js';
 import { doneTodayCard, dayDoneMarks } from '../doneToday.js';
@@ -926,7 +927,20 @@ export function valsWorkouts(app, ctx) {
     planMeta: plan.length + ' LIFTS · ' + (st.planNote ? 'EDITED BY COACH' : '~42 MIN · AS PLANNED'),
     planNoteOn: !!st.planNote, planNote: st.planNote,
     coachMsgs: st.coachChat.map(m => Object.assign({
-      text: m.text, typing: m.typing, panel: m.panel || null, at: m.at,
+      text: m.text, typing: m.typing, panel: m.panel || null, at: m.at, who: m.who,
+      // the summary style's Coach page (mockup 147 frame 10): who answered and in
+      // how long, and a meal change he can say yes to under the words
+      page: st.novaStyle === 'summary' ? {
+        by: m.who === 'coach' ? [m.provider === 'local' ? 'Coach, on this Mac' : "Coach, with Chef's plan in front of him", m.ms ? `${Math.max(1, Math.round(m.ms / 1000))} s` : null].filter(Boolean).join(' · ') : null,
+        meals: (m.proposals || [m.proposal]).filter(Boolean).flatMap((p) => {
+          const rec = inboxById.get(p.recordId);
+          const pl = rec?.decision?.route === 'meal-plan' ? rec.decision.payload : null;
+          if (!pl?.changes?.length || liveProposalStatus(p) !== 'open') return [];
+          const c = pl.changes[0], def = ROTATION_SLOT_DEFS.find((d) => d.key === c.slot);
+          return [{ id: p.recordId, letter: def?.label || '+', hue: def ? `rgb(${def.hue})` : 'rgb(150,120,210)', title: c.op === 'skip' ? `Leave out ${c.slotLabel}` : `${c.slotLabel}: ${c.name}`, sub: pl.effectLine || '',
+            yes: () => app.resolveCoachChatProposal(p.recordId, true), no: () => app.resolveCoachChatProposal(p.recordId, false) }];
+        }),
+      } : null,
       // who answered, in the Nova chat's own words (conversationSync providerNote);
       // null for an ordinary Claude answer, so such a reply shows no line
       where: providerNote(m),

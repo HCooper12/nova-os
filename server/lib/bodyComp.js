@@ -16,7 +16,7 @@
 // about 8 points higher. These are guides from the literature, printed as
 // guides, never as a diagnosis.
 
-import { PACE, bodyFat, bodyFatNow } from './intake.js';
+import { PACE, bodyFat, bodyFatNow, cutRange } from './intake.js';
 import { weighInsOf, computeWeightTrend, nearestWeighIn } from './healthData.js';
 import { weightSlope } from './fuelReview.js';
 
@@ -49,31 +49,38 @@ const PHASE_WORDS = { cut: 'cutting', maintain: 'maintaining', gain: 'gaining' }
 
 /**
  * THE FINISH LINE (22 Dec 2026, his ask: "achieve my goal as quickly as
- * possible"). How far the cut has to run, on the scale: the weight at which the
- * lean mass he has is `target`% fat, and the weeks to it at the rate his scale
- * shows (his chosen pace when it shows none). `low` and `high` are the same sum
- * at each end of his body-fat range, because an estimate by eye moves the line
- * by weeks and he should see that. Pure.
+ * possible"; 23 Dec, his answer to where it is: a range). How far the cut has
+ * to run, on the scale: the weight at which the lean mass he has is `target`% fat,
+ * and the weeks to it at the rate his scale shows (his chosen pace when it shows
+ * none). `low` and `high` are the same sum at each end of his body-fat estimate,
+ * because an estimate by eye moves the line by weeks and he should see that.
+ * `far` is the lean end of his range: from `target` he can start building, at
+ * `far` the cut is over. Pure.
  */
-export function finishLine({ bf, range = null, target, weightKg, weightOn = null, perWeekKg = null, paceKg }) {
+export function finishLine({ bf, range = null, target, floor = null, weightKg, weightOn = null, perWeekKg = null, paceKg, chosen = false }) {
   if (bf == null || !(weightKg > 0)) return null;
   const measured = perWeekKg != null && perWeekKg <= -MOVING_KG;
   const rate = measured ? -perWeekKg : paceKg;
-  const kgAt = (p) => (weightKg * (1 - p / 100)) / (1 - target / 100);
-  const weeksAt = (p) => { const go = weightKg - kgAt(p); return go <= 0 ? 0 : Math.max(1, Math.ceil(go / rate - 1e-9)); };
-  const weeks = weeksAt(bf);
+  const kgAt = (p, to = target) => (weightKg * (1 - p / 100)) / (1 - to / 100);
+  const weeksAt = (p, to = target) => { const go = weightKg - kgAt(p, to); return go <= 0 ? 0 : Math.max(1, Math.ceil(go / rate - 1e-9)); };
+  const at = (to) => ({ pct: to, kg: r1(kgAt(bf, to)), toGoKg: Math.max(0, r1(weightKg - kgAt(bf, to))), weeks: weeksAt(bf, to), by: weightOn ? addDays(weightOn, weeksAt(bf, to) * 7) : null });
+  const far = floor != null && floor < target ? at(floor) : null;
   return {
-    pct: target, kg: r1(kgAt(bf)), toGoKg: Math.max(0, r1(weightKg - kgAt(bf))), weeks, reached: bf <= target,
+    ...at(target), reached: bf <= target,
     low: range ? weeksAt(range[0]) : null, high: range ? weeksAt(range[1]) : null,
-    ratePerWeek: r2(rate), measured, from: r1(weightKg), on: weightOn, by: weightOn ? addDays(weightOn, weeks * 7) : null,
+    // the scale at each end of the estimate: where the line could really sit
+    span: range ? [r1(kgAt(range[1])), r1(kgAt(range[0]))] : null,
+    far, done: far ? bf <= far.pct : bf <= target, chosen, now: bf,
+    ratePerWeek: r2(rate), measured, from: r1(weightKg), on: weightOn,
   };
 }
 
 // THE PHASE VERDICT. bf is a number or null; returns the `phase` object.
-export function phaseVerdict({ bf, range = null, sex, goal, pace, weightKg, weightOn = null, perWeekKg = null, goalFor }) {
+export function phaseVerdict({ bf, range = null, sex, goal, pace, weightKg, weightOn = null, perWeekKg = null, goalFor, cutTo = null }) {
   const current = PHASE_OF[goal] || null;
   const off = sex === 'female' ? WOMEN_OFFSET : 0;
-  const top = LEAN_BULK_TOP + off, target = BAND_TARGET + off, floor = CUT_FLOOR + off;
+  const his = cutRange(cutTo);
+  const top = LEAN_BULK_TOP + off, target = his ? his[1] : BAND_TARGET + off, floor = CUT_FLOOR + off, lean = his ? his[0] : floor;
   const bandWords = `${CUT_FLOOR + off}-${LEAN_BULK_TOP + off}%`;
   if (!current) {
     return { current: null, fits: null, advice: 'No goal is set in the Intake, so the phase is unknown. Set one in Settings › You.', weeksToBand: null, band: [floor, top] };
@@ -86,12 +93,13 @@ export function phaseVerdict({ bf, range = null, sex, goal, pace, weightKg, weig
   }
   // weeks to the top of the band at his pace, lean mass held constant
   const paceKg = (PACE[pace] || PACE.steady).kcal / 1000;
-  const line = finishLine({ bf, range, target, weightKg, weightOn, perWeekKg, paceKg });
+  const line = finishLine({ bf, range, target, floor: lean, weightKg, weightOn, perWeekKg, paceKg, chosen: !!his });
   const finish = current === 'cut' ? line : null;
   const weeksToBand = bf > target ? line?.weeks ?? null : 0; // null: no weight to compute from
   const paceWords = line?.measured ? `the ${line.ratePerWeek} kg a week he is losing` : PACE[pace] ? `his ${pace} pace` : 'a steady pace';
   const across = line && line.low != null && line.low !== line.high ? ` (${line.low} to ${line.high} across the body-fat estimate)` : '';
-  const weeksWords = weeksToBand ? `about ${weeksToBand} week${weeksToBand === 1 ? '' : 's'} to ${target}% at ${paceWords}${across}` : `the weeks to ${target}% are unknown without a weight`;
+  const mine = his ? `, the top of the ${lean} to ${target}% he chose` : '';
+  const weeksWords = weeksToBand ? `about ${weeksToBand} week${weeksToBand === 1 ? '' : 's'} to ${target}%${mine}, at ${paceWords}${across}`.replace(`${target}%, at`, `${target}% at`) : `the weeks to ${target}% are unknown without a weight`;
   const then = `Then a lean bulk${goalFor ? ` for ${goalFor}` : ''}.`;
   const lead = `A lean bulk usually starts at or below ${bandWords}`;
   let fits, advice;
@@ -104,10 +112,11 @@ export function phaseVerdict({ bf, range = null, sex, goal, pace, weightKg, weig
       advice = `${lead}. At ${bf}% the usual advice is to cut first: ${weeksWords}. ${then}`;
     }
   } else if (current === 'cut') {
-    fits = bf > floor;
-    advice = fits
-      ? `He is near the lean-bulk band: ${weeksToBand ? weeksWords : `already at or under ${target}%`}. ${then}`
-      : `At ${bf}% he is already inside the lean-bulk band, so a further cut is not needed for a physique goal. A lean bulk can start now.`;
+    fits = bf > lean;
+    advice = !fits
+      ? `At ${bf}% he is already inside the lean-bulk band, so a further cut is not needed for a physique goal. A lean bulk can start now.`
+      : weeksToBand ? `He is near the lean-bulk band: ${weeksWords}. ${then}`
+        : `He is already at or under ${target}%${his ? `, inside the ${lean} to ${target}% he chose` : ''}: a lean bulk can start whenever he likes, and ${lean}% is about ${line?.far?.weeks ?? '?'} more week${line?.far?.weeks === 1 ? '' : 's'} of cutting.`;
   } else if (current === 'gain') {
     fits = true;
     advice = `At ${bf}% he is inside the lean-bulk band (${bandWords}), so a lean bulk fits. Hold the gain slow so fat stays under ${top}%.`;
@@ -168,7 +177,7 @@ export function computeStanding({ intake = null, goals = null, health = [], sess
   const goalFor = Array.isArray(goals?.goalMuscles) && goals.goalMuscles.length
     ? `his goal muscles (${goals.goalMuscles.slice(0, 4).join(', ')}${goals.goalMuscles.length > 4 ? ', and more' : ''})`
     : null;
-  const phase = phaseVerdict({ bf: today0?.pct ?? bf, range: today0?.range ?? range, sex: facts.sex, goal: facts.goal, pace: facts.pace, weightKg, weightOn: weight.latestDate, perWeekKg: weight.perWeekKg, goalFor });
+  const phase = phaseVerdict({ bf: today0?.pct ?? bf, range: today0?.range ?? range, sex: facts.sex, goal: facts.goal, pace: facts.pace, weightKg, weightOn: weight.latestDate, perWeekKg: weight.perWeekKg, goalFor, cutTo: facts.cutTo });
   const bodyComp = {
     pct: bf, range, method, methodWords: methodWords(method), source, leanKg, weightKg: Number.isFinite(weightKg) ? weightKg : null,
     readOn, readKg, now: today0 ? { pct: today0.pct, range: today0.range, lostKg: today0.lostKg } : null,

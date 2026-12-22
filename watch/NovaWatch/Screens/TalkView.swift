@@ -30,7 +30,7 @@ struct TalkView: View {
         switch phase {
         case .listening: "Listening"
         case .thinking: "Thinking"
-        case .speaking: "Speaking"
+        case .speaking: "Tap to stop"
         default: "Nova"
         }
     }
