@@ -6,6 +6,7 @@ import { useExit } from './useExit.js';
 import { Ico, Tile } from './InboxSumIcons.jsx';
 import { TAG_HUE } from './captureTag.js';
 import './quickCapture.css';
+import { RowProof, CaptureReceipts146 } from './CaptureReceipt.jsx';
 
 // QUICK CAPTURE (18 Oct 2026, mockup 103). One box for anything; each capture
 // lands as a row whose TAG names where it went, with Undo; the tag opens a
@@ -22,6 +23,7 @@ export function QuickCaptureCard({ q }) {
     setRound((n) => n + 1);
   };
   return (
+    <>
     <section className="nv-sum-card nv-qc nv-sum-rise" style={{ '--i': 2 }} aria-label="Quick capture">
       <div className="nv-qc-h">
         <Tile tile={{ tone: 'vault', glyph: 'into' }} />
@@ -41,6 +43,9 @@ export function QuickCaptureCard({ q }) {
         <div key={e.key} className="nv-qc-link" role="status"><Ico name="loop" /><span><b>{e.title}</b><span>{e.sub}</span></span></div>
       ))}
     </section>
+    {/* mockup 146: each link he sent, as its own receipt under the box */}
+    <CaptureReceipts146 q={q} />
+    </>
   );
 }
 
@@ -69,6 +74,7 @@ export function CaptureReceipts({ q }) {
             <TagChip tag={r.tag} onClick={r.onTag} />
             {r.onUndo && <Interactive as="button" type="button" className="nv-qc-undo" onClick={r.onUndo} haptic="tick">Undo</Interactive>}
           </div>
+          <RowProof proof={r.proof} />
           {r.why && <p className="nv-qc-why" role="alert">{r.why}</p>}
           {r.ask && <AskTaps ask={r.ask} />}
         </div>

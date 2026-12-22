@@ -640,7 +640,10 @@ export function valsInboxSummary(app, ctx, v) {
       capture,
       ops,
       tab,
-      setTab: (t) => app.setState({ inboxSumTab: t === 'filed' ? 'filed' : 'waiting' }),
+      setTab: (t) => app.setState({ inboxSumTab: t === 'filed' ? 'filed' : 'waiting', ...(t === 'filed' ? {} : { inboxKeptOnly: false }) }),
+      // mockup 146 frame 7: the grey line, and the filed list narrowed to it
+      kept: v.inboxKept || null,
+      keptOnly: v.inboxKeptOnly || null,
       connected,
       offline: !!v.isOffline,
       loading: !v.inboxLoaded && connected && !v.isOffline,

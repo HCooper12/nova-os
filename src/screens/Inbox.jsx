@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { CaptureReceipts, WishChip } from '../QuickCapture.jsx';
+import { CaptureReceipts146, KeptLine } from '../CaptureReceipt.jsx';
 import { subjectOf } from '../inboxDigest.js';
 import { css } from '../css.js';
 import { Interactive } from '../Interactive.jsx';
@@ -237,6 +238,8 @@ function InboxClassic({ v }) {
         {v.quickCapture.error && <div style={css('margin-top:8px;font-size:12.5px;color:var(--nv-warn)')} role="alert">{v.quickCapture.error}</div>}
         {/* where each capture went, with the tag that moves it (mockup 103) */}
         <div style={{ marginTop: '10px' }}><CaptureReceipts q={v.quickCapture} /></div>
+        {/* mockup 146: the receipt for each link he sent, from the same view model */}
+        {v.quickCapture.receipts?.length > 0 && <div style={{ marginTop: '10px', display: 'grid', gap: '12px' }}><CaptureReceipts146 q={v.quickCapture} /></div>}
 
         {/* IT LANDED. His report, 15 Sep: "I'm still not seeing it clearly on
             Nova whether my captures are landing… I need some sort of
@@ -339,7 +342,7 @@ function InboxClassic({ v }) {
       {v.inboxPending.length > 0 && (
         <div style={{ marginTop: '18px' }}>
           <div style={css("display:flex;align-items:center;gap:10px")}>
-            <Eyebrow tone="gold">Waiting for your call · <span key={v.inboxPending.length} style={{ display: 'inline-block', animation: 'countPulse .5s var(--nv-ease) both' }}>{v.inboxPending.length}</span></Eyebrow>
+            <Eyebrow tone="gold">Needs you · <span key={v.inboxPending.length} style={{ display: 'inline-block', animation: 'countPulse .5s var(--nv-ease) both' }}>{v.inboxPending.length}</span></Eyebrow>
             <span style={css("margin-left:auto;display:flex")}>
               <Segmented ariaLabel="How the queue is shown" options={[['deck', 'Deck'], ['list', 'List']]} value={deck ? 'deck' : 'list'} onChange={(mode) => { if (!showingFocus) captureStack(); setDeckMode(mode === 'deck'); }} />
             </span>
@@ -844,12 +847,21 @@ function InboxClassic({ v }) {
         </div>
       )}
 
+      {/* mockup 146 frame 7: what was kept without asking, and the list of it */}
+      {v.inboxKept && <div style={{ marginTop: '14px' }}><KeptLine k={v.inboxKept} /></div>}
+
       {/* history */}
       <div style={{ marginTop: '26px' }}>
         <div style={css(`display:flex;justify-content:space-between;align-items:baseline`)}>
           <Eyebrow as="span">History</Eyebrow>
           <Meta tone="faint">{v.inboxHistoryNote}</Meta>
         </div>
+        {v.inboxKeptOnly && (
+          <div className="nv-kept-filter" role="status" style={{ marginTop: '10px' }}>
+            <span>Kept in mind without asking · {v.inboxKeptOnly.count}</span>
+            <TextAction tone="quiet" onClick={v.inboxKeptOnly.clear}>Show everything</TextAction>
+          </div>
+        )}
         {v.inboxHistory.length === 0 ? (
           <div style={css(`margin-top:20px;text-align:center;font:500 13px ${R};color:color-mix(in srgb, var(--nv-ink) 40%, transparent)`)}>
             {!v.inboxConnected ? 'Connect a backend in Settings — captures write to your real vault.'

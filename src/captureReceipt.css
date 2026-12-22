@@ -1,0 +1,136 @@
+/* ================================================================
+   PROOF THAT A CAPTURE LANDED (mockup 146, approved 22 Dec 2026).
+   Every colour is a token. What each hue means here (§2b r8): a recipe
+   wears Fuel's warm amber (the page's own --nv-fs-f), a step that failed
+   is gold (not yet decided, with its cause), a capture held on the phone
+   is Nova's violet, any other capture wears its tag's own hue (TAG_HUE).
+   Motion: the hairline fills as stages land, a node's tick draws and
+   holds, the hero arrives once, the button grows into the slots, the
+   done receipt is acted out. Reduced motion: final states at once.
+   ================================================================ */
+.nv-cr, .nv-qc-proof, .nv-cr-isl { --nv-cr-fuel: #ffc46b; --nv-cr-ink76: color-mix(in srgb, var(--nv-ink) 76%, transparent);
+  --nv-cr-sep: color-mix(in srgb, var(--nv-ink) 13%, transparent); --nv-cr-track: color-mix(in srgb, var(--nv-ink) 14%, transparent);
+  --nv-cr-node: color-mix(in srgb, var(--nv-void) 82%, var(--nv-vi)); }
+.nv-cr[data-hue="fuel"], .nv-qc-proof[data-hue="fuel"] { --h: var(--nv-cr-fuel); }
+.nv-cr[data-hue="fail"], .nv-qc-proof[data-hue="fail"] { --h: var(--nv-gold); }
+.nv-cr[data-hue="held"], .nv-qc-proof[data-hue="held"] { --h: var(--nv-vi); }
+
+.nv-cr { display: grid; gap: 14px; padding: 16px; border-radius: 24px; min-width: 0; animation: nvCrIn var(--nv-spring-smooth-ms) var(--nv-spring-smooth) both; }
+.nv-cr.rc { padding: 0; gap: 0; overflow: hidden; }
+.nv-cr.rc > .in { padding: 14px 16px 16px; display: grid; gap: 14px; min-width: 0; }
+@keyframes nvCrIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* the link he pasted, as the box showed it */
+.nv-cr-link { height: 48px; border-radius: 14px; display: flex; align-items: center; gap: 10px; padding: 0 14px; min-width: 0;
+  background: color-mix(in srgb, var(--nv-void) 42%, transparent); box-shadow: inset 0 0 0 1px var(--nv-cr-sep); color: var(--nv-ink40); font: 500 15px var(--nv-font-ui); }
+.nv-cr-link svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nv-cr-link span { flex: 1; min-width: 0; color: var(--nv-cr-ink76); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* THE RAIL: four nodes on one hairline, a one-word label under each */
+.nv-cr-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: relative; padding-top: 2px; }
+.nv-cr-steps::before, .nv-cr-steps::after { content: ''; position: absolute; left: 12.5%; right: 12.5%; top: 11px; height: 2px; border-radius: 1px; }
+.nv-cr-steps::before { background: var(--nv-cr-track); }
+.nv-cr-steps::after { background: var(--h); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform var(--nv-spring-smooth-ms) var(--nv-spring-smooth); }
+.nv-cr-st { position: relative; z-index: 1; display: grid; justify-items: center; gap: 7px; font: 600 11px/1 var(--nv-font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--nv-cr-ink76); }
+.nv-cr-st i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: var(--h); color: var(--nv-void);
+  box-shadow: 0 0 0 4px var(--nv-cr-node); transition: background-color .3s var(--nv-ease), box-shadow .3s var(--nv-ease); }
+.nv-cr-st i svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.nv-cr-st i svg path { stroke-dasharray: 22; stroke-dashoffset: 0; animation: nvCrTick .34s var(--nv-ease) both; }
+@keyframes nvCrTick { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
+.nv-cr-st[data-s="done"] i { animation: nvCrPop var(--nv-spring-bouncy-ms) var(--nv-spring-bouncy) both; }
+@keyframes nvCrPop { from { transform: scale(.6); } to { transform: none; } }
+.nv-cr-st[data-s="todo"] { color: var(--nv-ink40); }
+.nv-cr-st[data-s="todo"] i { background: color-mix(in srgb, var(--nv-void) 70%, var(--nv-ink)); box-shadow: 0 0 0 4px var(--nv-cr-node), inset 0 0 0 1.5px color-mix(in srgb, var(--nv-ink) 22%, transparent); }
+.nv-cr-st[data-s="now"] { color: var(--h); }
+.nv-cr-st[data-s="now"] i { background: var(--nv-cr-node); box-shadow: 0 0 0 4px var(--nv-cr-node), inset 0 0 0 2px color-mix(in srgb, var(--h) 30%, transparent); border-top: 2px solid var(--h); box-sizing: border-box; animation: nvCrSpin 1s linear infinite; }
+@keyframes nvCrSpin { to { transform: rotate(360deg); } }
+.nv-cr-st[data-s="fail"] { color: var(--h); }
+.nv-cr-st[data-s="fail"] i { background: var(--nv-cr-node); box-shadow: 0 0 0 4px var(--nv-cr-node), inset 0 0 0 2px var(--h); color: var(--h); font: 800 12px/1 var(--nv-font-round, ui-rounded, system-ui); }
+
+/* the one sentence */
+.nv-cr-say { margin: 0; font: 500 13.5px/1.45 var(--nv-font-ui); color: var(--nv-ink60); text-wrap: pretty; }
+.nv-cr-say b { color: var(--nv-ink); font-weight: 600; }
+
+/* the recipe, as its own page draws it: the photo, the serif name over the fade */
+.nv-cr-hero { height: 150px; position: relative; display: grid; align-content: end; padding: 14px 16px; overflow: hidden;
+  background: radial-gradient(90% 120% at 30% 20%, color-mix(in srgb, var(--nv-cr-fuel) 45%, var(--nv-void)) 0%, color-mix(in srgb, var(--nv-cr-fuel) 22%, var(--nv-void)) 45%, var(--nv-void) 100%);
+  transition: height var(--nv-spring-snappy-ms) var(--nv-spring-snappy); }
+.nv-cr-hero.sm { height: 96px; }
+.nv-cr-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: nvRpSettle var(--nv-dur-slow) var(--nv-ease) both; }
+.nv-cr-hero::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--nv-void) 92%, transparent)); }
+.nv-cr-hero > :not(img) { position: relative; z-index: 1; }
+.nv-cr-eb { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; font: 700 10.5px/1 var(--nv-font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--nv-cr-fuel); }
+.nv-cr-eb i { width: 5px; height: 5px; border-radius: 50%; background: var(--nv-cr-fuel); }
+.nv-cr-nm { margin: 0; font: 400 26px/1.08 var(--nv-font-serif); letter-spacing: -.005em; color: var(--nv-ink); text-wrap: balance; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nv-cr-hero.sm .nv-cr-nm { font-size: 21px; -webkit-line-clamp: 2; }
+
+/* three honest counts */
+.nv-cr-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nv-cr-meta div { display: grid; gap: 3px; padding-left: 12px; border-left: 1px solid var(--nv-cr-sep); min-width: 0; }
+.nv-cr-meta div:first-child { padding-left: 0; border-left: 0; }
+.nv-cr-meta b { font: 700 19px/1 var(--nv-font-round, ui-rounded, system-ui); font-variant-numeric: tabular-nums; color: var(--nv-ink); }
+.nv-cr-meta b.q { color: var(--nv-ink40); }
+.nv-cr-meta b small { font: 600 12px var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-cr-meta span { font: 500 11.5px/1.2 var(--nv-font-ui); color: var(--nv-ink60); }
+
+/* the one filled button, and Undo in the blue word */
+.nv-cr-acts { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.nv-cr-main { flex: 1; min-width: 0; height: 46px; border: 0; border-radius: 23px; cursor: pointer; display: grid; place-items: center;
+  font: 600 15px var(--nv-font-ui); background: var(--h); color: var(--nv-void); -webkit-tap-highlight-color: transparent; transition: transform 140ms var(--nv-ease); }
+.nv-cr-main:active { transform: scale(.97); }
+.nv-cr-main[disabled] { opacity: .5; cursor: default; }
+.nv-cr-undo { flex: none; border: 0; background: none; padding: 10px 4px 10px 2px; cursor: pointer; font: 600 15px var(--nv-font-ui); color: var(--nv-cy); }
+.nv-cr-go { flex: none; border: 0; background: none; padding: 10px 2px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; font: 500 14px var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-cr-go svg, .nv-cr-li svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* the actions as a list */
+.nv-cr-list { display: grid; margin: -4px 0 -6px; }
+.nv-cr-li { display: flex; align-items: center; gap: 10px; min-height: 44px; width: 100%; padding: 0; border: 0; border-top: 1px solid var(--nv-cr-sep); background: none; cursor: pointer; text-align: left;
+  font: 500 14.5px var(--nv-font-ui); color: var(--nv-cr-ink76); -webkit-tap-highlight-color: transparent; }
+.nv-cr-li > span { flex: 1; min-width: 0; }
+.nv-cr-li small { flex: none; max-width: 52%; font: 500 13px var(--nv-font-ui); color: var(--nv-ink40); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-cr-li svg { color: var(--nv-ink40); }
+
+/* the button grown into his slots (frame 3) */
+.nv-cr-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; transform-origin: 50% 100%; animation: nvCrGrow var(--nv-spring-snappy-ms) var(--nv-spring-snappy) both; }
+@keyframes nvCrGrow { from { opacity: 0; transform: scale(.9, .6); } to { opacity: 1; transform: none; } }
+.nv-cr-slot { min-height: 56px; padding-block: 8px; border: 0; border-radius: 14px; display: flex; align-items: center; gap: 10px; padding: 0 12px; cursor: pointer; text-align: left; min-width: 0;
+  background: color-mix(in srgb, rgb(var(--s)) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--s)) 30%, transparent); font: 600 14.5px/1.2 var(--nv-font-ui); color: var(--nv-ink); -webkit-tap-highlight-color: transparent; transition: transform 140ms var(--nv-ease); }
+.nv-cr-slot:active { transform: scale(.97); }
+.nv-cr-slot[disabled] { cursor: default; opacity: .6; }
+.nv-cr-slot > span { min-width: 0; overflow-wrap: anywhere; }
+.nv-cr-slot i { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; background: rgb(var(--s)); color: var(--nv-void); font: 700 13px var(--nv-font-round, ui-rounded, system-ui); font-style: normal; }
+.nv-cr-slot small { display: block; margin-top: 2px; font: 500 11.5px var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-cr-slot.on { background: color-mix(in srgb, rgb(var(--s)) 22%, transparent); box-shadow: inset 0 0 0 2px rgb(var(--s)); }
+.nv-cr-slot.on small { color: color-mix(in srgb, rgb(var(--s)) 70%, #fff); }
+
+/* the done receipt, acted out: the tick draws, the card holds */
+.nv-cr-done { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 24px; min-width: 0; animation: nvCrIn var(--nv-spring-bouncy-ms) var(--nv-spring-bouncy) both; }
+.nv-cr-done .tk { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--nv-good) 20%, transparent); color: var(--nv-good); animation: nvCrPop var(--nv-spring-playful-ms) var(--nv-spring-playful) both; }
+.nv-cr-done .tk svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.nv-cr-done .tk svg path { stroke-dasharray: 22; animation: nvCrTick .4s .12s var(--nv-ease) both; }
+.nv-cr-done p { flex: 1; min-width: 0; margin: 0; font: 600 15.5px/1.25 var(--nv-font-ui); color: var(--nv-ink); }
+.nv-cr-done p small { display: block; margin-top: 2px; font: 500 12.5px/1.35 var(--nv-font-ui); color: var(--nv-ink60); }
+.nv-cr-err { margin: 0; font: 400 13px/1.4 var(--nv-font-ui); color: var(--nv-warn); }
+
+/* under any other capture's row: the same rail and sentence */
+.nv-qc-proof { display: grid; gap: 10px; padding: 4px 2px 10px; min-width: 0; }
+
+/* the grey line: kept in mind without asking (frame 7) */
+.nv-kept { display: flex; align-items: center; gap: 10px; margin: 2px 6px; padding: 0; border: 0; background: none; text-align: left; width: calc(100% - 12px); cursor: pointer;
+  font: 500 13.5px/1.35 var(--nv-font-ui); color: var(--nv-ink60); -webkit-tap-highlight-color: transparent; }
+.nv-kept > span:nth-child(2) { flex: 1; min-width: 0; }
+.nv-kept b { color: var(--nv-cr-ink76, color-mix(in srgb, var(--nv-ink) 76%, transparent)); font-weight: 600; }
+.nv-kept .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--nv-ink) 8%, transparent); color: var(--nv-ink60); }
+.nv-kept .dot svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.nv-kept .see { display: inline-flex; align-items: center; gap: 3px; font: 500 14px var(--nv-font-ui); color: var(--nv-ink60); flex: none; }
+.nv-kept .see svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nv-sec { display: flex; margin: 6px 6px -2px; font: 700 11px/1 var(--nv-font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--nv-ink60); }
+.nv-sec span { margin-left: auto; letter-spacing: .04em; text-transform: none; font-weight: 500; color: var(--nv-ink40); }
+.nv-kept-filter { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 6px 8px; font: 500 13.5px var(--nv-font-ui); color: var(--nv-ink60); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-cr, .nv-cr-done, .nv-cr-slots, .nv-cr-st i, .nv-cr-st i svg path, .nv-cr-done .tk, .nv-cr-done .tk svg path, .nv-cr-hero img { animation: none !important; }
+  .nv-cr-steps::after, .nv-cr-hero { transition: none; }
+}

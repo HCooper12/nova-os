@@ -33,6 +33,8 @@ const LABEL_HUE = {
   SYSTEM: '--nv-warn',
   PLAN: '--nv-nova',
   NOVA: '--nv-nova',
+  // a recipe he shared, saved (mockup 146 frame 5): Fuel's warm amber
+  'RECIPE SAVED': '--nv-gold',
 };
 const hueFor = (label) => `color-mix(in srgb, var(${LABEL_HUE[label] || '--nv-nova'}), #fff var(--nv-island-lift))`;
 
@@ -44,6 +46,7 @@ const TWO_LINES = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient:
 export function AlertCard({ card, onAction }) {
   const hue = hueFor(card.label);
   const meta = [card.where, card.source].filter(Boolean).join(' · ');
+  if (Array.isArray(card.actions) && card.actions.length) return <ReceiptCard card={card} hue={hue} meta={meta} onAction={onAction} />;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -69,6 +72,33 @@ export function AlertCard({ card, onAction }) {
           </Chip>
         </span>
       )}
+    </div>
+  );
+}
+
+// A RECEIPT IN THE ISLAND (mockup 146 frame 5): the label with its live dot,
+// what it became, where, and a row of actions under it: the one filled pill
+// (the next thing he would do), plain words, and Undo in the blue word.
+function ReceiptCard({ card, hue, meta, onAction }) {
+  const act = (a) => (e) => { e?.stopPropagation?.(); onAction?.(a); };
+  return (
+    <div style={{ display: 'grid', gap: 4, minWidth: 0, padding: '6px 6px 4px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: hue, font: '700 11px var(--nv-font-ui)', letterSpacing: '.14em', textTransform: 'uppercase', lineHeight: 1.2 }}>
+        <span>{card.label}</span>
+        <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: hue, boxShadow: `0 0 8px ${hue}` }} />
+      </div>
+      <div style={{ ...TWO_LINES, marginTop: 3, color: 'var(--nv-island-ink)', font: '600 16px/1.3 var(--nv-font-ui)', letterSpacing: '-.01em' }}>{card.what}</div>
+      {meta && <div style={{ ...ONE_LINE, color: 'color-mix(in srgb, var(--nv-island-ink) 60%, transparent)', font: '500 12.5px/1.3 var(--nv-font-ui)', fontVariantNumeric: 'tabular-nums' }}>{meta}</div>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 10, minWidth: 0 }}>
+        {card.actions.map((a) => (
+          <button key={a.label} type="button" data-island-action onClick={act(a)} aria-label={a.label}
+            style={a.tone === 'fill'
+              ? { flex: 'none', height: 36, padding: '0 16px', border: 0, borderRadius: 18, cursor: 'pointer', font: '600 14px var(--nv-font-ui)', background: hue, color: 'var(--nv-island)', whiteSpace: 'nowrap' }
+              : { flex: 'none', marginLeft: a.tone === 'undo' ? 'auto' : 0, height: 36, padding: '0 2px', border: 0, background: 'none', cursor: 'pointer', font: '600 14px var(--nv-font-ui)', color: a.tone === 'undo' ? 'var(--nv-cy)' : 'color-mix(in srgb, var(--nv-island-ink) 78%, transparent)', whiteSpace: 'nowrap' }}>
+            {a.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

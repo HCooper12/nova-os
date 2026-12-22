@@ -598,6 +598,15 @@ function buildRecipePage(app, st, { live, demo, activeAlt, effIngredients, effMe
   };
 }
 
+// the standard rotation slots' chip letter and hue; shared with the capture
+// receipt's slot picker (mockup 146), which must wear the same colours
+export const ROTATION_SLOT_DEFS = [
+  { key: 'preworkout', label: 'P', name: 'Pre-workout', hue: '199,120,158' },
+  { key: 'breakfast', label: '1', name: 'Meal 1', hue: '214,142,74' },
+  { key: 'lunch', label: '2', name: 'Meal 2', hue: '90,150,224' },
+  { key: 'dinner', label: '3', name: 'Meal 3', hue: '95,105,190' },
+];
+
 export function valsRecipes(app, ctx) {
   const st = app.state;
 
@@ -623,12 +632,7 @@ export function valsRecipes(app, ctx) {
   // Deliberately avoids cyan/gold/purple/green — those are the P/C/F/kcal
   // macro colors, so a slot title in one of those would clash with the
   // macro reading right below it in the same card.
-  const SLOT_DEFS = [
-    { key: 'preworkout', label: 'P', name: 'Pre-workout', hue: '199,120,158' },
-    { key: 'breakfast', label: '1', name: 'Meal 1', hue: '214,142,74' },
-    { key: 'lunch', label: '2', name: 'Meal 2', hue: '90,150,224' },
-    { key: 'dinner', label: '3', name: 'Meal 3', hue: '95,105,190' },
-  ];
+  const SLOT_DEFS = ROTATION_SLOT_DEFS;
   // ROTATION v2 (7 Sep): the slot list is the standard slots plus any extra
   // meals he has added — the server's `order` and `labels` are the truth;
   // SLOT_DEFS only supplies a hue and a chip letter for the standard ones.

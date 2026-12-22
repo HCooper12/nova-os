@@ -99,6 +99,7 @@ import { confirmedRecords } from './recordKit.js';
 import { FloatingCore } from './FloatingCore.jsx';
 import { DynamicIsland } from './DynamicIsland.jsx';
 import { notify, dismissIsland } from './island.js';
+import { islandReceiptDue, sharedLine, ISLAND_RECEIPT_MS } from './captureReceipt.js';
 import { tickReceipt } from './receipt.js';
 import { moveDays, demotesOn, makeupBody, makeupTitle } from './makeupMenu.js';
 import { makeupsToday, dayLine } from './makeupJoin.js';
@@ -817,6 +818,7 @@ export default class App extends Component {
     liveInbox: null, inboxInput: '', inboxCaptureBusy: false, inboxActionBusy: {},
     // QUICK CAPTURE (mockup 103): this visit's captures, the tag sheet, its detail line
     qcRecent: [], qcWish: false, qcSheetId: null, qcDetail: '', qcBusy: false, qcError: null,
+    qcRotate: null, qcReceiptBusy: {}, qcReceiptError: {}, inboxKeptOnly: false,
     inboxAskWhy: null, inboxWhyText: '', // decline-asks-why on Coach advice
     inboxMode: (typeof window !== 'undefined' && INBOX_MODES.includes(localStorage.getItem(INBOX_MODE_KEY))) ? localStorage.getItem(INBOX_MODE_KEY) : 'auto-high',
     inboxProposalDismissed: (() => { try { const a = JSON.parse(localStorage.getItem('novaos.proposalsDismissed') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } })(),
@@ -1679,7 +1681,11 @@ export default class App extends Component {
   // live path makes, so the server sees identical requests either way.
   outboxDrainFns() {
     return {
-      capture: (conn, p) => api.inboxCapture(conn, p.text, p.mode, p.source, p.dest),
+      // sent from the Outbox: its receipt joins Quick Capture's (mockup 146 frame 6)
+      capture: (conn, p) => api.inboxCapture(conn, p.text, p.mode, p.source, p.dest).then((r) => {
+        if (r?.id) this.setState((st) => ({ qcRecent: [r.id, ...st.qcRecent.filter((x) => x !== r.id)].slice(0, 5) }));
+        return r;
+      }),
       // items ride along (14 Oct): an itemised plate logged offline used to
       // land as bare totals, losing the lines he could drop or restore
       food: (conn, p) => api.addFoodLogEntry(conn, { name: p.name, macros: p.macros, source: p.source, items: p.items, words: p.words, barcode: p.barcode, fdcId: p.fdcId, fibreG: p.fibreG, sugarG: p.sugarG, sodiumMg: p.sodiumMg, date: p.date }),
@@ -2585,7 +2591,7 @@ export default class App extends Component {
     apply('graph', (r) => { this.setState({ liveGraph: r }); this.gNodes = null; });
     apply('repertoire', (r) => this.setState({ liveRepertoire: r }));
     apply('stuck', (r) => this.setState({ liveStuck: r }));
-    apply('inbox', (r) => { const merged = this.inboxFromSync(r); this.setState({ liveInbox: merged }); this.narrateJobs(merged); });
+    apply('inbox', (r) => { const merged = this.inboxFromSync(r); this.setState({ liveInbox: merged }); this.narrateJobs(merged); this.landCaptureRecipes(merged); this.dropCaptureReceipts(merged); });
     apply('dispatch', (r) => this.setState({ liveDispatch: r }));
     apply('compost', (r) => this.setState({ liveCompost: r }));
     apply('commitments', (r) => this.setState({ liveCommitments: r }));
@@ -2749,7 +2755,7 @@ export default class App extends Component {
         this.setState({ liveGraph: graph });
         this.gNodes = null; // rebuilt from the fresh graph next time the galaxy renders
       },
-      async () => { const r = this.inboxFromSync(await api.inbox(conn, { recent: 14 })); this.setState({ liveInbox: r }); this.narrateJobs(r); },
+      async () => { const r = this.inboxFromSync(await api.inbox(conn, { recent: 14 })); this.setState({ liveInbox: r }); this.narrateJobs(r); this.landCaptureRecipes(r); this.dropCaptureReceipts(r); },
       async () => this.setState({ liveDispatch: await api.dispatchStatus(conn) }),
       async () => this.setState({ liveCompost: await api.compost(conn) }),
       async () => this.setState({ liveCommitments: await api.commitments(conn) }),
@@ -8844,6 +8850,8 @@ export default class App extends Component {
       this.updateAppBadge(data);
       this.attachRunningPlan(data);
       this.narrateJobs(data);
+      this.landCaptureRecipes(data);
+      this.dropCaptureReceipts(data);
     }).catch(() => {});
   }
   // THE SERVER MAY HAVE BEEN THE ONE THAT STARTED IT — a plan approved from
@@ -10731,6 +10739,99 @@ export default class App extends Component {
     }
     this.setState({ qcError: null, qcWish: false });
     this.captureToInbox(t, source, dest);
+  }
+  // ---- PROOF THAT A CAPTURE LANDED (mockup 146) ----
+  // a recipe a capture saved, into one of his rotation slots: the server
+  // files it on the inbox rails (with its own Undo) through the rotation's
+  // own write, which refuses a recipe whose macros are not set, plainly
+  addCaptureToRotation(recordId, slot) {
+    const conn = getConnection();
+    if (!conn || this.state.qcReceiptBusy?.[recordId]) return;
+    haptic('tick');
+    const setBusy = (on, error = null) => this.setState((s) => ({ qcReceiptBusy: { ...s.qcReceiptBusy, [recordId]: on }, qcReceiptError: { ...s.qcReceiptError, [recordId]: error } }));
+    setBusy(true);
+    api.inboxRotation(conn, recordId, slot).then((r) => {
+      haptic('commit');
+      setBusy(false);
+      this.setState({ qcRotate: null, ...(r?.rotation ? { liveRotation: r.rotation } : {}) });
+      this.refreshInbox();
+    }).catch((e) => setBusy(false, e.message));
+  }
+  // "Count its macros": the recipe opens with its editor, which counts its
+  // lines against his labels (mockup 141)
+  countCaptureMacros(recipeId) {
+    const r = (this.state.liveRecipes || []).find((x) => x.id === recipeId);
+    this.openRecipe(recipeId);
+    if (!r) return;
+    const lines = (r.ingredients || []).map((i) => (typeof i === 'string' ? i : (i.qty ? `${i.qty} ${i.name}` : i.name))).filter(Boolean);
+    this.startRecipeEdit({ recipeId, ingredients: lines, method: r.method || [], macros: r.macros || null, servings: Number(r.servings) > 0 ? Number(r.servings) : 1, pending: !r.macros });
+  }
+  // a recipe link that could not be read, kept as a note with its Undo
+  keepCaptureAsLink(recordId) {
+    const conn = getConnection();
+    if (!conn || this.state.qcReceiptBusy?.[recordId]) return;
+    haptic('tick');
+    this.setState((s) => ({ qcReceiptBusy: { ...s.qcReceiptBusy, [recordId]: true } }));
+    api.inboxKeepLink(conn, recordId)
+      .then(() => this.setState((s) => ({ qcReceiptBusy: { ...s.qcReceiptBusy, [recordId]: false }, qcReceiptError: { ...s.qcReceiptError, [recordId]: null } })))
+      .catch((e) => this.setState((s) => ({ qcReceiptBusy: { ...s.qcReceiptBusy, [recordId]: false }, qcReceiptError: { ...s.qcReceiptError, [recordId]: e.message } })))
+      .finally(() => this.refreshInbox());
+  }
+  // A RECIPE HE SHARED FROM ANOTHER APP, SAVED (frame 5): on the next open
+  // the receipt drops from the island once per record (remembered as the
+  // alert ids are), for about seven seconds; the full receipt stays at the
+  // top of the Inbox. Its recipe and photo are read in first.
+  captureShownSet() {
+    if (!this.captureShown) {
+      try { this.captureShown = new Set(JSON.parse(localStorage.getItem('novaos.captureShown') || '[]')); } catch { this.captureShown = new Set(); }
+    }
+    return this.captureShown;
+  }
+  dropCaptureReceipts(inbox) {
+    if (this.state.demoMode) return;
+    const items = inbox?.items || [];
+    const byId = new Map(items.map((r) => [r.id, r]));
+    const shown = this.captureShownSet();
+    // a receipt drawn in Quick Capture this visit needs no island
+    const here = new Set(this.state.qcRecent || []);
+    const due = items.filter((r) => !here.has(r.id) && islandReceiptDue(r, byId.get(r.receipt?.cardId) || null, shown));
+    if (!due.length) return;
+    const r = due[0];
+    for (const d of due) shown.add(d.id);
+    try { localStorage.setItem('novaos.captureShown', JSON.stringify([...shown].slice(-60))); } catch { /* best-effort */ }
+    const recipeId = r.receipt.recipeId;
+    const conn = getConnection();
+    if (conn && !(this.state.liveRecipes || []).some((x) => x.id === recipeId)) {
+      api.recipes(conn).then((d) => { if (d?.recipes?.length) { this.setState({ liveRecipes: d.recipes }); this.refreshRecipePhotos(d.recipes); } }).catch(() => {});
+    }
+    notify({
+      id: `capture:${r.id}`,
+      duration: ISLAND_RECEIPT_MS,
+      card: {
+        label: 'RECIPE SAVED',
+        what: r.receipt.name,
+        where: sharedLine(r),
+        actions: [
+          { label: 'Add to the rotation', tone: 'fill', run: () => { this.setState((s) => ({ qcRecent: [r.id, ...s.qcRecent.filter((x) => x !== r.id)].slice(0, 5), qcRotate: r.id })); this.navigate('inbox'); } },
+          { label: 'Open', run: () => this.openRecipe(recipeId) },
+          { label: 'Undo', tone: 'undo', run: () => this.inboxAction(r.receipt.cardId, 'undo') },
+        ],
+        onAction: (a) => a?.run?.(),
+      },
+    });
+  }
+  // a recipe receipt this visit that has just saved: its recipe, photo and
+  // the rotation are read in, so the hero shows the real dish
+  landCaptureRecipes(inbox) {
+    const conn = getConnection();
+    if (!conn) return;
+    const recent = new Set(this.state.qcRecent || []);
+    const ids = (inbox?.items || []).filter((r) => recent.has(r.id) && r.kind === 'recipe-video' && r.receipt?.saved && r.receipt.recipeId).map((r) => r.receipt.recipeId);
+    const missing = ids.filter((id) => !(this.state.liveRecipes || []).some((x) => x.id === id) && !(this.capLanded ||= new Set()).has(id));
+    if (!missing.length) return;
+    missing.forEach((id) => this.capLanded.add(id));
+    api.recipes(conn).then((d) => { if (d?.recipes?.length) { this.setState({ liveRecipes: d.recipes }); this.refreshRecipePhotos(d.recipes); } }).catch(() => {});
+    api.rotation(conn).then((rot) => this.setState({ liveRotation: rot })).catch(() => {});
   }
   // a history level, so the back swipe closes the sheet, not the tab
   openCaptureTag(id) {

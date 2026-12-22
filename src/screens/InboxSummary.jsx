@@ -11,6 +11,7 @@ import { DeeperReportSheet } from '../DeeperReportSheet.jsx';
 import { Verbs } from '../InboxSumVerbs.jsx';
 import { CountText } from '../CountUp.jsx';
 import { QuickCaptureCard } from '../QuickCapture.jsx';
+import { KeptLine, NeedsYouLabel } from '../CaptureReceipt.jsx';
 import { CodeShipDetail } from '../CodeShipDetail.jsx';
 import { LibraryFlag } from '../LibraryFlag.jsx';
 
@@ -575,9 +576,15 @@ function FiledRow({ row }) {
   );
 }
 
-function Filed({ f }) {
+function Filed({ f, keptOnly }) {
   return (
     <>
+      {keptOnly && (
+        <div className="nv-kept-filter" role="status">
+          <span>Kept in mind without asking · {keptOnly.count}</span>
+          <TextAction tone="quiet" onClick={keptOnly.clear}>Show everything</TextAction>
+        </div>
+      )}
       <div className="nv-sum-ib-count nv-sum-rise" style={{ '--i': 1 }}>
         <span className="nv-sum-ib-num"><CountText text={f.count} fromZero /></span>
         <div className="nv-sum-ib-cx"><b>on the record</b><span>{f.sub}</span></div>
@@ -625,6 +632,8 @@ function Waiting({ S }) {
       )}
       {/* QUICK CAPTURE (mockup 103): first, where a thought is dropped */}
       <QuickCaptureCard q={S.quickCapture} />
+      {/* mockup 146 frame 7: the decisions, under their own label */}
+      {card && <NeedsYouLabel count={S.count} />}
       {card
         ? card.isGroup
           ? <GroupCard key={card.id} card={card} ghosts={S.ghosts} position={S.position} />
@@ -635,6 +644,7 @@ function Waiting({ S }) {
             <p>Nothing is waiting on your call. Everything that came in has been filed or answered.</p>
           </div>
         )}
+      <KeptLine k={S.kept} />
       <Receipt r={S.receipt} />
       {ops && ops.live && (
         <Interactive as="button" className="nv-sum-card nv-sum-ib-oprow nv-sum-rise" style={{ '--i': 6 }} onClick={ops.openOps} haptic="tick" base={{ cursor: 'pointer' }}
@@ -676,7 +686,7 @@ export function InboxSummary({ v }) {
               <SkeletonBar w="100%" h="56px" radius="14px" style={{ marginTop: '14px' }} />
             </div>
           </div>
-        ) : S.tab === 'filed' && S.filed ? <Filed f={S.filed} /> : <Waiting S={S} />}
+        ) : S.tab === 'filed' && S.filed ? <Filed f={S.filed} keptOnly={S.keptOnly} /> : <Waiting S={S} />}
       </div>
       {S.report && <DeeperReportSheet r={S.report} />}
     </div>

@@ -26,7 +26,7 @@ test('the app marks the card leaving before the swap, and the CSS has both verdi
 
 test('the deck card is a light tick and cross, a do-all at the group head, and leaves in its verdict colour', () => {
   const src = readFileSync(new URL('../../src/screens/Inbox.jsx', import.meta.url), 'utf8');
-  const deck = src.slice(src.indexOf('Waiting for your call'), src.indexOf('{item.askingWhy && ('));
+  const deck = src.slice(src.indexOf('Needs you · '), src.indexOf('{item.askingWhy && ('));
   assert.match(deck, /<TextAction compact tone="good" onClick=\{item\.busy \? undefined : item\.approve\}/, 'approve is a light tick');
   assert.match(deck, /<TextAction compact tone="warn" onClick=\{item\.busy \? undefined : item\.discard\}/, 'discard is a light cross');
   assert.doesNotMatch(deck, /<Button onClick=\{item\.approve\}/, 'no full-size approve button on the card');

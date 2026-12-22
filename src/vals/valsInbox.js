@@ -3,6 +3,7 @@ import { plainMeaning } from '../plainMeaning.js';
 import { rebuildGroups, applyOrder, groupSummary, waitingOn, filedDayNames, memberTitle, groupRunLine } from '../inboxGroups.js';
 import { runInboxGroup } from '../inboxGroupRun.js';
 import { quickCaptureModel } from './quickCapture.js';
+import { keptInMind, keptLine } from '../keptInMind.js';
 // Nova Inbox domain: the capture composer, filing-mode trust ladder, pending
 // approvals, history with undo, and the "proposed rule" nudge (Nova notices
 // from real history when a mode change has earned itself and proposes it —
@@ -717,7 +718,12 @@ export function valsInbox(app, ctx) {
     app._inboxItemsMemo = mapped;
   }
   const pendingItems = mapped.pending;
-  const historyItems = mapped.history;
+  // KEPT IN MIND WITHOUT ASKING (mockup 146 frame 7): counted from the same
+  // records the filed list shows; "See" narrows that list to exactly them
+  const kept = keptInMind(inbox?.items || [], Date.now());
+  const keptText = keptLine(kept);
+  const keptOnly = !!st.inboxKeptOnly && kept.ids.size > 0;
+  const historyItems = keptOnly ? mapped.history.filter((h) => kept.ids.has(h.id)) : mapped.history;
 
   // WHAT WAITS ON WHAT, AND THE COACH'S REBUILDS AS ONE DECISION (1 Nov 2026,
   // src/inboxGroups.js). A change aimed at a training day another card
@@ -1000,6 +1006,8 @@ export function valsInbox(app, ctx) {
       };
     })(),
     inboxHistory: historyItems,
+    inboxKept: keptText ? { line: keptText, see: () => app.setState({ inboxKeptOnly: true, inboxSumTab: 'filed', inboxSumFiledLimit: 100 }) } : null,
+    inboxKeptOnly: keptOnly ? { count: kept.ids.size, clear: () => app.setState({ inboxKeptOnly: false }) } : null,
     // settled records older than the sync's 14 days, counted by the server
     // and fetched only when he asks
     inboxOlderCount: !st.inboxShowAll ? (inbox?.olderCount || 0) : 0,

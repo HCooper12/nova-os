@@ -1,5 +1,7 @@
-import { captureTag, PLACES } from '../captureTag.js';
+import { captureTag, PLACES, TAG_HUE } from '../captureTag.js';
 import { urlsIn } from '../linkKind.js';
+import { recipeReceipt, captureProof, slotChoices, linkOf, shortLink } from '../captureReceipt.js';
+import { ROTATION_SLOT_DEFS } from './valsRecipes.js';
 
 // THE WISHLIST CHIP (31 Oct 2026): his ask, "quickly add things into the inbox
 // for it to then be added to my wish list". Shown only when the box holds
@@ -40,16 +42,65 @@ function wishlistExtras(r, app) {
   return ask ? { ask } : {};
 }
 
+// THE RECEIPT FOR A LINK (mockup 146): a recipe link, a video, or a link held
+// on the phone is its own card under the box; a recipe that saved wears its
+// page's hero. Everything on it is read from the record (captureReceipt.js);
+// every button is an existing write on the inbox rails.
+function receiptCard(r, byId, st, app) {
+  const busy = st.qcReceiptBusy || {};
+  const err = (st.qcReceiptError || {})[r.id] || null;
+  if (r.kind === 'recipe-video') {
+    const card = r.receipt?.cardId ? byId.get(r.receipt.cardId) || null : null;
+    const rot = r.receipt?.rotation?.recordId ? byId.get(r.receipt.rotation.recordId) || null : null;
+    const v = recipeReceipt(r, { card, rotRecord: rot });
+    const picking = v.mode === 'saved' && st.qcRotate === r.id && !v.rotation;
+    return {
+      ...v,
+      key: r.id,
+      error: err,
+      busy: !!busy[r.id],
+      photo: v.recipeId ? (st.liveRecipePhotoUrls || {})[v.recipeId] || null : null,
+      picking,
+      slots: picking ? slotChoices(st.liveRotation, ROTATION_SLOT_DEFS).map((s) => ({ ...s, pick: () => app.addCaptureToRotation(r.id, s.key) })) : null,
+      fewest: picking ? (slotChoices(st.liveRotation, ROTATION_SLOT_DEFS).find((s) => s.suggested)?.name || null) : null,
+      addToRotation: v.mode === 'saved' && !v.rotation ? () => app.setState({ qcRotate: picking ? null : r.id }) : null,
+      undo: v.mode === 'saved' && v.cardId ? () => app.inboxAction(v.cardId, 'undo') : v.undo ? () => app.inboxAction(r.id, 'undo') : null,
+      undoRotation: v.rotation ? () => app.inboxAction(v.rotation.recordId, 'undo') : null,
+      open: v.recipeId ? () => app.openRecipe(v.recipeId) : null,
+      countMacros: v.recipeId && !v.macrosSet ? () => app.countCaptureMacros(v.recipeId) : null,
+      move: v.cardId ? () => app.openCaptureTag(v.cardId) : null,
+      retry: v.retry ? () => app.inboxAction(r.id, 'retry') : null,
+      keepLink: v.keepLink ? () => app.keepCaptureAsLink(r.id) : null,
+    };
+  }
+  // a video he sent, or a link held on the phone (frame 6): rail and sentence
+  const p = captureProof(r, { hue: r.kind === 'video' ? 'var(--nv-cy)' : null });
+  const url = linkOf(r.text);
+  return {
+    kind: r.kind || 'link', key: r.id, id: r.id, mode: 'rail', rail: p.rail, say: p.say,
+    hue: p.hue && !p.hue.startsWith('var(') ? p.hue : null, hueValue: p.hue && p.hue.startsWith('var(') ? p.hue : null,
+    link: url ? shortLink(url) : null, showLink: r.status === 'classifying' && !r.queued,
+    error: err, busy: !!busy[r.id],
+    retry: r.kind === 'video' && r.status === 'error' ? () => app.inboxAction(r.id, 'retry') : null,
+  };
+}
+
+const isReceiptCard = (r) => r.kind === 'recipe-video' || r.kind === 'video' || (r.queued && !!linkOf(r.text));
+
 export function quickCaptureModel(st, app) {
   const items = st.liveInbox?.items || [];
   const byId = new Map(items.map((r) => [r.id, r]));
   // what he captured with no Mac sits at the top, saying it is waiting
   const queued = items.filter((r) => r.queued).map((r) => r.id);
-  const rows = [...queued, ...(st.qcRecent || []).filter((id) => !queued.includes(id))].map((id) => byId.get(id)).filter(Boolean)
+  const recent = [...queued, ...(st.qcRecent || []).filter((id) => !queued.includes(id))].map((id) => byId.get(id)).filter(Boolean);
+  const receipts = recent.filter(isReceiptCard).map((r) => receiptCard(r, byId, st, app));
+  const rows = recent.filter((r) => !isReceiptCard(r))
     .map((r) => {
       const tag = captureTag(r);
       if (!tag) return null;
+      const proof = captureProof(r, { hue: TAG_HUE[tag.tone] || TAG_HUE.quiet });
       return {
+        proof: { rail: proof.rail, say: proof.say, hue: ['held', 'fail'].includes(proof.hue) ? proof.hue : null, hueValue: ['held', 'fail'].includes(proof.hue) ? null : proof.hue },
         id: r.id,
         text: r.kind === 'wishlist' && r.decision?.payload?.draft?.name ? r.decision.payload.draft.name : r.text,
         tag,
@@ -66,6 +117,7 @@ export function quickCaptureModel(st, app) {
   const cause = unsorted.map((r) => byId.get(r.id)?.modelCause).find(Boolean);
   return {
     rows,
+    receipts,
     wish: { ...wishChip(st.inboxInput, st.qcWish), toggle: () => app.setState({ qcWish: !st.qcWish }) },
     error: st.qcError || null,
     unsortedNote: unsorted.length
