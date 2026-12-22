@@ -4,6 +4,8 @@ import { Interactive } from './Interactive.jsx';
 import { Glyph } from './Glyph.jsx';
 import { GlassButton, MenuButton, AgentAsk } from './GlassButton.jsx';
 import { CountUp } from './CountUp.jsx';
+import { ProgressPhotos } from './ProgressPhotos.jsx';
+import { PhotoCompare } from './PhotoCompare.jsx';
 
 // YOUR PROGRAM (mockup 145, approved 22 Dec 2026): the card on Train (frame
 // 1) and the page it opens (frames 2 to 5). Both Train idioms render these
@@ -63,7 +65,7 @@ export function ProgramCard({ c, i = 1 }) {
 }
 
 // ----------------------------------------------------- the page root --
-export function ProgramPage({ p }) {
+export function ProgramPage({ p, photos, compare }) {
   const rootRef = useRef(null);
   const [leaving, setLeaving] = useState(false);
   const close = () => {
@@ -74,11 +76,12 @@ export function ProgramPage({ p }) {
       .finished.catch(() => {}).then(() => p.close());
   };
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.nv-gm-root')) close(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.nv-gm-root')) { if (compare) compare.close(); else close(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
   return (
+    <>
     <div ref={rootRef} className="nv-pg" role="dialog" aria-modal="true" aria-label="Your program" data-edge-page="" data-sheet="off" style={{ zIndex: 71 }}>
       <header className="nv-pg-bar">
         <GlassButton glyph="left" label="Back to Train" size={34} onClick={close} data-edge-close="" />
@@ -99,13 +102,15 @@ export function ProgramPage({ p }) {
           </div>
         )}
         {p.error && <p className="nv-pg-v nv-pg-cap">{p.error}</p>}
-        {p.goal && <Body p={p} />}
+        {p.goal && <Body p={p} photos={photos} />}
       </div>
     </div>
+    {compare && <PhotoCompare c={compare} />}
+    </>
   );
 }
 
-function Body({ p }) {
+function Body({ p, photos }) {
   let k = 0;
   const n = () => k++;
   return (
@@ -148,6 +153,9 @@ function Body({ p }) {
         {p.advice.lines.length ? p.advice.lines.map((l) => <div key={l} className="nv-pg-row"><p>{l}</p></div>) : <p className="nv-pg-cap">{p.advice.absent}</p>}
         {p.advice.source && p.advice.lines.length > 0 && <p className="nv-pg-cap">{p.advice.source}</p>}
       </section>
+
+      {/* frame 5: progress photos, kept with the program */}
+      {photos && <ProgressPhotos ph={photos} i={n()} />}
     </div>
   );
 }

@@ -1412,7 +1412,7 @@ export function Workouts({ v }) {
       {v.usingLiveWorkouts && v.trainTab === 'gym' && v.workoutsView === 'routine' && <RoutineDetailView v={v} />}
       {(v.usingLiveWorkouts || v.sessionLive) && v.trainTab === 'gym' && v.workoutsView === 'session' && <SessionView v={v} />}
       {v.usingLiveWorkouts && v.trainTab === 'gym' && v.workoutsView === 'history' && <HistoryView v={v} />}
-      {v.program?.page && <ProgramPage p={v.program.page} />}
+      {v.program?.page && <ProgramPage p={v.program.page} photos={v.program.photos} compare={v.program.compare} />}
       {v.dayPlanSheet && <DayPlanSheet s={v.dayPlanSheet} />}
     </div>
   );

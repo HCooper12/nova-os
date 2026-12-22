@@ -791,6 +791,19 @@ export const api = {
   // a finding by its key (the server files the change it computed)
   trainProgram: (conn) => call(conn, '/api/train/program'),
   trainProgramDecide: (conn, keys, yes) => post(conn, '/api/train/program/decide', { keys, yes: !!yes }, { timeoutMs: 45_000 }),
+  // PROGRESS PHOTOS (mockup 145 frames 5 and 6), PRIVATE: the list is
+  // metadata only; a photo's bytes come by id, with his token, never cached
+  // (no artCache, no service worker: /api is not in workbox's runtime cache)
+  // and shown from a blob URL the page revokes when it closes
+  progressPhotos: (conn) => call(conn, '/api/train/photos'),
+  progressPhotoBlob: async (conn, id) => {
+    const res = await macFetch(baseOf(conn) + `/api/train/photos/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${conn.token}` }, cache: 'no-store' });
+    if (!res.ok) throw new Error(`that photo could not be read (${res.status})`);
+    return URL.createObjectURL(await res.blob());
+  },
+  addProgressPhoto: (conn, dataUrl, view, date) => post(conn, '/api/train/photos', { dataUrl, view, date }, { timeoutMs: 90_000 }),
+  // Coach's eye: only on his tap, only these two photos, one Claude answer
+  coachLookAtPhotos: (conn, ids) => post(conn, '/api/train/photos/look', { ids }, { timeoutMs: 150_000 }),
   // the body map's chest (mockup 137): his yes or no on reading it as upper
   // and mid, filed on the inbox rails (undo = inboxUndo with record.id)
   trainParts: (conn, { muscle, answer }) => post(conn, '/api/train/parts', { muscle, answer }),

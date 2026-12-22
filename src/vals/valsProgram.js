@@ -144,9 +144,14 @@ export function valsProgram(app, ctx, v) {
       : 'Look at my program with me. What would you change?'),
   };
 
+  // ------------------------------------------------- progress photos --
+  const photos = photosModel(app, st, coachHue);
+
   return {
     program: {
       card,
+      photos,
+      compare: compareModel(app, st, coachHue),
       page: {
         close,
         goal: { line: p.goal.line, absent: p.goal.absent, chips: p.goal.muscles.map((m) => ({ muscle: m, hue: muscleVar(m) })) },
@@ -162,5 +167,73 @@ export function valsProgram(app, ctx, v) {
         week: WEEK,
       },
     },
+  };
+}
+
+// Frame 5: the rail by date for the view he is on, the + that grows open,
+// the three view chips, and Compare two (the two he picked, else the first
+// and the latest of this view). A photo waiting for its view asks which.
+const VIEW_WORDS = { front: 'Front', side: 'Side', back: 'Back' };
+const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+function photoLabel(p) { return p.blockWeek ? `Week ${p.blockWeek}` : dayWords(p.date); }
+
+function photosModel(app, st, coachHue) {
+  const L = st.livePhotos;
+  const view = st.photoView || 'front';
+  const all = L?.photos || [];
+  // oldest to newest along the rail, so it reads as time
+  const ofView = all.filter((p) => p.view === view).sort((a, b) => (a.date === b.date ? String(a.addedAt).localeCompare(String(b.addedAt)) : a.date.localeCompare(b.date)));
+  const picked = (st.photoPicked || []).filter((id) => ofView.some((p) => p.id === id));
+  const pair = picked.length === 2 ? picked : ofView.length >= 2 ? [ofView[0].id, ofView[ofView.length - 1].id] : null;
+  const pend = st.photoPending;
+  return {
+    loading: !L && !st.photosError,
+    error: st.photosError ? `Your photos could not be read. ${st.photosError}.` : null,
+    view,
+    chips: ['front', 'side', 'back'].map((v) => ({ key: v, label: VIEW_WORDS[v], on: v === view, count: all.filter((p) => p.view === v).length, pick: () => app.setPhotoView(v) })),
+    rail: ofView.map((p) => {
+      const url = st.photoUrls?.[p.id];
+      return {
+        id: p.id, view: VIEW_WORDS[p.view], label: photoLabel(p),
+        sub: `${dayWords(p.date)}${p.weightKg != null ? ` · ${p.weightKg} kg` : ''}`,
+        url: url && url !== 'error' ? url : null, failed: url === 'error',
+        picked: picked.includes(p.id),
+        toggle: () => app.togglePhotoPick(p.id),
+        aria: `${VIEW_WORDS[p.view]} photo, ${p.blockWeek ? `week ${p.blockWeek} of the block, ` : ''}${dayWords(p.date)}, ${p.weightKg != null ? `${p.weightKg} kilograms that day` : 'not weighed that day'}${picked.includes(p.id) ? ', picked to compare' : ''}`,
+      };
+    }),
+    empty: L && !ofView.length ? (all.length ? `No ${view} photo yet.` : 'No progress photo yet. They stay in your vault on your Mac, and only you see them in Nova.') : null,
+    hint: ofView.length > 2 ? (picked.length === 2 ? 'Comparing the two you picked.' : 'Tap two to compare them, or compare the first and the latest.') : null,
+    file: (f) => app.choosePhotoFile(f),
+    compare: pair ? () => app.openPhotoCompare(pair) : null,
+    pending: pend ? {
+      src: pend.dataUrl,
+      view: pend.view,
+      busy: !!st.photoBusy,
+      views: ['front', 'side', 'back'].map((v) => ({ key: v, label: VIEW_WORDS[v], keep: () => app.keepPendingPhoto(v) })),
+      cancel: () => app.cancelPendingPhoto(),
+    } : null,
+    coachHue,
+  };
+}
+
+// Frame 6: the wipe between the pair (earlier on the left), Coach's eye only
+// on his tap, and the line that says what tapping sends.
+function compareModel(app, st, coachHue) {
+  const cmp = st.photoCompare;
+  if (!cmp) return null;
+  const all = st.livePhotos?.photos || [];
+  const ps = cmp.ids.map((id) => all.find((p) => p.id === id)).filter(Boolean)
+    .sort((a, b) => (a.date === b.date ? String(a.addedAt).localeCompare(String(b.addedAt)) : a.date.localeCompare(b.date)));
+  const side = (p) => (p ? { id: p.id, label: photoLabel(p), url: st.photoUrls?.[p.id] && st.photoUrls[p.id] !== 'error' ? st.photoUrls[p.id] : null, aria: `${VIEW_WORDS[p.view]} photo, ${photoLabel(p)}, ${dayWords(p.date)}` } : null);
+  const look = st.photoLook;
+  return {
+    close: () => app.closePhotoCompare(),
+    before: side(ps[0]),
+    after: side(ps[1]),
+    coachHue,
+    ask: look?.busy ? null : () => app.askCoachAboutPhotos(),
+    asked: !!look?.text,
+    look: look?.busy ? { busy: true } : look?.error ? { error: look.error } : look?.text ? { text: look.text, when: new Date(look.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) } : null,
   };
 }

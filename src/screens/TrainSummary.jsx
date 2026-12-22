@@ -139,7 +139,7 @@ export function TrainSummary({ v, parts }) {
             : <GymPage T={T} program={v.program} />}
       </div>
       {/* YOUR PROGRAM (mockup 145): a history level of its own over Train */}
-      {v.program?.page && <ProgramPage p={v.program.page} />}
+      {v.program?.page && <ProgramPage p={v.program.page} photos={v.program.photos} compare={v.program.compare} />}
       {T.coachSheet.open && <CoachSheet s={T.coachSheet} v={v} parts={parts} />}
       {v.dayPlanSheet && <DayPlanSheet s={v.dayPlanSheet} />}
     </div>

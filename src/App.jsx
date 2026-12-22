@@ -54,7 +54,7 @@ import { applyAppearance, getNovaTheme, getCalm, getCoreStyle, saveCoreStyle, ge
 import { getTabOrder, saveTabOrder } from './tabOrder.js';
 import { savePinned } from './pinned.js';
 import { getFuelCards, saveFuelCards } from './fuelCards.js';
-import { logDate as viewedLogDate, loggedLine, dayWord, removalFor } from './fuelDay.js';
+import { logDate as viewedLogDate, loggedLine, dayWord, removalFor, localIso } from './fuelDay.js';
 import { depthOf, edgeDragInProgress, isStandalone } from './edgeBack.js';
 import { readGuidesSeen, markGuideSeen } from './guides.js';
 import { whereAmI, readWhereInputs } from './where.js';
@@ -887,6 +887,12 @@ export default class App extends Component {
     // rows he ticked or crossed (held, acted out, until the page closes),
     // and the compare page over it (phase 2)
     liveTrainProgram: null, programError: null, programOpen: false, programHeld: {}, programBusy: {},
+    // progress photos (frames 5 and 6): the index (metadata only), the blob
+    // URLs of the ones on screen (revoked when the page closes), the view
+    // shown, up to two picked for Compare, a photo waiting for its view, and
+    // the compare page with Coach's look
+    livePhotos: null, photosError: null, photoUrls: {}, photoView: 'front', photoPicked: [], photoPending: null, photoBusy: false,
+    photoCompare: null, photoLook: null,
     liveLibrary: null, liveLibraryDetails: {}, liveBookCoverUrls: {}, libraryFilter: 'all', libraryQuery: '', libraryOpenId: null, liveMentors: null, mentorOpenId: null, mentorNewsOpen: false,
     libraryView: (() => { try { return localStorage.getItem('novaos.libraryView') === 'spines' ? 'spines' : 'grid'; } catch { return 'grid'; } })(), liveCalendar: null, liveCalendarList: null, calCmdText: '', calCmdBusy: false,
     // the model board (Settings): null until loaded, so "not loaded" and
@@ -7740,10 +7746,11 @@ export default class App extends Component {
     }
     if (!this.state.programOpen) this.setState({ programOpen: true, programHeld: {} });
     this.loadTrainProgram();
+    this.loadPhotos();
   }
   closeProgram() {
     if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'program') { window.history.back(); return; }
-    if (this.state.programOpen) this.setState({ programOpen: false, programHeld: {} });
+    if (this.state.programOpen) { this.releasePhotoUrls(); this.setState({ programOpen: false, programHeld: {}, photoPicked: [], photoPending: null, photoCompare: null, photoLook: null }); }
   }
   // leave the page, then do something on Train (open a routine, ask Coach):
   // the page's entry is popped first so the next entry lands on Train's
@@ -7753,10 +7760,104 @@ export default class App extends Component {
   }
   programFromHistory() {
     const st = typeof window === 'undefined' ? null : window.history.state;
-    const onEntry = st?.novaOverlay === 'program';
-    if (!onEntry && this.state.programOpen) return { programOpen: false, programHeld: {} };
-    if (onEntry && !this.state.programOpen) return { programOpen: true };
-    return {};
+    // the compare page sits one level above the program page
+    const onEntry = st?.novaOverlay === 'program' || st?.novaOverlay === 'photo-compare';
+    const onCompare = st?.novaOverlay === 'photo-compare';
+    const out = {};
+    if (!onEntry && this.state.programOpen) { this.releasePhotoUrls(); Object.assign(out, { programOpen: false, programHeld: {}, photoPicked: [], photoPending: null }); }
+    if (onEntry && !this.state.programOpen) out.programOpen = true;
+    if (!onCompare && this.state.photoCompare) Object.assign(out, { photoCompare: null, photoLook: null });
+    return out;
+  }
+  // ---------- PROGRESS PHOTOS (mockup 145 frames 5 and 6), PRIVATE ----------
+  // The bytes come by id with his token into blob URLs held only while the
+  // page is open; nothing about a photo is cached, mirrored to localStorage
+  // or sent anywhere but his Mac. A new photo is shrunk and re-encoded on the
+  // phone first (downscaleImageFile), which also drops its location data.
+  loadPhotos() {
+    const conn = getConnection();
+    if (!conn) return Promise.resolve(null);
+    return api.progressPhotos(conn)
+      .then((r) => { this.setState({ livePhotos: r, photosError: null }); this.fetchPhotoUrls(r.photos); return r; })
+      .catch((e) => { this.setState({ photosError: plainCause(e) }); return null; });
+  }
+  fetchPhotoUrls(photos = []) {
+    const conn = getConnection();
+    if (!conn) return;
+    for (const p of photos) {
+      if (this.state.photoUrls[p.id] || this._photoFetching?.has(p.id)) continue;
+      (this._photoFetching ||= new Set()).add(p.id);
+      api.progressPhotoBlob(conn, p.id)
+        .then((url) => {
+          if (!this.state.programOpen) { URL.revokeObjectURL(url); return; }
+          this.setState((s) => ({ photoUrls: { ...s.photoUrls, [p.id]: url } }));
+        })
+        .catch(() => this.setState((s) => ({ photoUrls: { ...s.photoUrls, [p.id]: 'error' } })))
+        .finally(() => this._photoFetching.delete(p.id));
+    }
+  }
+  releasePhotoUrls() {
+    for (const u of Object.values(this.state.photoUrls || {})) if (u && u !== 'error') URL.revokeObjectURL(u);
+    this.setState({ photoUrls: {} });
+  }
+  setPhotoView(view) { this.setState({ photoView: view, photoPicked: [] }); }
+  togglePhotoPick(id) {
+    haptic('tick');
+    this.setState((s) => {
+      const has = s.photoPicked.includes(id);
+      const picked = has ? s.photoPicked.filter((x) => x !== id) : [...s.photoPicked, id].slice(-2);
+      return { photoPicked: picked };
+    });
+  }
+  // a file from the camera or his library: shrunk, then he says which view
+  async choosePhotoFile(file) {
+    if (!file) return;
+    const dataUrl = await this.downscaleImageFile(file, 1600);
+    if (!dataUrl || !/^data:image\//.test(dataUrl)) { this.toastMsg('That photo could not be read on the phone. Try taking it again.'); return; }
+    this.setState({ photoPending: { dataUrl, view: this.state.photoView } });
+  }
+  cancelPendingPhoto() { this.setState({ photoPending: null }); }
+  keepPendingPhoto(view) {
+    const conn = getConnection();
+    const pend = this.state.photoPending;
+    if (!conn || !pend || this.state.photoBusy) return;
+    this.setState({ photoBusy: true });
+    api.addProgressPhoto(conn, pend.dataUrl, view, localIso())
+      .then(({ photo, recordId }) => {
+        haptic('commit');
+        this.setState({ photoPending: null, photoBusy: false, photoView: view });
+        const label = `${view.charAt(0).toUpperCase()}${view.slice(1)} photo`;
+        tickReceipt({ key: `photo:${photo.id}`, label: 'Progress photos', done: true, title: `${label} kept${photo.blockWeek ? `, week ${photo.blockWeek}` : ''}`,
+          undo: () => api.inboxUndo(conn, recordId).then(() => this.loadPhotos()).catch((e) => this.toastMsg(`Could not undo: ${plainCause(e)}`)) });
+        this.loadPhotos();
+      })
+      .catch((e) => { this.setState({ photoBusy: false }); this.toastMsg(`The photo was not kept: ${plainCause(e)}`); });
+  }
+  // the compare page: the two he picked, or the first and latest of the view
+  openPhotoCompare(ids) {
+    if (!ids || ids.length !== 2) return;
+    if (typeof window !== 'undefined' && window.history.state?.novaOverlay !== 'photo-compare') {
+      window.history.pushState({ novaDepth: depthOf(window.history.state) + 1, novaOverlay: 'photo-compare' }, '');
+    }
+    const saved = (this.state.livePhotos?.looks || []).find((l) => [...l.pair].sort().join('|') === [...ids].sort().join('|'));
+    this.setState({ photoCompare: { ids }, photoLook: saved ? { text: saved.text, at: saved.at } : null });
+  }
+  closePhotoCompare() {
+    if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'photo-compare') { window.history.back(); return; }
+    this.setState({ photoCompare: null, photoLook: null });
+  }
+  askCoachAboutPhotos() {
+    const conn = getConnection();
+    const cmp = this.state.photoCompare;
+    if (!conn || !cmp || this.state.photoLook?.busy) return;
+    this.setState({ photoLook: { busy: true } });
+    api.coachLookAtPhotos(conn, cmp.ids)
+      .then((r) => {
+        haptic('commit');
+        this.setState({ photoLook: { text: r.text, at: r.at } });
+        this.loadPhotos();
+      })
+      .catch((e) => this.setState({ photoLook: { error: plainCause(e) } }));
   }
   // his tick (yes) or cross (no) on one finding or several ("Yes to all").
   // The rows are held where they stood, acted out, and the receipt's Undo
