@@ -23,8 +23,8 @@ import { boundaryArgs } from './spawnBoundary.js';
 import { modelFor, laneEnabled, laneOffError, effortArgs } from './modelPrefs.js';
 import { parseEnvelope } from './modelSpend.js';
 import { photoFile, readIndex, saveLook } from './progressPhotos.js';
+import { eyeBin } from './photoWall.js';
 
-const CLAUDE_BIN = process.env.NOVA_CLAUDE_BIN || 'claude';
 export const EYE_LANE = 'coach';
 const PHOTO_SAYS = '[a measurement Nova cannot make from a photo]';
 // a body-fat figure in either order ("15% body fat", "body fat around 15
@@ -73,7 +73,7 @@ Reply with the sentences only, no heading, no list.`;
 
 function runClaude(prompt) {
   return new Promise((resolve, reject) => {
-    const child = spawn(CLAUDE_BIN, [
+    const child = spawn(eyeBin(), [
       '-p', prompt,
       '--permission-mode', 'bypassPermissions',
       ...boundaryArgs('Read'),

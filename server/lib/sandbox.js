@@ -78,6 +78,10 @@ export function writablePaths(projectDir) {
   ];
 }
 
+// His progress photos (lib/photoWall.js): a build cannot be started inside the
+// walled CLI's sandbox, so the same rule rides here.
+const photoRule = () => (process.env.NOVA_PHOTO_WALL ? `(deny file-read* (subpath ${q(process.env.NOVA_PHOTO_WALL)}))\n` : '');
+
 export function profileFor(projectDir) {
   const allow = writablePaths(projectDir).map((p) => `    (subpath ${q(p)})`).join('\n');
   return `(version 1)
@@ -87,7 +91,7 @@ export function profileFor(projectDir) {
 ${allow}
     (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr")
     (subpath "/dev/fd") (literal "/dev/dtracehelper") (literal "/dev/tty"))
-`;
+${photoRule()}`;
 }
 
 // Wrap a command so it runs behind the wall. Returns the same {cmd, args} shape
@@ -102,7 +106,8 @@ export function sandboxed(cmd, args, projectDir) {
     args: ['-p', profileFor(projectDir), cmd, ...args],
     // node and npm both honour TMPDIR, and pointing it inside the wall is what
     // lets the wall be this tight
-    env: { ...process.env, TMPDIR: tmpFor(projectDir) },
+    // NOVA_WALLED: already inside a sandbox, so lib/claude-walled.sh starts no other
+    env: { ...process.env, TMPDIR: tmpFor(projectDir), NOVA_WALLED: '1' },
   };
 }
 

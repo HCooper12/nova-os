@@ -22,6 +22,7 @@
 // answer. The model never writes: it only produces text.
 import { readFile, readdir, stat, writeFile, mkdir, rename, realpath, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
+import { PHOTO_FOLDER } from './photoWall.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url'; // never URL.pathname: the repo path has a space
 import { randomUUID } from 'node:crypto';
@@ -51,7 +52,9 @@ const LOCAL_PAGES_CHARS = 1300;         // the vault pages for this turn
 const RESULT_CHARS = 6000;              // any one tool result, after its own cap
 const LINE_CHARS = 240;
 const SEARCH_FILE_CAP = 6000;           // files a search walks before it stops
-const SKIP_DIRS = new Set(['.obsidian', '.git', '.trash', 'node_modules', '.DS_Store']);
+// his progress photos are his: the local model's tools never list or open them
+// (lib/photoWall.js keeps the Claude lanes out)
+const SKIP_DIRS = new Set(['.obsidian', '.git', '.trash', 'node_modules', '.DS_Store', PHOTO_FOLDER]);
 
 // The five verbs he uses most, by everyday use. Their exact syntax is taken
 // from the registry's own catalogue (lib/verbs.js describeForModel), so the

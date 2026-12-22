@@ -25,8 +25,9 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createWriteLock } from './vaultStateFile.js';
+import { PHOTO_WALL_REL } from './photoWall.js';
 
-export const PHOTOS_REL = 'Wiki/Health/Progress Photos';
+export const PHOTOS_REL = PHOTO_WALL_REL;
 export const VIEWS = ['front', 'side', 'back'];
 const INDEX = 'photos.json';
 const MIME_EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };

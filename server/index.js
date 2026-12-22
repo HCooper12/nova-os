@@ -1,5 +1,6 @@
 import './lib/tosGuard.js'; // FIRST: Node's fetch must not be able to kill the server over a TOS byte (26 Sep, macOS 27)
 import 'dotenv/config';
+import './lib/photoWallBoot.js'; // before every lane: each reads CLAUDE_BIN as it loads
 import { randomBytes } from 'node:crypto';
 import { appendFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
