@@ -883,6 +883,10 @@ export default class App extends Component {
     // due" state, never confused with "not loaded yet")
     liveReviewToday: null, reviewOpenId: null, reviewDrawnExtra: null, reviewSheetOpen: false,
     reviewJust: null, reviewDemoAnswers: {},
+    // YOUR PROGRAM (mockup 145): the page's read, whether it is open, the
+    // rows he ticked or crossed (held, acted out, until the page closes),
+    // and the compare page over it (phase 2)
+    liveTrainProgram: null, programError: null, programOpen: false, programHeld: {}, programBusy: {},
     liveLibrary: null, liveLibraryDetails: {}, liveBookCoverUrls: {}, libraryFilter: 'all', libraryQuery: '', libraryOpenId: null, liveMentors: null, mentorOpenId: null, mentorNewsOpen: false,
     libraryView: (() => { try { return localStorage.getItem('novaos.libraryView') === 'spines' ? 'spines' : 'grid'; } catch { return 'grid'; } })(), liveCalendar: null, liveCalendarList: null, calCmdText: '', calCmdBusy: false,
     // the model board (Settings): null until loaded, so "not loaded" and
@@ -2738,6 +2742,7 @@ export default class App extends Component {
       async () => this.setState({ liveNutritionMonth: await api.nutritionMonth(conn) }),
       async () => this.setState({ liveNutritionWeek: await api.nutritionWeek(conn) }),
       async () => this.setState({ liveTrainOverview: await api.trainOverview(conn) }),
+      async () => this.setState({ liveTrainProgram: await api.trainProgram(conn), programError: null }),
       async () => this.setState({ liveTrainToday: (await api.trainToday(conn))?.today || null }),
       async () => this.setState({ liveFuelCross: await api.fuelCross(conn) }),
       // the Monday check-in (mockup 136): Home's card the morning it runs
@@ -5376,7 +5381,7 @@ export default class App extends Component {
   // One helper, because server/test/edgeBack.test.js reads popH through a
   // short window.
   pagesFromHistory() {
-    return { ...this.pinnedFromHistory(), ...this.trainCoachFromHistory(), ...this.viewFromHistory(), ...this.deeperReportFromHistory(), ...this.captureSheetFromHistory(), ...this.captureTagFromHistory(), ...this.documentsFromHistory(), ...this.recordFromHistory(), ...this.reviewSheetFromHistory() };
+    return { ...this.programFromHistory(), ...this.pinnedFromHistory(), ...this.trainCoachFromHistory(), ...this.viewFromHistory(), ...this.deeperReportFromHistory(), ...this.captureSheetFromHistory(), ...this.captureTagFromHistory(), ...this.documentsFromHistory(), ...this.recordFromHistory(), ...this.reviewSheetFromHistory() };
   }
   // (THE FULL-SCREEN NOVA's own history entry, 3 Oct 2026, is retired since
   // 29 Oct: the stage is the foot of the Nova page itself, src/NovaStage.jsx,
@@ -7714,6 +7719,92 @@ export default class App extends Component {
   }
   openReviewItem(id) {
     this.setState({ reviewOpenId: id, reviewDrawnExtra: null });
+  }
+  // ---------- YOUR PROGRAM (mockup 145, 22 Dec 2026) ----------
+  // A page over Train with its own history entry (the review sheet's
+  // pattern): the edge swipe and Back close it; closing IS going back on
+  // its entry, and popH does the closing. Nothing here writes on its own:
+  // a tick or cross goes to the server by the finding's key, and the
+  // server files the change it computed, on the inbox rails with Undo.
+  loadTrainProgram() {
+    const conn = getConnection();
+    if (!conn) return Promise.resolve(null);
+    return api.trainProgram(conn)
+      .then((r) => { this.setState({ liveTrainProgram: r, programError: null }); return r; })
+      .catch((e) => { this.setState({ programError: plainCause(e) }); return null; });
+  }
+  openProgram() {
+    if (typeof window !== 'undefined') {
+      const st = window.history.state;
+      if (st?.novaOverlay !== 'program') window.history.pushState({ novaDepth: depthOf(st) + 1, novaOverlay: 'program' }, '');
+    }
+    if (!this.state.programOpen) this.setState({ programOpen: true, programHeld: {} });
+    this.loadTrainProgram();
+  }
+  closeProgram() {
+    if (typeof window !== 'undefined' && window.history.state?.novaOverlay === 'program') { window.history.back(); return; }
+    if (this.state.programOpen) this.setState({ programOpen: false, programHeld: {} });
+  }
+  // leave the page, then do something on Train (open a routine, ask Coach):
+  // the page's entry is popped first so the next entry lands on Train's
+  leaveProgramThen(fn) {
+    this.closeProgram();
+    setTimeout(fn, 220);
+  }
+  programFromHistory() {
+    const st = typeof window === 'undefined' ? null : window.history.state;
+    const onEntry = st?.novaOverlay === 'program';
+    if (!onEntry && this.state.programOpen) return { programOpen: false, programHeld: {} };
+    if (onEntry && !this.state.programOpen) return { programOpen: true };
+    return {};
+  }
+  // his tick (yes) or cross (no) on one finding or several ("Yes to all").
+  // The rows are held where they stood, acted out, and the receipt's Undo
+  // takes back every change the server filed.
+  decideProgram(rows, yes) {
+    const conn = getConnection();
+    const list = (rows || []).filter(Boolean);
+    if (!conn || !list.length) return;
+    const keys = list.map((r) => r.key);
+    if (keys.some((k) => this.state.programBusy[k])) return;
+    haptic(yes ? 'commit' : 'tick');
+    this.setState((s) => ({ programBusy: { ...s.programBusy, ...Object.fromEntries(keys.map((k) => [k, yes ? 'yes' : 'no'])) } }));
+    const settle = () => this.setState((s) => ({ programBusy: Object.fromEntries(Object.entries(s.programBusy).filter(([k]) => !keys.includes(k))) }));
+    api.trainProgramDecide(conn, keys, yes).then(({ results = [] }) => {
+      settle();
+      const ok = results.filter((r) => r.ok);
+      const failed = results.filter((r) => !r.ok);
+      const prev = this.state.liveTrainProgram;
+      const order = [...(prev?.coach?.rows || []), ...(prev?.findings || [])].map((f) => f.key);
+      this.setState((s) => ({ programHeld: { ...s.programHeld, ...Object.fromEntries(ok.map((r) => {
+        const row = list.find((x) => x.key === r.key);
+        return [r.key, { yes: !!yes, row, at: order.indexOf(r.key), ids: (r.filed || []).map((f) => f.id) }];
+      })) } }));
+      const ids = ok.flatMap((r) => (r.filed || []).filter((f) => !f.research).map((f) => f.id));
+      if (ok.length) {
+        const one = list.find((x) => x.key === ok[0].key);
+        const title = ok.length > 1 ? `${ok.length} changes ${yes ? 'made' : 'set aside'}`
+          : (ok[0].filed || []).length ? String(ok[0].filed[0].title || '').replace(/^Coach:\s*/, '') : yes ? 'Done' : 'Set aside';
+        tickReceipt({ key: `program:${keys.join('|')}:${yes ? 'y' : 'n'}`, label: one?.bold || 'Your program', done: true, title, undo: ids.length ? () => this.undoProgram(ids, ok.map((r) => r.key)) : undefined });
+      }
+      if (failed.length) this.toastMsg(failed[0].error);
+      // the change shows everywhere it lands: the rotation's days, the block, Train
+      this.loadTrainProgram();
+      this.refreshWorkoutRoutines();
+      api.trainOverview(conn).then((r) => this.setState({ liveTrainOverview: r })).catch(() => {});
+    }).catch((e) => { settle(); this.toastMsg(plainCause(e)); });
+  }
+  undoProgram(ids, keys = []) {
+    const conn = getConnection();
+    if (!conn) return;
+    Promise.all(ids.map((id) => api.inboxUndo(conn, id)))
+      .then(() => {
+        this.setState((s) => ({ programHeld: Object.fromEntries(Object.entries(s.programHeld).filter(([k]) => !keys.includes(k))) }));
+        this.loadTrainProgram();
+        this.refreshWorkoutRoutines();
+        api.trainOverview(conn).then((r) => this.setState({ liveTrainOverview: r })).catch(() => {});
+      })
+      .catch((e) => this.toastMsg(`Could not undo: ${plainCause(e)}`));
   }
   // THE SHEET (mockup 96 Part 3) — "Open the page" on the card. Its own
   // history entry, the novaFocus pattern: closing IS going back on its own

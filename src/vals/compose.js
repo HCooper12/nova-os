@@ -67,6 +67,7 @@ import { valsOps } from './valsOps.js';
 import { valsChrome, islandView } from './valsChrome.js';
 import { valsSummary } from './valsSummary.js';
 import { valsIndex } from './valsIndex.js';
+import { valsProgram } from './valsProgram.js';
 import { valsTrainSummary } from './valsTrainSummary.js';
 import { valsFuelSummary } from './valsFuelSummary.js';
 import { valsInboxSummary } from './valsInboxSummary.js';
@@ -142,7 +143,8 @@ export function composeVals(app, ctx) {
   // fields; the summary Inbox (mockup 60) reads the Inbox's own rows, the
   // loops, the ladder and the proposals. Each takes the whole merged model
   // and spreads nothing another builder set; all three null off `summary`.
-  const withTrain = { ...withIndex, ...valsTrainSummary(app, ctx, withIndex) };
+  // Your program (mockup 145): one card and one page for BOTH Train idioms
+  const withTrain = { ...withIndex, ...valsTrainSummary(app, ctx, withIndex), ...valsProgram(app, ctx, withIndex) };
   // the Monday check-in's page and Fuel door (mockup 136), in either idiom;
   // the summary Fuel below reads its door
   const withCheckin = { ...withTrain, ...valsCheckin(app, ctx, withTrain) };

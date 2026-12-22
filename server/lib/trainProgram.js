@@ -102,6 +102,12 @@ export function deloadTakenIn(block, sessions = []) {
   return median <= 0.9;
 }
 
+// the next date (today included) that falls on a weekday
+export function nextDateOf(today, weekday) {
+  for (let i = 0; i < 7; i++) { const d = addDays(today, i); if (weekdayOf(d) === weekday) return d; }
+  return today;
+}
+
 // The Monday a next block would start on: today when today is a Monday.
 export function nextMonday(today) {
   const k = (noon(today).getDay() + 6) % 7;
@@ -506,6 +512,11 @@ export function composeAll({
   decided = {}, records = [], baseline = null,
 }) {
   const rotation = rotationModel(routines, schedule);
+  // a session with no weekday carries the day a fix would give it, so "Give
+  // it a day" opens the day sheet on that day (the same placement the
+  // finding proposes)
+  const unplaced = rotation.filter((r) => !r.days.length);
+  placeSessions(schedule, unplaced.length).forEach((d, i) => { unplaced[i].suggestDay = d; unplaced[i].suggestDate = nextDateOf(today, d); });
   const b = blockModel(block, sessions, today);
   const holding = WEEK_DAYS.filter((d) => schedule?.[d] && schedule[d] !== ACTIVE_REST).length;
   const goalDays = goals?.daysPerWeek || null;

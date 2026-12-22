@@ -37,6 +37,8 @@ const P = {
   info: <><circle cx="12" cy="12" r="8.2" /><path d="M12 11v5.2M12 7.8h.01" /></>,
   up: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
   down: <path d="M12 5v13.5M6 12.5l6 6 6-6" />,
+  // Your program (mockup 145): the flag its card and page wear
+  flag: <path d="M6 21V4h11l-2 4 2 4H6" />,
   camera: <><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.6-2h5.2l1.6 2h2.3A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5z" /><circle cx="12" cy="13" r="3.4" /></>,
 };
 

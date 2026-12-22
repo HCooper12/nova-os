@@ -21,6 +21,7 @@ import { NumberRoll } from '../NumberRoll.jsx';
 import { BodyWeekCard, LastWorkedCard, PartSheet } from '../BodyWeek.jsx';
 import { useBodyTap } from '../useBodyTap.js';
 import { ReachLine, ReachBar, ReachDots } from '../ReachMarks.jsx';
+import { ProgramCard, ProgramPage } from '../ProgramPage.jsx';
 
 // THE SUMMARY TRAIN PAGE — redesign round 1, variation A, his pick (27 Sep
 // 2026): "Train: let's go option A" on design/mockups/58-redesign-train.html.
@@ -135,20 +136,24 @@ export function TrainSummary({ v, parts }) {
       <div style={{ maxWidth: '760px', margin: '0 auto' }}>
         {T.view === 'routine' && T.detail ? <RoutinePage d={T.detail} v={v} parts={parts} />
           : T.view === 'history' ? <HistoryPage v={v} parts={parts} />
-            : <GymPage T={T} />}
+            : <GymPage T={T} program={v.program} />}
       </div>
+      {/* YOUR PROGRAM (mockup 145): a history level of its own over Train */}
+      {v.program?.page && <ProgramPage p={v.program.page} />}
       {T.coachSheet.open && <CoachSheet s={T.coachSheet} v={v} parts={parts} />}
       {v.dayPlanSheet && <DayPlanSheet s={v.dayPlanSheet} />}
     </div>
   );
 }
 
-function GymPage({ T }) {
+function GymPage({ T, program }) {
   return (
     <>
       <h1 className="nv-sum-rise nv-ts-title" style={{ '--i': 0 }}>Train</h1>
       <div className="nv-ts-stack">
         <Hero h={T.hero} />
+        {/* mockup 145 frame 1: his program, under today's card */}
+        {program?.card && <ProgramCard c={program.card} i={1.5} />}
         <Recovery r={T.recovery} />
         <WeekCard w={T.week} />
         {T.walk && <WalkCard w={T.walk} style={{ '--i': 2 }} />}

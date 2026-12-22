@@ -16,6 +16,7 @@ import { Eyebrow, TextAction, Chip, Tag, Meta, Segmented, isAppleStyle, ScreenHe
 import { useStickToBottom } from '../useStickToBottom.js';
 import { CoachChangesBanner, CoachSuggestionDeck } from '../CoachSuggestions.jsx';
 import { RingTile } from '../RingTile.jsx';
+import { ProgramCard, ProgramPage } from '../ProgramPage.jsx';
 import { TrainSummary } from './TrainSummary.jsx';
 import { SessionSummary } from './SessionSummary.jsx';
 import { ConsultFlow } from '../motion/ConsultFlow.jsx';
@@ -1393,6 +1394,8 @@ export function Workouts({ v }) {
           {(v.trainToday?.o || v.trainToday?.resume)
             ? <TrainToday o={v.trainToday.o} actions={v.trainToday.actions} resume={v.trainToday.resume} done={v.trainToday.done} body={v.trainToday.body} />
             : <div style={css('color:color-mix(in srgb, var(--nv-ink) 45%, transparent);font:400 12px var(--nv-font-mono);padding:20px 0')}>Syncing today's picture…</div>}
+          {/* YOUR PROGRAM (mockup 145): the same card the summary page shows */}
+          {v.program?.card && <div style={css('margin-top:14px')}><ProgramCard c={v.program.card} /></div>}
         </div>
       )}
       {v.usingLiveWorkouts && v.trainTab === 'coach' && <GoalsCoachPane v={v} />}
@@ -1409,6 +1412,7 @@ export function Workouts({ v }) {
       {v.usingLiveWorkouts && v.trainTab === 'gym' && v.workoutsView === 'routine' && <RoutineDetailView v={v} />}
       {(v.usingLiveWorkouts || v.sessionLive) && v.trainTab === 'gym' && v.workoutsView === 'session' && <SessionView v={v} />}
       {v.usingLiveWorkouts && v.trainTab === 'gym' && v.workoutsView === 'history' && <HistoryView v={v} />}
+      {v.program?.page && <ProgramPage p={v.program.page} />}
       {v.dayPlanSheet && <DayPlanSheet s={v.dayPlanSheet} />}
     </div>
   );
