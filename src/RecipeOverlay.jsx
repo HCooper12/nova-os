@@ -42,6 +42,7 @@ const cap = (s) => String(s || '').toLowerCase().replace(/[a-z]/, (c) => c.toUpp
 // one tap or one hold away.
 export function RecipeOverlay({ v }) {
   const P = v.recipePage;
+  const K = v.kitchenDoors?.recipe || null;
   // Talking about a meal, in the place the meal is. One-shot dictation: a
   // pause ends the take and the question goes straight to Nova, and because
   // the last preview travels with it, "keep the two whole eggs, what else
@@ -78,6 +79,9 @@ export function RecipeOverlay({ v }) {
   const more = {
     title: P.name,
     items: [
+      K && { label: 'Cook a batch: weigh the pot, split it', run: () => { v.closeRecipe(); K.batch(); } },
+      K && { label: 'Cook with other recipes', run: () => { v.closeRecipe(); K.cook(); } },
+      K?.portion && { label: 'Log a weighed portion', run: () => { v.closeRecipe(); K.portion(); } },
       P.hero.onFile && { label: P.hero.busy ? 'Saving the photo…' : P.hero.photoUrl ? 'Change the photo' : 'Add a photo', file: P.hero.onFile, disabled: P.hero.busy },
       ...P.unset.map((u) => ({ label: u.field === 'servings' ? 'Say how many it makes' : `Add the ${u.label.toLowerCase()} time`, run: () => openDetail(u.field) })),
       ...((v.orAlternates || []).length > 1 ? v.orAlternates.map((a) => ({ label: `${a.id == null ? 'Version: ' : ''}${a.label}${a.isToday ? ' · today' : ''}`, on: !!a.active, run: a.onClick })) : []),

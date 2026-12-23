@@ -65,6 +65,7 @@ function Row({ label, count, open, onClick }) {
 
 export function RecipeSheet({ v }) {
   const R = v.fuelSummary.recipeSheet;
+  const K = v.kitchenDoors?.recipe || null;
   const exit = useExit(R.close);
   const sheet = useSheetDrag(R.close, { threshold: 80 });
   const panelRef = useRef(null);
@@ -128,6 +129,9 @@ export function RecipeSheet({ v }) {
                 ever closed the sheet */}
             <span className="nv-fs-rhead-b">
               <MenuButton glyph="more" size={34} label="More for this recipe" width={252} items={[
+                K && { key: 'batch', label: 'Cook a batch', sub: 'Weigh the pot, split it', glyph: 'pot', run: () => { exit.close(); K.batch(); } },
+                K && { key: 'with', label: 'Cook with others', sub: 'The quickest order for all', glyph: 'clock', run: () => { exit.close(); K.cook(); } },
+                K?.portion && { key: 'plate', label: 'Log a weighed portion', glyph: 'scale', run: () => { exit.close(); K.portion(); } },
                 P && !P.scale && P.setMeta && { key: 'serv', label: 'Set servings', sub: 'Say how many it makes', glyph: 'scale', run: () => openDetail('servings') },
                 R.fridge?.stop && { key: 'stop', label: 'Stop counting portions', glyph: 'stop', run: R.fridge.stop },
               ]} />

@@ -10,20 +10,10 @@ import { scaleEntryOn, getDay } from './foodLog.js';
 import { recordDaySnapshot } from './nutritionSnapshot.js';
 import { slotDefFor } from '../../src/mealSlots.js';
 import { slotRole } from '../../src/mealDay.js';
-import { dishTitle, theDish } from '../../src/dishTitle.js';
-import { shortDish } from '../../src/shopFood.js';
+import { fewWords } from '../../src/dishTitle.js';
 
 const OPEN_NAME = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' };
-const FITS = 15; // letters a row on a 45 mm screen has room for
-
-/** "Beef mince boy-kibble" -> "Boy-kibble": the dish in as few words as a wrist needs. */
-export function wristDish(name) {
-  const t = dishTitle(name);
-  if (t.length <= FITS) return t;
-  const short = (shortDish(t) || theDish(t)).replace(/^the /i, '');
-  return short.length < t.length && !short.includes(' ') ? short[0].toUpperCase() + short.slice(1) : t;
-}
-
+export const wristDish = (name) => fewWords(name, 15); // letters a row on a 45 mm screen has room for
 const whole = (m) => (m ? { p: Math.round(m.p || 0), c: Math.round(m.c || 0), f: Math.round(m.f || 0), kcal: Math.round(m.kcal || 0) } : null);
 
 /** The rotation as the watch's rows. Pure. `entries` is today's log, for a meal he ate more or less of. */

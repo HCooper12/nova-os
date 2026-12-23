@@ -30,12 +30,16 @@ export const WRITE_SLICE_MAP = [
   // — Fuel —
   // a logged meal moves today's totals, both rollups, and the training
   // cross-reference that reads foodLog directly
-  { test: /^\/food-log(\/|$)/, slices: ['foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'onePlan'] },
+  { test: /^\/food-log(\/|$)/, slices: ['batches', 'foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'onePlan'] },
   // marking a rotation slot eaten (or overriding a variant) feeds fuelCross
-  { test: /^\/rotation(\/|$)/, slices: ['rotation', 'fuelCross', 'nutritionWeek', 'foodDays', 'onePlan'] },
+  { test: /^\/rotation(\/|$)/, slices: ['batches', 'rotation', 'fuelCross', 'nutritionWeek', 'foodDays', 'onePlan'] },
   // a pot cooked, corrected or eaten from moves the fridge counts and the
   // macros his plan shows (lib/batchCook.js), the log, and files a receipt
-  { test: /^\/batches(\/|$)/, slices: ['rotation', 'foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'inbox', 'onePlan'] },
+  { test: /^\/batches(\/|$)/, slices: ['batches', 'rotation', 'foodLog', 'nutritionMonth', 'nutritionWeek', 'fuelCross', 'foodDays', 'inbox', 'onePlan'] },
+  // several dishes in one cook (lib/cookSession.js): the end of it fills the fridge,
+  // everything before that is the cook's own
+  { test: /^\/cook\/finish$/, slices: ['cook', 'batches', 'rotation', 'fuelCross', 'inbox', 'onePlan'] },
+  { test: /^\/cook(\/|$)/, slices: ['cook'] },
   // his yes to a meal change rewrites the rotation and files a receipt; his no
   // and "look now" touch only the plan's own read (mockup 147)
   { test: /^\/one-plan\/yes$/, slices: ['onePlan', 'rotation', 'fuelCross', 'recipes', 'inbox'] },

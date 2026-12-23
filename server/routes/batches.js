@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { writeStatus } from '../lib/requestErrors.js';
-import { listBatches, startBatch, createBatch, editBatch, takeFrom, closeBatch, logPortion } from '../lib/batchCook.js';
+import { listBatches, startBatch, createBatch, editBatch, takeFrom, thawFrom, coverOf, closeBatch, logPortion, extraLine } from '../lib/batchCook.js';
 import { recordTodaySnapshot, recordDaySnapshot } from '../lib/nutritionSnapshot.js';
 
 // BATCH COOKING (lib/batchCook.js). Every change to a pot files a receipt with
@@ -30,12 +30,16 @@ export function batchesRouter(vaultPath) {
     try { res.json(await startBatch(vaultPath, { recipeId: String(req.query.recipeId || ''), times: Number(req.query.times) || 1 })); } catch (err) { fail(res, err); }
   });
 
+  router.post('/batches/line', async (req, res) => {
+    try { res.json({ line: await extraLine(vaultPath, req.body || {}) }); } catch (err) { fail(res, err); }
+  });
+
   router.post('/batches', async (req, res) => {
     try {
       const { batch, check, priorPots } = await createBatch(vaultPath, req.body || {});
       const what = batch.meal ? `${batch.meal.meals} meals${batch.counted ? '' : ` of ${fmt(batch.meal.grams)} g`}, ${batch.meal.macros.p} g protein and ${fmt(batch.meal.macros.kcal)} kcal each` : `${fmt(batch.cookedG)} g cooked`;
       const record = await receipt(`Cooked ${batch.name}: ${what}`, `In the fridge: ${what}`, { route: 'batch', op: 'create', id: batch.id, name: batch.name, priorPots });
-      res.json({ batch, check, recordId: record.id });
+      res.json({ batch, check, recordId: record.id, covers: batch.meal ? await coverOf(vaultPath, batch.meal.meals) : null });
     } catch (err) { fail(res, err); }
   });
 
@@ -54,6 +58,14 @@ export function batchesRouter(vaultPath) {
       const last = batch.taken[batch.taken.length - 1];
       const said = (g) => (batch.counted ? `${Math.round((g / batch.meal.exactG) * 10) / 10}` : `${fmt(g)} g`);
       const record = await receipt(`${said(last.grams)} of ${batch.name} went: ${last.why}`, `${said(batch.left.grams)} of ${batch.name} left`, { route: 'batch', op: 'restore', id: batch.id, name: batch.name, prior });
+      res.json({ batch, recordId: record.id });
+    } catch (err) { fail(res, err); }
+  });
+  // out of the freezer tonight, for tomorrow
+  router.post('/batches/:id/thaw', async (req, res) => {
+    try {
+      const { batch, prior } = await thawFrom(vaultPath, req.params.id, req.body || {});
+      const record = await receipt(`${batch.name}: one out of the freezer`, `${batch.stock.fridge} in the fridge, ${batch.stock.freezer} frozen`, { route: 'batch', op: 'restore', id: batch.id, name: batch.name, prior });
       res.json({ batch, recordId: record.id });
     } catch (err) { fail(res, err); }
   });

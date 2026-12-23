@@ -32,6 +32,8 @@ export const SLICES = {
   carryovers: '/api/workouts/carryovers',
   fuelCross: '/api/train/fuel-cross',
   earned: '/api/fuel/earned',
+  batches: '/api/batches', // the pots he has cooked and what is left of each (mockup 148)
+  cook: '/api/cook', // several dishes in one cook, while it is on
   onePlan: '/api/one-plan', // the plan Chef and Coach share (mockup 147): the card on Fuel and Train, and the sheet behind it
   // mockup 143: the last 30 logged days, slim, so Home sees a gap from the first sync; and a declared break
   foodDays: '/api/food-log/recent?days=30&slim=1',

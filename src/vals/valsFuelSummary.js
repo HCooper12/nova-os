@@ -483,6 +483,7 @@ export function valsFuelSummary(app, ctx, v) {
       relog,
       // Chef and Coach's one card (mockup 147), today only
       chefCoach: fresh ? v.chefCoach?.fuel || null : null,
+      kitchen: v.kitchenDoors || null, kitchenCards: v.kitchenCards || null,
       log,
       rotation,
       doors,

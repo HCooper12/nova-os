@@ -4,7 +4,7 @@
 .nv-cc { padding: 16px; display: grid; gap: 14px; margin-top: 12px; --cc-co: var(--nv-m-chest); --cc-ch: var(--nv-m-shoulders); }
 .nv-ts-stack .nv-cc { margin-top: 0; }
 .nv-cc-hd { display: flex; align-items: center; gap: 11px; min-height: 32px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.nv-cc-hd > b { flex: 1; min-width: 0; font: 600 16px var(--nv-font-ui); color: var(--nv-ink); }
+.nv-cc-hd > b { flex: 1; min-width: 0; white-space: nowrap; font: 600 16px var(--nv-font-ui); color: var(--nv-ink); }
 .nv-cc-hd.link { padding: 6px 4px; min-height: 44px; } .nv-cc-hd.link > b { font-size: 15px; }
 .nv-cc-go { display: inline-flex; align-items: center; gap: 3px; font: 500 14px var(--nv-font-ui); color: var(--nv-ink60); white-space: nowrap; }
 .nv-cc-go svg { width: 13px; height: 13px; stroke-width: 2.4; }

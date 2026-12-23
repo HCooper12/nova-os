@@ -4,6 +4,7 @@ import { GlassButton } from './GlassButton.jsx';
 import { GlassSheet } from './GlassSheet.jsx';
 import { Glyph } from './Glyph.jsx';
 import { NumberRoll } from './NumberRoll.jsx';
+import { Tubs } from './Tubs.jsx';
 import './chefCoach.css';
 
 // CHEF AND COACH, ONE CARD (mockup 147, his yes 23 Dec 2026). In place of "Right
@@ -129,6 +130,8 @@ function Line({ l, onOpen, openRef, openKitchen }) {
       <Head meta={l.meta?.text || 'The plan'} done={l.meta?.done} onOpen={onOpen} openRef={openRef} />
       <p className="nv-cc-serif nv-cc-in" key={l.head}>{l.head}</p>
       {l.cap && <p className="nv-cc-cap">{typeof l.cap === 'string' ? l.cap : <><b>{l.cap.b}</b>{l.cap.t}</>}</p>}
+      {l.thaw && <><Tubs n={l.thaw.meals} fridge={0} freezer={l.thaw.freezer} rise label={`${l.thaw.freezer} in the freezer`} />
+        <div className="nv-cc-yn"><Interactive as="span" role="button" className="nv-cc-main log" onClick={l.thaw.busy ? undefined : l.thaw.done} haptic="commit" focusStyle={NO_RING}><Glyph n="check" />It’s in the fridge</Interactive></div></>}
       {l.log && (
         <div className="nv-cc-yn">
           <Interactive as="span" role="button" className="nv-cc-main log" onClick={l.log.run} haptic={l.log.out ? 'tick' : 'commit'} focusStyle={NO_RING}>{!l.log.out && <Glyph n="check" />}{l.log.label}</Interactive>
@@ -278,6 +281,7 @@ export function PlanSheet({ s, originEl, onClose }) {
           {s.needs.length > 0 && <><div className="nv-cc-sec" style={{ marginTop: 8 }}>What it needs</div>
             <div className="nv-cc-box">
               {s.needs.map((n) => <Need key={n.recipeId} n={n} />)}
+              {s.cook && <div className="nv-cc-li one"><Interactive as="span" role="button" className="nv-cc-pill wide" onClick={() => { onClose(); s.cook(); }} haptic="commit" focusStyle={NO_RING}><Glyph n="pot" />Cook what it needs</Interactive></div>}
               {s.shop && <div className="nv-cc-li one"><Interactive as="span" role="button" className="nv-cc-pill wide" onClick={() => { s.shop(); onClose(); }} haptic="commit" focusStyle={NO_RING}><Glyph n="cart" />{s.shopping ? 'On the list' : 'Put it all on the list'}</Interactive></div>}
             </div></>}
           {s.failed.length > 0 && <p className="nv-cc-cap">Could not read {s.failed.join(', ')}, so this may be missing something.</p>}

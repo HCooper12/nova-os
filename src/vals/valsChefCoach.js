@@ -1,6 +1,6 @@
 import { chefCoachLine, talkTime } from '../chefCoachCard.js';
 import { rotationSlotTiles } from '../fuelSummaryFacts.js';
-import { dishTitle } from '../dishTitle.js';
+import { dishTitle, logName } from '../dishTitle.js';
 import { muscleVar } from '../muscleHue.js';
 import { localDateISO } from '../localDate.js';
 
@@ -56,7 +56,11 @@ export function valsChefCoach(app, ctx, v) {
     : { kcal: Math.round(ctx.targetKcal - (ctx.kcalCurrent || 0)), p: ctx.proteinTarget != null ? Math.max(0, Math.round(ctx.proteinTarget - (ctx.proteinCurrent || 0))) : 0 };
   const line = live && fresh ? chefCoachLine({ day, tiles: T.tiles, left }) : null;
   const def = line?.slot ? slots.find((s) => s.key === line.slot) : null;
-  const quiet = line ? {
+  const T2 = v.kitchenThaw;
+  const quiet = T2 && fresh ? {
+    key: 'thaw', meta: { text: T2.session ? `Tomorrow: ${T2.session}` : 'Tomorrow' }, head: `Take ${/^[aeiou]/i.test(T2.title) ? 'an' : 'a'} ${T2.title.includes(' ') ? logName(T2.title) : T2.title.toLowerCase()} out of the freezer for tomorrow.`, cap: null, log: null, swap: null,
+    thaw: { meals: T2.meals, freezer: T2.freezer, busy: T2.busy, done: T2.done },
+  } : line ? {
     ...line,
     log: line.log ? { ...line.log, run: line.log.out ? () => app.openRecipe(line.log.id) : () => app.tickRotation(line.log.slot, line.log.id, true) } : null,
     // the other option in that slot; with only one, the rotation opens to pick another
@@ -80,6 +84,7 @@ export function valsChefCoach(app, ctx, v) {
     })),
     shop: (P.needs || []).some((n) => n.short > 0) && v.rotationShop ? () => app.planShop(v.rotationShop.dishes()) : null,
     shopping: !!st.shopWeek,
+    cook: v.kitchenDoors?.needs || null,
     talk: (P.talk || []).map((x) => ({ ...x, when: talkTime(x.at) })),
     look: st.liveProfile?.intake?.facts ? { facts: st.liveProfile.intake.facts, save: (change) => app.planLook(change) } : null,
     failed: P.failed || [],
@@ -96,5 +101,7 @@ export function valsChefCoach(app, ctx, v) {
     sheet,
   } : null;
 
-  return { chefCoach: { fuel: decide || quiet ? { decide, line: quiet, sheet, leave: () => app.clearPlanReceipt() } : null, train } };
+  // tonight's job goes before a change to the plan that can wait for the morning
+  const first = quiet?.thaw && !rc ? null : decide;
+  return { chefCoach: { fuel: first || quiet ? { decide: first, line: quiet, sheet, leave: () => app.clearPlanReceipt() } : null, train } };
 }

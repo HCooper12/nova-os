@@ -338,6 +338,11 @@ export const LANES = [
     off: 'Describing a recipe is refused; the form and the label calculator still work.',
   },
   {
+    id: 'recipe-steps', label: 'Recipe into timed steps', group: 'capture', def: 'sonnet', defEffort: 'low',
+    hint: 'a recipe’s method into steps with times, once per recipe — code finds the quickest order to cook them',
+    off: 'Cooking several recipes together is refused for a recipe not read yet; the ones already read still work.',
+  },
+  {
     id: 'scan-statement', label: 'Bank statement scan', group: 'capture', def: 'sonnet', defEffort: 'high',
     hint: 'photographed statement rows into reviewable transactions',
     off: 'Statement scanning is refused; the CSV import path is unaffected.',

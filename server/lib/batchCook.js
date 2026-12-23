@@ -20,7 +20,7 @@ import matter from 'gray-matter';
 import { randomUUID } from 'node:crypto';
 import { createVaultStateFile, createWriteLock } from './vaultStateFile.js';
 import { localDateISO } from './localDate.js';
-import { batchTotals, checkCooked, netWeight, mealOf, leftOf, portionLines, macrosOf, shown, scaleLines, yieldWords, lineCounts, MACROS } from '../../src/batchMath.js';
+import { storeSplit, batchTotals, checkCooked, netWeight, mealOf, leftOf, portionLines, macrosOf, shown, scaleLines, yieldWords, lineCounts, MACROS } from '../../src/batchMath.js';
 
 export const BATCHES_REL = 'Wiki/Health/Batch Cooks.md';
 export const KEEP_CLOSED = 40; // finished pots kept on the page, newest first
@@ -53,6 +53,8 @@ function normalise(data) {
     cookedG: Math.round(num(b.cookedG)), ...(b.counted ? { counted: true } : {}), pot: b.pot?.name ? { name: clean(b.pot.name, 40), grams: Math.round(num(b.pot.grams)) } : null,
     meals: Number.isInteger(num(b.meals)) && num(b.meals) > 0 ? num(b.meals) : null,
     taken: (Array.isArray(b.taken) ? b.taken : []).filter((t) => num(t?.grams) > 0).map((t) => ({ id: String(t.id || ''), at: String(t.at || ''), grams: Math.round(num(t.grams)), why: clean(t.why, 60) })),
+    // how many meals were left in the fridge when it was cooked, and how many have come out of the freezer since
+    ...(Number.isInteger(b.fridge) && b.fridge >= 0 ? { fridge: b.fridge } : {}), ...(Number.isInteger(b.thawed) && b.thawed > 0 ? { thawed: b.thawed } : {}),
     closedAt: b.closedAt || null,
   } : null)).filter(Boolean);
   const pots = (Array.isArray(data.pots) ? data.pots : []).filter((p) => p?.name && num(p.grams) > 0).map((p) => ({ name: clean(p.name, 40), grams: Math.round(num(p.grams)), at: p.at || null })).slice(0, 12);
@@ -102,7 +104,9 @@ export async function portionsLogged(batches, { loadDays = null } = {}) {
   const out = Object.fromEntries(batches.map((b) => [b.id, []]));
   if (!batches.length) return out;
   const from = batches.map((b) => String(b.cookedAt).slice(0, 10)).sort()[0];
-  const days = await (loadDays || (async () => (await import('./foodLog.js')).loadRecentDays(OPEN_DAYS + 30)))();
+  // only as far back as the oldest pot: this is read with every look at his meals
+  const age = Math.ceil((Date.now() - new Date(`${from}T00:00:00`)) / 86_400_000) + 2;
+  const days = await (loadDays || (async () => (await import('./foodLog.js')).loadRecentDays(Math.max(3, Math.min(OPEN_DAYS + 30, Number.isFinite(age) ? age : OPEN_DAYS + 30)))))();
   for (const d of days) {
     // the day before too: he may cook at midnight and log it to yesterday
     if (d.date < from && new Date(`${from}T12:00:00`) - new Date(`${d.date}T12:00:00`) > 86_400_000 * 1.5) continue;
@@ -116,8 +120,17 @@ function viewOf(b, logged) {
   const t = batchTotals(b.lines);
   const takenG = logged.reduce((s, x) => s + x.grams, 0) + b.taken.reduce((s, x) => s + x.grams, 0);
   const left = leftOf(b, takenG);
+  // FRIDGE OR FREEZER. Two days' worth stays in the fridge and is eaten first; the
+  // rest is frozen until he says one has come out (mockup 148 frame 5)
+  const m = mealOf(b);
+  let stock = null;
+  if (m) {
+    const gone = takenG / m.exactG;
+    const fridge = Math.max(0, Math.min(left.meals, Math.round((b.fridge ?? storeSplit(b.meals).fridge) + (b.thawed || 0) - gone)));
+    stock = { fridge, freezer: Math.max(0, left.meals - fridge) };
+  }
   return {
-    ...b, totals: { ...shown(t), rawG: Math.round(t.rawG) }, uncounted: t.uncounted,
+    ...b, stock, totals: { ...shown(t), rawG: Math.round(t.rawG) }, uncounted: t.uncounted,
     yield: b.counted ? null : yieldWords(t.rawG, b.cookedG), per100: { ...Object.fromEntries(MACROS.map((k) => [k, round1(macrosOf(b, 100)[k])])) },
     meal: mealOf(b), left: { ...left, macros: shown(macrosOf(b, left.grams)) },
     logged: [...logged].sort((x, y) => `${x.date}${x.time || ''}`.localeCompare(`${y.date}${y.time || ''}`)),
@@ -159,6 +172,20 @@ export async function lastMakes(vaultPath) {
   return out;
 }
 
+/** How long a pot lasts at one a day, and the sessions it covers. Null when the plan does not say. */
+export async function coverOf(vaultPath, meals, { now = new Date(), deps = {} } = {}) {
+  const n = Math.round(num(meals));
+  if (!(n > 0)) return null;
+  const to = localDateISO(new Date(now.getTime() + (n - 1) * 86_400_000));
+  try {
+    const { dayKinds } = await import('./onePlan.js');
+    const read = deps.program || (async () => { const { loadExerciseLibrary } = await import('./exercises.js'); const { loadRoutines } = await import('./workouts.js'); const { exercises } = await loadExerciseLibrary(vaultPath); return loadRoutines(vaultPath, exercises); });
+    const { routines, schedule } = await read();
+    const days = dayKinds({ today: localDateISO(now), days: Math.min(n, 60), schedule, routines });
+    return { to, sessions: days.filter((d) => d.kind === 'training').length };
+  } catch { return { to, sessions: null }; }
+}
+
 /* ----------------------------------------------------------------- opening it -- */
 
 /**
@@ -176,13 +203,8 @@ export async function startBatch(vaultPath, { recipeId, times = 1, deps = {} }) 
   const count = await (deps.countLines || (await import('./products.js')).countLines)(vaultPath, { recipeId, ingredients });
   const { gramsOnLine } = await import('./products.js');
   const { servingsOf } = await import('../../src/recipeScale.js');
-  const lines = count.rows.map((r) => ({
-    text: r.text, name: foodName(r.text), grams: r.grams, per100: r.per100 || null,
-    // a weight that is not written on the line is Nova's reading of it: he checks it
-    guessed: r.grams != null && gramsOnLine(r.text) == null,
-    source: r.product ? r.product.name : r.source ? r.source : null, sourced: r.from === 'product' || (r.from === 'estimate' && r.source !== 'no database match'),
-    from: r.from, seasoning: !!r.seasoning,
-  }));
+  const lines = count.rows.map((r) => lineOf(r, gramsOnLine));
+
   const makes = servingsOf(recipe);
   const k = num(times) > 0 ? num(times) : 1;
   // the split that makes his days fit, when there is one (lib/onePlan.js): food
@@ -201,6 +223,23 @@ export async function startBatch(vaultPath, { recipeId, times = 1, deps = {} }) 
     lines: scaleLines(lines, k), pots, fit,
     last: last ? { cookedAt: last.cookedAt, cookedG: last.cookedG, rawG: Math.round(batchTotals(last.lines).rawG), meals: last.meals, times: last.times } : null,
   };
+}
+const lineOf = (r, gramsOnLine) => ({
+  text: r.text, name: foodName(r.text), grams: r.grams, per100: r.per100 || null,
+  // a weight that is not written on the line is Nova's reading of it: he checks it
+  guessed: r.grams != null && gramsOnLine(r.text) == null,
+  source: r.product ? r.product.name : r.source ? r.source : null, sourced: r.from === 'product' || (r.from === 'estimate' && r.source !== 'no database match'),
+  from: r.from, seasoning: !!r.seasoning,
+});
+
+/** Something he put in that the recipe does not have ("150 g peas"), with its figures. */
+export async function extraLine(vaultPath, { recipeId, text, deps = {} }) {
+  const t = clean(text, 160);
+  if (!t) throw refuse('Say what it was, with its weight.');
+  const { countLines, gramsOnLine } = await import('./products.js');
+  const { rows } = await (deps.countLines || countLines)(vaultPath, { recipeId, ingredients: [t] });
+  if (!rows[0]) throw refuse('Nova could not read that. Try "150 g peas".');
+  return lineOf(rows[0], gramsOnLine);
 }
 // "200g (dry) Jasmine rice" and "1kg lean beef patties (5 patties, cooked), chopped"
 // to the food itself; the line as he wrote it rides beside it as `text`
@@ -257,7 +296,7 @@ export async function removeBatch(vaultPath, id, { priorPots = null } = {}) {
   });
 }
 
-const FIELDS = ['name', 'cookedG', 'counted', 'meals', 'lines', 'closedAt', 'taken'];
+const FIELDS = ['name', 'cookedG', 'counted', 'meals', 'lines', 'closedAt', 'taken', 'fridge', 'thawed'];
 async function change(vaultPath, id, fn) {
   return withLock(async () => {
     const state = await load(vaultPath);
@@ -265,6 +304,7 @@ async function change(vaultPath, id, fn) {
     if (i < 0) throw refuse('that batch is not there any more');
     const prior = JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, state.batches[i][k] ?? null]))));
     const next = { ...state.batches[i], ...(await fn(state.batches[i])) };
+    for (const k of ['fridge', 'thawed']) if (next[k] == null) delete next[k];
     if (!next.counted) delete next.counted; // absent, never null: the page only says it when it is true
     await persist(vaultPath, { ...state, batches: state.batches.map((x, j) => (j === i ? next : x)) });
     return { batch: viewOf(next, (await portionsLogged([next]))[id]), prior };
@@ -304,6 +344,15 @@ export async function takeFrom(vaultPath, id, { grams = null, meals = null, why 
     const g = Math.min(left, Math.round(num(grams) > 0 ? num(grams) : num(meals) * (mealOf(b)?.exactG || 0)));
     if (!(g > 0)) throw refuse(left > 0 ? 'Say how much went, in grams or meals.' : 'There is nothing left of it.');
     return { taken: [...b.taken, { id: randomUUID().slice(0, 6), at: now.toISOString(), grams: g, why: clean(why, 60) || 'shared' }] };
+  });
+}
+
+/** One out of the freezer and into the fridge, so tomorrow's has thawed. */
+export async function thawFrom(vaultPath, id, { meals = 1 } = {}) {
+  return change(vaultPath, id, async (b) => {
+    const { stock } = viewOf(b, (await portionsLogged([b]))[id]);
+    if (!stock?.freezer) throw refuse('There is none of it in the freezer.');
+    return { thawed: (b.thawed || 0) + Math.min(stock.freezer, Math.max(1, Math.round(num(meals)))) };
   });
 }
 

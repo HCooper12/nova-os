@@ -1654,6 +1654,10 @@ async function undoRoute(vaultPath, undo) {
   }
   if (undo.route === 'batch') {
     const pots = await import('./batchCook.js');
+    if (undo.op === 'cook') {
+      await (await import('./cookSession.js')).undoCook(vaultPath, undo);
+      return `${undo.name} is out of the fridge again`;
+    }
     if (undo.op === 'create') {
       await pots.removeBatch(vaultPath, undo.id, { priorPots: undo.priorPots || null });
       return `${undo.name} is out of the fridge again`;

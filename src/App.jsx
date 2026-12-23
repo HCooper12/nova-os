@@ -111,6 +111,7 @@ import { mergeWatch, tickedCount } from './sessionMerge.js';
 import { readVideoLink, readLink } from './videoDrop.js';
 import { isLongForm } from './captureTag.js';
 import { journalActions } from './journalActions.js';
+import { cookActions, cookFromDevice, cookSpeaks } from './cookActions.js';
 import { pickReviewItem } from './reviewPick.js';
 import { GAPS as REVIEW_GAPS, nextStep as nextReviewStep, shiftISO, localISO, demoDrawn, DEMO_UNREVIEWED } from './reviewDemo.js';
 import { loadCode, codeFromHistory, commit as codeCommit, shelve as codeShelve, restore as codeRestore, switchWorkspace as codeSwitchWorkspace, newSession as codeNewSession } from './codeActions.js';
@@ -233,6 +234,8 @@ const Documents = lazyScreen(SCREEN_LOADERS.documents, 'Documents');
 const OVERLAY_LOADERS = {
   recipeOverlay: () => import('./RecipeOverlay.jsx'),
   recipeSheet: () => import('./RecipeSheet.jsx'),
+  // cooking: a pot weighed and split, and several recipes in one cook (mockup 148)
+  cookKitchen: () => import('./CookKitchen.jsx'),
   addRecipeModal: () => import('./AddRecipeModal.jsx'),
   recipeNewSheet: () => import('./screens/RecipeNewSheet.jsx'),
   ingestModal: () => import('./IngestModal.jsx'),
@@ -248,6 +251,7 @@ const OVERLAY_LOADERS = {
 };
 const RecipeOverlay = lazyScreen(OVERLAY_LOADERS.recipeOverlay, 'RecipeOverlay');
 const RecipeSheet = lazyScreen(OVERLAY_LOADERS.recipeSheet, 'RecipeSheet');
+const CookKitchen = lazyScreen(OVERLAY_LOADERS.cookKitchen, 'CookKitchen');
 const AddRecipeModal = lazyScreen(OVERLAY_LOADERS.addRecipeModal, 'AddRecipeModal');
 const RecipeNewSheet = lazyScreen(OVERLAY_LOADERS.recipeNewSheet, 'RecipeNewSheet');
 const IngestModal = lazyScreen(OVERLAY_LOADERS.ingestModal, 'IngestModal');
@@ -853,6 +857,9 @@ export default class App extends Component {
     liveQuietHours: null, quietHoursError: false, quietHoursBusy: false, liveBrowserStatus: null,
     // NOTION, HIS KEY (Settings › Notion): read-only status from the Mac
     // (server/lib/notionAuth.js never hands the key itself to the client).
+    // cooking (src/cookActions.js, mockup 148): a cook under way is on this phone too
+    liveCook: cookFromDevice()?.session || null, cookOpen: false, cookSheet: null, cookReceipt: null, cookSpeak: cookSpeaks(), cookFinishing: false,
+    liveBatches: null, batchSheet: null, batchReceipt: null, potSheet: null, thawing: null,
     liveNotionStatus: null, notionStatusError: false, notionSaving: false, notionSaveError: '',
     liveProfile: null, profileEditing: false, profileDraft: { focus: '', priorities: '', bestSelf: '', notes: '' }, profileSaving: false,
     liveLearning: null,
@@ -2599,6 +2606,8 @@ export default class App extends Component {
     apply('fuelCross', (r) => this.setState({ liveFuelCross: r }));
     apply('earned', (r) => this.setState({ liveEarned: r }));
     apply('onePlan', (r) => { if (r?.week) this.setState({ liveOnePlan: r }); });
+    apply('batches', (r) => { if (Array.isArray(r?.open)) this.setState({ liveBatches: r }); });
+    apply('cook', (r) => { if (r && 'session' in r) this.takeCook(r.session); });
     apply('foodDays', (r) => { if (Array.isArray(r?.days)) this.setState({ liveFoodDays: r.days }); });
     apply('fuelBreak', (r) => this.setState({ liveFuelBreak: r?.break || null }));
     apply('stash', (r) => this.setState({ liveStash: r.categories, liveStashFull: r }));
@@ -2802,6 +2811,8 @@ export default class App extends Component {
       async () => { const r = await api.foodDays(conn); if (Array.isArray(r?.days)) this.setState({ liveFoodDays: r.days }); },
       async () => this.setState({ liveFuelBreak: (await api.fuelBreak(conn))?.break || null }),
       async () => this.setState({ liveOnePlan: await api.onePlan(conn) }),
+      async () => this.setState({ liveBatches: await api.batches(conn) }),
+      async () => this.takeCook((await api.cook(conn)).session),
       async () => this.setState({ liveWrap: await api.wrapDay(conn) }),
       async () => this.setState({ liveRepertoire: await api.repertoireToday(conn) }),
       // carry-overs and make-up days ride the sync: the week strip and Today's
@@ -17249,6 +17260,7 @@ export default class App extends Component {
         {v.exerciseSheet && <ExerciseSheet v={v} />}
         {/* under `summary` a recipe is a sheet (mockup 59 A · 3); the overlay
             stays exactly as it was for cupertino and command */}
+        {v.kitchen && <Suspense fallback={null}><CookKitchen k={v.kitchen} /></Suspense>}
         {v.recipeOpen && <Suspense fallback={null}>{v.fuelSummary?.recipeSheet ? <RecipeSheet v={v} /> : <RecipeOverlay v={v} />}</Suspense>}
         {v.recipeAddOpen && <Suspense fallback={null}><AddRecipeModal v={v} /></Suspense>}
         {v.recipeNew && <Suspense fallback={null}><RecipeNewSheet n={v.recipeNew} /></Suspense>}
@@ -17295,3 +17307,4 @@ export default class App extends Component {
 
 // his Journal (mockup 95): the composer, the prompt sheet, tags and Notion
 Object.assign(App.prototype, journalActions);
+Object.assign(App.prototype, cookActions);

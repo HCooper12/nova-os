@@ -6,6 +6,7 @@ import { useDictation } from '../useDictation.js';
 import { SwipeRow } from '../SwipeRow.jsx';
 import { ShopWeekCart, ShopWeekReceipt } from '../ShopWeek.jsx';
 import { GlassSheet } from '../GlassSheet.jsx';
+import { CookCards } from '../CookCards.jsx';
 import { SafeVisual } from '../SafeVisual.jsx';
 import { VoicePanel } from '../VoicePanels.jsx';
 import { Button, Eyebrow, Meta } from '../Controls.jsx';
@@ -1058,11 +1059,14 @@ const FuelPage = memo(function FuelPage({ F, sheets }) {
         {live && <MenuButton glyph="plus" label="Add" className="nv-fs-titleplus" items={[
           F.composer && { key: 'macros', label: 'Type the macros', glyph: 'keys', hue: 'var(--nv-fs-p)', run: openManual },
           F.newRecipe && { key: 'recipe', label: 'New recipe', glyph: 'book', hue: 'var(--nv-fs-hold)', run: F.newRecipe },
+          F.kitchen?.cook && { key: 'cook', label: 'Cook together', sub: 'One recipe or several', glyph: 'pot', hue: 'var(--nv-m-shoulders)', run: () => F.kitchen.cook([]) },
           F.rotation?.addMeal && { key: 'rot', label: 'Add to the rotation', glyph: 'plate', hue: 'var(--nv-fs-k)', run: sheets.openAdd },
         ]} />}
       </div>
 
       {live && <Plate p={F.plate} onOpen={sheets.openWeek} openRef={sheets.plateRef} />}
+      {/* what is cooking, and what he has just made (mockup 148) */}
+      {F.kitchenCards && <CookCards c={F.kitchenCards} />}
       {/* the first log after a gap, directly under the plate (mockup 143 frame 7) */}
       {F.backReceipt && <div className="nv-fs-backlog"><Receipt key={F.backReceipt.key} r={F.backReceipt} /></div>}
       {F.state === 'loading' && (

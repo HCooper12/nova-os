@@ -3,7 +3,7 @@
 // banana and honey"); a card says the dish. Rules on the words themselves, no
 // list of his dishes, and a name that does not shorten cleanly is said whole.
 
-import { NOT_A_DISH } from './shopFood.js';
+import { NOT_A_DISH, shortDish } from './shopFood.js';
 
 const CONTAINER = new Set(['pouch', 'bar', 'tub', 'bottle', 'can', 'packet', 'sachet', 'carton']);
 
@@ -32,4 +32,12 @@ export function logName(name) {
   const t = dishTitle(name);
   const w = t.split(' ');
   return w.length > 1 && w.slice(1).every((x) => x === x.toLowerCase()) && /^[A-Z][a-z]+$/.test(w[0]) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+}
+
+/** "Beef mince boy-kibble" -> "Boy-kibble": the dish in as few words as fit `max` letters. */
+export function fewWords(name, max = 20) {
+  const t = dishTitle(name);
+  if (t.length <= max) return t;
+  const short = (shortDish(t) || theDish(t)).replace(/^the /i, '');
+  return short.length < t.length && !short.includes(' ') ? short[0].toUpperCase() + short.slice(1) : t;
 }
