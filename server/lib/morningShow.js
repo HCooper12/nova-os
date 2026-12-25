@@ -16,6 +16,8 @@ import { mondayOf as mondayOfLocal } from './cadence.js';
 import { findingCard, auditCard, proteinWeekCard } from './findingCards.js';
 import { freshInjuries } from './painCheck.js';
 import { datedLabel } from './freshness.js';
+import { isAllDay, cleanLabel } from './daySense.js';
+import { readStance } from './dayStance.js';
 import { speakableProgramCards } from './evidenceAge.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -104,7 +106,39 @@ function speakDates(s) {
 const recordLabel = (r) =>
   despeak(r.title || r.question || r.text || r.kind || 'a draft').slice(0, 90);
 
+// THE BRIEF SAYS THE DAY'S HELLO (26 Dec 2026). On his Mac the morning brief
+// opens the day and the doorman stands down, so on a day the Noticing judged
+// worth a word the checked hello (lib/noticing.js) would never be heard
+// there. The morning show says it in place of the plain "Today is …"
+// sentence, while its first version is still unsaid.
+// → { id, text, kind, evidence } | null. Never throws.
+export async function plannedHelloFor(now = new Date()) {
+  try {
+    const { readPlan } = await import('./noticing.js');
+    const { getBriefState } = await import('./briefState.js');
+    const plan = await readPlan(localDate(now));
+    const text = typeof plan?.hello?.first === 'string' ? plan.hello.first.trim() : '';
+    if (!plan || plan.kind === 'ordinary' || !plan.hello?.id || !text) return null;
+    const said = (await getBriefState()).hellosSaid || [];
+    if (said.includes('first')) return null;
+    return { id: `${plan.hello.id}:first`, text, kind: plan.kind, evidence: Array.isArray(plan.evidence) ? plan.evidence : [] };
+  } catch { return null; }
+}
+
+// The hello the latest morning show carried, so its landing can be recorded
+// when the client reports the brief delivered (routes/voice.js). In memory:
+// a show composed before a restart is composed again before it is heard.
+let shownHello = null;
+/** → { date, id, kind, evidence } | null, for that local date only. */
+export function showHello(dateISO) { return shownHello && shownHello.date === dateISO ? { ...shownHello } : null; }
+/** For tests. */
+export function _setShownHello(h) { shownHello = h ? { ...h } : null; }
+
 const defaultDeps = {
+  // the day's stance (lib/dayStance.js); injectable so a test can drive the day
+  stance: async (now) => readStance(now),
+  // the day's planned hello, while unsaid; injectable for the same reason
+  plannedHello: (now) => plannedHelloFor(now),
   recentDays: async () => (await import('./healthData.js')).loadRecentDays(3),
   // his 21-Aug brief: the morning show must also carry what the calendar
   // holds that is UNUSUAL, what his body is flagging, and an actual question
@@ -179,6 +213,21 @@ export function leisureEventToday(events) {
   }) || null;
 }
 
+// One sentence naming the day, from the stance's kind and label. '' when the
+// day is ordinary or has no label to say (never a guess).
+export function daySentence(stance) {
+  if (!stance || !stance.kind || stance.kind === 'ordinary') return '';
+  // a weekday that stands in for a weekend holiday is labelled "Boxing Day
+  // holiday (Monday in place of Saturday)": said aloud, it is "the Boxing Day
+  // holiday", and the bracket is left to the screen
+  let label = despeak(cleanLabel(stance.label)).replace(/\s*\([^)]*\)\s*$/, '').replace(/[.!?]+$/, '');
+  if (!label) return '';
+  if (/\bholiday$/i.test(label) && !/^the\b/i.test(label)) label = `the ${label}`;
+  if (stance.kind === 'a-win') return `${label[0].toUpperCase()}${label.slice(1)}.`;
+  if (['celebration', 'his-own-day', 'a-hard-day'].includes(stance.kind)) return `Today is ${label}.`;
+  return '';
+}
+
 // `now` is injectable so the clock-aware beats can be tested at a fixed hour
 // rather than against whatever time the suite happens to run at. Production
 // never passes it.
@@ -227,6 +276,24 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
     if (card) steps[steps.length - 1].card = card;
   }
 
+  // — the day, named —
+  // On a special day the show says what day it is, in one sentence built by
+  // code from the stance's own label, and stops there: no wish, no cheer. With
+  // no label, or an ordinary day, nothing is said. A stance that cannot be
+  // read changes nothing.
+  let stance = null;
+  try { stance = deps.stance ? await deps.stance(now) : null; } catch { stance = null; }
+  const eased = stance?.eased === true;
+  {
+    // the day's own hello when the Noticing wrote one and it is still unsaid
+    // (morning only); otherwise the plain sentence
+    let planned = null;
+    if (!evening) { try { planned = deps.plannedHello ? await deps.plannedHello(now) : null; } catch { planned = null; } }
+    const sentence = planned?.text || daySentence(stance);
+    if (sentence) steps.push({ say: sentence });
+    if (!evening) shownHello = planned?.text ? { date: today, id: planned.id, kind: planned.kind, evidence: planned.evidence || [] } : null;
+  }
+
   // — movement —
   {
     const d = evening ? dToday : dYest;
@@ -268,11 +335,11 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
     const { planned, floor, eaten } = inst.fuel;
     steps.push({
       say: floor
-        ? `The rotation plans ${planned} grams of protein against your ${floor} gram floor.${eaten > 0 ? ` ${eaten} already down.` : ' Nothing marked eaten yet.'}`
-        : `The rotation plans ${planned} grams of protein today.${eaten > 0 ? ` ${eaten} already down.` : ' Nothing marked eaten yet.'}`,
+        ? `The rotation plans ${planned} grams of protein against your ${floor} gram floor.${eaten > 0 ? ` ${eaten} already down.` : (eased ? '' : ' Nothing marked eaten yet.')}`
+        : `The rotation plans ${planned} grams of protein today.${eaten > 0 ? ` ${eaten} already down.` : (eased ? '' : ' Nothing marked eaten yet.')}`,
       card: gauge('fuel') || metricCard({
         label: 'Protein planned', value: String(planned), unit: 'g',
-        caption: eaten > 0 ? `${eaten} G DOWN` : 'NOTHING EATEN YET',
+        caption: eaten > 0 ? `${eaten} G DOWN` : (eased ? 'PLANNED' : 'NOTHING EATEN YET'),
         foot: floor ? `against a ${floor} g floor` : null, tone: 'warn',
       }),
     });
@@ -308,8 +375,8 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
         // "Birthday at 12:00 am" is how a calendar talks, not a person:
         // all-day entries get named plainly, and "starting with" means the
         // first TIMED thing he actually has to be somewhere for.
-        const allDay = events.filter((e) => e.time === '00:00');
-        const timed = events.filter((e) => e.time !== '00:00');
+        const allDay = events.filter((e) => isAllDay(e));
+        const timed = events.filter((e) => !isAllDay(e));
         // THE CLOCK IS PART OF THE CONTEXT. This used to announce timed[0] —
         // the day's FIRST entry — as what the day starts with, no matter what
         // time it was. He opened the brief at 9am and was told his day starts
@@ -342,7 +409,7 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
             label: `${word} · ${events.length} ON THE CALENDAR`,
             items: events.slice(0, 5).map((e) => ({
               name: despeak(e.label),
-              note: e.time === '00:00' ? 'all day'
+              note: isAllDay(e) ? 'all day'
                 : `${speakTime(e.time)}${!evening && isPast(e.time, now) ? ' · passed' : ''}`,
             })),
           }),
@@ -363,15 +430,15 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
         if (odd.length) {
           // Prefer one he can still act on. "Worth deciding now what you need
           // for it" is nonsense about something that finished two hours ago.
-          const e = odd.find((x) => x.time === '00:00' || !isPast(x.time, now)) || odd[0];
-          const done = e.time !== '00:00' && isPast(e.time, now);
+          const e = odd.find((x) => isAllDay(x) || !isPast(x.time, now)) || odd[0];
+          const done = !isAllDay(e) && isPast(e.time, now);
           steps.push({
             say: done
               ? `One thing stood out today: ${despeak(e.label)} at ${speakTime(e.time)} isn't part of your usual week. It's already passed — worth a note on how it went.`
-              : `One thing stands out: ${despeak(e.label)}${e.time && e.time !== '00:00' ? ` at ${speakTime(e.time)}` : ''} isn't part of your usual week. Worth deciding now what you need for it.`,
+              : `One thing stands out: ${despeak(e.label)}${e.time && !isAllDay(e) ? ` at ${speakTime(e.time)}` : ''} isn't part of your usual week.${eased ? '' : ' Worth deciding now what you need for it.'}`,
             card: listCard({
               label: 'NOT YOUR USUAL WEEK',
-              items: odd.slice(0, 3).map((x) => ({ name: despeak(x.label), note: x.time === '00:00' ? 'all day' : speakTime(x.time), tone: 'gold' })),
+              items: odd.slice(0, 3).map((x) => ({ name: despeak(x.label), note: isAllDay(x) ? 'all day' : speakTime(x.time), tone: 'gold' })),
               foot: 'nothing like it in the last 14 days',
             }),
           });
@@ -443,7 +510,7 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
   // — THE COACH'S OPEN ASK. His 21-Aug ask: a proposed program change
   //   should reach him in the morning brief, not only the Inbox. One at a
   //   time, the newest evidence first, and it says how long it has waited.
-  if (!evening && deps.programOpen) {
+  if (!evening && !eased && deps.programOpen) {
     try {
       // only a card whose evidence is fresh, newest evidence first (13 Nov
       // 2026): weeks-old gym numbers are not this morning's news
@@ -577,7 +644,7 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
 
   // — the one item that wants his word, wired for a spoken yes —
   let approve = null;
-  if (pending.length) {
+  if (pending.length && !eased) {
     const highlight = [...pending]
       .sort((a, b) =>
         (PRODUCE_KINDS.includes(b.kind) - PRODUCE_KINDS.includes(a.kind))
@@ -594,7 +661,9 @@ export async function composeShow(vaultPath, { variant = 'morning', now: nowIn }
   // — the close. In the morning it ENDS ON A QUESTION: his ask was that the
   //   brief helps him prepare, and preparation is a conversation, not a
   //   bulletin. The mic is already open by the time he hears it.
-  steps.push({ say: evening
+  // An eased day gives him no order and asks him for no commitment: the
+  // morning question is left out and the show ends on its last beat.
+  if (evening || !eased) steps.push({ say: evening
     ? pick(['That closes the day, sir. Rest well.', 'Nothing else needs you tonight, sir.'])
     : pick([
         'What would you like to have done by tonight, sir?',

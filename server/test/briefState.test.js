@@ -47,3 +47,18 @@ test('an older file that knows only the brief reads with greet null and no ritua
   assert.equal(old.greet, null);
   assert.deepEqual(old.rituals, {});
 });
+
+// 25 Dec 2026 (lib/daySense.js): the hello that carried the day's all-day
+// calendar entries marks the day as said, so a later hello is not handed them
+test('the day\'s occasion is marked said only by a hello that carried it, and only for today', async () => {
+  await writeFile(path.join(dataDir, 'brief-state.json'), JSON.stringify({ occasion: { date: '2026-01-01', labels: ['New Year'] } }), 'utf8');
+  assert.equal((await getBriefState()).occasion, null, 'yesterday\'s occasion is not today\'s');
+  let st = await markGreeted();
+  assert.equal(st.occasion, null, 'an ordinary hello marks no occasion');
+  st = await markGreeted({ occasion: { labels: ['CHRISTMAS!!'] } });
+  assert.deepEqual(st.occasion, { date: todayISO(), labels: ['CHRISTMAS!!'] });
+  st = await markGreeted();
+  assert.deepEqual(st.occasion, { date: todayISO(), labels: ['CHRISTMAS!!'] }, 'a later ordinary hello does not unsay it');
+  st = await markBriefDelivered('morning');
+  assert.deepEqual(st.occasion, { date: todayISO(), labels: ['CHRISTMAS!!'] }, 'nor does the brief');
+});

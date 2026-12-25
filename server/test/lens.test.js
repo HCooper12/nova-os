@@ -11,7 +11,10 @@ test('the operating lens is a tight, principle-based spine', () => {
   assert.match(NOVA_LENS, /THINK ACROSS DOMAINS/);
   assert.match(NOVA_LENS, /PROPOSE, DON'T IMPOSE/);
   assert.match(NOVA_LENS, /SPEAK PLAINLY \(ASD-STE100\)/);
-  assert.ok(NOVA_LENS.length < 1850, 'the lens rides on every prompt — it must stay tight');
+  // 26 Dec 2026: 1850 -> 2000 for the one sentence about the day (HONOUR THE
+  // DAY), so every agent follows the stance the context names.
+  assert.ok(NOVA_LENS.length < 2000, 'the lens rides on every prompt — it must stay tight');
+  assert.match(NOVA_LENS, /HONOUR THE DAY/);
 });
 
 test('every model-based agent reasons through the same lens', () => {

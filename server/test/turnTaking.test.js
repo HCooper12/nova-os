@@ -114,6 +114,31 @@ test('a return greeting is a few words and carries no Inbox count; a new day sta
   assert.match(buildGreetingPrompt({ facts: 'f' }), /under 30 words/);
 });
 
+// 25 Dec 2026: "CHRISTMAS!!" on his calendar and a hello about his recovery
+test('an occasion is judged by the model, is the one thing said, and leaves an ordinary greeting untouched', () => {
+  const plain = buildGreetingPrompt({ facts: 'f' });
+  assert.doesNotMatch(plain, /OCCASION/, 'a day with no all-day entry asks for no judgement');
+  assert.equal(buildGreetingPrompt({ facts: 'f', occasion: false }), plain);
+  for (const gap of ['new-day', 'return']) {
+    const ordinary = buildGreetingPrompt({ facts: 'f', gap });
+    const withDay = buildGreetingPrompt({ facts: 'f', gap, occasion: true });
+    const rule = withDay.slice(withDay.indexOf('\n\nTODAY MAY BE AN OCCASION'), withDay.indexOf('\n\nGround every specific'));
+    assert.match(rule, /^\n\nTODAY MAY BE AN OCCASION\./);
+    assert.equal(withDay.replace(rule, ''), ordinary, `${gap}: the occasion prompt is the ordinary one plus the rule, nothing else moved`);
+    assert.match(rule, /Decide first/, 'the model judges; no list of words does');
+    assert.match(rule, /what today is: a public holiday or a widely marked day from the calendar of dates, when there is one, and the all-day entries on his own calendar/, 'the date and his own words are both facts');
+    assert.match(rule, /A chore, a bill, a deadline, travel, a training note, the start of a season or a clock change is not one/);
+    assert.match(rule, /the day is the ONE thing and the whole greeting is about it/);
+    assert.match(rule, /the dry register gives way to warmth/, 'he reads the day: glad on a celebration');
+    assert.match(rule, /A solemn day, such as Anzac Day or Good Friday: one or two quiet sentences, no cheer, and never the word "happy"/, 'reading the day cuts both ways');
+    assert.match(rule, /you do not know his family, so a plain, kind mention of the day and no more/, 'no wish that assumes anything about his family');
+    assert.match(rule, /Then stop\. Every other fact below is off the table today, even as a kind aside: nothing about his sleep, his night, recovery, training, food, targets, the Inbox or work/);
+    assert.match(rule, /Claim no action and no fact that is not below/, 'warmth is never a licence to invent');
+    assert.match(rule, /If it is not, do not mention those facts at all and greet him as on any other day/);
+    assert.match(rule, /The length limit above holds either way/);
+  }
+});
+
 const H = 3600e3;
 const today = 'Tue Oct 20 2026';
 

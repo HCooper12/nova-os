@@ -290,12 +290,19 @@ export async function putEventRaw({ objectUrl, raw }) {
 
 function shortId(s) { return createHash('sha1').update(s).digest('base64url').slice(0, 12); }
 
+// An all-day entry has a DATE start (DTSTART;VALUE=DATE). node-ical marks that
+// on the start Date as `dateOnly`, and on the event as `datetype === 'date'`.
+// A recurring occurrence is a fresh Date from the rule, so it is judged by the
+// master it came from. A timed event that starts at midnight is not all day.
+const isDateOnly = (ev) => !!ev && (ev.start?.dateOnly === true || ev.datetype === 'date');
+
 function toEvent(ev, start, end, calendarName, recurring) {
   const startISO = start.toISOString();
   return {
     id: shortId(`${ev.uid}|${startISO}`),
     date: `${start.getFullYear()}-${pad2(start.getMonth() + 1)}-${pad2(start.getDate())}`,
     time: start.toTimeString().slice(0, 5),
+    allDay: isDateOnly(ev),
     end: end ? end.toTimeString().slice(0, 5) : null,
     label: ev.summary || 'Untitled event',
     calendar: calendarName,
@@ -312,6 +319,45 @@ function toEvent(ev, start, end, calendarName, recurring) {
     etag: ev._etag || null,
     raw: ev._raw || null,
   };
+}
+
+// How many calendar days an all-day entry covers. DTEND of a DATE value is
+// exclusive, so 14 to 17 June is three days. No DTEND, or anything that is not
+// a date-only entry, covers one day. Timed events never come through here as
+// more than one: a timed event that crosses midnight stays a single event.
+function allDaySpan(ev, start, end) {
+  if (!isDateOnly(ev) || !end || !start) return 1;
+  const n = Math.round((Date.UTC(end.getFullYear(), end.getMonth(), end.getDate())
+    - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000);
+  return n > 1 ? n : 1;
+}
+
+// One event per covered day that falls inside the range, for an all-day entry
+// that spans several days. Every object keeps the entry's own startISO,
+// endISO, url, etag and raw, so a write addressed to any of them reaches the
+// same entry. The first day keeps the id it always had; a later day gets an id
+// made from the uid, the entry's start and that day.
+function toDayEvents(ev, start, end, calendarName, recurring, days, rangeStart, rangeEnd) {
+  const base = toEvent(ev, start, end, calendarName, recurring);
+  const y = start.getFullYear(), m = start.getMonth(), d = start.getDate();
+  const dateOf = (i) => { const x = new Date(y, m, d + i); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; };
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const dayStart = new Date(y, m, d + i);
+    const dayNext = new Date(y, m, d + i + 1);
+    if (dayStart > rangeEnd || dayNext <= rangeStart) continue;
+    const date = dateOf(i);
+    out.push({
+      ...base,
+      id: i === 0 ? base.id : shortId(`${ev.uid}|${base.startISO}|${date}`),
+      date,
+      spanStart: dateOf(0),
+      spanEnd: dateOf(days - 1),
+      spanDay: i + 1,
+      spanDays: days,
+    });
+  }
+  return out;
 }
 
 // Expand one UID's parsed VEVENTs (master + overrides + plain) across a
@@ -346,7 +392,10 @@ export function expandUidGroup(versions, rangeStart, rangeEnd, calendarName) {
   }
 
   for (const ev of [...overrides, ...plain]) {
-    if (ev.start >= rangeStart && ev.start <= rangeEnd) {
+    const days = allDaySpan(ev, ev.start, ev.end);
+    if (days > 1) {
+      events.push(...toDayEvents(ev, ev.start, ev.end, calendarName, !!ev.recurrenceid, days, rangeStart, rangeEnd));
+    } else if (ev.start >= rangeStart && ev.start <= rangeEnd) {
       // an override is still part of a series — flag it so single-instance
       // moves/deletes stay honestly declined by the command interpreter
       events.push(toEvent(ev, ev.start, ev.end, calendarName, !!ev.recurrenceid));
@@ -356,10 +405,16 @@ export function expandUidGroup(versions, rangeStart, rangeEnd, calendarName) {
     const duration = master.end - master.start;
     const overriddenInstants = new Set(overrides.map((o) => +o.recurrenceid));
     const excludedInstants = new Set(master.exdate ? Object.values(master.exdate).map((d) => +d) : []);
-    for (const occStart of master.rrule.between(rangeStart, rangeEnd, true)) {
+    // a multi-day all-day series: an occurrence that began before the range
+    // can still cover it, so look back by the span, then keep only the days
+    // that fall inside the range
+    const days = allDaySpan(master, master.start, master.end);
+    const from = days > 1 ? new Date(rangeStart.getTime() - (days + 1) * 86400000) : rangeStart;
+    for (const occStart of master.rrule.between(from, rangeEnd, true)) {
       if (overriddenInstants.has(+occStart) || excludedInstants.has(+occStart)) continue;
       const occEnd = new Date(occStart.getTime() + duration);
-      events.push(toEvent(master, occStart, occEnd, calendarName, true));
+      if (days > 1) events.push(...toDayEvents(master, occStart, occEnd, calendarName, true, days, rangeStart, rangeEnd));
+      else events.push(toEvent(master, occStart, occEnd, calendarName, true));
     }
   }
   return events;
@@ -523,6 +578,24 @@ export function prewarmCalendarCache() {
 // nothing downstream can tell the difference (22 Nov 2026).
 const CALENDAR_FETCH_CONCURRENCY = 4;
 
+// Which calendars the last real read of a range had to skip, by the same key
+// the event cache uses. Bounded: the oldest range is dropped past 60.
+const skippedByRange = new Map();
+function noteSkipped(rangeStart, rangeEnd, names) {
+  const key = `${rangeStart.toISOString()}|${rangeEnd.toISOString()}`;
+  skippedByRange.delete(key);
+  skippedByRange.set(key, names);
+  while (skippedByRange.size > 60) skippedByRange.delete(skippedByRange.keys().next().value);
+}
+
+/** After fetchEventsForRange(days, from): the calendars that read had to skip
+ *  because iCloud refused them. An empty list means every visible calendar
+ *  answered (or the range has not been read by this process). */
+export function rangeReadHealth(days = 14, from = new Date()) {
+  const end = endOfDay(new Date(startOfDay(from).getTime() + (days - 1) * 86400000));
+  return { skipped: [...(skippedByRange.get(`${startOfDay(from).toISOString()}|${end.toISOString()}`) || [])] };
+}
+
 async function collectEventsUncached(rangeStart, rangeEnd) {
   const client = await getClient();
   const calendars = await client.fetchCalendars();
@@ -531,7 +604,10 @@ async function collectEventsUncached(rangeStart, rangeEnd) {
   const timeRange = { start: rangeStart.toISOString(), end: rangeEnd.toISOString() };
 
   const visible = calendars.filter((calendar) => !hiddenSet.has(calendar.url));
-  // answers[i] stays null for a calendar whose fetch failed: it is skipped, as it always was
+  // answers[i] stays null for a calendar whose fetch failed: it is skipped, as
+  // it always was. What changed (26 Dec 2026): the skip is now REMEMBERED for
+  // the range, so a reader that must not mistake "one calendar refused" for
+  // "nothing is on" can ask (rangeReadHealth).
   const answers = new Array(visible.length).fill(null);
   let next = 0;
   const worker = async () => {
@@ -543,6 +619,8 @@ async function collectEventsUncached(rangeStart, rangeEnd) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(CALENDAR_FETCH_CONCURRENCY, visible.length) }, () => worker()));
+
+  noteSkipped(rangeStart, rangeEnd, visible.filter((_, i) => !answers[i]).map((c) => String(c.displayName || 'a calendar')));
 
   const events = [];
   for (let i = 0; i < visible.length; i++) {
@@ -600,6 +678,8 @@ const letters = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export function sameEventTwice(a, b) {
   if (a.startISO !== b.startISO || a.endISO !== b.endISO) return false;
+  // the days of one multi-day entry share a slot and a title; each stays
+  if (a.date !== b.date) return false;
   const ta = String(a.label || '');
   const tb = String(b.label || '');
   if (!ta || !tb) return false;
@@ -632,8 +712,15 @@ export function dedupeEvents(events = []) {
 }
 
 // Client-facing shape — drops the internal CalDAV url/etag/raw.
-const PUBLIC_FIELDS = ['id', 'date', 'time', 'end', 'label', 'calendar', 'recurring', 'startISO'];
-function publicEvent(e) { const o = {}; for (const f of PUBLIC_FIELDS) o[f] = e[f]; return o; }
+// The span fields exist only on a day of a multi-day all-day entry; any other
+// event carries none of them, not even as undefined.
+const SPAN_FIELDS = ['spanStart', 'spanEnd', 'spanDay', 'spanDays'];
+const PUBLIC_FIELDS = ['id', 'date', 'time', 'end', 'label', 'calendar', 'recurring', 'startISO', 'allDay', ...SPAN_FIELDS];
+function publicEvent(e) {
+  const o = {};
+  for (const f of PUBLIC_FIELDS) if (e[f] !== undefined || !SPAN_FIELDS.includes(f)) o[f] = e[f];
+  return o;
+}
 
 // The calendar's vocabulary for a training event — read by the training
 // check (did today's session happen?) and the week plan (which days train?).
@@ -646,6 +733,14 @@ function publicEvent(e) { const o = {}; for (const f of PUBLIC_FIELDS) o[f] = e[
 // twins.test.js pins his real label shapes.
 export const WORKOUT_RE = /\b(gym|workout|training|lift|session|push|pull|legs?|upper|lower|chest|back|shoulders?|cardio)\b/i;
 
+// Date first, so a later day of a multi-day entry (which keeps the entry's own
+// startISO) lands on its own day. For every other event this is the old
+// startISO order, since a start and its date rise together.
+function byDateThenStart(a, b) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  return a.startISO < b.startISO ? -1 : a.startISO > b.startISO ? 1 : 0;
+}
+
 export async function fetchEventsForDay(date = new Date(), { fresh = false } = {}) {
   const events = dedupeEvents(await collectEvents(startOfDay(date), endOfDay(date), { fresh }));
   events.sort((a, b) => a.time.localeCompare(b.time));
@@ -657,7 +752,7 @@ export async function fetchEventsForDay(date = new Date(), { fresh = false } = {
 export async function fetchEventsForRange(days = 14, from = new Date()) {
   const end = endOfDay(new Date(startOfDay(from).getTime() + (days - 1) * 86400000));
   const events = dedupeEvents(await collectEvents(startOfDay(from), end));
-  events.sort((a, b) => (a.startISO < b.startISO ? -1 : a.startISO > b.startISO ? 1 : 0));
+  events.sort(byDateThenStart);
   return events.map(publicEvent);
 }
 
@@ -666,6 +761,6 @@ export async function fetchEventsForRange(days = 14, from = new Date()) {
 export async function fetchEventsForRangeRaw(days = 14, from = new Date()) {
   const end = endOfDay(new Date(startOfDay(from).getTime() + (days - 1) * 86400000));
   const events = await collectEvents(startOfDay(from), end);
-  events.sort((a, b) => (a.startISO < b.startISO ? -1 : a.startISO > b.startISO ? 1 : 0));
+  events.sort(byDateThenStart);
   return events;
 }

@@ -453,6 +453,24 @@ test('local first: on by default; off sends local lanes to Claude; an explicit l
   assert.equal(providerFor('note-summary'), 'local');
 });
 
+// 25 Dec 2026: a caller may send one hard turn of a local-first lane to
+// Claude, but never over a provider he picked himself (the occasion greeting)
+test('providerChosen: false while a lane stands on the default, true once he picked either provider, cleared by a reset', async () => {
+  await clean();
+  const { providerChosen, providerFor } = await import('../lib/modelPrefs.js');
+  assert.equal(providerFor('greeting'), 'local', 'local first is the default');
+  assert.equal(providerChosen('greeting'), false, 'and a default is not his choice');
+  await setLanePref('greeting', { model: 'haiku' });
+  assert.equal(providerChosen('greeting'), false, 'picking a model is not picking who answers');
+  await setLanePref('greeting', { provider: 'local' });
+  assert.equal(providerChosen('greeting'), true);
+  await setLanePref('greeting', { provider: 'claude' });
+  assert.equal(providerChosen('greeting'), true);
+  await resetLanePref('greeting');
+  assert.equal(providerChosen('greeting'), false);
+  assert.throws(() => providerChosen('no-such-lane'), /unknown model lane/);
+});
+
 test('setLocalPrefs validates: a boolean switch, a model-shaped name for the backend, at least one field', async () => {
   await clean();
   const { setLocalPrefs } = await import('../lib/modelPrefs.js');

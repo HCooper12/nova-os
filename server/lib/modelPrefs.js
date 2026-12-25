@@ -429,6 +429,15 @@ export const LANES = [
     off: 'Notes show their own opening lines instead of a summary.',
   },
   {
+    // the Noticing (design/OWN-ACCORD-PLAN.md 6.2): one pass a day, judging
+    // what the day's facts mean. Code supplies the facts and checks the answer
+    // (lib/noticing.js validatePlan). Claude only: the model on this Mac
+    // wished him a happy bin day on the 25 Dec bench.
+    id: 'noticing', label: 'Noticing the day', group: 'daily', def: 'haiku', defEffort: 'low',
+    hint: 'decides by itself whether a day deserves a word, and whether Nova eases off',
+    off: 'Nova says nothing of his own about the day. A public holiday still eases the day, by the table.',
+  },
+  {
     id: 'pattern-scout', label: 'Pattern scout', group: 'daily', def: 'sonnet', defEffort: 'low',
     hint: 'hunts for cross-surface patterns worth raising',
     off: 'No patterns are raised.',
@@ -843,6 +852,15 @@ export function providerFor(laneId) {
   if (!lane.local) return 'claude';
   const saved = loadRaw()[laneId]?.provider;
   return PROVIDERS.includes(saved) ? saved : defaultProviderOf(lane);
+}
+
+/** Did he pick this lane's provider himself, or is it standing on the default?
+ *  A caller that wants Claude for one hard turn of a local-first lane asks
+ *  this first, because his own choice is never overridden (25 Dec 2026: the
+ *  greeting that has to judge an occasion, lib/claudeCode.js startGreeting). */
+export function providerChosen(laneId) {
+  if (!LANE_BY_ID.get(laneId)) throw new Error(`unknown model lane: ${laneId}`);
+  return PROVIDERS.includes(loadRaw()[laneId]?.provider);
 }
 
 /** Should the lane's local call reason before answering? Off unless the lane

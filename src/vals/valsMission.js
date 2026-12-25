@@ -7,6 +7,7 @@ import { fixtureKind, makeFixture } from '../leader/fixture.js';
 import { pickOneThing, prMomentFor, ringState, pickFocalVital } from '../missionFocus.js';
 import { plainLabel, liveBlock, isLiveBlock, blockCta, blockDetail, minsLeft, pickTagline } from '../missionLine.js';
 import { localDateISO } from '../localDate.js';
+import { easedToday } from '../helloHeld.js';
 import { checkinCached } from '../checkinFacts.js';
 import { clampWords } from '../textClamp.js';
 import { dtf } from './fmt.js';
@@ -154,6 +155,163 @@ function techniqueQuestion(app, st, demoMode) {
   };
 }
 
+// THE FOCUS LADDER: the most actionable TRUE thing wins. Every rung is
+// deterministic from live data, no model, no fiction. Both Home idioms read
+// what it returns.
+//
+// AN EASED DAY GIVES NO ORDERS (26 Dec 2026). When the server's stance says
+// today is eased (he asked for an easy day, or Nova judged one), the rungs
+// that tell him to do something about training or food are held: the
+// workout slot, the overdue carry-over, a live training or meal block's
+// button, the food-log gap, the evening protein close and "Training today".
+// What he started himself (a session mid-flight), his own calendar, a done
+// workout and the quiet rungs stay. The numbers stay everywhere else.
+const heldBlock = (event) => {
+  const cta = blockCta(event);
+  return cta?.intent === 'train' || cta?.intent === 'fuel';
+};
+
+export function focusLadder({
+  st, app, go, inWorkoutWindow, todayRoutine, workoutDoneToday, workoutEvent, overdueCarryover,
+  currentEvent, nextEvent, nowMin, hour, usingLiveRecipes, foodGap, proteinTarget, proteinGap, foodQuiet,
+  reviewPage, isOffline, untilLabel, blockAction, eased = false,
+}) {
+  // (Shared signals — inWorkoutWindow, currentEvent, overdueCarryover,
+  // workoutDoneToday — are hoisted above so the tagline reads the same
+  // truth as this ladder.)
+  if (st.workoutSession) {
+    // rung 1 — a session mid-flight beats everything
+    const setsDone = st.workoutSession.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
+    return {
+      topic: 'session',
+      source: 'session in progress',
+      title: 'Pick it back up — ', accent: st.workoutSession.routineName,
+      detail: `${setsDone} set${setsDone === 1 ? '' : 's'} logged and waiting. Nothing is lost — finish it when you're ready.`,
+      primaryLabel: 'Resume session', onPrimary: () => { app.navigate('workouts'); app.resumeWorkoutSession(); },
+    };
+  } else if (!eased && inWorkoutWindow && todayRoutine && !workoutDoneToday) {
+    // rung 2 — the calendar says it's the workout slot RIGHT NOW
+    return {
+      topic: 'workout-now',
+      source: 'from your calendar — now',
+      title: `It's `, accent: `${todayRoutine.name} time.`,
+      detail: `Your ${workoutEvent.time}–${workoutEvent.end} block is live. ${todayRoutine.exercises.length} exercises prefilled from last session — one tap starts logging.`,
+      primaryLabel: `Start ${todayRoutine.name}`,
+      onPrimary: () => { app.startWorkoutSession(todayRoutine); app.navigate('workouts'); },
+      secondaryLabel: 'Open Train', onSecondary: go('workouts'),
+    };
+  } else if (!eased && overdueCarryover) {
+    // rung 3 — promised exercises that slipped past their day
+    return {
+      topic: 'carryover',
+      source: 'carry-over — overdue',
+      title: 'Unfinished from ', accent: `${overdueCarryover.sourceRoutineName}.`,
+      detail: `${overdueCarryover.exercises.length} exercise${overdueCarryover.exercises.length === 1 ? '' : 's'} you pushed to ${overdueCarryover.forDate} still waiting: ${overdueCarryover.exercises.map((e) => e.name).slice(0, 3).join(', ')}${overdueCarryover.exercises.length > 3 ? '…' : ''}.`,
+      primaryLabel: 'Do it now', onPrimary: go('workouts'),
+    };
+  } else if (currentEvent && !(eased && heldBlock(currentEvent))) {
+    // rung 4 — a calendar block is live this minute. The button is the
+    // thing the block is FOR: the journal for a journalling block, Fuel for
+    // a meal, a timer only where a timer is the right tool. A block Nova
+    // doesn't recognise gets no button at all — the old one-size offer was
+    // a countdown that the vault shows he has never once completed.
+    const cta = blockCta(currentEvent);
+    return {
+      topic: 'block',
+      source: 'happening now',
+      title: `Until ${currentEvent.end} — `, accent: plainLabel(currentEvent.label),
+      detail: blockDetail(currentEvent, nowMin),
+      primaryLabel: cta ? cta.label : null,
+      onPrimary: cta ? blockAction(cta.intent, currentEvent) : null,
+    };
+  } else if (nextEvent) {
+    const runway = untilLabel(nextEvent.time);
+    return {
+      topic: 'next',
+      source: 'from your calendar',
+      title: `${nextEvent.time} — `, accent: plainLabel(nextEvent.label),
+      detail: runway
+        ? `The next ${runway.replace('in ', '')} is unscheduled — a clear runway until this block.`
+        : 'This block is live right now.',
+      primaryLabel: 'See today', onPrimary: null, // stays on Mission Control; Today card is beside it
+    };
+  } else if (!eased && usingLiveRecipes && foodGap?.active && !foodGap.onBreak) {
+    // a break in the log (mockup 143), the cupertino Home's way of saying
+    // what Summary's Food log card says: not logged, never zero
+    return {
+      topic: 'food-gap',
+      source: 'from your food log',
+      title: 'Nothing logged since ', accent: `${foodGap.sinceWord}.`,
+      detail: `Last log ${foodGap.lastLog.label}. Until you log again these days count as not logged, never as zero.`,
+      primaryLabel: 'Log a meal', onPrimary: go('recipes'),
+      secondaryLabel: 'Taking a break', onSecondary: () => app.declareFoodBreak?.(),
+    };
+  } else if (!eased && hour >= 17 && usingLiveRecipes && proteinTarget != null && proteinGap > 25 && !foodQuiet) {
+    // rung 6 — evening with a real protein gap: name the close
+    return {
+      topic: 'protein',
+      source: 'from your food log',
+      title: `${proteinGap} g of protein `, accent: 'still to close tonight.',
+      detail: 'The day is winding down — pick something from the rotation or log what you ate.',
+      primaryLabel: 'Open Recipes', onPrimary: go('recipes'),
+    };
+  } else if (eased && todayRoutine && !workoutDoneToday) {
+    // an eased day with a session on the plan: "Nothing queued" below would
+    // be untrue, so the card says what is so and orders nothing
+    return {
+      topic: 'eased',
+      source: 'from Nova',
+      title: 'All clear. ', accent: 'Nothing is asked of you today.',
+      detail: `${todayRoutine.name} is in Train if you want it.`,
+      primaryLabel: 'Open Train', onPrimary: go('workouts'),
+    };
+  } else if (todayRoutine && !workoutDoneToday) {
+    return {
+      topic: 'routine',
+      source: 'from your training plan',
+      title: 'Training today — ', accent: todayRoutine.name,
+      detail: workoutEvent
+        ? `Scheduled ${workoutEvent.time}–${workoutEvent.end || ''} on your calendar. ${todayRoutine.exercises.length} exercises queued.`
+        : `${todayRoutine.exercises.length} exercise${todayRoutine.exercises.length === 1 ? '' : 's'} queued — everything is set up in Train.`,
+      primaryLabel: 'Start in Train', onPrimary: go('workouts'),
+    };
+  } else if (todayRoutine && workoutDoneToday) {
+    // the day's block is DONE — say so instead of re-suggesting it
+    return {
+      topic: 'workout-done',
+      source: 'from your training log',
+      title: `${todayRoutine.name} — `, accent: 'done for today. ✓',
+      detail: 'Logged and in the books. Recovery, food, and tomorrow take it from here.',
+      primaryLabel: 'See the session', onPrimary: go('workouts'),
+    };
+  } else if (reviewPage) {
+    return {
+      topic: 'review',
+      source: 'from your vault',
+      title: 'Clear schedule — review a concept: ', accent: reviewPage.title,
+      detail: 'A quiet day. Ten minutes with one idea compounds.',
+      primaryLabel: 'Open review', onPrimary: () => app.openDailyReview(),
+    };
+  } else if (isOffline) {
+    // no cached data to plan from — say so instead of claiming a clear day
+    return {
+      topic: 'offline',
+      source: 'connection lost',
+      title: 'Backend unreachable — ', accent: 'Nova is flying blind.',
+      detail: 'No live calendar, training, or vault data. Check the server on your Mac, then reconnect.',
+      primaryLabel: 'Open Settings', onPrimary: go('settings'),
+    };
+  } else {
+    return {
+      topic: 'clear',
+      source: 'from Nova',
+      title: 'All clear. ', accent: 'Nothing queued right now.',
+      detail: 'Add calendar events, a routine, or vault notes and Nova plans from them.',
+      primaryLabel: 'Open Notes', onPrimary: go('notes'),
+    };
+  }
+}
+
 export function valsMission(app, ctx) {
   const st = app.state;
   const { demoMode, isOffline, lastSyncLabel, go, usingLiveRecipes,
@@ -167,6 +325,8 @@ export function valsMission(app, ctx) {
   const SLEEP_GOAL_MIN = 480; // 8h
   const usingLiveHealthData = !!st.liveHealthDays;
   const todayKey = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  // an eased day by the server's own stance, held on this device (src/helloHeld.js)
+  const eased = easedToday(st.liveOwnAccord, todayKey);
   // 0 for these metrics is "no samples yet" from the Shortcut, never a real
   // reading — the server drops them at ingest now, but offline last-known
   // data cached before that fix can still carry zeros
@@ -522,132 +682,12 @@ const bodyMetrics = demoMode
       onSecondary: () => app.toastMsg('Commander moved the script block to 14:00'),
     };
   } else {
-    // ---- context ladder: the most actionable TRUE thing wins ------------
-    // Every rung is deterministic from live data — no model, no fiction.
-    // (Shared signals — inWorkoutWindow, currentEvent, overdueCarryover,
-    // workoutDoneToday — are hoisted above so the tagline reads the same
-    // truth as this ladder.)
-    if (st.workoutSession) {
-      // rung 1 — a session mid-flight beats everything
-      const setsDone = st.workoutSession.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
-      suggestedFocus = {
-        topic: 'session',
-        source: 'session in progress',
-        title: 'Pick it back up — ', accent: st.workoutSession.routineName,
-        detail: `${setsDone} set${setsDone === 1 ? '' : 's'} logged and waiting. Nothing is lost — finish it when you're ready.`,
-        primaryLabel: 'Resume session', onPrimary: () => { app.navigate('workouts'); app.resumeWorkoutSession(); },
-      };
-    } else if (inWorkoutWindow && todayRoutine && !workoutDoneToday) {
-      // rung 2 — the calendar says it's the workout slot RIGHT NOW
-      suggestedFocus = {
-        topic: 'workout-now',
-        source: 'from your calendar — now',
-        title: `It's `, accent: `${todayRoutine.name} time.`,
-        detail: `Your ${workoutEvent.time}–${workoutEvent.end} block is live. ${todayRoutine.exercises.length} exercises prefilled from last session — one tap starts logging.`,
-        primaryLabel: `Start ${todayRoutine.name}`,
-        onPrimary: () => { app.startWorkoutSession(todayRoutine); app.navigate('workouts'); },
-        secondaryLabel: 'Open Train', onSecondary: go('workouts'),
-      };
-    } else if (overdueCarryover) {
-      // rung 3 — promised exercises that slipped past their day
-      suggestedFocus = {
-        topic: 'carryover',
-        source: 'carry-over — overdue',
-        title: 'Unfinished from ', accent: `${overdueCarryover.sourceRoutineName}.`,
-        detail: `${overdueCarryover.exercises.length} exercise${overdueCarryover.exercises.length === 1 ? '' : 's'} you pushed to ${overdueCarryover.forDate} still waiting: ${overdueCarryover.exercises.map((e) => e.name).slice(0, 3).join(', ')}${overdueCarryover.exercises.length > 3 ? '…' : ''}.`,
-        primaryLabel: 'Do it now', onPrimary: go('workouts'),
-      };
-    } else if (currentEvent) {
-      // rung 4 — a calendar block is live this minute. The button is the
-      // thing the block is FOR: the journal for a journalling block, Fuel for
-      // a meal, a timer only where a timer is the right tool. A block Nova
-      // doesn't recognise gets no button at all — the old one-size offer was
-      // a countdown that the vault shows he has never once completed.
-      const cta = blockCta(currentEvent);
-      suggestedFocus = {
-        topic: 'block',
-        source: 'happening now',
-        title: `Until ${currentEvent.end} — `, accent: plainLabel(currentEvent.label),
-        detail: blockDetail(currentEvent, nowMin),
-        primaryLabel: cta ? cta.label : null,
-        onPrimary: cta ? blockAction(cta.intent, currentEvent) : null,
-      };
-    } else if (nextEvent) {
-      const runway = untilLabel(nextEvent.time);
-      suggestedFocus = {
-        topic: 'next',
-        source: 'from your calendar',
-        title: `${nextEvent.time} — `, accent: plainLabel(nextEvent.label),
-        detail: runway
-          ? `The next ${runway.replace('in ', '')} is unscheduled — a clear runway until this block.`
-          : 'This block is live right now.',
-        primaryLabel: 'See today', onPrimary: null, // stays on Mission Control; Today card is beside it
-      };
-    } else if (usingLiveRecipes && foodGap?.active && !foodGap.onBreak) {
-      // a break in the log (mockup 143), the cupertino Home's way of saying
-      // what Summary's Food log card says: not logged, never zero
-      suggestedFocus = {
-        topic: 'food-gap',
-        source: 'from your food log',
-        title: 'Nothing logged since ', accent: `${foodGap.sinceWord}.`,
-        detail: `Last log ${foodGap.lastLog.label}. Until you log again these days count as not logged, never as zero.`,
-        primaryLabel: 'Log a meal', onPrimary: go('recipes'),
-        secondaryLabel: 'Taking a break', onSecondary: () => app.declareFoodBreak?.(),
-      };
-    } else if (hour >= 17 && usingLiveRecipes && proteinTarget != null && proteinGap > 25 && !foodQuiet) {
-      // rung 6 — evening with a real protein gap: name the close
-      suggestedFocus = {
-        topic: 'protein',
-        source: 'from your food log',
-        title: `${proteinGap} g of protein `, accent: 'still to close tonight.',
-        detail: 'The day is winding down — pick something from the rotation or log what you ate.',
-        primaryLabel: 'Open Recipes', onPrimary: go('recipes'),
-      };
-    } else if (todayRoutine && !workoutDoneToday) {
-      suggestedFocus = {
-        topic: 'routine',
-        source: 'from your training plan',
-        title: 'Training today — ', accent: todayRoutine.name,
-        detail: workoutEvent
-          ? `Scheduled ${workoutEvent.time}–${workoutEvent.end || ''} on your calendar. ${todayRoutine.exercises.length} exercises queued.`
-          : `${todayRoutine.exercises.length} exercise${todayRoutine.exercises.length === 1 ? '' : 's'} queued — everything is set up in Train.`,
-        primaryLabel: 'Start in Train', onPrimary: go('workouts'),
-      };
-    } else if (todayRoutine && workoutDoneToday) {
-      // the day's block is DONE — say so instead of re-suggesting it
-      suggestedFocus = {
-        topic: 'workout-done',
-        source: 'from your training log',
-        title: `${todayRoutine.name} — `, accent: 'done for today. ✓',
-        detail: 'Logged and in the books. Recovery, food, and tomorrow take it from here.',
-        primaryLabel: 'See the session', onPrimary: go('workouts'),
-      };
-    } else if (reviewPage) {
-      suggestedFocus = {
-        topic: 'review',
-        source: 'from your vault',
-        title: 'Clear schedule — review a concept: ', accent: reviewPage.title,
-        detail: 'A quiet day. Ten minutes with one idea compounds.',
-        primaryLabel: 'Open review', onPrimary: () => app.openDailyReview(),
-      };
-    } else if (isOffline) {
-      // no cached data to plan from — say so instead of claiming a clear day
-      suggestedFocus = {
-        topic: 'offline',
-        source: 'connection lost',
-        title: 'Backend unreachable — ', accent: 'Nova is flying blind.',
-        detail: 'No live calendar, training, or vault data. Check the server on your Mac, then reconnect.',
-        primaryLabel: 'Open Settings', onPrimary: go('settings'),
-      };
-    } else {
-      suggestedFocus = {
-        topic: 'clear',
-        source: 'from Nova',
-        title: 'All clear. ', accent: 'Nothing queued right now.',
-        detail: 'Add calendar events, a routine, or vault notes and Nova plans from them.',
-        primaryLabel: 'Open Notes', onPrimary: go('notes'),
-      };
-    }
+    suggestedFocus = focusLadder({
+      st, app, go, inWorkoutWindow, todayRoutine, workoutDoneToday, workoutEvent, overdueCarryover,
+      currentEvent, nextEvent, nowMin, hour, usingLiveRecipes, foodGap, proteinTarget, proteinGap, foodQuiet,
+      reviewPage, isOffline, untilLabel, blockAction,
+      eased,
+    });
   }
 
   // ---- the headline: the most useful true thing the CARD ISN'T SAYING ---
@@ -691,6 +731,7 @@ const bodyMetrics = demoMode
       : null,
     activeRest: todayActiveRest,
     offline: isOffline,
+    eased,
     streak: st.liveStreaks?.workoutStreak
       ? { n: st.liveStreaks.workoutStreak, unit: st.liveStreaks.workoutStreakUnit }
       : null,

@@ -11,6 +11,7 @@ import { composeShow } from '../lib/morningShow.js';
 import { lintSpoken } from '../../src/spokenLint.js';
 import { normWhere, whereLine, suppressGlass, forceConfirmFor, handsFreeWhere } from '../lib/register.js';
 import { makeGreetClaim } from '../lib/greetClaim.js';
+import { makeOccasionOffer, isAllDay } from '../lib/daySense.js';
 
 // Who answered, for the conversation record: an answer from the model on
 // his Mac carries it, and (27 Oct, local first) so does a Claude answer this
@@ -109,9 +110,80 @@ async function expandIdiomsSafe(raw) {
   }
 }
 
-export function voiceRouter(vaultPath) {
+// ---- the hello's helpers (26 Dec 2026) -------------------------------------
+
+async function readPlanSafe(dateISO) {
+  try {
+    const { readPlan } = await import('../lib/noticing.js');
+    return await readPlan(dateISO);
+  } catch { return null; }
+}
+
+/** The planned version for this arrival, or null: only on a day the Noticing
+ *  judged worth a word, and only a version that exists. */
+export function plannedHello(plan, variant) {
+  if (!plan || plan.kind === 'ordinary' || !plan.hello?.id) return null;
+  const t = plan.hello[variant];
+  return typeof t === 'string' && t.trim() ? t.trim() : null;
+}
+
+const planLabels = (plan) => (Array.isArray(plan?.facts) ? plan.facts.map((f) => f?.label).filter((l) => typeof l === 'string' && l) : []);
+
+/** The end of that local day: how long a planned hello stays sayable. */
+export function endOfDay(now) {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+}
+
+/** The date of the day a nod points at: its own 'nod' row in the ledger
+ *  carries it; failing that, the day's reading lists what is ahead. */
+async function nodOccasion(vaultPath, nod, today, rows) {
+  const own = rows.find((r) => r.gesture === 'nod' && r.ref === nod.id && typeof r.occasion === 'string');
+  if (own) return own.occasion;
+  try {
+    const { getReading } = await import('../lib/daySense.js');
+    const reading = await getReading(vaultPath, today);
+    const item = (reading?.ahead || []).find((a) => a?.id === nod.about);
+    return typeof item?.date === 'string' ? item.date : null;
+  } catch { return null; }
+}
+
+/** The nod an ordinary day's first hello carries, or null: the stored plan
+ *  says ordinary, holds a validated nod, and no landing of it is recorded. */
+async function nodDue(plan, today) {
+  try {
+    if (!plan || plan.kind !== 'ordinary' || plan.date !== today) return null;
+    const nod = plan.nod;
+    if (!nod?.id || typeof nod.text !== 'string' || !nod.text.trim()) return null;
+    const { readLedger } = await import('../lib/ownAccordLedger.js');
+    const rows = await readLedger({ sinceDays: 30 });
+    const landed = rows.some((r) => r.gesture === 'landed' && r.what === 'nod' && (r.ref === nod.id || (Array.isArray(r.evidence) && r.evidence[0] === nod.about && r.date === today)));
+    return landed ? null : { id: nod.id, about: nod.about, text: nod.text.trim() };
+  } catch { return null; }
+}
+
+export function voiceRouter(vaultPath, deps = {}) {
+  // what the date itself is (a public holiday, a widely marked day). A test
+  // passes its own, so a suite run on a real holiday reads the same as any day.
+  const dateFactsFor = deps.dateFacts || (async (dateISO) => (await import('../lib/publicHolidays.js')).dateSignals(dateISO));
   const router = Router();
   const greetClaim = makeGreetClaim();
+  const occasionOffer = makeOccasionOffer();
+  // the lead-up nod: a landed row names the day it nodded to (lib/ownAccordLedger.js)
+  async function landNod(nodId, today) {
+    try {
+      const plan = await readPlanSafe(today);
+      const nod = plan?.nod;
+      if (!nod || nod.id !== nodId || !nod.about) return null;
+      const { appendLedger, readLedger } = await import('../lib/ownAccordLedger.js');
+      const rows = await readLedger({ sinceDays: 30 });
+      if (rows.some((r) => r.gesture === 'landed' && r.what === 'nod' && r.ref === nod.id)) return null;
+      const occasion = await nodOccasion(vaultPath, nod, today, rows);
+      return await appendLedger({ date: today, gesture: 'landed', what: 'nod', ref: nod.id, evidence: [nod.about], occasion });
+    } catch (e) {
+      console.error(`greeted: the nod's landing was not written: ${e.message}`);
+      return null;
+    }
+  }
 
   // Standby, as the snapshot and the island read it (lib/standby.js).
   router.get('/voice/standby', async (req, res) => {
@@ -653,7 +725,7 @@ export function voiceRouter(vaultPath) {
       res.json({
         card: listCard({
           label: `TODAY · ${events.length} ON THE CALENDAR`,
-          items: events.slice(0, 5).map((e) => ({ name: e.label, note: e.time === '00:00' ? 'all day' : speakTime(e.time) })),
+          items: events.slice(0, 5).map((e) => ({ name: e.label, note: isAllDay(e) ? 'all day' : speakTime(e.time) })),
         }),
       });
     } catch (e) {
@@ -665,7 +737,21 @@ export function voiceRouter(vaultPath) {
   // from deterministic facts: time of day, arrival gap, the fleet's recent
   // receipts, and the gate count. The client decides WHEN a greeting is due;
   // this endpoint only decides the words.
+  //
+  // THREE WAYS A HELLO IS READY (26 Dec 2026, design/OWN-ACCORD-PLAN.md):
+  // - 'planned': the Noticing judged today a day worth a word and wrote two
+  //   validated versions. The right one is the hello, no model is asked, and
+  //   the words come back inline and as an already finished job (the
+  //   deployed client only polls).
+  // - 'kept': an ordinary hello the model on this Mac composed ahead of time
+  //   from these same facts (lib/helloAhead.js), handed over at once.
+  // - 'live': composed now, as before.
+  // Every answer carries `helloId` and `validUntil`, and the first hello of
+  // an ordinary day may carry the Noticing's lead-up nod, joined word for word.
   router.post('/greet', async (req, res) => {
+    const t0 = Date.now();
+    // an arrival record must never break or delay a greeting
+    import('../lib/presence.js').then(({ noteArrival }) => noteArrival(new Date())).catch(() => {});
     try {
       // one hello per arrival: his other device may have started this one a moment ago
       if (!greetClaim.take()) return res.json({ standDown: true });
@@ -675,50 +761,71 @@ export function voiceRouter(vaultPath) {
       // client sends when it last saw him; a bad stamp is no window at all
       const sinceMs = Date.parse(req.body?.since || '');
       const since = gap === 'return' && Number.isFinite(sinceMs) && sinceMs < now.getTime() ? sinceMs : null;
-      const bits = [
-        `Local time: ${now.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })} on ${now.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}.`,
-        gap === 'return' ? 'He is RETURNING after a few hours away today.' : 'This is his FIRST arrival today.',
-      ];
-      try {
-        const { fleetContext } = await import('../lib/fleetContext.js');
-        // a return: only receipts since he left, and no Inbox count; the
-        // count lives on the Inbox, and said at every hello it was noise
-        // (fifteen times on 20 Oct, "seven drafts wait in your Inbox")
-        const fleet = gap === 'return' ? await fleetContext({ since: since ?? now.getTime() - 3 * 3600e3, pending: false }) : await fleetContext();
-        if (fleet) bits.push(fleet);
-      } catch { /* quiet rails, quiet greeting */ }
-      try {
-        const { overnightMorningLine } = await import('../lib/overnight.js');
-        const line = await overnightMorningLine();
-        if (line && gap === 'new-day') bits.push(line);
-      } catch { /* optional */ }
-      // A NIGHT TOO SHORT TO BE HIS WHOLE NIGHT (3 Nov 2026): the first hello
-      // of the day asks, rather than greeting him with a 1h night as fact
-      try {
-        if (gap === 'new-day') {
-          const { loadRecentDays, sleepUnconfirmedLine } = await import('../lib/healthData.js');
-          const pad = (n) => String(n).padStart(2, '0');
-          const line = sleepUnconfirmedLine(await loadRecentDays(2), `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
-          if (line) bits.push(`Health: ${line}.`);
+      const { getBriefState, todayISO } = await import('../lib/briefState.js');
+      const { noteComposed, appendHelloLog } = await import('../lib/helloLog.js');
+      const { registerReadyGreeting, LIVE_HELLO_VALID_MS } = await import('../lib/claudeCode.js');
+      const today = todayISO(now);
+      const plan = await readPlanSafe(today);
+      // THE NOTICING IS THE JUDGE ONCE IT HAS JUDGED: the planned hello, each version once a day.
+      // The first version is the first time the day's hello is said, whichever
+      // arrival that is: a plan written after the day's first greeting (the
+      // calendar changed, or he was up past midnight) must not open with the
+      // "again" of the return version. The return version follows it.
+      let said = [];
+      if (plan?.hello?.id) { try { said = (await getBriefState()).hellosSaid || []; } catch { /* unreadable reads as unsaid */ } }
+      const variant = gap === 'return' && (said.includes('first') || !plannedHello(plan, 'first')) ? 'back' : 'first';
+      const planned = plannedHello(plan, variant);
+      if (planned) {
+        if (!said.includes(variant)) {
+          const helloId = `${plan.hello.id}:${variant}`;
+          const validUntil = endOfDay(now).toISOString();
+          const jobId = registerReadyGreeting({ text: planned, helloId, validUntil, how: 'planned' });
+          occasionOffer.clear();
+          noteComposed(helloId, { text: planned, how: 'planned', variant, kind: plan.kind, evidence: Array.isArray(plan.evidence) ? plan.evidence : [], occasion: { labels: planLabels(plan) }, date: today, requestedAt: t0 });
+          appendHelloLog({ gap, how: 'planned', helloId, readyMs: Date.now() - t0 });
+          return res.json({ jobId, text: planned, helloId, validUntil, how: 'planned' });
         }
-      } catch { /* optional */ }
-      try {
-        const { projectsMorningLine } = await import('../lib/projectScheduler.js');
-        const line = gap === 'new-day' ? await projectsMorningLine(vaultPath) : null;
-        if (line) bits.push(line);
-      } catch { /* optional */ }
-      // His ask (24 Aug): notice something like a movie marathon or a day
-      // off on today's calendar and say a warm word about it — a check-in
-      // moment, not just the full morning brief. Deterministic: the real
-      // event, found by keyword (leisureEventToday, shared with the brief),
-      // never invented or guessed at by the model.
-      try {
-        const { fetchEventsForDay } = await import('../lib/calendar.js');
-        const { leisureEventToday } = await import('../lib/morningShow.js');
-        const leisure = leisureEventToday(await fetchEventsForDay(now));
-        if (leisure) bits.push(`Today's calendar includes "${leisure.label}" — worth a warm word if it genuinely fits, never forced.`);
-      } catch { /* quiet rails, quiet greeting */ }
-      res.json({ jobId: startGreeting(vaultPath, { facts: bits.join('\n\n'), gap }) });
+      }
+
+      const { gatherGreetingFacts } = await import('../lib/greetingFacts.js');
+      const got = await gatherGreetingFacts(vaultPath, { gap, since, now, plan, deps: { dateFacts: dateFactsFor, readStance: deps.readStance } });
+      const occasion = got.occasion;
+      if (occasion) occasionOffer.note(today, occasion.labels); else occasionOffer.clear();
+      const occasionRec = occasion ? { labels: occasion.labels } : null;
+
+      // THE LEAD-UP NOD (1h): the first hello of an ordinary day carries it, until it has landed
+      const nod = gap === 'new-day' ? await nodDue(plan, today) : null;
+      const nodOut = nod ? { nod: { id: nod.id, text: nod.text } } : {};
+
+      // A HELLO KEPT READY: this gap, these facts, fresh, and the lane still on this Mac
+      if (!occasion) {
+        const ahead = await import('../lib/helloAhead.js');
+        if (await (deps.laneIsLocal || ahead.laneIsLocal)()) {
+          const { hello } = ahead.takeKept({ gap, key: ahead.factsKey(got.facts, now), now });
+          if (hello) {
+            const helloId = `kept:${hello.id}`;
+            const validUntil = new Date(now.getTime() + ahead.KEPT_VALID_MS).toISOString();
+            const jobId = registerReadyGreeting({ text: hello.text, helloId, validUntil, how: 'kept', nod });
+            const text = nod ? `${hello.text} ${nod.text}` : hello.text;
+            noteComposed(helloId, { text, how: 'kept', nod, occasion: null, date: today, requestedAt: t0 });
+            appendHelloLog({ gap, how: 'kept', helloId, readyMs: Date.now() - t0 });
+            return res.json({ jobId, text, helloId, validUntil, how: 'kept', ...nodOut });
+          }
+        }
+      }
+
+      let jobId = null;
+      jobId = startGreeting(vaultPath, {
+        facts: got.facts, gap, occasion: !!occasion, nod,
+        onSettled: ({ text, error }) => {
+          const helloId = `live:${jobId}`;
+          if (text) noteComposed(helloId, { text });
+          appendHelloLog({ gap, how: 'live', helloId, readyMs: Date.now() - t0, ...(error ? { error: String(error).slice(0, 200) } : {}) });
+        },
+      });
+      const helloId = `live:${jobId}`;
+      noteComposed(helloId, { how: 'live', nod, occasion: occasionRec, date: today, requestedAt: t0 });
+      res.json({ jobId, helloId, validUntil: new Date(now.getTime() + LIVE_HELLO_VALID_MS).toISOString(), how: 'live', ...nodOut });
     } catch (e) {
       greetClaim.release();
       res.status(500).json({ error: e.message });
@@ -1121,15 +1228,91 @@ export function voiceRouter(vaultPath) {
     res.json(await getBriefState());
   });
   router.post('/brief-state/delivered', async (req, res) => {
-    const { markBriefDelivered } = await import('../lib/briefState.js');
-    res.json(await markBriefDelivered(typeof req.body?.variant === 'string' ? req.body.variant : 'morning'));
+    const { markBriefDelivered, markHelloSaid, todayISO } = await import('../lib/briefState.js');
+    const variant = typeof req.body?.variant === 'string' ? req.body.variant : 'morning';
+    let out = await markBriefDelivered(variant);
+    // THE BRIEF SAID THE DAY'S HELLO (lib/morningShow.js plannedHelloFor):
+    // delivered is its landing, so the first version is marked said and the
+    // ledger gets its row, exactly as when the doorman says it.
+    if (variant === 'morning') {
+      try {
+        const { showHello, _setShownHello } = await import('../lib/morningShow.js');
+        const today = todayISO();
+        const h = showHello(today);
+        if (h && !(out.hellosSaid || []).includes('first')) {
+          out = await markHelloSaid('first');
+          _setShownHello(null);
+          const { appendLedger } = await import('../lib/ownAccordLedger.js');
+          await appendLedger({ date: today, gesture: 'landed', what: 'hello', ref: h.id, kind: h.kind, evidence: h.evidence, via: 'brief' });
+        }
+      } catch (e) { console.error(`delivered: the brief's hello was not marked said: ${e.message}`); }
+    }
+    res.json(out);
   });
   // the sibling once-a-day memories, same rail: greeted today, a ritual done
   // today — each written by the client ON DELIVERY, so his other devices stop
   // greeting and inviting him for things that already happened
+  //
+  // LANDING IS THE TRUTH (26 Dec 2026). The optional body names the hello
+  // that landed: { helloId, text?, at?, nodId? }. Its words go to the spoken
+  // log now, not when they were composed; a planned version is marked said
+  // for today; a nod that rode along is written to the own-accord ledger as
+  // landed. The deployed client sends no body: its landing belongs to the
+  // newest composed hello not yet logged, so nothing is lost before the new
+  // client ships.
   router.post('/brief-state/greeted', async (req, res) => {
-    const { markGreeted } = await import('../lib/briefState.js');
-    res.json(await markGreeted());
+    try {
+      const { markGreeted, markHelloSaid, todayISO } = await import('../lib/briefState.js');
+      const H = await import('../lib/helloLog.js');
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const today = todayISO();
+      const named = typeof body.helloId === 'string' && body.helloId.trim() ? body.helloId.trim().slice(0, 120) : null;
+      const entry = named ? H.composedHello(named) : H.latestUnlogged();
+      const helloId = named || entry?.helloId || null;
+      const already = entry?.logged === true;
+      const text = entry?.text || (typeof body.text === 'string' ? body.text.trim().slice(0, 600) : '');
+
+      // the hello that just landed may be the one that carried the day's
+      // occasion; if so the day is marked as said (lib/daySense.js)
+      const offered = occasionOffer.take(today);
+      let occasion = entry ? (entry.date === today ? entry.occasion : null) : offered;
+      let planned = entry?.how === 'planned' ? { variant: entry.variant, kind: entry.kind, evidence: entry.evidence || [] } : null;
+      // a planned hello the server no longer holds (it restarted): its id names it
+      if (!entry && named) {
+        const m = /^(h:(\d{4}-\d{2}-\d{2}):\d+):(first|back)$/.exec(named);
+        const plan = m && m[2] === today ? await readPlanSafe(today) : null;
+        if (plan && plan.hello?.id === m[1]) {
+          planned = { variant: m[3], kind: plan.kind, evidence: Array.isArray(plan.evidence) ? plan.evidence : [] };
+          occasion = { labels: planLabels(plan) };
+        }
+      }
+
+      if (helloId) H.noteComposed(helloId, { ...(text ? { text } : {}), logged: true });
+      if (text && !already) {
+        const { logSpoken } = await import('../lib/spokenLog.js');
+        await logSpoken('greeting', text).catch(() => {});
+      }
+      const state = await markGreeted({ occasion });
+      let out = state;
+      if (planned && !already && (!entry || entry.date === today)) {
+        try { out = await markHelloSaid(planned.variant); } catch (e) { console.error(`greeted: the planned hello was not marked said: ${e.message}`); }
+        try {
+          const { appendLedger } = await import('../lib/ownAccordLedger.js');
+          await appendLedger({ date: today, gesture: 'landed', what: 'hello', ref: helloId, kind: planned.kind, evidence: planned.evidence });
+        } catch (e) { console.error(`greeted: the landing was not written to the ledger: ${e.message}`); }
+      }
+      // the nod that rode along with this hello
+      const nodId = typeof body.nodId === 'string' && body.nodId ? body.nodId.slice(0, 80) : (already ? null : entry?.nod?.id || null);
+      if (nodId) await landNod(nodId, today);
+      if (helloId && !already) {
+        const sentAt = Date.parse(body.at || '');
+        const landedMs = Number.isFinite(sentAt) && Number.isFinite(entry?.requestedAt) ? Math.max(0, sentAt - entry.requestedAt) : undefined;
+        H.appendHelloLog({ helloId, landed: true, ...(landedMs !== undefined ? { landedMs } : {}) });
+      }
+      res.json(out);
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
   });
   router.post('/brief-state/ritual-done', async (req, res) => {
     try {
@@ -1141,6 +1324,8 @@ export function voiceRouter(vaultPath) {
   router.post('/show', async (req, res) => {
     try {
       const variant = req.body?.variant === 'evening' ? 'evening' : 'morning';
+      // the Mac's morning brief stands in for the greeting, so it is an arrival too
+      if (variant === 'morning') import('../lib/presence.js').then(({ noteArrival }) => noteArrival(new Date())).catch(() => {});
       const show = await composeShow(vaultPath, { variant });
       console.log(`show composed [${variant}] ${show.steps.length} beats${show.pending ? ` highlight=${show.pending.recordId}` : ''}`);
       // the model must know what its own voice said — see lib/spokenLog.js

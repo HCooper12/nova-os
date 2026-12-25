@@ -196,6 +196,12 @@ export function blockDetail(event, nowMin) {
 // rung the Suggested Focus card is already occupying is SKIPPED, and the
 // calendar rungs speak through the functions above. `signals` is plain data
 // so the whole ladder is testable without a clock or a React tree.
+// AN EASED DAY GIVES NO ORDERS (26 Dec 2026). When the server's stance says
+// today is eased (`s.eased`, src/helloHeld.js easedToday), the rungs that
+// chase him are held, as the focus card's are (valsMission.js focusLadder),
+// and the fallback is one of the generic lines that asks nothing of him.
+const HELD_ON_EASED = new Set(['workout-now', 'carryover', 'inbox', 'protein', 'steps', 'routine', 'rest']);
+
 export function pickTagline(s = {}, skipTopic = null) {
   const hour = Number.isFinite(s.hour) ? s.hour : 12;
   // Once the sleep block is live the day is CLOSED, and the rungs that chase
@@ -232,10 +238,11 @@ export function pickTagline(s = {}, skipTopic = null) {
   ];
   for (const [topic, line] of rungs) {
     if (topic === skipTopic) continue;
+    if (s.eased && HELD_ON_EASED.has(topic)) continue;
     const text = line();
     if (text) return { topic, line: text };
   }
-  return { topic: 'generic', line: genericLine(hour, s.dayIndex) };
+  return { topic: 'generic', line: s.eased ? easedLine(hour) : genericLine(hour, s.dayIndex) };
 }
 
 // The bottom of the ladder, where there is genuinely nothing to report. These
@@ -259,6 +266,11 @@ const GENERIC = {
     'Evening, and the rest is yours.',
   ],
 };
+
+// the generic lines that give no order, for an eased day
+export function easedLine(hour) {
+  return hour < 18 ? GENERIC.afternoon[2] : GENERIC.evening[2];
+}
 
 export function genericLine(hour, dayIndex = 0) {
   const pool = hour < 12 ? GENERIC.morning : hour < 18 ? GENERIC.afternoon : GENERIC.evening;

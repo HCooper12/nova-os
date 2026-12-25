@@ -61,8 +61,8 @@ export function warmBriefCache(vaultPath) {
   (async () => {
     const started = Date.now();
     const [morning, evening] = await Promise.all([
-      composeDispatch(vaultPath, 'morning'),
-      composeDispatch(vaultPath, 'evening'),
+      composeDispatch(vaultPath, 'morning', undefined, { line: false }), // the context states the day itself ('the day')
+      composeDispatch(vaultPath, 'evening', undefined, { line: false }),
     ]);
     briefCache = { at: Date.now(), text: `${morning.text}\n\n${evening.text}` };
     console.log(`brief cache warmed at boot in ${Date.now() - started}ms`);
@@ -189,9 +189,9 @@ let contextCache = null; // { at, text }
 // "TELL ME" (phase 2): with a `docRef` too, the card's document follows the
 // PROJECT section (lib/projectContext.js projectDocSection). Without one, the
 // turn is exactly what it was.
-export async function buildAskContext(vaultPath, sessionId, { fast = false, projectId = null, repoRoot, docRef = null } = {}) {
+export async function buildAskContext(vaultPath, sessionId, { fast = false, projectId = null, repoRoot, docRef = null, now = new Date() } = {}) {
   if (sessionId) return '';
-  const base = await buildBaseAskContext(vaultPath, { fast });
+  const base = await buildBaseAskContext(vaultPath, { fast, now });
   if (!projectId) return base;
   const { projectContextSection, projectDocSection } = await import('./projectContext.js');
   const section = await projectContextSection(vaultPath, projectId, { repoRoot }).catch((e) => `NOTE — the project's context FAILED to load this turn (${e.message}). Say so if it matters.`);
@@ -201,7 +201,7 @@ export async function buildAskContext(vaultPath, sessionId, { fast = false, proj
   return withProject ? `${withProject}\n\n${doc}` : doc;
 }
 
-async function buildBaseAskContext(vaultPath, { fast = false } = {}) {
+async function buildBaseAskContext(vaultPath, { fast = false, now = new Date() } = {}) {
   if (contextCache && Date.now() - contextCache.at < CONTEXT_TTL_MS) return contextCache.text;
 
   // Order here is the order in the prompt — who he is, what he's said, what
@@ -229,6 +229,10 @@ async function buildBaseAskContext(vaultPath, { fast = false } = {}) {
     // Outputs/Nova (lib/artifacts.js). Lets "show me that plan again" and
     // "revise the one from Tuesday" resolve to a real id, never an invented one.
     { label: 'his documents', load: async () => (await import('./artifacts.js')).recentArtifactsContext(vaultPath) },
+    // WHAT KIND OF DAY IT IS (lib/dayStance.js), beside the date: empty on an
+    // ordinary day, and a stance that cannot be read adds nothing (it must not
+    // be named as a failed section)
+    { label: 'the day', load: async () => { try { const { readStance, stanceLine } = await import('./dayStance.js'); return stanceLine(await readStance(now)) || null; } catch { return null; } } },
     { label: 'today (local)', load: todayLocalContext },
     {
       label: 'the brief',
@@ -238,8 +242,8 @@ async function buildBaseAskContext(vaultPath, { fast = false } = {}) {
         if (age < BRIEF_TTL_MS) return briefCache.text;   // fresh enough to say nothing about
         const fresh = (async () => {
           const [morning, evening] = await Promise.all([
-            composeDispatch(vaultPath, 'morning'),
-            composeDispatch(vaultPath, 'evening'),
+            composeDispatch(vaultPath, 'morning', undefined, { line: false }),
+            composeDispatch(vaultPath, 'evening', undefined, { line: false }),
           ]);
           const text = `${morning.text}\n\n${evening.text}`;
           briefCache = { at: Date.now(), text };

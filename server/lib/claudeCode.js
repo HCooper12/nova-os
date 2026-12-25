@@ -11,7 +11,7 @@ import { NOVA_LENS } from './lens.js';
 import { turnWords } from './vaultRetrieve.js';
 import { MUSCLE_GROUPS } from './muscleSecondary.js';
 import { JOURNAL_AUTHORSHIP_RULE } from './journal.js';
-import { modelFor, assertLaneOn, laneEnabled, effortFor, maxEffort, stepDownEffort, CONSULT_EFFORT, DEEP_EFFORT, effortArgs, providerFor, fallbackEnabled, laneCanRunLocal } from './modelPrefs.js';
+import { modelFor, assertLaneOn, laneEnabled, effortFor, maxEffort, stepDownEffort, CONSULT_EFFORT, DEEP_EFFORT, effortArgs, providerFor, providerChosen, fallbackEnabled, laneCanRunLocal } from './modelPrefs.js';
 import { runLocalLane, runTextLane, laneVia, assertGrounded } from './textLane.js';
 import { localModelConfigured } from './localModel.js';
 import { usageLimitNotice, recordRun, fromEnvelope, parseEnvelope } from './modelSpend.js';
@@ -1249,7 +1249,32 @@ export function startAskNova(cwd, { question, context, sessionId, direct = false
 // construction: haiku, no vault reads, streams through the same jobs map so
 // the client renders it like any reply. A failed greeting stays silent
 // rather than falling back to a canned line.
-export function buildGreetingPrompt({ facts, gap = 'new-day', talkPrefs = '' }) {
+export function buildGreetingPrompt({ facts, gap = 'new-day', talkPrefs = '', occasion = false }) {
+  // AN OCCASION ON HIS CALENDAR (his ask, 25 Dec 2026). "CHRISTMAS!!" was on
+  // his calendar and the hello was never told, because occasions were found
+  // by a word list. When the facts carry the day's all-day entries
+  // (lib/daySense.js) the model judges whether one is a day he is marking; no
+  // list decides it. On such a day the hello is about the day and nothing
+  // else, and the dry register gives way: his call that Nova reads the day,
+  // playful on a celebration. An ordinary greeting's prompt is unchanged.
+  // The wording was tuned on a bench that day: the first draft let both
+  // models add a recovery reading to the wish, so the rule now names the day
+  // as the ONE thing and lists what stays unsaid. 26 Dec: the date's own
+  // facts (the holiday table) join his entries. The first wording for that
+  // let the fast model tack his short night onto seven of eleven wishes and
+  // say "Happy Anzac Day"; the numbered steps below stopped both on a re-run
+  // (scripts/occasion-bench.mjs dates). One run per case, so a bench and
+  // not a proof.
+  const occasionRule = occasion ? `
+
+TODAY MAY BE AN OCCASION. The last facts below say what today is: a public holiday or a widely marked day from the calendar of dates, when there is one, and the all-day entries on his own calendar, as he wrote them. Decide first: is today plainly a day he is marking, such as a public holiday, a birthday, an anniversary or a celebration? A chore, a bill, a deadline, travel, a training note, the start of a season or a clock change is not one.
+- If it is, the day is the ONE thing and the whole greeting is about it:
+  1. Name the day and wish him well for it in your own words. A day that belongs to someone else (a relative's birthday) gets a warm nod; do not wish it to him as if it were his. Mother's Day or Father's Day from the calendar of dates alone: you do not know his family, so a plain, kind mention of the day and no more.
+  2. Read the day. A celebration: be glad, the dry register gives way to warmth, and one light, playful touch is welcome. A solemn day, such as Anzac Day or Good Friday: one or two quiet sentences, no cheer, and never the word "happy".
+  3. Then stop. Every other fact below is off the table today, even as a kind aside: nothing about his sleep, his night, recovery, training, food, targets, the Inbox or work, however pressing it looks. It will keep.
+  4. Claim no action and no fact that is not below.
+- If it is not, do not mention those facts at all and greet him as on any other day.
+The length limit above holds either way.` : '';
   // HOW LONG A HELLO IS (21 Oct 2026, design/TALK-STUDY.md). Jarvis's
   // "Welcome home, sir." is the bar. His greetings ran 14 to 49 words, most
   // a rundown of the Inbox; a return now gets a few words and at most the
@@ -1259,7 +1284,7 @@ export function buildGreetingPrompt({ facts, gap = 'new-day', talkPrefs = '' }) 
     : 'This is his first arrival today. Compose ONE spoken greeting: one or two sentences, under 30 words. At most ONE thing from the facts, the one that matters most today. No Inbox counts, no rundown, no question unless something genuinely needs his decision.';
   return `${NOVA_LENS}
 
-You are Nova greeting Hayden as he arrives, "sir", the way a great butler would: warm, brief, never stiff. ${shape} Plain text, no markdown. Register: unflappable and dry, understatement over emphasis, at most one deadpan aside. Quiet competence, never enthusiasm for its own sake.
+You are Nova greeting Hayden as he arrives, "sir", the way a great butler would: warm, brief, never stiff. ${shape} Plain text, no markdown. Register: unflappable and dry, understatement over emphasis, at most one deadpan aside. Quiet competence, never enthusiasm for its own sake.${occasionRule}
 
 Ground every specific ONLY in the facts below; never invent activity, numbers, or receipts. If the facts are thin, a warm brief hello is perfect. Vary your phrasing naturally between visits; never a stock template. Do not read any files; answer immediately.
 
@@ -1385,10 +1410,10 @@ function greetLocally(job, prompt, { fallback, onFail = null }) {
   runLocalLane('greeting', prompt, { maxTokens: 200, fallback }).then((out) => {
     const text = String(out.text || '').trim();
     if (!text) throw new Error('the local model returned no greeting');
-    job.result = { text, provider: 'local', fallback };
+    finishGreeting(job, text, { provider: 'local', fallback });
     job.error = null;
     Object.defineProperty(job, 'status', { value: 'ready', writable: true, enumerable: true, configurable: true });
-    import('./spokenLog.js').then(({ logSpoken }) => logSpoken('greeting', text)).catch(() => {});
+    greetingSettled(job);
   }).catch((e) => {
     if (!fallback && onFail && laneEnabled('greeting')) {
       const why = String(e.message || e).replace(/^the local model could not answer: /, '');
@@ -1398,30 +1423,101 @@ function greetLocally(job, prompt, { fallback, onFail = null }) {
     }
     job.error = fallback ? `${job.error || 'Claude is at its usage limit.'} The model on this Mac could not stand in: ${e.message}` : e.message;
     Object.defineProperty(job, 'status', { value: 'error', writable: true, enumerable: true, configurable: true });
+    greetingSettled(job);
   });
 }
 
-export function startGreeting(cwd, { facts, gap = 'new-day' }) {
+// HOW LONG A LIVE HELLO STAYS SAYABLE (26 Dec 2026). A hello is about the
+// moment he arrived; one that reaches the phone minutes later is a hello to
+// somebody who has already started doing something else.
+export const LIVE_HELLO_VALID_MS = 3 * 60e3;
+
+// What a greeting job carries besides its words, kept off the job itself so
+// nothing that walks the jobs map sees it: the nod to attach, and who to tell
+// when it settles.
+const greetingExtras = new WeakMap();
+
+// THE SPOKEN LOG MOVED TO LANDING (26 Dec 2026). A composed hello is not a
+// said one: the line is written when the client reports it landed
+// (routes/voice.js /brief-state/greeted, lib/helloLog.js). The result carries
+// `helloId` and `validUntil` for the client, and the lead-up nod
+// (lib/noticing.js, validated) joined word for word after the hello.
+function finishGreeting(job, text, base) {
+  const nod = greetingExtras.get(job)?.nod || null;
+  job.result = {
+    ...base,
+    text: nod?.text ? `${text} ${nod.text}` : text,
+    helloId: `live:${job.id}`,
+    validUntil: new Date(Date.now() + LIVE_HELLO_VALID_MS).toISOString(),
+    ...(nod?.text ? { nod: { id: nod.id, text: nod.text } } : {}),
+  };
+}
+
+function greetingSettled(job) {
+  const extras = greetingExtras.get(job);
+  if (!extras?.onSettled || extras.settled) return;
+  extras.settled = true;
+  try {
+    extras.onSettled(job.status === 'ready' ? { text: job.result?.text || '' } : { error: job.error || 'the greeting failed' });
+  } catch (e) { console.error(`greeting: a settle hook failed: ${e.message}`); }
+}
+
+/** A hello whose words already exist (the Noticing's planned hello, or one
+ *  the keeper composed ahead): a job that is finished the moment it is
+ *  registered, so the deployed client, which only polls, has it on its
+ *  first poll. Returns the job id. */
+export function registerReadyGreeting({ text, helloId, validUntil, how, nod = null }) {
+  const id = randomUUID().slice(0, 8);
+  const said = nod?.text ? `${text} ${nod.text}` : text;
+  return registerAskJob({
+    id,
+    status: 'ready',
+    error: null,
+    result: { text: said, helloId, validUntil, how, ...(nod?.text ? { nod: { id: nod.id, text: nod.text } } : {}) },
+  });
+}
+
+/** THE HELLO KEPT READY (lib/helloAhead.js): one call to the model on this
+ *  Mac, with exactly the prompt a live hello gets. Never Claude: the keeper
+ *  runs on a timer, and a timer never spends money. Throws when this Mac
+ *  cannot answer; the caller keeps nothing. */
+export async function composeGreetingLocally(cwd, { facts, gap = 'new-day' }) {
+  const out = await runLocalLane('greeting', buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd), occasion: false }), { maxTokens: 200, fallback: false });
+  const text = String(out?.text || '').trim();
+  if (!text) throw new Error('the local model returned no greeting');
+  return text;
+}
+
+export function startGreeting(cwd, { facts, gap = 'new-day', occasion = false, nod = null, onSettled = null }) {
   assertLaneOn('greeting');
   const jobId = randomUUID().slice(0, 8);
   const effectiveSessionId = randomUUID();
   const job = { id: jobId, status: 'running', result: null, error: null };
+  if (nod || onSettled) greetingExtras.set(job, { nod: nod && typeof nod.text === 'string' && nod.text.trim() ? { id: nod.id, text: nod.text.trim() } : null, onSettled });
   jobs.set(jobId, job);
-  if (providerFor('greeting') === 'local') {
-    greetLocally(job, buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd) }), {
+  // A HELLO THAT HAS TO JUDGE (25 Dec 2026): is this calendar entry an
+  // occasion, and what word fits it. Measured that day on his real calendar
+  // and on thirteen made-up days (design/OWN-ACCORD-PLAN.md, the bench): the
+  // model on this Mac added a recovery reading to the Christmas wish and
+  // wished him a happy bin day; haiku judged every case. No code can check
+  // this answer, so the default goes to the model that gets it right. His
+  // own pick of this Mac for the greeting still stands.
+  const onThisMac = providerFor('greeting') === 'local' && !(occasion && !providerChosen('greeting'));
+  if (onThisMac) {
+    greetLocally(job, buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd), occasion }), {
       fallback: false,
-      onFail: (why) => greetOnClaude(cwd, job, { facts, gap, effectiveSessionId, escalatedReason: `the model on this Mac could not answer: ${why}` }),
+      onFail: (why) => greetOnClaude(cwd, job, { facts, gap, occasion, effectiveSessionId, escalatedReason: `the model on this Mac could not answer: ${why}` }),
     });
     return jobId;
   }
-  greetOnClaude(cwd, job, { facts, gap, effectiveSessionId });
+  greetOnClaude(cwd, job, { facts, gap, occasion, effectiveSessionId });
   return jobId;
 }
 
 // The Claude half of the greeting: streamed through the warm pool. When it
 // is the escalation from this Mac (`escalatedReason`), the result says so and
 // a Claude failure is final (the local model already could not answer).
-function greetOnClaude(cwd, job, { facts, gap, effectiveSessionId, escalatedReason = null }) {
+function greetOnClaude(cwd, job, { facts, gap, occasion = false, effectiveSessionId, escalatedReason = null }) {
   // at Claude's limit the greeting may still be said, by the model on this Mac
   let status = 'running';
   let handed = false;
@@ -1432,7 +1528,7 @@ function greetOnClaude(cwd, job, { facts, gap, effectiveSessionId, escalatedReas
     set: (v) => {
       if (v === 'error' && !handed && !escalatedReason && job.limited && fallbackEnabled() && laneCanRunLocal('greeting') && localModelConfigured()) {
         handed = true;
-        setImmediate(() => greetLocally(job, buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd) }), { fallback: true }));
+        setImmediate(() => greetLocally(job, buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd), occasion }), { fallback: true }));
         return;
       }
       status = v;
@@ -1441,6 +1537,8 @@ function greetOnClaude(cwd, job, { facts, gap, effectiveSessionId, escalatedReas
       if (v === 'error' && escalatedReason) {
         setImmediate(() => { job.error = `${job.error || 'Claude could not answer.'} The model on this Mac could not answer first: ${escalatedReason.replace(/^the model on this Mac could not answer: /, '')}.`; });
       }
+      // a final failure is told after the pool has written job.error
+      if (v === 'error') setImmediate(() => setImmediate(() => greetingSettled(job)));
     },
   });
 
@@ -1470,15 +1568,14 @@ function greetOnClaude(cwd, job, { facts, gap, effectiveSessionId, escalatedReas
     // into ~15s of deliberation before one sentence of hello (20s → 3s).
     // A doorman greets from the hip; the facts are already on the tray.
     env: { MAX_THINKING_TOKENS: '0' },
-    text: buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd) }),
+    text: buildGreetingPrompt({ facts, gap, talkPrefs: talkPrefsBlock(cwd), occasion }),
     job,
     finishTurn: (replyText, turnJob) => {
-      turnJob.result = escalatedReason
-        ? { text: replyText.trim(), provider: 'claude', escalated: true, reason: escalatedReason }
-        : { text: replyText.trim() };
+      finishGreeting(turnJob, replyText.trim(), escalatedReason ? { provider: 'claude', escalated: true, reason: escalatedReason } : {});
       turnJob.status = 'ready';
-      // the doorman's words are Nova's words — the ask model must own them
-      import('./spokenLog.js').then(({ logSpoken }) => logSpoken('greeting', replyText.trim())).catch(() => {});
+      // the doorman's words are Nova's words, and the ask model must own
+      // them, but only once they have landed (see finishGreeting)
+      greetingSettled(turnJob);
     },
   });
 }

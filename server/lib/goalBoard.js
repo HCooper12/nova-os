@@ -212,7 +212,19 @@ export async function goalBoard(vaultPath, { now = new Date() } = {}) {
     const day = await getToday();
     if ((day.entries || []).length) todayLive = totalsOf(day.entries);
   } catch { /* optional */ }
-  return composeBoard({ targets, healthDays, nutritionDays, todayLive, now, targetHistory: goals?.targetHistory || [] });
+  const board = composeBoard({ targets, healthDays, nutritionDays, todayLive, now, targetHistory: goals?.targetHistory || [] });
+  // EASED DAYS (lib/dayStance.js): his numbers stay exactly as computed, but
+  // the prompts built from them are an order, so the day carries none. Home's
+  // nudge card and the Coach's Telegram sends read this same list, so one
+  // empty list silences both. A stance that cannot be read is an ordinary day.
+  try {
+    const { easedNow, noteHeld } = await import('./dayStance.js');
+    if (await easedNow(now)) {
+      if (board.nudges.length) noteHeld('goal-nudges', now).catch(() => {});
+      return { ...board, nudges: [], eased: true };
+    }
+  } catch { /* an unreadable stance is an ordinary day */ }
+  return board;
 }
 
 // The text the Coach and Ask Nova read. Targets with their provenance, today

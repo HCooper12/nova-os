@@ -24,6 +24,8 @@ import { mentorsArtRouter } from './routes/mentorsArt.js';
 import { reviewRouter } from './routes/review.js';
 import { startLeaderScheduler } from './lib/leader.js';
 import { calendarRouter } from './routes/calendar.js';
+import { daySenseRouter } from './routes/daySense.js';
+import { ownAccordRouter } from './routes/ownAccord.js';
 import { ingestRouter } from './routes/ingest.js';
 import { recipesRouter } from './routes/recipes.js';
 import { productsRouter } from './routes/products.js';
@@ -69,6 +71,8 @@ import { startFoodSuggestScheduler } from './lib/foodSuggest.js';
 import { startTrainingCheckScheduler } from './lib/trainingCheck.js';
 import { startCoachCadenceScheduler } from './lib/coachCadence.js';
 import { startCoachReflectionScheduler } from './lib/coachReflection.js';
+import { startNoticingScheduler } from './lib/noticing.js';
+import { startHelloAhead } from './lib/helloAhead.js';
 import { startFollowUpScheduler } from './lib/followUps.js';
 import { startWeekPlanScheduler } from './lib/weekPlan.js';
 import { startHealthDropsScheduler } from './lib/healthDrops.js';
@@ -246,6 +250,8 @@ async function main() {
   app.use('/api', notesRouter(vault));
   app.use('/api', libraryRouter(process.env.VAULT_PATH, vault)); // the visual Library — read-only view over Sources
   app.use('/api', calendarRouter(process.env.VAULT_PATH));
+  app.use('/api', daySenseRouter(process.env.VAULT_PATH)); // what kind of day it is: holidays, calendar, milestones, arrivals. Read-only
+  app.use('/api', ownAccordRouter()); // Nova's own accord: the day's stance, the Noticing's stored plan, the ledger of what he did by himself
   app.use('/api', ingestRouter(process.env.VAULT_PATH));
   app.use('/api', recipesRouter(process.env.VAULT_PATH));
   app.use('/api', productsRouter(process.env.VAULT_PATH));
@@ -418,6 +424,8 @@ async function main() {
 
   startHealthInsightScheduler(process.env.VAULT_PATH);
   startCoachReflectionScheduler(process.env.VAULT_PATH);
+  startNoticingScheduler(process.env.VAULT_PATH); // judges tomorrow in the evening and today at first wake; most days it stores "ordinary" and asks no model
+  startHelloAhead(process.env.VAULT_PATH); // keeps one ordinary hello ready, on the model on this Mac only; a timer never spends money
   startFollowUpScheduler(process.env.VAULT_PATH); // calendar "did it happen?" — evening for today, morning for yesterday
   startDispatchScheduler(process.env.VAULT_PATH);
   startCompostScheduler(process.env.VAULT_PATH);

@@ -1,3 +1,5 @@
+import { isAllDay } from './daySense.js';
+
 // Verdict cards — the WiseTwinz idea, done Nova's way.
 //
 // Their best move is that a question produces an EXPERIENCE: a full-screen
@@ -278,7 +280,7 @@ export async function peakVerdict(vaultPath) {
     const events = await fetchEventsForDay(new Date());
     const inTrough = (events || []).filter((e) => {
       const hh = Number(String(e.time || '').split(':')[0]);
-      return e.time && e.time !== '00:00' && Math.abs(hh - trough.h) <= 1;
+      return e.time && !isAllDay(e) && Math.abs(hh - trough.h) <= 1;
     });
     if (inTrough.length) nudge = `"${inTrough[0].label}" sits in your ${fmtH(trough.h)} trough — if it needs your sharpest hours, move it toward ${fmtH(peakStart)}.`;
   } catch { /* no calendar, no nudge */ }

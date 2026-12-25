@@ -56,8 +56,15 @@ function isEnvelope(stdout) {
 // Claude Read his vault "for depth" when Claude is the one answering, so the
 // lane names the tools it needs (boundaryArgs denies the rest) and the vault
 // as the working directory. Every other lane passes neither: zero tools.
-function spawnClaude(lane, prompt, spawnImpl, { tools = '', cwd = null } = {}) {
-  return new Promise((resolve, reject) => {
+// `timeoutMs` (26 Dec 2026, the Noticing): optional. When it is set and the CLI
+// has not closed by then, the child is killed and the run fails with a plain
+// error that says so. Unset, a run waits as long as it always did.
+function spawnClaude(lane, prompt, spawnImpl, { tools = '', cwd = null, timeoutMs = null } = {}) {
+  return new Promise((resolveRun, rejectRun) => {
+    let settled = false;
+    let timer = null;
+    const resolve = (v) => { if (settled) return; settled = true; clearTimeout(timer); resolveRun(v); };
+    const reject = (e) => { if (settled) return; settled = true; clearTimeout(timer); rejectRun(e); };
     const spawn = spawnImpl || nodeSpawn;
     const CLAUDE_BIN = CLAUDE_BIN_DEFAULT();
     const started = Date.now();
@@ -80,7 +87,22 @@ function spawnClaude(lane, prompt, spawnImpl, { tools = '', cwd = null } = {}) {
     child.stderr?.on('data', (d) => { stderr += d; });
     // the CLI never ran (missing binary, no permission): nothing was said
     child.on('error', (e) => { e.beforeOutput = true; e.fallbackReason = 'Claude could not be started'; reject(e); });
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        try { child.kill('SIGKILL'); } catch { /* already gone */ }
+        const secs = Math.round(timeoutMs / 1000);
+        recordRun(lane, { usd: 0, ms: Date.now() - started, model: modelFor(lane), provider: 'claude', error: `stopped after ${secs} seconds with no answer` });
+        const e = new Error(`Claude gave no answer within ${secs} seconds, so the run was stopped.`);
+        e.timedOut = true;
+        e.beforeOutput = true;
+        e.fallbackReason = 'Claude took too long';
+        reject(e);
+      }, timeoutMs);
+      timer.unref?.();
+    }
     child.on('close', (code) => {
+      if (settled) return;
       try {
         // the envelope is read before the exit code, so a limit notice on a
         // non-zero exit is still recognised as the limit (parseEnvelope keeps
@@ -224,16 +246,18 @@ function escalate(lane, prompt, localWhy, spawnImpl, claudeOpts = {}, validate =
  *                  above. `provider` lets a lane hold this Mac's answer to
  *                  a stricter bar (the grounding check) than Claude's.
  *    claudeTools, cwd — what Claude may reach when it answers (spawnClaude).
+ *    timeoutMs   — optional: Claude's run is killed after this long and fails
+ *                  with err.timedOut. Unset, it waits as before.
  *  `spawnImpl` is a test seam for a lane that already has one (journalPrompt).
  *  When the lane runs on Claude at the lane's default effort, the CLI is
  *  spawned synchronously within this call (before its first await), which the
  *  journal prompt's "one call, at the tap" test depends on. That holds for an
  *  escalation that needs no local call too (nothing installed here). */
 export async function runTextLane(lane, prompt, {
-  maxTokens = 700, json = false, spawnImpl = null, localPrompt = null, validate = null, claudeTools = '', cwd = null,
+  maxTokens = 700, json = false, spawnImpl = null, localPrompt = null, validate = null, claudeTools = '', cwd = null, timeoutMs = null,
 } = {}) {
   if (!laneEnabled(lane)) throw laneOffError(lane);
-  const claudeOpts = { tools: claudeTools, cwd };
+  const claudeOpts = { tools: claudeTools, cwd, timeoutMs };
   const smallPrompt = localPrompt || prompt;
 
   if (providerFor(lane) === 'local') {

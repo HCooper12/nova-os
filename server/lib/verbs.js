@@ -1556,6 +1556,43 @@ verb({
   async undo() { return null; },
 });
 
+// EASED DAYS (lib/dayStance.js, design/OWN-ACCORD-PLAN.md 6.3). "Push me
+// today" lifts the easing for the rest of the day. "Go easy on me today" eases
+// an ordinary day until midnight, and puts the easing back after a push. Both
+// are 'act': they change only today's flag, his intent is plain, and undo
+// puts the day back exactly as it was. What each sentence does and says is
+// decided in one place, dayStance.askPush / askEase, which writes its own
+// ledger rows. A sentence that changes nothing says so and leaves no undo.
+verb({
+  id: 'day.push', tier: 'act',
+  describe: 'he says "push me today" on a day Nova has eased off: lift the easing for the rest of today so Nova pushes him as on any other day',
+  args: {},
+  async run() {
+    const { askPush } = await import('./dayStance.js');
+    const r = await askPush();
+    return { destination: 'Today: Nova pushes again', said: r.said, undo: r.undo || { date: null, was: null } };
+  },
+  async undo(vaultPath, u) {
+    const { undoAsk } = await import('./dayStance.js');
+    return undoAsk(u);
+  },
+});
+
+verb({
+  id: 'day.ease', tier: 'act',
+  describe: 'he asks Nova to go easy on him today, or to ease off again after asking to be pushed: Nova gives no orders for the rest of today; his numbers stay',
+  args: {},
+  async run() {
+    const { askEase } = await import('./dayStance.js');
+    const r = await askEase();
+    return { destination: 'Today: Nova eases off', said: r.said, undo: r.undo || { date: null, was: null } };
+  },
+  async undo(vaultPath, u) {
+    const { undoAsk } = await import('./dayStance.js');
+    return undoAsk(u);
+  },
+});
+
 for (const def of JOB_VERBS) verb(def);
 for (const def of PROJECT_VERBS) verb(def);
 
@@ -1763,6 +1800,9 @@ export function parseCommand(text, ctx = {}) {
   // below) and a stray remark that happens to start with "check" both fall
   // through rather than erroring, because resolveAny() returns null for a
   // fallthrough candidate that fits nothing real.
+  // EASED DAYS: exact phrasings only (lib/dayStance.js)
+  if (/^push me(?: today)?(?: anyway)?$|^push me anyway today$/.test(q)) return { verb: 'day.push', args: {} };
+  if (/^ease off(?: again| today)?$|^go easy on me(?: today)?$/.test(q)) return { verb: 'day.ease', args: {} };
   // WHICH BRAIN: exact phrasings only; anything looser reaches the model's ACT
   if (/^(?:please\s+)?(?:switch|go|change|move)\s+(?:over\s+)?(?:to\s+)?(?:your\s+|the\s+)?local(?:\s+brain)?$|^use\s+(?:the\s+mac|your\s+local\s+brain)$/.test(q)) return { verb: 'brain.local', args: {} };
   if (/^(?:please\s+)?(?:switch|go|come|change)\s+(?:back\s+)?(?:over\s+)?to\s+claude$|^use\s+claude$|^back\s+to\s+claude$/.test(q)) return { verb: 'brain.claude', args: {} };

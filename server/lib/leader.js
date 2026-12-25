@@ -12,6 +12,7 @@ import { boundaryArgs } from './spawnBoundary.js';
 import { modelFor, laneSkipped, laneEnabled, laneOffError, effortArgs } from './modelPrefs.js';
 import { parseEnvelope } from './modelSpend.js';
 import { TRY_REPLIES } from './leaderFocus.js';
+import { isAllDay } from './daySense.js';
 
 // THE LEADER — Hayden's leadership development agent. Its whole job is to
 // make the leadership knowledge he already collects (podcasts, books, notes,
@@ -360,7 +361,7 @@ export function buildDailyPrompt({ focus, day = null, returnOf = null, calendar 
   const dateLong = now.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long' });
   const kindWords = { landed: 'landed', half: 'half landed', flat: 'fell flat', reh: 'rehearsed it' };
   const cal = calendar.length
-    ? calendar.map((e) => `- ${e.time && e.time !== '00:00' ? e.time : 'all day'} ${eventLabel(e)}`).join('\n')
+    ? calendar.map((e) => `- ${e.time && !isAllDay(e) ? e.time : 'all day'} ${eventLabel(e)}`).join('\n')
     : '- (nothing on his calendar today)';
   const tries = recent.length
     ? recent.map((t) => `- ${t.date}: ${kindWords[t.kind] || t.kind}${t.line ? `, trying "${t.line}"` : ''}${t.note ? `. He said: "${t.note}"` : ''}`).join('\n')
@@ -653,6 +654,17 @@ export async function generateDailyLead(vaultPath, { force = false, now = new Da
   // he chose Telegram as a surface; the day's line reaches his pocket (not
   // while the lane is switched off: that push was the lane's)
   if (laneOff) return { lead };
+  // EASED DAYS (lib/dayStance.js): the line is still written and shown on Home,
+  // but the Telegram "try today" is an order, so an eased day holds it.
+  const held = await (async () => {
+    try {
+      const { easedNow, noteHeld } = await import('./dayStance.js');
+      if (!(await easedNow(now))) return false;
+      noteHeld('leader-daily', now).catch(() => {});
+      return true;
+    } catch { return false; }
+  })();
+  if (held) return { lead };
   const send = notify || (async (text) => (await import('./telegram.js')).sendTelegramText(text));
   Promise.resolve().then(() => send(`Try today, ${STRAND_NAMES[focus.strand]}\n\n"${lead.line}"\n${lead.title}${lead.returnOf ? ` (back from ${lead.returnOf.month})` : ''}\nGood moment: ${lead.moment}`)).catch(() => {});
 

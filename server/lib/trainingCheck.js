@@ -147,8 +147,19 @@ function todayISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export async function runTrainingCheck(vaultPath) {
-  const now = new Date();
+// EASED DAYS (lib/dayStance.js): "did you train?" is an order in disguise, so on
+// an eased day the check is held and the hold is noted once. The note is fire
+// and forget; a stance that cannot be read is an ordinary day.
+async function heldToday(now) {
+  try {
+    const { easedNow, noteHeld } = await import('./dayStance.js');
+    if (!(await easedNow(now))) return false;
+    noteHeld('training-check', now).catch(() => {});
+    return true;
+  } catch { return false; }
+}
+
+export async function runTrainingCheck(vaultPath, { now = new Date() } = {}) {
   const t = todayISO(now);
 
   const records = await listRecords();
@@ -202,6 +213,7 @@ export async function runTrainingCheck(vaultPath) {
   // rest / active rest with no session expected) — unless a promise carries.
   const planned = scheduledRoutine || calWorkout;
   if (loggedToday || (!planned && !carry)) return { skipped: 'nothing to reconcile' };
+  if (await heldToday(now)) return { skipped: 'the day is eased' };
   if (!planned && carry) {
     // nothing planned today, but yesterday's promised session is unaccounted for
     const title = `Did yesterday's ${carry.name} happen in the end?`;

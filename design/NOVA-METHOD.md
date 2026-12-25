@@ -85,6 +85,16 @@ reason:
 >   the aerospace standard for manuals a non-native reader must follow.
 >   Five of its rules, because most of Nova is heard, not read, and a short
 >   active sentence survives the ear. The lens cap rose 1600 → 1850 for it.)
+>
+> - **HONOUR THE DAY.** When the context says what kind of day it is, or that
+>   Nova is easing off, honour it: no orders that day, and a heavy day gets
+>   quiet words.
+>
+>   (26 Dec 2026, the Own Accord plan. Nova said nothing on Christmas Day.
+>   `server/lib/dayStance.js` now puts one line about the day into Ask Nova,
+>   Coach, Plan Today and the Daily Review, and the morning show names the
+>   day. On an ordinary day that line is empty. The lens cap rose 1850 →
+>   2000 for this sentence.)
 
 The shelf block itself — which of his sources are relevant right now, and
 where their pages and transcripts live — is assembled by

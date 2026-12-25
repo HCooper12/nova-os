@@ -577,3 +577,41 @@ test('a note sorted on this Mac with body "*" files the capture itself', async (
   assert.equal(record.decision.payload.body, 'milk is cheaper at Aldi');
   assert.match(JSON.stringify(seen[0].messages), /code files the captured text itself/, 'the compact prompt went to the local model');
 });
+
+/* --------------------- the optional timeout (26 Dec 2026, the Noticing) --------------------- */
+
+// A fake child that never closes until it is killed.
+function hangingSpawn(state) {
+  return () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = (sig) => { state.killed = sig; setImmediate(() => child.emit('close', null)); return true; };
+    return child;
+  };
+}
+
+test('timeoutMs: a run with no answer in time is killed and fails plainly, and the ledger says so', async () => {
+  const state = {};
+  await assert.rejects(
+    () => runTextLane('health-insight', 'read my health', { spawnImpl: hangingSpawn(state), timeoutMs: 60 }),
+    (e) => e.timedOut === true && /no answer within/.test(e.message),
+  );
+  assert.equal(state.killed, 'SIGKILL');
+  const rows = await waitRows('health-insight', 1);
+  assert.match(rows.at(-1).error || '', /stopped after/);
+});
+
+test('timeoutMs unset: a slow answer still arrives (today\'s behaviour)', async () => {
+  const calls = [];
+  const slow = (bin, args) => {
+    calls.push(args);
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    setTimeout(() => { child.stdout.emit('data', JSON.stringify(claudeEnvelope)); child.emit('close', 0); }, 80);
+    return child;
+  };
+  const out = await runTextLane('health-insight', 'read my health', { spawnImpl: slow });
+  assert.equal(out.text, '{"from":"claude"}');
+});

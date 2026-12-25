@@ -40,6 +40,19 @@ async function sentToday(kind) {
   return (await loadState())[kind] === today();
 }
 
+// EASED DAYS (lib/dayStance.js): a pusher that would give him an order checks
+// the day first. When the day is eased it stays quiet and records that it did,
+// once, on the ledger. The record is fire and forget: it can never delay or
+// break the pusher. A stance that cannot be read counts as an ordinary day.
+async function holdIfEased(what, now = new Date()) {
+  try {
+    const { easedNow, noteHeld } = await import('./dayStance.js');
+    if (!(await easedNow(now))) return false;
+    noteHeld(what, now).catch(() => {});
+    return true;
+  } catch { return false; }
+}
+
 // Every proactive send leaves a receipt in the spoken log — the same rail
 // the debrief and the greeting write (claudeCode.js logSpoken calls are the
 // twins), so "did Coach actually say that this morning?" has an answer.
@@ -82,10 +95,12 @@ async function loggedToday(vaultPath) {
 }
 
 // ---- morning readiness: the day's card + the recovery verdict ------------
-export async function morningReadiness(vaultPath) {
+export async function morningReadiness(vaultPath, { now = new Date() } = {}) {
   if (await sentToday('morning')) return null;
   const routine = await todaysRoutine(vaultPath);
   if (!routine) return null; // rest days earn silence, not filler
+  // the card says what is on and tells him to go lighter or push on: an order
+  if (await holdIfEased('coach-morning', now)) return null;
   const { loadRecentDays } = await import('./healthData.js');
   const { computeDeloadSignal } = await import('./coach.js');
   const days = await loadRecentDays(7).catch(() => []);
@@ -280,11 +295,12 @@ export function consecutiveWeeklyRaises(dates, now = Date.now()) {
 }
 
 // ---- the missed-session rescue (the audit's ghost comment, made real) ----
-export async function missedSessionNudge(vaultPath) {
+export async function missedSessionNudge(vaultPath, { now = new Date() } = {}) {
   if (await sentToday('missed')) return null;
   const routine = await todaysRoutine(vaultPath);
   if (!routine) return null;
   if (await loggedToday(vaultPath)) return null;
+  if (await holdIfEased('coach-missed', now)) return null;
   const { computeStreaks } = await import('./streaks.js');
   const streaks = await computeStreaks(vaultPath).catch(() => null);
   const streakLine = streaks?.workoutStreak >= 3 ? ` Your ${streaks.workoutStreak}-session streak is on the line.` : '';
@@ -304,6 +320,7 @@ export async function goalNudges(vaultPath, { now = new Date() } = {}) {
   const { goalBoard } = await import('./goalBoard.js');
   const board = await goalBoard(vaultPath, { now }).catch(() => null);
   const sent = [];
+  // an eased day's board carries no nudges (goalBoard.js holds them and says so)
   for (const n of board?.nudges || []) {
     if (await sentToday(n.key)) continue;
     const ok = await send(n.text, n.key);
@@ -468,7 +485,8 @@ export function startCoachCadenceScheduler(vaultPath) {
           // A FINAL nudge earns a Telegram — by then it has sat unanswered
           // for over a week and the Inbox clearly is not reaching him.
           const finals = nudged.filter((n) => n.final);
-          if (finals.length) {
+          // an eased day does not chase him about the Inbox
+          if (finals.length && !(await holdIfEased('coach-program-final'))) {
             const { sendTelegramText, telegramConfigured } = await import('./telegram.js');
             if (telegramConfigured()) {
               await sendTelegramText('Coach: a program change has been waiting on you for a week. It\'s in your Inbox — yes or no is fine.').catch(() => {});

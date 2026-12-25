@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { gatherContext } from './contextSections.js';
+import { isAllDay } from './daySense.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,7 +94,7 @@ export async function buildReviewContext(vaultPath, now = new Date()) {
 // ONCE (`once` below) and both contexts share it, so building both costs
 // what building one did. Claude, as the escalation or his pick, gets the full one.
 export const COMPACT_REVIEW_SECTIONS = new Set(['his pages', 
-  'standing', 'aims', 'morning', 'evening', 'sessions', 'deload', 'streaks', 'todos', 'today-plan',
+  'the day', 'standing', 'aims', 'morning', 'evening', 'sessions', 'deload', 'streaks', 'todos', 'today-plan',
   'yesterday-review', 'goals', 'carryovers', 'weight', 'calendar-detail', 'money',
 ]);
 export async function buildReviewContexts(vaultPath, now = new Date()) {
@@ -119,13 +120,16 @@ function reviewSections(vaultPath, now) {
   // whole profile (the full context carries the whole profile below)
   add('aims', () => profileContext(vaultPath, { only: ['toward'] }), { compactOnly: true });
 
+  // WHAT KIND OF DAY IT IS (lib/dayStance.js): empty on an ordinary day, and a
+  // stance that cannot be read adds nothing
+  add('the day', async () => { try { const { readStance, stanceLine } = await import('./dayStance.js'); return stanceLine(await readStance(now)) || null; } catch { return null; } });
   add('profile', () => profileContext(vaultPath));
   add('learning', () => preferencesContext(vaultPath)); // what he tends to do
   add('standing', async () => (await import('./standing.js')).standingContext(vaultPath)); // what he has SAID
-  add('morning', async () => `TODAY'S PICTURE (computed now):\n${(await composeDispatch(vaultPath, 'morning', now)).text}`);
+  add('morning', async () => `TODAY'S PICTURE (computed now):\n${(await composeDispatch(vaultPath, 'morning', now, { line: false })).text}`);
   // an 8am review must not reason from an "evening" composition of a day
   // that has not happened — the section rides only on late runs (≥ 15:00)
-  if (now.getHours() >= 15) add('evening', async () => `HOW TODAY IS GOING:\n${(await composeDispatch(vaultPath, 'evening', now)).text}`);
+  if (now.getHours() >= 15) add('evening', async () => `HOW TODAY IS GOING:\n${(await composeDispatch(vaultPath, 'evening', now, { line: false })).text}`);
   add('sessions', async () => {
     const s = await loadSessions(vaultPath, { limit: 4 });
     return s.length ? 'RECENT TRAINING:\n' + s.map((x) => `- ${x.date} ${x.routineName}: ${x.exercises.map((e) => `${e.name} ${e.sets.map((y) => `${y.weight}x${y.reps}`).join(',')}`).join(' | ')}`).join('\n') : null;
@@ -534,7 +538,7 @@ export function calendarDetailLines(events, now = new Date()) {
   const tomorrow = todayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   const all = (events || []).filter((e) => e && (e.date === today || e.date === tomorrow));
   if (!all.length) return 'TODAY & TOMORROW ON THE CALENDAR: nothing.';
-  const line = (e) => `- ${e.date === today ? 'today' : 'tomorrow'} ${e.time || 'all day'}${e.end && e.time ? `–${e.end}` : ''} ${e.label || '(untitled)'}`;
+  const line = (e) => `- ${e.date === today ? 'today' : 'tomorrow'} ${e.time && !isAllDay(e) ? e.time : 'all day'}${e.end && e.time && !isAllDay(e) ? `–${e.end}` : ''} ${e.label || '(untitled)'}`;
   const out = [];
   const caps = [];
   for (const [name, date] of [['today', today], ['tomorrow', tomorrow]]) {

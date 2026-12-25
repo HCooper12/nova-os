@@ -147,6 +147,16 @@ test('failedAttemptsToday counts only today\'s errored reviews; the cap is three
 });
 
 // ---- [02] plan 3: real calendar lines, capped and honest about the cap ----
+test('calendarDetailLines: a real all-day entry reads "all day", a timed event at midnight keeps its time', () => {
+  const now = new Date('2026-08-05T08:00:00');
+  const out = calendarDetailLines([
+    { date: '2026-08-05', time: '00:00', end: '00:00', allDay: true, label: 'Public holiday' },
+    { date: '2026-08-05', time: '00:00', end: '01:00', allDay: false, label: 'Night run' },
+  ], now);
+  assert.match(out, /- today all day Public holiday/);
+  assert.match(out, /- today 00:00–01:00 Night run/);
+});
+
 test('calendarDetailLines: today and tomorrow as HH:MM lines, all-day said, the cap named, nothing invented', () => {
   const now = new Date('2026-08-05T08:00:00');
   assert.equal(calendarDetailLines([], now), 'TODAY & TOMORROW ON THE CALENDAR: nothing.');

@@ -92,6 +92,16 @@ test('the Coach is told about exactly the agents that exist, in its prompt', () 
   assert.ok(MAX_CONSULT_ROUNDS >= 2, 'a loop guard, set so it can ask, read, and ask once more');
 });
 
+test('the fortnight says "all day" for a real all-day entry, and keeps a timed event at midnight timed', () => {
+  const f = formatFortnight([
+    { date: '2026-09-26', time: '00:00', end: '00:00', allDay: true, label: 'Public holiday' },
+    { date: '2026-09-26', time: '00:00', end: '01:00', allDay: false, label: 'Night run' },
+  ]);
+  assert.match(f, /all day Public holiday/);
+  assert.doesNotMatch(f, /00:00–00:00/);
+  assert.match(f, /00:00–01:00 Night run/);
+});
+
 test('the calendar is read by code into a plain fortnight', () => {
   assert.equal(formatFortnight([]), 'Nothing is booked in the next 14 days.');
   const f = formatFortnight([

@@ -46,6 +46,10 @@ function shape(raw) {
     evening: raw.evening || null,
     briefedToday: raw.morning === today,
     greet: raw.greet && raw.greet.date === today ? raw.greet : null,
+    // the day's occasion has been put to him in a hello that landed (below)
+    occasion: raw.occasion && raw.occasion.date === today ? raw.occasion : null,
+    // which of the Noticing's planned hellos ('first', 'back') have landed today
+    hellosSaid: raw.hellos && raw.hellos.date === today && Array.isArray(raw.hellos.said) ? [...raw.hellos.said] : [],
     rituals,
   };
 }
@@ -62,9 +66,30 @@ export async function markBriefDelivered(variant = 'morning') {
 }
 
 // The doorman greeted him — on whichever device — and the words landed.
-export async function markGreeted() {
+// `occasion` (25 Dec 2026): this hello was the one that carried the day's
+// all-day calendar entries (lib/daySense.js). The day has now been put to him
+// once, so a later hello today is not handed them again.
+export async function markGreeted({ occasion = null } = {}) {
   const cur = await readRaw();
   cur.greet = { date: todayISO(), at: new Date().toISOString() };
+  if (occasion) cur.occasion = { date: todayISO(), labels: (occasion.labels || []).slice(0, 12).map((l) => String(l).slice(0, 80)) };
+  await writeRaw(cur);
+  return shape(cur);
+}
+
+// A PLANNED HELLO LANDED (26 Dec 2026, lib/noticing.js). The Noticing writes
+// two versions of the day's hello, 'first' for his first arrival and 'back'
+// for a return. Each is said at most once a day, so the variant that landed
+// is kept here, per day, beside the greeted stamp. Yesterday's list reads as
+// empty.
+export const HELLO_VARIANTS = ['first', 'back'];
+export async function markHelloSaid(variant) {
+  if (!HELLO_VARIANTS.includes(variant)) throw new Error('variant must be first or back');
+  const cur = await readRaw();
+  const today = todayISO();
+  const said = cur.hellos && cur.hellos.date === today && Array.isArray(cur.hellos.said) ? cur.hellos.said.filter((v) => HELLO_VARIANTS.includes(v)) : [];
+  if (!said.includes(variant)) said.push(variant);
+  cur.hellos = { date: today, said };
   await writeRaw(cur);
   return shape(cur);
 }

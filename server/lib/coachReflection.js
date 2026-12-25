@@ -186,7 +186,36 @@ function runModel(prompt) {
   });
 }
 
-export async function runReflection(vaultPath, { force = false } = {}) {
+// Delivered: Telegram when it is configured (with a spokenLog receipt), else a
+// pending Inbox record so the conversation exists where he will see it instead
+// of not at all. EASED DAYS (lib/dayStance.js): the word for tonight is a push
+// on either route, so on an eased day it is held, not sent, and the hold is
+// noted once on the ledger. A stance that cannot be read is an ordinary day.
+// Returns 'telegram', 'inbox', 'held', or null when delivery failed.
+export async function deliverOutreach(outreach, now = new Date()) {
+  try {
+    const { easedNow, noteHeld } = await import('./dayStance.js');
+    if (await easedNow(now)) { noteHeld('coach-outreach', now).catch(() => {}); return 'held'; }
+  } catch { /* an unreadable stance is an ordinary day */ }
+  try {
+    const { telegramConfigured, sendTelegramText } = await import('./telegram.js');
+    if (telegramConfigured()) {
+      await sendTelegramText(`Coach — ${outreach}`);
+      import('./spokenLog.js').then(({ logSpoken }) => logSpoken('coach-outreach', outreach)).catch(() => {});
+      return 'telegram';
+    }
+    const { createRecord } = await import('./inboxStore.js');
+    const { randomUUID } = await import('node:crypto');
+    await createRecord({
+      id: randomUUID().slice(0, 8), kind: 'coach', text: 'Coach — a word for tonight', source: 'nova', mode: 'draft', status: 'pending', createdAt: new Date().toISOString(),
+      decision: { route: 'journal', confidence: 'high', title: 'Coach — a word for tonight', reason: outreach,
+        payload: { text: `Coach reached out: ${outreach}`, category: 'training', author: 'coach', label: 'Coach outreach' } },
+    });
+    return 'inbox';
+  } catch { return null; /* silence over a crash — the state still records the text */ }
+}
+
+export async function runReflection(vaultPath, { force = false, now = new Date() } = {}) {
   const state = await loadState();
   if (!force && state.lastRun === today()) return { skipped: true, reason: 'already ran today' };
   if (laneSkipped('coach-reflection', 'the coach reflection')) return { skipped: true, reason: 'lane switched off in Settings' };
@@ -239,33 +268,17 @@ export async function runReflection(vaultPath, { force = false } = {}) {
     await note('coach-reflection', learningsDropped ? `${learningsDropped} of ${reflection.learnings.length} learnings failed validation last night` : null);
   } catch { /* the note is optional */ }
 
-  // outreach → COMPOSED REGARDLESS, then delivered: Telegram when it is
-  // configured (with a spokenLog receipt), else a pending Inbox record so the
-  // conversation exists where he will see it instead of not at all
+  // outreach → COMPOSED REGARDLESS, then delivered (see deliverOutreach)
   let delivered = null;
-  if (reflection.outreach) {
-    try {
-      const { telegramConfigured, sendTelegramText } = await import('./telegram.js');
-      if (telegramConfigured()) {
-        await sendTelegramText(`Coach — ${reflection.outreach}`);
-        delivered = 'telegram';
-        import('./spokenLog.js').then(({ logSpoken }) => logSpoken('coach-outreach', reflection.outreach)).catch(() => {});
-      } else {
-        const { createRecord } = await import('./inboxStore.js');
-        const { randomUUID } = await import('node:crypto');
-        await createRecord({
-          id: randomUUID().slice(0, 8), kind: 'coach', text: 'Coach — a word for tonight', source: 'nova', mode: 'draft', status: 'pending', createdAt: new Date().toISOString(),
-          decision: { route: 'journal', confidence: 'high', title: 'Coach — a word for tonight', reason: reflection.outreach,
-            payload: { text: `Coach reached out: ${reflection.outreach}`, category: 'training', author: 'coach', label: 'Coach outreach' } },
-        });
-        delivered = 'inbox';
-      }
-    } catch { /* silence over a crash — the state below still records the text */ }
-  }
+  if (reflection.outreach) delivered = await deliverOutreach(reflection.outreach, now);
+  const eased = delivered === 'held';
+  if (eased) delivered = null;
 
   await saveState({ ...state, lastRun: today(), lastResult: {
     learnings: raised.length, learningsKnown, learningsDropped,
-    outreach: reflection.outreach ? reflection.outreach.slice(0, 300) : null, // the TEXT — what the reader prints
+    // the TEXT — what the reader prints; a held word is kept apart, because it never reached him
+    outreach: reflection.outreach && !eased ? reflection.outreach.slice(0, 300) : null,
+    ...(eased ? { heldOutreach: reflection.outreach.slice(0, 300) } : {}),
     delivered, quietReason: reflection.quietReason || null, at: new Date().toISOString(),
   } });
   return { skipped: false, learningsRaised: raised.length, learningsKnown, learningsDropped, outreachDelivered: delivered, quietReason: reflection.quietReason || null };

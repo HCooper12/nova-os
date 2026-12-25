@@ -20,6 +20,8 @@ import { replyDocument } from './novaStageFacts.js';
 import { streamShown, sameWidthTokens, rememberArtifacts, OPEN_EVENT } from './artifactClient.js';
 import { cutHeld, asksForRest, HELD_UNHEARD_LINE, budgetCut, spokenBudget } from './turnFold.js';
 import { greetDue, standsDown, notePresence } from './greetDue.js';
+import { localDateISO } from './localDate.js';
+import { HELD_KEY, SAID_KEY, LANDING_KEY, HELD_ASK_MS, keepHeld, helloToSay, heldVerdict, noteSaid, helloStale, landingsToSend } from './helloHeld.js';
 import { firstClauseCut, artifactOpenerLine, ttsFetchesToStart, ttsFailureAction, resumeAt, decodeWithDeadline } from './voicePacing.js';
 import { toSpokenProse } from './spokenProse.js';
 import { UNDO_KEY, stashOf, usableUndo } from './chatUndo.js';
@@ -795,6 +797,10 @@ export default class App extends Component {
     liveWrap: null, wrapDismissedOn: null, // WRAP THE DAY — the evening card on Home
     liveRepertoire: null, // THE REPERTOIRE — today's technique on Home
     liveStuck: null, // what the day plan keeps listing and nothing closes (planObserve.js)
+    // Nova's own accord, held on this device (src/helloHeld.js): the day's
+    // stance and today's and tomorrow's planned hello. Read from localStorage
+    // so the doorman can say it at boot, offline, before any sync.
+    liveOwnAccord: (() => { try { return JSON.parse(localStorage.getItem(HELD_KEY)) || null; } catch { return null; } })(),
     stuckUndo: null, // his last answer on a stuck item, undoable until the next one
     repertoireBookOpen: false, repertoireTab: 'techniques', repertoireOpenReport: null, liveRepertoireAll: null,
     // THE REVEAL (25 Sep): the day a new technique was opened on this device,
@@ -2639,6 +2645,15 @@ export default class App extends Component {
     apply('overnight', (r) => this.setState({ liveOvernight: r }));
     apply('skills', (r) => this.setState({ liveSkills: r.departments }));
     apply('pulse', (r) => this.setState({ livePulse: r.topics }));
+    // a null slice is a server fault: the copy already held stays
+    apply('ownAccord', (r) => {
+      const next = keepHeld(this.state.liveOwnAccord, r);
+      if (next === this.state.liveOwnAccord) return;
+      try { localStorage.setItem(HELD_KEY, JSON.stringify(next)); } catch { /* best-effort */ }
+      this.setState({ liveOwnAccord: next });
+    });
+    // a held hello said while the Mac was away reports its landing now, once
+    this.sendHeldLandings();
     // the server's lists replace the slices wholesale; what is still waiting
     // in the Outbox goes back into them (outboxOverlay.js)
     this.applyQueuedRows();
@@ -14862,7 +14877,7 @@ export default class App extends Component {
   // screen — first arrival of the day gets the time of day, a return after
   // a real gap gets "Welcome back." Code speaks it instantly (no model, no
   // latency); the prompt's register keeps the address going from there.
-  maybeGreet(origin = 'arrive') {
+  maybeGreet(origin = 'arrive', { heldOnly = false } = {}) {
     // WHEN a greeting is due stays deterministic (first arrival of the day,
     // or a return after 3+ quiet hours). The WORDS are generated fresh every
     // time from real receipts — Hayden's rule: nothing Nova says is
@@ -14871,13 +14886,12 @@ export default class App extends Component {
     // The doorman greets at ANY door: on the Voice screen it streams into
     // the transcript; anywhere else it arrives as a HUD banner (and still
     // lands in the transcript for when he opens Voice).
-    if (this.state.demoMode || !getConnection() || this.state.connectionStatus === 'offline') return;
+    // with no Mac configured the app is in demo mode (connectionStatus
+    // 'demo'): no doorman at all. Offline is different: a held hello may speak.
+    if (this.state.demoMode || !getConnection() || this.state.connectionStatus === 'demo') return;
     if (this.greetInFlight) return;
     // standing by: no doorman. The greeting is still due when he is back.
     if (this.standbyOn()) return;
-    // a greeting that FAILED does not consume the morning any more — but it
-    // does not retry on every screen change either: one attempt a quarter hour
-    if (this.greetFailedAt && Date.now() - this.greetFailedAt < 15 * 60e3) return;
     const now = Date.now();
     const today = new Date().toDateString();
     let last = {};
@@ -14888,8 +14902,51 @@ export default class App extends Component {
     // greeting, so an open Mac greeted an empty room every three hours.
     const gap = greetDue({ now, today, last, presenceAt: this.presenceAt || 0, awayFrom: this.awayFrom || 0, visible: document.visibilityState === 'visible' });
     if (!gap) return;
-    this.greetInFlight = true;
+    // A HELLO THE PHONE HOLDS is said at once (src/helloHeld.js, 26 Dec):
+    // written ahead by the server, kept on this device, needing no network.
+    // On Christmas Day four opens of 7 to 13 seconds heard nothing while a
+    // composed hello took about 9 seconds to land.
+    const held = this.heldHello(gap, now);
     const conn = getConnection();
+    const offline = this.state.connectionStatus === 'offline';
+    const since = gap === 'return' && this.awayFrom ? new Date(this.awayFrom).toISOString() : null;
+    const standDown = () => {
+      this.greetInFlight = false;
+      this.awayFrom = 0;
+      try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: now })); } catch { /* best-effort */ }
+    };
+    if (held) {
+      // the Mac out of reach for certain: the held words are said, nothing asked
+      if (offline) { this.sayHeldHello(held, origin, today); return; }
+      // HIS OTHER DEVICE MAY HAVE SAID IT (helloHeld.js heldVerdict): the Mac
+      // is asked first, for HELD_ASK_MS at most, at boot too, before the
+      // connection has proved itself. No answer in that time and the held
+      // words are said anyway, so a slow or dead link costs under a second.
+      this.greetInFlight = true;
+      let settled = false;
+      const settle = (briefState) => {
+        if (settled) return;
+        settled = true;
+        const verdict = heldVerdict({ gap, variant: held.variant, briefState, now: Date.now() });
+        if (verdict === 'stand-down') { standDown(); return; }
+        if (verdict === 'ask') {
+          // these planned words were said on another device: this arrival's
+          // hello is the server's to compose, once the connection is up
+          if (heldOnly) { this.greetInFlight = false; return; }
+          this.greetJob(conn, gap, origin, today, since);
+          return;
+        }
+        this.sayHeldHello(held, origin, today);
+      };
+      api.briefState(conn).then((st) => settle(st || null)).catch(() => settle(null));
+      setTimeout(() => settle(null), HELD_ASK_MS);
+      return;
+    }
+    if (heldOnly || offline) return;
+    // a greeting that FAILED does not consume the morning any more — but it
+    // does not retry on every screen change either: one attempt a quarter hour
+    if (this.greetFailedAt && Date.now() - this.greetFailedAt < 15 * 60e3) return;
+    this.greetInFlight = true;
     // GREETED-STATE IS WRITTEN ON DELIVERY, NOT HERE. It used to be stamped
     // before the job ran, so a failed new-day greeting silenced the doorman
     // until a 3h gap re-armed it. And a new day asks the SERVER first: the
@@ -14900,16 +14957,52 @@ export default class App extends Component {
     // a return asks too (21 Oct): his other device may have said hello
     // to this same arrival a minute ago
     const decide = api.briefState(conn).then((st) => (standsDown(gap, st, now) ? 'stand-down' : gap)).catch(() => gap);
-    const since = gap === 'return' && this.awayFrom ? new Date(this.awayFrom).toISOString() : null;
     decide.then((verdict) => {
-      if (verdict === 'stand-down') {
-        this.greetInFlight = false;
-        this.awayFrom = 0;
-        try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: now })); } catch { /* best-effort */ }
-        return;
-      }
+      if (verdict === 'stand-down') { standDown(); return; }
       this.greetJob(conn, verdict, origin, today, since);
     });
+  }
+  // The held hello for this gap when helloHeld.js says it may be said, and
+  // the saying of it. Its landing goes to the server at once, or is kept and
+  // sent on the next successful sync when the Mac is out of reach.
+  heldHello(gap, now) {
+    let saidHere = null;
+    try { saidHere = JSON.parse(localStorage.getItem(SAID_KEY)); } catch { /* fresh */ }
+    return helloToSay({ held: this.state.liveOwnAccord, today: localDateISO(new Date(now)), gap, saidHere, now }).hello;
+  }
+  sayHeldHello(hello, origin, today) {
+    const now = Date.now();
+    const iso = localDateISO(new Date(now));
+    let saidHere = null;
+    try { saidHere = JSON.parse(localStorage.getItem(SAID_KEY)); } catch { /* fresh */ }
+    try { localStorage.setItem(SAID_KEY, JSON.stringify(noteSaid(saidHere, iso, hello.variant))); } catch { /* best-effort */ }
+    this.showGreeting(hello.text, origin, today);
+    const landing = { helloId: hello.helloId, text: hello.text, at: new Date(now).toISOString() };
+    const conn = getConnection();
+    if (conn && this.state.connectionStatus !== 'offline') api.markGreeted(conn, landing).catch(() => this.keepHeldLanding(landing));
+    else this.keepHeldLanding(landing);
+  }
+  keepHeldLanding(landing) {
+    try {
+      const queue = JSON.parse(localStorage.getItem(LANDING_KEY)) || [];
+      if (!queue.some((l) => l?.helloId === landing.helloId)) queue.push(landing);
+      localStorage.setItem(LANDING_KEY, JSON.stringify(queue.slice(-4)));
+    } catch { /* best-effort */ }
+  }
+  // after a successful sync: each kept landing is sent once. Only today's
+  // are sent (helloHeld.js landingsToSend); a send that fails is kept again.
+  sendHeldLandings() {
+    if (this.heldLandingsBusy) return;
+    let queue = null;
+    try { queue = JSON.parse(localStorage.getItem(LANDING_KEY)); } catch { /* none */ }
+    if (!Array.isArray(queue) || !queue.length) return;
+    try { localStorage.removeItem(LANDING_KEY); } catch { /* best-effort */ }
+    const conn = getConnection();
+    const due = landingsToSend(queue, Date.now());
+    if (!conn || !due.length) return;
+    this.heldLandingsBusy = true;
+    Promise.all(due.map((l) => api.markGreeted(conn, l).catch(() => this.keepHeldLanding(l))))
+      .finally(() => { this.heldLandingsBusy = false; });
   }
   // a presence on this device (src/greetDue.js notePresence), kept across a
   // reload so a phone iOS killed overnight still knows how long he was gone
@@ -14926,18 +15019,85 @@ export default class App extends Component {
       try { localStorage.setItem('novaos.presenceAt', String(now)); } catch { /* best-effort */ }
     }
     // back after a real gap, or the first presence of a new day: greet now,
-    // rather than waiting on the next sync
+    // rather than waiting on the next sync. Not yet connected, only a held
+    // hello may be said; the composed one still waits for the connection.
     if (opened || !prevAt || new Date(prevAt).toDateString() !== new Date(now).toDateString()) {
-      if (this.state.connectionStatus === 'connected') this.maybeGreet('arrive');
+      this.maybeGreet('arrive', { heldOnly: this.state.connectionStatus !== 'connected' });
     }
   }
-  greetJob(conn, gap, origin, today, since = null) {
-    api.greet(conn, gap, since).then(({ jobId, standDown }) => {
+  // A greeting on screen, the one way every hello is shown: the transcript,
+  // the island when he is on another screen, speech when voice is on. Counts
+  // as delivered here and only here.
+  showGreeting(text, origin, today) {
+    this.greetInFlight = false;
+    try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: Date.now() })); } catch { /* best-effort */ }
+    this.awayFrom = 0;
+    this.finalizeStream('voiceChat', { at: Date.now(), who: 'nova', text });
+    if (this.state.screen !== 'voice') {
+      // The doorman speaks from the island: tap to open the Voice
+      // screen, Reply to answer in place (21 Sep ask), throw it up to
+      // let it go. It holds 30s as the banner did; if something else
+      // arrives it still gets 5s before giving way — and the words are
+      // in the Voice transcript either way.
+      notify({
+        id: 'greet', tone: 'nova', title: 'Nova', message: text, serif: true,
+        duration: 30_000, minShow: 5_000,
+        onPress: () => this.navigate('voice'),
+        action: { label: 'Reply', run: () => this.openReply({ text, title: 'Nova', source: 'greeting', speak: true }) },
+      });
+    }
+    // best-effort speech: browsers may block un-gestured audio; the
+    // banner and transcript carry the words either way
+    if (this.state.voiceSpeak) { if (origin === 'voice') this.primeSpeech(); this.speak(text); }
+  }
+  // `again`: what has been asked once more already (a lost job, a stale
+  // answer); each is asked again at most once per arrival.
+  greetJob(conn, gap, origin, today, since = null, again = {}) {
+    const dropPartial = () => this.setState((s) => ({ voiceChat: s.voiceChat.filter((m) => !m.streaming) }));
+    api.greet(conn, gap, since).then((r) => {
+      const { jobId, standDown } = r || {};
       // his other device started this arrival's hello a moment ago (server/lib/greetClaim.js)
       if (standDown) {
         this.greetInFlight = false;
+        // a second ask can meet the claim this device's own first ask took:
+        // that is no hello from anywhere, so nothing is stamped
+        if (again.lost) { this.greetFailedAt = Date.now(); return; }
+        if (again.stale) return;
         this.awayFrom = 0;
         try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: Date.now() })); } catch { /* best-effort */ }
+        return;
+      }
+      // the moment it would be shown: too old is not shown (the hour-old
+      // hello iOS woke up with), and is asked for once more while he is here
+      const land = (hello) => {
+        const now = Date.now();
+        if (helloStale(hello.validUntil, now)) {
+          this.greetInFlight = false;
+          dropPartial();
+          if (again.stale || this.standbyOn()) return;
+          let last = {};
+          try { last = JSON.parse(localStorage.getItem('novaos.voiceGreet')) || {}; } catch { /* fresh */ }
+          const today2 = new Date().toDateString();
+          const still = greetDue({ now, today: today2, last, presenceAt: this.presenceAt || 0, awayFrom: this.awayFrom || 0, visible: document.visibilityState === 'visible' });
+          if (!still) return;
+          this.greetInFlight = true;
+          const since2 = still === 'return' && this.awayFrom ? new Date(this.awayFrom).toISOString() : null;
+          this.greetJob(conn, still, origin, today2, since2, { ...again, stale: true });
+          return;
+        }
+        this.showGreeting(hello.text, origin, today);
+        // every delivered hello is stamped for his other devices (21 Oct):
+        // a return used to be this device's secret, so both said it. A named
+        // hello says which one landed and when; an older server sends no id
+        // and gets the old empty report.
+        const body = hello.helloId
+          ? { helloId: hello.helloId, at: new Date(now).toISOString(), ...(hello.nod?.id ? { nodId: hello.nod.id } : {}) }
+          : null;
+        api.markGreeted(conn, body).catch(() => {});
+      };
+      // planned or kept: the words came with the answer, so no poll
+      if (typeof r.text === 'string' && r.text.trim()) {
+        land({ text: r.text, helloId: r.helloId, validUntil: r.validUntil, nod: r.nod });
         return;
       }
       this.startPoll('greet', () => api.claudeCodeJob(conn, jobId), {
@@ -14947,36 +15107,21 @@ export default class App extends Component {
           if (job.partial && this.state.screen === 'voice') this.applyStreamPartial('voiceChat', 'nova', job.partial);
         },
         onReady: (job) => {
+          const res = job.result || {};
+          // a live hello is judged by the poll's validUntil (ready plus 3 min)
+          land({ text: res.text, helloId: res.helloId || r.helloId, validUntil: res.validUntil || r.validUntil, nod: res.nod || r.nod });
+        },
+        // the server forgot the job (a restart): ask once more from the start
+        onLost: () => {
+          dropPartial();
+          if (!again.lost) { this.greetJob(conn, gap, origin, today, since, { ...again, lost: true }); return; }
           this.greetInFlight = false;
-          // delivered — NOW it counts, here and for his other devices
-          try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: Date.now() })); } catch { /* best-effort */ }
-          // every delivered hello is stamped for his other devices (21 Oct):
-          // a return used to be this device's secret, so both said it
-          api.markGreeted(conn).catch(() => {});
-          this.awayFrom = 0;
-          const text = job.result.text;
-          this.finalizeStream('voiceChat', { at: Date.now(), who: 'nova', text });
-          if (this.state.screen !== 'voice') {
-            // The doorman speaks from the island: tap to open the Voice
-            // screen, Reply to answer in place (21 Sep ask), throw it up to
-            // let it go. It holds 30s as the banner did; if something else
-            // arrives it still gets 5s before giving way — and the words are
-            // in the Voice transcript either way.
-            notify({
-              id: 'greet', tone: 'nova', title: 'Nova', message: text, serif: true,
-              duration: 30_000, minShow: 5_000,
-              onPress: () => this.navigate('voice'),
-              action: { label: 'Reply', run: () => this.openReply({ text, title: 'Nova', source: 'greeting', speak: true }) },
-            });
-          }
-          // best-effort speech: browsers may block un-gestured audio; the
-          // banner and transcript carry the words either way
-          if (this.state.voiceSpeak) { if (origin === 'voice') this.primeSpeech(); this.speak(text); }
+          this.greetFailedAt = Date.now();
         },
         onError: () => {
           this.greetInFlight = false;
           this.greetFailedAt = Date.now();
-          this.setState((s) => ({ voiceChat: s.voiceChat.filter((m) => !m.streaming) }));
+          dropPartial();
         },
       });
     }).catch(() => { this.greetInFlight = false; this.greetFailedAt = Date.now(); /* quiet — never a scripted stand-in */ });

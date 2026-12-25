@@ -229,7 +229,7 @@ export async function startCoachTurn(vaultPath, opts = {}) {
 // the same full picture, answering that agent, stamping nothing on his behalf.
 // `carried`: what the model on this Mac said in this conversation
 // (withLocalHistory above), so Claude never answers blind to it.
-async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liveSession = null, consulted = null, where = null, spoken = false, carried = '' } = {}) {
+async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liveSession = null, consulted = null, where = null, spoken = false, carried = '', now = new Date() } = {}) {
   const { liveSessionContext, coachLiveLine } = await import('./coach.js');
   const live = liveSessionContext(liveSession);
   // WHERE HE IS (lib/register.js): the gym's one-sentence register, or the
@@ -288,6 +288,13 @@ async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liv
       const parts = [];
       const failures = []; // a vanished section must be NAMED, never silent
       if (live) parts.push(live);
+      // WHAT KIND OF DAY IT IS (lib/dayStance.js): nothing on an ordinary day,
+      // and a stance that cannot be read adds nothing and breaks nothing
+      try {
+        const { readStance, stanceLine } = await import('./dayStance.js');
+        const day = stanceLine(await readStance(now));
+        if (day) parts.push(day);
+      } catch { /* optional */ }
       try {
         parts.push(await profileContext(vaultPath)); // who he is, first
       } catch { failures.push('profile'); }

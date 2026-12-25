@@ -81,7 +81,7 @@ export async function buildPlanContext(vaultPath, now = new Date()) {
 // what he is working toward) and leaves out the whole profile, the shelf and
 // the learned tendencies. Sections load once and both contexts share them.
 export const COMPACT_PLAN_SECTIONS = new Set(['his pages', 
-  'standing', 'aims', 'morning', 'carryovers', 'todos', 'goals', 'week-changes', 'latest-review', 'yesterday-plan', 'stuck',
+  'the day', 'standing', 'aims', 'morning', 'carryovers', 'todos', 'goals', 'week-changes', 'latest-review', 'yesterday-plan', 'stuck',
 ]);
 export async function buildPlanContexts(vaultPath, now = new Date()) {
   const sections = planSections(vaultPath, now);
@@ -100,6 +100,9 @@ function planSections(vaultPath, now) {
   // the compact context's stand-in for the whole profile
   add('aims', () => profileContext(vaultPath, { only: ['toward'] }), { compactOnly: true });
 
+  // WHAT KIND OF DAY IT IS (lib/dayStance.js): empty on an ordinary day, and a
+  // stance that cannot be read adds nothing
+  add('the day', async () => { try { const { readStance, stanceLine } = await import('./dayStance.js'); return stanceLine(await readStance(now)) || null; } catch { return null; } });
   add('profile', () => profileContext(vaultPath));
   // what he has been putting into his own head belongs in the day's plan —
   // a protocol he saved on Sunday is a candidate for Monday
@@ -107,7 +110,7 @@ function planSections(vaultPath, now) {
   add('his pages', async () => (await import('./vaultRetrieve.js')).dayPagesContext(vaultPath, PLAN_TOPICS));
   add('standing', async () => (await import('./standing.js')).standingContext(vaultPath));
   add('learning', async () => (await import('./learning.js')).preferencesContext(vaultPath)); // what he tends to do (twin: the review's)
-  add('morning', async () => `TODAY'S PICTURE (computed now):\n${(await composeDispatch(vaultPath, 'morning', now)).text}`);
+  add('morning', async () => `TODAY'S PICTURE (computed now):\n${(await composeDispatch(vaultPath, 'morning', now, { line: false })).text}`);
   add('carryovers', async () => {
     const { makeupContext } = await import('./makeupDay.js');
     const { carryoverContext } = await import('./workoutCarryover.js');

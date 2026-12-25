@@ -526,17 +526,63 @@ async function composeWeekly(vaultPath, now) {
   return lines;
 }
 
-export async function composeDispatch(vaultPath, slot = 'morning', now = new Date()) {
+// EASED DAYS (lib/dayStance.js). On an eased day every line keeps its FACT and
+// drops its ORDER, by code, one line at a time; a model never does this. A line
+// that is nothing but an order is left out (returns null). Pure and exported
+// for the test. An ordinary day never calls it.
+const ORDER_WORDS = 'eat|have|try|get|add|grab|log|tap|ask|aim';
+const ORDER_SENTENCE = new RegExp(`^(?:${ORDER_WORDS})\\b|^(?:a proper meal|eating a little more)\\b`, 'i');
+// The order rules read prose the code wrote about food and steps. Lines that
+// list his own names (a routine, a to-do) are never cut, so "Get Strong A" or
+// "Get milk" survives.
+const ORDER_LABELS = new Set(['Steps gap', 'Fuel check', 'Fuel', "Yesterday's food", 'Recovery']);
+export function easeDispatchLine(line) {
+  const text = String(line ?? '');
+  // a line that is only an order (the Leader's "try today")
+  if (/^\*\*Lead\.\*\*/.test(text)) return null;
+  // trailing orders after a dash, and the Coach's advisory on the training line
+  let out = text
+    .replace(/ — waiting on Train\.$/, '.')
+    .replace(/ — ask Nova on Home to move one\.$/, '.')
+    .replace(/ Coach's advisory: [^.]*\.?$/, '');
+  const m = out.match(/^\*\*([^*]+?)\.\*\*\s*(.*)$/s);
+  const label = m ? m[1] : null;
+  if (label && !ORDER_LABELS.has(label)) return out;
+  const head = m ? `**${label}.** ` : '';
+  let body = m ? m[2] : out;
+  // a tail order after a colon or semicolon: "Protein is short by 30 g: eat X."
+  body = body.replace(new RegExp(`\\s*[:;]\\s*(?:${ORDER_WORDS})\\b[^.]*(?=\\.|$)`, 'i'), '');
+  // whole sentences that are orders ("Tap the Steps ring to correct it.")
+  const sentences = body.match(/.+?(?:[.!?]+(?=\s|$)|$)/gs) || [];
+  const kept = sentences.map((x) => x.trim()).filter((x) => x && !ORDER_SENTENCE.test(x));
+  if (!kept.length) return null;
+  return `${head}${kept.join(' ')}`.trim();
+}
+
+export async function composeDispatch(vaultPath, slot = 'morning', now = new Date(), { stance, line = true } = {}) {
+  // `stance` undefined: read the day's. `null`: compose as an ordinary day (the test's baseline).
+  // `line: false`: ease the lines but leave the day's own line out, for a
+  // caller that already states the day beside it (the agents' contexts).
+  let day = stance;
+  if (day === undefined) {
+    try { day = await (await import('./dayStance.js')).readStance(now); } catch { day = null; }
+  }
+  let stanceText = '';
+  try { stanceText = day ? (await import('./dayStance.js')).stanceLine(day) : ''; } catch { stanceText = ''; }
   const dateLong = now.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long' });
+  let title;
+  let lines;
   if (slot === 'weekly') {
     const weekLong = mondayOf(now).toLocaleDateString('en-GB', { day: '2-digit', month: 'long' });
-    const title = `Weekly Review — Week of ${weekLong}`;
-    const lines = await composeWeekly(vaultPath, now);
-    return { title, text: `${title}\n\n${lines.join('\n')}` };
+    title = `Weekly Review — Week of ${weekLong}`;
+    lines = await composeWeekly(vaultPath, now);
+  } else {
+    title = slot === 'evening' ? `Evening Debrief — ${dateLong}` : `Morning Dispatch — ${dateLong}`;
+    lines = slot === 'evening' ? await composeEvening(vaultPath, now) : await composeMorning(vaultPath, now);
   }
-  const title = slot === 'evening' ? `Evening Debrief — ${dateLong}` : `Morning Dispatch — ${dateLong}`;
-  const lines = slot === 'evening' ? await composeEvening(vaultPath, now) : await composeMorning(vaultPath, now);
-  return { title, text: `${title}\n\n${lines.join('\n')}` };
+  if (day?.eased) lines = lines.map(easeDispatchLine).filter((l) => l != null);
+  if (stanceText && line) lines = [stanceText, ...lines];
+  return { title, text: `${title}\n\n${lines.join('\n')}`, ...(stanceText ? { stance: day } : {}) };
 }
 
 /* ------------------------------ orchestration ----------------------------- */

@@ -195,3 +195,17 @@ test('the morning inbox line names the new ones only once some are seen', async 
   assert.match(missionLine({ ...base, inboxNew: 3 }).line, /15 captures waiting for your call, 3 new\./);
   assert.match(missionLine({ ...base, inboxNew: 0 }).line, /waiting for your call, none new\./);
 });
+
+test('an eased day: the headline holds the lines that chase him, and keeps the ones that state', () => {
+  const chase = { hour: 19, proteinGap: 80, stepsShort: 4000, routine: { name: 'Session A', time: '17:00' }, carryover: { count: 2, source: 'Session B' }, activeRest: true };
+  assert.equal(pickTagline(chase).topic, 'carryover', 'an ordinary day is as it was');
+  const eased = pickTagline({ ...chase, eased: true });
+  assert.equal(eased.topic, 'generic');
+  assert.equal(eased.line, 'Evening, and the rest is yours.');
+  assert.equal(pickTagline({ hour: 9, inboxPending: 3, workoutNow: 'Session A', eased: true }).line, 'The rest of the day is unspoken for.');
+  // what states a fact stays: his calendar, a banked session, a session he started
+  assert.equal(pickTagline({ hour: 19, workoutDone: true, routineName: 'Session A', proteinGap: 80, eased: true }).topic, 'workout-done');
+  assert.equal(pickTagline({ hour: 9, session: { routineName: 'Session A', setsDone: 2 }, eased: true }).topic, 'session');
+  // an ordinary day with the same signals is untouched by the flag being absent or false
+  assert.deepEqual(pickTagline({ ...chase, eased: false }), pickTagline(chase));
+});

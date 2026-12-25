@@ -64,5 +64,6 @@ export const PROFILE_EXEMPT = {
   'lib/orgContext.js': 'names NOVA_LENS only in a comment; it is a context block other lanes inherit, not a lane',
   'lib/profileTalk.js': 'the About-you conversation reads the whole page section by section (with state), which is more than profileContext; it carries talkPrefsBlock, checked in its own test',
   'lib/exerciseResearch.js': 'researches facts about exercises (muscles, cues) for the library; the muscle-accuracy rule wants evidence about the exercise, not his preferences',
+  'lib/noticing.js': 'judges what one day\'s facts mean, and its hello names the day and nothing else; his profile sections would only hand it the training and work lines it is told not to say. It carries talkPrefsBlock, for how he likes to be spoken to',
   'lib/librarianAsk.js': 'answers what his shelf holds for another agent; who he is reaches it through the asking agent\'s question',
 };

@@ -348,6 +348,41 @@ test('local first: the greeting this Mac cannot compose is said by Claude, label
   assert.match(job.result.reason, /could not answer: .*500/);
 });
 
+// 25 Dec 2026: the hello that has to judge whether a calendar entry is an
+// occasion. Benched that day: the model on this Mac wished him a happy bin
+// day; haiku judged every case. So that one turn goes to Claude by default.
+test('local first: a greeting that has to judge an occasion goes straight to Claude, and this Mac is not asked', async () => {
+  await setLocalPrefs({ first: true });
+  const jobId = startGreeting(vault, { facts: 'Local time: 07:12.\nAll-day entries on his calendar today, as he wrote them: "CHRISTMAS!!".', occasion: true });
+  const { job, statuses } = await watch(jobId);
+  assert.deepEqual(statuses, ['running', 'ready']);
+  assert.equal(job.result.text, 'Claude answered.');
+  assert.equal(job.result.escalated, undefined, 'the chosen route, not a rescue');
+  assert.equal(seen.length, 0, 'the model on this Mac was never asked');
+  const sent = await readFile(stdinLog, 'utf8');
+  assert.match(sent, /TODAY MAY BE AN OCCASION/, 'Claude was handed the rule');
+  assert.match(sent, /as he wrote them: "CHRISTMAS!!"/);
+});
+
+test('local first: an ordinary greeting still runs on this Mac, occasion or not is the only thing that moved', async () => {
+  await setLocalPrefs({ first: true });
+  localReply = 'Good morning, sir.';
+  const { job } = await watch(startGreeting(vault, { facts: 'Local time: 07:12.' }));
+  assert.equal(job.result.provider, 'local');
+  assert.equal(seen.length, 1);
+  assert.doesNotMatch(seen[0].messages.at(-1).content, /TODAY MAY BE AN OCCASION/);
+});
+
+test('his own pick of this Mac for the greeting stands on an occasion too, and this Mac is handed the rule', async () => {
+  await setLanePref('greeting', { provider: 'local' });
+  localReply = 'Merry Christmas, sir.';
+  const { job } = await watch(startGreeting(vault, { facts: 'Local time: 07:12.\nAll-day entries on his calendar today, as he wrote them: "CHRISTMAS!!".', occasion: true }));
+  assert.equal(job.status, 'ready', job.error);
+  assert.equal(job.result.provider, 'local');
+  assert.equal(job.result.text, 'Merry Christmas, sir.');
+  assert.match(seen[0].messages.at(-1).content, /TODAY MAY BE AN OCCASION/);
+});
+
 // 29 Oct 2026: the 4B model answered his bench-vs-machine question with "I
 // cannot answer" twice; a give-up was spoken as if it were an answer
 test('local first: a local reply that gives up is never spoken; Claude answers on the SAME job', async () => {

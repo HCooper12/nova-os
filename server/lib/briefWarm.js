@@ -63,6 +63,26 @@ export async function lastSpokenVoice() {
 // [39] item 1).
 export const warmMorningBrief = (vaultPath) => warmBrief(vaultPath, { variant: 'morning' });
 
+// What the warm copy depends on besides live data: the day's stance. A new
+// date, a plan stored, or his "push me today" changes this key, and the warm
+// copy is then rebuilt without waiting for the next half hour.
+export function stanceKey(stance) {
+  if (!stance) return 'none';
+  return [stance.date, stance.eased ? 'eased' : 'open', stance.kind, stance.label || '', stance.pushedAnyway ? 'pushed' : ''].join('|');
+}
+
+// The key also carries the day's planned hello while it is unsaid (the brief
+// says it, lib/morningShow.js plannedHelloFor), so the spoken copy is warmed
+// again when the Noticing writes it and when it has been said.
+async function currentStanceKey(now = new Date()) {
+  try {
+    const { readStance } = await import('./dayStance.js');
+    const { plannedHelloFor } = await import('./morningShow.js');
+    const hello = await plannedHelloFor(now);
+    return `${stanceKey(await readStance(now))}|${hello?.id || ''}`;
+  } catch { return 'none'; }
+}
+
 export async function warmBrief(vaultPath, { variant = 'morning' } = {}) {
   const { ttsConfigured, ttsEngine } = await import('./tts.js');
   if (!ttsConfigured() || ttsEngine() !== 'local') {
@@ -81,7 +101,7 @@ export async function warmBrief(vaultPath, { variant = 'morning' } = {}) {
     // parallel is what made the live path feel broken in the first place.
     try { await synthesizeLocal(line, voiceId); warmed++; } catch { failed++; }
   }
-  return { skipped: false, variant, lines: lines.length, warmed, failed, voiceId };
+  return { skipped: false, variant, lines: lines.length, warmed, failed, voiceId, stanceKey: await currentStanceKey() };
 }
 
 // Two windows: 05:00–10:00 while the morning brief is plausible, 19:00–22:00
@@ -119,6 +139,7 @@ export function warmFailureNote(state) {
 
 export function startBriefWarmScheduler(vaultPath) {
   let failState = null;
+  let warmedKey = null;
   const tick = async () => {
     // beat FIRST, before the window check — a scheduler that only beats when
     // it does work looks dead all afternoon, and the Guardian cannot tell
@@ -129,6 +150,7 @@ export function startBriefWarmScheduler(vaultPath) {
     if (!variant) return;
     try {
       const out = await warmBrief(vaultPath, { variant });
+      if (!out.skipped) warmedKey = out.stanceKey;
       if (!out.skipped) console.log(`brief warm (${variant}): ${out.warmed}/${out.lines} lines ready (voice ${out.voiceId})${out.failed ? `, ${out.failed} failed` : ''}`);
       const wasNoted = !!failState?.noted;
       failState = warmFailureState(failState, out);
@@ -141,4 +163,11 @@ export function startBriefWarmScheduler(vaultPath) {
   };
   tick();
   setInterval(tick, 30 * 60 * 1000);
+  // A stance change (a new plan, "push me today") rebuilds the warm copy at
+  // once. Reading the stance is one small cached file, so this costs nothing
+  // when nothing changed.
+  setInterval(async () => {
+    if (!warmedKey || !warmVariantFor(new Date().getHours())) return;
+    if (await currentStanceKey() !== warmedKey) await tick();
+  }, 5 * 60 * 1000);
 }

@@ -7,7 +7,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { snapshotRouter } from '../routes/snapshot.js';
+
+// The ownAccord slice is served by the snapshot router itself and reads the
+// data dir when it is asked. snapshot.js reads no data dir at import, so
+// setting it here, before any request, keeps this suite off his real data.
+process.env.NOVA_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'nova-snapbudget-'));
 
 const TOKEN = 'snap-test-token';
 

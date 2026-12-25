@@ -62,7 +62,8 @@ export const BEING_MEMBERS = {
   mealprep: ['food-suggest', 'mealprep', 'eat-out', 'shopping', 'fuel-review'],
   leader: ['review', 'leader', 'leader-reminder'],
   practice: ['practice'],
-  core: ['voice'],
+  // the Noticing is Nova himself reading the day (lib/noticing.js)
+  core: ['voice', 'noticing'],
 };
 
 // Which being a RECORD belongs to, by its kind. Read off the kinds the

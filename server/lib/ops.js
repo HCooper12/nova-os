@@ -81,6 +81,8 @@ const SCHEDULED = [
   { id: 'coach-cadence', label: 'Coach Cadence', role: 'when Coach speaks up', cadenceHours: 2 },
   { id: 'coach-reflection', label: 'Coach Reflection', role: 'Coach reviewing its own calls', cadenceHours: 2 },
   { id: 'leader', label: 'Leader', role: 'the daily leadership idea', cadenceHours: 2 },
+  // ticks every 30 min (lib/noticing.js); a model runs at most three times a date
+  { id: 'noticing', label: 'Noticing', role: 'whether today or tomorrow deserves anything', cadenceHours: 2 },
   // And these two ran with no heartbeat at all — invisible to both the ring
   // and the Guardian's staleness watch, so they could die unnoticed. The
   // brief pre-warm dying silently is exactly the failure class that cost

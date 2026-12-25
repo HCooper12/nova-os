@@ -600,7 +600,9 @@ export const api = {
   disconnectNotion: (conn) => del(conn, '/api/integrations/notion'),
   briefState: (conn) => call(conn, '/api/brief-state'),
   markBriefDelivered: (conn, variant) => post(conn, '/api/brief-state/delivered', { variant }),
-  markGreeted: (conn) => post(conn, '/api/brief-state/greeted'),
+  // the landing of a named hello: { helloId, text?, at?, nodId? }. With no
+  // body (an older answer with no helloId) the server's old behaviour holds.
+  markGreeted: (conn, body = null) => post(conn, '/api/brief-state/greeted', body || undefined),
   markRitualDone: (conn, kind) => post(conn, '/api/brief-state/ritual-done', { kind }),
   leader: (conn) => call(conn, '/api/leader'),
   // the briefing, ready to read or play (or its progress while agents run)

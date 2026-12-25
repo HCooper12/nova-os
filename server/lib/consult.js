@@ -37,6 +37,8 @@
 //   - an agent cannot ask anyone in the chain waiting on it (A asks B, B asks
 //     A would never end); it says what it needs in its answer instead.
 
+import { isAllDay } from './daySense.js';
+
 export const MAX_CONSULT_ROUNDS = 2;
 
 // THE REGISTRY. `ask` runs the agent through its own proven lane — never an
@@ -688,7 +690,7 @@ export function formatFortnight(events = []) {
   const lines = [];
   for (const [date, list] of byDay) {
     const day = new Date(`${date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
-    lines.push(`${day}: ${list.map((e) => `${e.time || 'all day'}${e.end ? `–${e.end}` : ''} ${e.label}${e.calendar ? ` (${e.calendar})` : ''}`).join('; ')}`);
+    lines.push(`${day}: ${list.map((e) => `${e.time && !isAllDay(e) ? e.time : 'all day'}${e.end && !isAllDay(e) ? `–${e.end}` : ''} ${e.label}${e.calendar ? ` (${e.calendar})` : ''}`).join('; ')}`);
   }
   return `His calendar, next 14 days (read by code from iCloud):\n${lines.join('\n')}`;
 }

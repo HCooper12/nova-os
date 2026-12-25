@@ -79,7 +79,61 @@ export const SLICES = {
   // THE ALERT LAYER (lib/alerts.js): tier now/next cards waiting for the
   // island, at most 10, each with its anatomy
   alerts: '/api/alerts',
+  // NOVA'S OWN ACCORD, held on the phone (26 Dec 2026): the day's stance and
+  // today's and tomorrow's planned hello, so the phone can say a planned
+  // hello with no network. Served below, by ownAccordToday; null on any fault.
+  ownAccord: '/api/own-accord/today',
 };
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoOfDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+// the last moment of a YYYY-MM-DD, local time: how long that day's planned hello stays sayable
+const endOfISO = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+};
+
+/** The ownAccord slice. Never throws: on any fault it is null, and the
+ *  phone keeps the copy it holds. Read-only: no model, no calendar.
+ *  → { date, stance: { eased, kind, label, pushedAnyway, askedEase, tail },
+ *      hello: { id, first, back, said, validUntil } | null,
+ *      tomorrow: { date, hello: { id, first, back, validUntil } | null } } */
+export async function ownAccordToday(now = new Date()) {
+  try {
+    const { readPlan, addDaysISO } = await import('../lib/noticing.js');
+    const { readStance } = await import('../lib/dayStance.js');
+    const { getBriefState } = await import('../lib/briefState.js');
+    const date = isoOfDay(now);
+    const tomorrow = addDaysISO(date, 1);
+    const [stance, plan, next, state] = await Promise.all([readStance(now), readPlan(date), readPlan(tomorrow), getBriefState()]);
+    // a planned hello exists only on a day the Noticing judged worth a word
+    const helloOf = (p, iso) => {
+      if (!p || p.kind === 'ordinary' || !p.hello?.id) return null;
+      const first = typeof p.hello.first === 'string' && p.hello.first.trim() ? p.hello.first.trim() : null;
+      const back = typeof p.hello.back === 'string' && p.hello.back.trim() ? p.hello.back.trim() : null;
+      if (!first && !back) return null;
+      return { id: p.hello.id, first, back, validUntil: endOfISO(iso) };
+    };
+    const today = helloOf(plan, date);
+    const said = state?.today === date && Array.isArray(state.hellosSaid) ? state.hellosSaid : [];
+    return {
+      date,
+      stance: {
+        eased: stance?.eased === true,
+        kind: typeof stance?.kind === 'string' ? stance.kind : 'ordinary',
+        label: typeof stance?.label === 'string' ? stance.label : null,
+        pushedAnyway: stance?.pushedAnyway === true,
+        askedEase: stance?.askedEase === true,
+        tail: !!stance?.tail,
+      },
+      hello: today ? { id: today.id, first: today.first, back: today.back, said, validUntil: today.validUntil } : null,
+      tomorrow: { date: tomorrow, hello: helloOf(next, tomorrow) },
+    };
+  } catch (e) {
+    console.error(`own accord slice: ${e.message}`);
+    return null;
+  }
+}
 
 // sentinel for a slice that lost its time-budget race — a unique object, so
 // it can never be confused with a real payload
@@ -138,6 +192,11 @@ export function snapshotRouter({ port, token }) {
       out.planStatus = plan.today?.status || null;
     } catch { out.top3 = []; }
     res.json(out);
+  });
+
+  // the ownAccord slice (above): always 200, a body of null on any fault
+  router.get('/own-accord/today', async (req, res) => {
+    res.json(await ownAccordToday(new Date()));
   });
 
   // The native iPhone widgets' day (lib/widgetToday.js): goals, food,
