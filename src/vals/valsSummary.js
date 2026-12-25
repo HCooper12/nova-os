@@ -7,6 +7,7 @@ import { prLift, prBasis } from '../missionFocus.js';
 import { routineGlyph } from '../trainSummaryFacts.js';
 import { stripSlots, nextLine, buildHighlight, buildTrends, summaryStandfirst } from '../summaryFacts.js';
 import { shortDate } from '../foodGap.js';
+import { easedToday } from '../helloHeld.js';
 
 // The summary Home's own view model (HOME-REDESIGN-PLAN.md §3). Nothing here
 // re-derives a fact valsMission (or valsPractice / valsOps / valsChrome,
@@ -308,7 +309,9 @@ function buildMoments(m) {
 // is asked. "Taking a break" folds it into a receipt with Undo, then it goes
 // and nothing asks again until he logs. Every fact is src/foodGap.js's, read
 // once in valsRecipes (ctx.foodGap). Null otherwise.
-function foodGapCard(app, ctx) {
+// ON AN EASED DAY (his yes, 26 Dec 2026) the gap still shows and the question
+// still stands, and the "Log a meal" order is not offered: `logMeal` is null.
+export function foodGapCard(app, ctx, today = localDateISO()) {
   const g = ctx.foodGap;
   const st = app.state;
   if (!g?.lastLog) return null;
@@ -328,7 +331,7 @@ function foodGapCard(app, ctx) {
     last: `last log ${g.lastLog.label}`,
     receipt,
     takeBreak: () => app.declareFoodBreak(),
-    logMeal: ctx.go('recipes'),
+    logMeal: easedToday(st.liveOwnAccord, today) ? null : ctx.go('recipes'),
     wrong: () => app.askAboutFoodGap(),
   };
 }

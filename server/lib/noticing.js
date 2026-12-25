@@ -166,6 +166,7 @@ Decide six things.
 4. hello: what you will say when he opens the app that day. Null on an ordinary day. Otherwise two versions: "first" for his first arrival (under 30 words) and "back" for a later return (under 15 words).
    - The day is the ONE thing. Name it in your own words and say nothing else: nothing about recovery, sleep, training, food, targets, the Inbox or work.
    - You are greeting him as he arrives, the way a great butler would: warm, brief, never stiff, dry understatement over emphasis. Address him as "sir" once in each version.
+   - The two BIG days are Christmas Day and his own birthday. On those, and only those, the first version opens with the wish alone and an exclamation mark, with no "sir" in that sentence: "Merry Christmas!" or "Happy birthday!". "Merry Christmas, sir!" is wrong. On every other day there is no exclamation mark anywhere.
    - Open with the words people really say on THAT day, and never another day's: on Christmas Day it is "Merry Christmas, sir.", on New Year's Day "Happy New Year, sir.", and Boxing Day is not Christmas Day. Do not put "Happy" in front of a day's official name when nobody says it that way, and do not explain the day to him: no "today is a public holiday". A day with no set greeting is named plainly.
    - Read the day. A celebration gets warmth and one light, playful touch. His own day is personal. A win names the win, with its number exactly as written above. A hard day gets a few quiet words and no cheer.
    - A family day that comes only from the calendar of dates (Mother's Day, Father's Day): you do not know his family, so name the day plainly and kindly and assume nothing about them.
@@ -209,6 +210,31 @@ export function strayWish(text, labels) {
     if (!needs.some((n) => hay.includes(n))) return said;
   }
   return null;
+}
+
+// THE EXCLAMATION MARK IS FOR A BIG DAY (his words, 26 Dec 2026): "We can do
+// an exclamation mark for something big like Christmas or my birthday ...
+// 'Merry Christmas, sir!' sounds a bit odd so it can just read 'Merry
+// Christmas!'". Code settles it either way: on Christmas Day or a birthday of
+// his the opening wish loses its "sir" and takes the mark; on any other day
+// every exclamation mark becomes a full stop.
+const BIG_WISH = /^\s*(merry christmas|happy birthday)\s*,?\s*(?:sir)?\s*[.!]+/i;
+/** PURE. Is this a big day, by the day's own labels? */
+export function bigDay(labels) {
+  return list(labels).some((l) => {
+    const t = String(l || '').toLowerCase();
+    return /\b(christmas day|christmas|xmas)\b/.test(t) && !/\b(eve|boxing)\b/.test(t)
+      || (/\bbirthday\b/.test(t) && !/\b(king|queen)['’]?s\b/.test(t));
+  });
+}
+/** PURE. The line with the exclamation rule applied. */
+export function dressWish(text, labels) {
+  const t = String(text || '');
+  if (!bigDay(labels)) return t.replace(/!+/g, '.');
+  const m = t.match(BIG_WISH);
+  if (!m) return t.replace(/!+/g, '.');
+  const wish = m[1][0].toUpperCase() + m[1].slice(1).replace(/christmas/i, 'Christmas');
+  return `${wish}!${t.slice(m[0].length).replace(/!+/g, '.')}`;
 }
 
 // One spoken line, checked. Returns { text } or { reason }.
@@ -327,7 +353,7 @@ export function validatePlan(raw, reading, { ledger } = {}) {
       }
       if (first.reason) refused.push({ what: 'hello', reason: `the first hello was dropped: ${first.reason}` });
       if (back.reason) refused.push({ what: 'hello', reason: `the return hello was dropped: ${back.reason}` });
-      if (!first.reason && !back.reason) hello = { first: first.text, back: back.text };
+      if (!first.reason && !back.reason) hello = { first: dressWish(first.text, dayLabels), back: back.text.replace(/!+/g, '.') };
     }
   }
 

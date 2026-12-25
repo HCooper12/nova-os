@@ -640,3 +640,26 @@ test('the prompt ties each greeting to its own day', () => {
   assert.match(p, /never another day's/);
   assert.match(p, /Boxing Day is not Christmas Day/);
 });
+
+// ---- 26 Dec: the exclamation mark is for a big day --------------------------
+
+test('dressWish: Christmas and a birthday of his open with the wish alone and the mark; nothing else carries one', () => {
+  const { dressWish, bigDay } = N;
+  assert.equal(dressWish('Merry Christmas, sir. I hope today is a good one.', ['Christmas Day']), 'Merry Christmas! I hope today is a good one.');
+  assert.equal(dressWish('Merry Christmas, sir! Enjoy it!', ['CHRISTMAS!!']), 'Merry Christmas! Enjoy it.');
+  assert.equal(dressWish('merry christmas. A fine day for it, sir.', ['Christmas Day']), 'Merry Christmas! A fine day for it, sir.');
+  assert.equal(dressWish('Happy birthday, sir. Today is yours.', ['My birthday']), 'Happy birthday! Today is yours.');
+  assert.equal(dressWish('Happy New Year, sir! A clean page.', ["New Year's Day"]), 'Happy New Year, sir. A clean page.');
+  assert.equal(dressWish('Boxing Day, sir! Enjoy the day off.', ['Boxing Day']), 'Boxing Day, sir. Enjoy the day off.');
+  assert.equal(dressWish('A quiet word today, sir.', ['Christmas Day']), 'A quiet word today, sir.');
+  assert.equal(bigDay(["King's Birthday"]), false);
+  assert.equal(bigDay(['Christmas Eve']), false);
+  assert.equal(bigDay(['Boxing Day']), false);
+});
+
+test('validator: the stored Christmas hello reads "Merry Christmas!", and the return version carries no mark', () => {
+  const reading = { ...EMPTY('2027-12-25'), signals: [{ id: 'holiday:au-vic:christmas-day', kind: 'public-holiday', label: 'Christmas Day', source: 'Victorian public holidays', date: '2027-12-25' }] };
+  const v = validatePlan({ kind: 'celebration', evidence: ['holiday:au-vic:christmas-day'], ease: true, hello: { first: 'Merry Christmas, sir. I hope today is a good one.', back: 'Still Christmas, sir!' }, nod: null, why: 'Christmas.' }, reading);
+  assert.equal(v.plan.hello.first, 'Merry Christmas! I hope today is a good one.');
+  assert.equal(v.plan.hello.back, 'Still Christmas, sir.');
+});

@@ -472,7 +472,7 @@ function FoodGapCard({ g, cls, style }) {
           <p className="nv-fg-ask">Taking a break, or has logging stopped working?</p>
           <div className="nv-fg-pills">
             <Pill tone="quiet" label="Taking a break" onClick={g.takeBreak} />
-            <Pill label="Log a meal" onClick={g.logMeal} accent="--nv-good" />
+            {g.logMeal && <Pill label="Log a meal" onClick={g.logMeal} accent="--nv-good" />}
             <TextAction tone="quiet" onClick={g.wrong}>Something’s wrong</TextAction>
           </div>
         </>
