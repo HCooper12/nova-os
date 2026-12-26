@@ -21,6 +21,16 @@ export const TASTE_MAX = 240;
 const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const lineOf = (s) => { const t = one(s).replace(/^[-*]\s+/, ''); return t.length <= TASTE_MAX ? t : `${t.slice(0, t.lastIndexOf(' ', TASTE_MAX))}…`; };
 
+/** Every line of one yes; the undo takes out exactly the ones it wrote. */
+export async function addTaste(vaultPath, text) {
+  const raws = []; let last = null;
+  for (const l of String(text || '').split('\n').filter((x) => x.trim())) {
+    try { raws.push((await addTasteLine(vaultPath, l)).raw); } catch (e) { last = e; }
+  }
+  if (!raws.length) throw last || new Error('there are no words in that to keep');
+  return raws;
+}
+
 /** Write one line under Taste. A line already there is not written twice. */
 export async function addTasteLine(vaultPath, text) {
   const line = lineOf(text);
@@ -79,6 +89,76 @@ async function look(vaultPath, url, deps) {
     if (!line) throw new Error('there was nothing in that page I could tell about your taste. Say it in a few words and I will keep that');
     return { line: lineOf(line), title: info.title || host };
   } finally { if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+
+// WHAT HE HAS ALREADY CHOSEN (26 Dec 2026). His wishlist is years of things he
+// picked, starred and bought, with pictures: better evidence of his taste than
+// anything he would write. Read once, when he asks. A line must stand on three
+// things he really chose, or code drops it: one jacket is a jacket, not a taste.
+const PICTURES = 14;
+export function choicesOf(items) {
+  const rank = (i) => (i.status === 'Purchased' ? 10 : 0) + (Number(i.stars) || 0);
+  return items.filter((i) => i?.name && i.status !== 'Cancelled').sort((a, b) => rank(b) - rank(a)).slice(0, 90)
+    .map((i, k) => ({ n: k + 1, name: one(i.name).slice(0, 90), categories: (i.categories || []).map(String), stars: Number(i.stars) || 0, bought: i.status === 'Purchased', picture: i.image || null }));
+}
+
+export function buildChoicesPrompt({ choices, pictures, taste }) {
+  return `These are things Hayden picked for himself. Say what they show about his TASTE, so an agent that designs, writes or chooses something for him gets closer the first time.
+
+WHAT HE CHOSE (bought first, then by his own stars):
+${choices.map((c) => `${c.n}. ${c.name}${c.categories.length ? ` [${c.categories.join(', ')}]` : ''}${c.stars ? ` ${c.stars} star${c.stars === 1 ? '' : 's'}` : ''}${c.bought ? ' BOUGHT' : ''}`).join('\n')}
+${pictures.length ? `\nPICTURES. Open each with the Read tool before you answer; go by what they look like before what they are called:\n${pictures.map((p) => `- ${p.n}: ${p.file}`).join('\n')}\n` : ''}
+HIS TASTE SO FAR:
+${taste || '(nothing yet)'}
+
+Give three to five lines. Each is under 30 words, plain and particular: colour, material, shape, fit, weight, finish, how much decoration. Say the quality, never the product, brand or price. No praise words, no "he likes". A line must hold across at least three of the things above, from more than one category where it can: give their numbers. Leave out what only repeats his taste so far, what you cannot see or read above, and anything about his body, health or money. Fewer lines, or none, is a right answer.
+Output ONLY: {"lines": [{"line": "...", "from": [1, 5, 9]}]}`;
+}
+
+/** PURE. The lines that stand on three real choices. */
+export function keepLines(out, choices) {
+  const known = new Map(choices.map((c) => [c.n, c.name]));
+  return (Array.isArray(out?.lines) ? out.lines : []).map((l) => ({ line: lineOf(l?.line), from: [...new Set((Array.isArray(l?.from) ? l.from : []).map(Number))].filter((n) => known.has(n)) }))
+    .filter((l) => l.line.length >= 8 && l.from.length >= 3).slice(0, 5).map((l) => ({ ...l, names: l.from.map((n) => known.get(n)) }));
+}
+
+export async function startTasteFromWishlist(vaultPath, deps = {}) {
+  const root = process.env.NOVA_DATA_DIR || path.join(import.meta.dirname, '..', 'data');
+  const items = deps.items || await readFile(path.join(root, 'wishlist', 'items.json'), 'utf8').then((t) => { const d = JSON.parse(t); return Object.values(d.items || d); }).catch(() => []);
+  const choices = choicesOf(items);
+  if (choices.length < 6) throw new Error('there is not enough on your wishlist yet to tell a taste from');
+  const { createRecord, updateRecord } = await import('./inboxStore.js');
+  const record = await createRecord({ id: randomUUID().slice(0, 8), kind: 'taste', text: 'Your taste, from your wishlist', source: 'text', mode: 'review-all', status: 'classifying', createdAt: new Date().toISOString() });
+  const work = async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'nova-taste-'));
+    try {
+      const { readMedia } = await import('./stashMeta.js');
+      const pictures = [];
+      for (const c of choices) {
+        if (pictures.length >= PICTURES) break;
+        const name = path.basename(String(c.picture || '').split('?')[0]);
+        const got = name ? await (deps.readMedia || readMedia)(name).catch(() => null) : null;
+        if (!got) continue;
+        const file = path.join(dir, `${c.n}-${name}`);
+        await writeFile(file, got.buf);
+        pictures.push({ n: c.n, file });
+      }
+      const taste = readSectionsSync(vaultPath).find((s) => s.key === 'taste')?.text || '';
+      const run = deps.runModel || (await import('./playbookLearn.js')).runLearnModel;
+      const lines = keepLines(await run(buildChoicesPrompt({ choices, pictures, taste }), { cwd: dir }), choices);
+      if (!lines.length) throw new Error('nothing held across three of the things on your wishlist, so there was no line worth keeping');
+      return await updateRecord(record.id, {
+        status: 'pending', error: null, evidence: lines,
+        decision: { route: 'taste', confidence: 'high', title: `Your taste, from what you have chosen: ${lines.length} line${lines.length === 1 ? '' : 's'}`,
+          reason: `Read from ${choices.length} things on your wishlist and ${pictures.length} of their pictures. Each line holds across at least three of them. A yes adds them to your Taste; Undo takes them out.`,
+          payload: { text: lines.map((l) => l.line).join('\n') } },
+      });
+    } catch (e) {
+      return updateRecord(record.id, { status: 'error', error: one(e.message).slice(0, 300) }).catch(() => null);
+    } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+  };
+  const done = work();
+  return deps.wait ? { ...record, done } : record;
 }
 
 /** The one door: Quick Capture, the share sheet, chat and voice all come here. */

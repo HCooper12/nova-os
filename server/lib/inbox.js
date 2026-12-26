@@ -945,12 +945,11 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
     };
   }
 
-  // ONE LINE OF HIS TASTE (lib/tasteCapture.js), under Taste on the same page.
-  // Its undo takes out that line and nothing written since.
+  // A LINE OR TWO OF HIS TASTE (lib/tasteCapture.js), under Taste on the same page.
+  // Its undo takes out those lines and nothing written since.
   if (route === 'taste') {
-    const { addTasteLine } = await import('./tasteCapture.js');
-    const { raw } = await addTasteLine(vaultPath, payload.text);
-    return { destination: 'About you — Taste', undo: { route, raw } };
+    const { addTaste } = await import('./tasteCapture.js');
+    return { destination: 'About you — Taste', undo: { route, raws: await addTaste(vaultPath, payload.text) } };
   }
 
   // A PLAYBOOK, learned from videos and podcasts (lib/playbookLearn.js): his
@@ -1714,7 +1713,9 @@ async function undoRoute(vaultPath, undo) {
   }
   if (undo.route === 'taste') {
     const { removeTasteLine } = await import('./tasteCapture.js');
-    return await removeTasteLine(vaultPath, undo.raw) ? 'taken out of your Taste' : 'that line was already gone from your Taste, so nothing changed';
+    let gone = 0;
+    for (const raw of undo.raws || [undo.raw]) if (await removeTasteLine(vaultPath, raw)) gone++;
+    return gone ? 'taken out of your Taste' : 'that line was already gone from your Taste, so nothing changed';
   }
   if (undo.route === 'playbook') {
     const { undoPlaybook } = await import('./playbooks.js');
@@ -2157,7 +2158,8 @@ export async function startCapture(vaultPath, { text, source = 'text', mode = 'a
     return startWishlistCapture(vaultPath, { ...wish, source, door });
   }
   // "my taste: …" is his own words about what he likes (lib/tasteCapture.js)
-  const { parseTaste } = await import('./tasteAsk.js');
+  const { parseTaste, asksTasteFromWishlist } = await import('./tasteAsk.js');
+  if (asksTasteFromWishlist(text)) return (await import('./tasteCapture.js')).startTasteFromWishlist(vaultPath, deps);
   const taste = parseTaste(text);
   if (taste) {
     const { startTaste } = await import('./tasteCapture.js');

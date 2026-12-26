@@ -31,6 +31,7 @@ const NOT_AGENT_WORK = {
   'skill-suggest': 'his own tick on a suggested skill (skillSets.js), filed to the build list; his answer, not work an agent did',
   'progress-photo': 'his own progress photo, added by him on Your program (progressPhotos.js); private, and not work an agent did',
   'sleep-check': 'his own answer about a night that recorded far shorter than usual (sleepCheck.js); his word on his data, not work an agent did',
+  taste: 'a line of his own taste (tasteCapture.js): his words, or his yes to what his choices show; about him, not work an agent did',
   'own-accord': 'his own tap taking the keepsake card off Home (keepsake.js takeOff), kept for its Undo; his choice, not work an agent did',
 };
 

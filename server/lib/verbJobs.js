@@ -34,7 +34,7 @@ import { TAB_META } from '../../src/tabOrder.js';
 // nothing here calls it while the modules are still loading
 import { matchName } from './verbs.js';
 import { parseLearnAsk, parseKeepHow } from './playbookAsk.js';
-import { parseTaste } from './tasteAsk.js';
+import { parseTaste, asksTasteFromWishlist } from './tasteAsk.js';
 
 // The lanes, reached lazily (each drags its own model plumbing in) and
 // swappable in tests, which must never start a real job.
@@ -55,6 +55,7 @@ const REAL = {
   startRepertoire: async (vaultPath, opts) => (await import('./repertoireLane.js')).startRepertoire(vaultPath, opts),
   resolvePracticeAsk: async (vaultPath, text) => (await import('./practiceLane.js')).resolvePracticeAsk(vaultPath, text),
   startPrepare: async (vaultPath, opts) => (await import('./practiceLane.js')).startPrepare(vaultPath, opts),
+  startTasteFromWishlist: async (vaultPath) => (await import('./tasteCapture.js')).startTasteFromWishlist(vaultPath),
   startTaste: async (vaultPath, opts) => (await import('./tasteCapture.js')).startTaste(vaultPath, opts),
   startKeepHow: async (vaultPath, opts) => (await import('./playbookKeep.js')).startKeepHow(vaultPath, opts),
   startLearn: async (vaultPath, opts) => (await import('./playbookLearn.js')).startLearn(vaultPath, opts),
@@ -252,6 +253,16 @@ export const JOB_VERBS = [
         undo: { recordId: record.id, what: 'the playbook' },
         extra: { record: { id: record.id, kind: 'playbook' } },
       };
+    },
+    undo: undoJob,
+  },
+  {
+    id: 'taste.learn', tier: 'act',
+    describe: 'read his wishlist, what he starred and bought and how it looks, and draft a few lines about his taste for his yes ("learn my taste from my wishlist"). Only when he asks for exactly that',
+    args: {},
+    async run(vaultPath) {
+      const record = await lanes.startTasteFromWishlist(vaultPath);
+      return { destination: 'Your taste, from your wishlist', said: 'Looking through what you have chosen. A few lines land in your Inbox for a yes.', undo: { recordId: record.id, what: 'the taste draft' }, extra: { record: { id: record.id, kind: 'taste' } } };
     },
     undo: undoJob,
   },
@@ -580,6 +591,7 @@ export function parseJobCommand(text, ctx = {}) {
   // LEARN A PLAYBOOK: one link or several, his words after the lead are the purpose
   const learn = parseLearnAsk(raw);
   if (learn) return { verb: 'playbook.learn', args: { links: learn.urls.join(' '), ...(learn.purpose ? { purpose: learn.purpose } : {}) } };
+  if (asksTasteFromWishlist(raw)) return { verb: 'taste.learn', args: {} };
   // HIS TASTE, said first ("my taste: …"), with or without a link
   const taste = parseTaste(raw);
   if (taste) return { verb: 'taste.add', args: { ...(taste.words ? { words: taste.words } : {}), ...(taste.url ? { url: taste.url } : {}) } };

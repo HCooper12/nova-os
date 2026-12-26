@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 await import('../lib/verbs.js'); // the registry first: verbJobs reads it back
 const { parseTaste } = await import('../lib/tasteAsk.js');
-const { startTaste, buildTastePrompt } = await import('../lib/tasteCapture.js');
+const { startTaste, buildTastePrompt, startTasteFromWishlist, choicesOf } = await import('../lib/tasteCapture.js');
 const { parseJobCommand } = await import('../lib/verbJobs.js');
 const { startCapture, undoRecord, fileDecision } = await import('../lib/inbox.js');
 const { getRecord } = await import('../lib/inboxStore.js');
@@ -66,4 +66,27 @@ test('a page nobody can see says so; it never invents a line', async () => {
   assert.equal(rec.status, 'error');
   assert.match(rec.error, /could not see that page/);
   assert.match(buildTastePrompt({ title: 'A lamp' }), /claim nothing visual/);
+});
+
+test('from his wishlist: a line needs three real choices, one yes files them all, undo takes out exactly those', async () => {
+  const items = ['Oak stool', 'Oak lamp', 'Grey mug', 'Linen shirt', 'Brass hook', 'Felt case', 'Tin kite'].map((name, i) => ({ name, categories: ['Home'], stars: i % 4, status: i === 2 ? 'Purchased' : i === 6 ? 'Cancelled' : 'Considering Purchase', image: i < 2 ? `${i}.jpg` : null }));
+  assert.equal(choicesOf(items)[0].name, 'Grey mug', 'what he bought leads');
+  assert.ok(!choicesOf(items).some((c) => c.name === 'Tin kite'));
+  assert.deepEqual(parseJobCommand('learn my taste from my wishlist'), { verb: 'taste.learn', args: {} });
+  assert.notEqual(parseJobCommand('learn my taste from my wishlist and buy it all')?.verb, 'taste.learn');
+  let prompt = '';
+  const r = await startTasteFromWishlist(vault, { items, wait: true, readMedia: async () => ({ buf: Buffer.from('x') }), runModel: async (p) => { prompt = p; return { lines: [{ line: 'Natural materials left bare.', from: [1, 2, 3] }, { line: 'Muted colour with one warm metal.', from: [2, 3, 4, 99] }, { line: 'Only one thing says this.', from: [1, 1, 99] }] }; } });
+  await r.done;
+  const rec = await getRecord(r.id);
+  assert.equal(rec.status, 'pending', rec.error);
+  assert.equal((prompt.match(/\.jpg$/gm) || []).length, 2);
+  assert.equal(rec.decision.payload.text, 'Natural materials left bare.\nMuted colour with one warm metal.');
+  const before = page();
+  const { undo } = await fileDecision(vault, rec.decision, {});
+  assert.match(page(), /- Natural materials left bare\.\n- Muted colour with one warm metal\./);
+  const { updateRecord } = await import('../lib/inboxStore.js');
+  await updateRecord(rec.id, { status: 'filed', undoData: undo });
+  await undoRecord(vault, rec.id);
+  assert.equal(page(), before);
+  await assert.rejects(startTasteFromWishlist(vault, { items: items.slice(0, 3) }), /not enough on your wishlist/);
 });
