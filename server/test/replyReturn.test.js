@@ -53,7 +53,7 @@ test('App reads it: shown at once on return, never spoken stale; the record and 
   assert.match(app, /this\.askVisH = \(\) => \{ if \(document\.visibilityState === 'visible'\) \{ this\.pollAskNow\(\); this\.loadConversationRecord\(\);/);
   // a relaunch: the ask (with its lane) and the quick session come back
   assert.match(app, /if \(conn && pendingWorthResuming\(pending, Date\.now\(\)\)\) \{/);
-  assert.match(app, /this\.attachAskPoll\(conn, pending\.jobId, \{ agent: pending\.agent \|\| null, lastRunningAt: pending\.askedAt \}\);/);
+  assert.match(app, /this\.attachAskPoll\(conn, pending\.jobId, \{ agent: pending\.agent \|\| null, lastRunningAt: pending\.askedAt, youAt: pending\.youAt \|\| null \}\);/);
   assert.match(app, /localStorage\.setItem\('novaos\.quickJob', JSON\.stringify\(\{ jobId, startedAt: Date\.now\(\) \}\)\);/);
   assert.match(app, /this\.attachQuickPoll\(getConnection\(\), pendingQuick\.jobId\);/);
 });
