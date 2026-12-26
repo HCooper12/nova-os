@@ -6,6 +6,7 @@ import { tabLabel } from '../tabOrder.js';
 import { undoLabel } from '../chatUndo.js';
 import { clock, panelsOf, settleStage, stageLine, bylineOf, gistOf, newestAt, contestOf } from '../novaThreadFacts.js';
 import { filedFor } from '../filedFlight.js';
+import { retryOf } from '../askRetry.js';
 import { wishlistAsk } from './quickCapture.js';
 
 // THE NOVA THREAD'S VIEW MODEL (29 Sep 2026) — design/mockups/63-redesign-
@@ -116,6 +117,8 @@ export function valsNovaThread(app, ctx, v) {
       // lives on the Inbox record; Play again speaks the line; Copy is local.
       remember: live && who === 'nova' && text ? () => app.rememberFromChat(m.text) : null,
       playAgain: who === 'nova' && text && !demo ? () => app.speakTtsSentence(text) : null,
+      // NO ANSWER CAME: the same words and photos again (src/askRetry.js)
+      retry: live && retryOf(chat, i, { busy: st.voiceBusy, kept: app.keptAsk }) ? () => app.retryAsk(i) : null,
       // NOT WHAT I SAID (27 Oct 2026): his latest spoken line, for a minute,
       // opens the composer with what Nova heard (App.fixHeard)
       fix: live && who === 'you' && m.heard && !m.corrected && i === lastYouIdx && fixOffered({ at: m.at, now: Date.now() }) ? () => app.fixHeard(m.at) : null,

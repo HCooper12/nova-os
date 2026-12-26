@@ -133,6 +133,7 @@ import { ContextMenuHost } from './ContextMenu.jsx';
 import { HoldLabelHost } from './GlassButton.jsx';
 import { VoicePresence } from './VoicePresence.jsx';
 import { deviceName, deviceId, textKey, pendingTurns, mergeRecord, trimConsult, answeredBy } from './conversationSync.js';
+import { retryOf, backInBox } from './askRetry.js';
 import { heardOn, dayKey } from './firstLine.js';
 import { firstThingNow, pickFirstThing, heardWith } from './firstThingTurn.js';
 import { ReplySheet } from './ReplySheet.jsx';
@@ -1208,7 +1209,7 @@ export default class App extends Component {
         // session (184k and 239k cold tokens, $3.30 and $7.63).
         // It was last known running when he asked: found finished later than
         // a minute on, it is shown, not spoken
-        this.attachAskPoll(conn, pending.jobId, { agent: pending.agent || null, lastRunningAt: pending.askedAt });
+        this.attachAskPoll(conn, pending.jobId, { agent: pending.agent || null, lastRunningAt: pending.askedAt, youAt: pending.youAt || null });
       } else if (pending) {
         localStorage.removeItem('novaos.askJob');
       }
@@ -10366,7 +10367,7 @@ export default class App extends Component {
   // (src/replyReturn.js, 1 Nov 2026).
   // `projectId`: the project this turn was about; the reply's line carries it,
   // so the conversation record files it to that project's transcript
-  attachAskPoll(conn, jobId, { onDelivered, agent = null, meta = null, turn = null, lastRunningAt = Date.now(), projectId = null, question = '' } = {}) {
+  attachAskPoll(conn, jobId, { onDelivered, agent = null, meta = null, turn = null, lastRunningAt = Date.now(), projectId = null, question = '', youAt = null, toBox = false } = {}) {
     const clearJob = () => { try { localStorage.removeItem('novaos.askJob'); } catch { /* best-effort */ } };
     // THE REPLY IS STILL ARRIVING. voiceBusy clears at the first partial so
     // he can barge in, which left nothing saying "more sentences are coming":
@@ -10820,7 +10821,7 @@ export default class App extends Component {
         }
       },
       // no answer is coming: "one thing first" may follow the ack, as before
-      onError: (msg) => { clearJob(); this.sayFirstThingAfter(turn?.seq, 'failed'); postTurn(); if (this.replyStreaming === jobId) this.replyStreaming = null; this.setState((s) => ({ voiceBusy: false, voiceChat: [...s.voiceChat.filter((m) => !m.streaming), { at: Date.now(), who: 'system', text: 'Error: ' + msg }] })); },
+      onError: (msg) => { clearJob(); this.sayFirstThingAfter(turn?.seq, 'failed'); postTurn(); if (this.replyStreaming === jobId) this.replyStreaming = null; this.setState((s) => this.askFailedState(s, msg, youAt, { toBox })); },
     };
     // back from the background (the app switcher, or the push that said the
     // answer is ready): look NOW and start the poll's clock afresh. The same
@@ -14519,7 +14520,27 @@ export default class App extends Component {
   // added here regardless — one choke point, every ask has eyes. Both travel
   // with the request and never appear in the transcript: his words are what
   // he said, not what the plumbing wrapped around them.
-  askNova(question, context) {
+  // A FAILED TURN (src/askRetry.js): its line carries Retry, and a typed one
+  // goes back in the box as well, photos included
+  askFailedState(s, msg, youAt, { toBox = false, meta = null } = {}) {
+    const chat = s.voiceChat.filter((m) => !m.streaming);
+    const line = youAt ? chat.find((m) => m.who === 'you' && m.at === youAt) : null;
+    return {
+      voiceBusy: false,
+      voiceChat: [...chat, { at: Date.now(), who: 'system', text: 'Error: ' + msg, ...(line ? { retry: youAt } : {}), ...(meta || {}) }],
+      ...(toBox ? backInBox(s, line, this.keptAsk) : {}),
+    };
+  }
+  // The tap: the same question again, answered under the line he already sent
+  retryAsk(i) {
+    const r = retryOf(this.state.voiceChat, i, { busy: this.state.voiceBusy, kept: this.keptAsk });
+    if (!r) return;
+    if (!getConnection()) { this.toastMsg('The Mac is unreachable. Retry when it is back.'); return; }
+    const context = this.keptAsk?.at === r.youAt ? this.keptAsk.context : undefined;
+    this.spokenInput = this.keptAsk?.at === r.youAt ? !!this.keptAsk.spoken : false;
+    this.setState((s) => ({ pendingAttach: r.files, ...(String(s.orbInput || '').trim() === r.text.trim() ? { orbInput: '' } : {}) }), () => this.askNova(r.text, context, { again: r.youAt }));
+  }
+  askNova(question, context, { again = null } = {}) {
     const conn = getConnection();
     if (!conn || this.state.voiceBusy) return;
     if (this.maybeStandDown(question)) return;
@@ -14535,6 +14556,7 @@ export default class App extends Component {
     // both of its rows — the thread says where it was said
     const meta = this.takePresenceMeta() || undefined;
     const attached = this.state.pendingAttach.map((p) => ({ kind: p.kind, thumb: p.thumb, name: p.name }));
+    const sentFiles = this.state.pendingAttach;   // kept for Retry (src/askRetry.js)
     const tBuild = Date.now();
     // THE RECEIPT FOR THIS ASK (15 Oct 2026): when it left, when the ack was
     // heard, the first words, the first sound. Stamped in place, posted once
@@ -14612,11 +14634,13 @@ export default class App extends Component {
     // HIS SPOKEN LINE: it offers "Not what I said" for a minute, and opens the
     // continuation window ("...oh, and also"), src/turnSense.js
     const heardIt = !!this.spokenInput && !context;
-    const youAt = Date.now();
+    const youAt = again || Date.now();
+    this.keptAsk = { at: youAt, files: sentFiles, context, spoken: heardIt };
     // his line about the attached project files to its transcript too
     const aboutProject = !this.state.voiceIntake && this.state.voiceProject?.id ? this.state.voiceProject.id : null;
     this.askProjectId = aboutProject;
-    this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: youAt, who: 'you', text: question, attached: attached.length ? attached : undefined, ...(heardIt ? { heard: true } : {}), ...(aboutProject ? { projectId: aboutProject } : {}), ...(meta || {}) }], voiceBusy: true }));
+    if (again) this.setState({ voiceBusy: true });   // his line is already there
+    else this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: youAt, who: 'you', text: question, attached: attached.length ? attached : undefined, ...(heardIt ? { heard: true } : {}), ...(aboutProject ? { projectId: aboutProject } : {}), ...(meta || {}) }], voiceBusy: true }));
     if (heardIt) { this.offerFixFor(youAt); this.lastSent = { kind: 'ask', text: question, sentAt: youAt, youAt, turn, replySpeakingAt: null, claimed: false, cut }; }
     this.stopSpeaking();
     // THE ANSWER COMES FIRST (his call, 5 Dec 2026, replacing 29 Oct's "the
@@ -14704,7 +14728,7 @@ export default class App extends Component {
       turn.lane = agent === 'coach' ? 'coach' : agent === 'leader' ? 'leader' : 'nova';
       // survive a reclaim mid-answer: the job id persists so boot can
       // re-attach the poll instead of losing the in-flight reply
-      try { localStorage.setItem('novaos.askJob', JSON.stringify({ jobId, askedAt: Date.now(), agent: agent || null })); } catch { /* best-effort */ }
+      try { localStorage.setItem('novaos.askJob', JSON.stringify({ jobId, askedAt: Date.now(), agent: agent || null, youAt })); } catch { /* best-effort */ }
       // a specialist took the question: say so in one breath, then their
       // answer lands in this same transcript under their own name
       if (agent) this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'nova', text: agent === 'coach' ? 'Handing that to the Coach.' : 'Handing that to the Leader.', handoff: true }] }));
@@ -14719,12 +14743,12 @@ export default class App extends Component {
       // route sends one code-written line to speak after the ack, so the
       // longer think is announced, never a silence.
       if (deepLine && this.state.voiceSpeak) this.speakTtsSentence(deepLine, null, { stance: 'ack', ack: true });
-      this.attachAskPoll(conn, jobId, { agent, meta, turn, projectId: this.askProjectId || null, question });
+      this.attachAskPoll(conn, jobId, { agent, meta, turn, projectId: this.askProjectId || null, question, youAt, toBox: !heardIt && !meta });
     }).catch((e) => {
       if (askSeq !== this.askSeq) return;
       this.endAnswer(turn);
       this.turnDone(turn);
-      this.setState((s) => ({ voiceBusy: false, voiceChat: [...s.voiceChat, { at: Date.now(), who: 'system', text: 'Error: ' + e.message, ...(meta || {}) }] }));
+      this.setState((s) => this.askFailedState(s, e.message, youAt, { toBox: !heardIt && !meta, meta }));
       // the presence says a failed turn aloud (the words are hidden there)
       if (meta?.via === 'presence') this.liveTalkFailed(e.message, { logged: true });
     });

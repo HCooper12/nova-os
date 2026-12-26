@@ -330,6 +330,7 @@ function VoiceClassic({ v }) {
                 {m.fix && (
                   <TextAction compact tone="quiet" onClick={m.fix} title="Put right what Nova heard and send it again" style={{ marginLeft: '6px' }}>Not what I said</TextAction>
                 )}
+                {m.retry && <TextAction compact onClick={m.retry} title="Send the same words and photos again" style={{ marginLeft: '6px' }}>Retry</TextAction>}
                 {m.more && (
                   <TextAction compact tone="cyan" onClick={m.more} title="The rest of this answer, or say go on" style={{ marginLeft: '6px' }}>The rest</TextAction>
                 )}

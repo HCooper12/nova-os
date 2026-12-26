@@ -492,6 +492,7 @@ export function Line({ i, m, fresh, onHold, onOpen, onReplay, settledAs = null }
       <div className="nv-nt-fail slim" role="alert" data-line={i}>
         <span className="bang" aria-hidden="true"><Ico name="bang" /></span>
         <span><span>{m.text}</span>{meta && <span className="nv-nt-meta">{meta}</span>}</span>
+        {m.retry && <div className="nv-nt-btnrow"><button type="button" className="nv-nt-qbtn" onClick={m.retry}><Ico name="retry" />Retry</button></div>}
       </div>
     );
   }

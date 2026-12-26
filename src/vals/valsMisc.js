@@ -35,6 +35,7 @@ function updateLine(st) {
 import { buildShopView, waitingFeed } from '../shopModel.js';
 import { demoShopState, shopDemoVariant, demoShopRotation, demoShopRecipes } from '../shopDemo.js';
 import { filedFor } from '../filedFlight.js';
+import { retryOf } from '../askRetry.js';
 import { voiceAttachOf } from '../projectVoice.js';
 
 // The smaller screens: Voice (concept preview), Memory Galaxy, Shopping List,
@@ -392,6 +393,8 @@ export function valsMisc(app, ctx) {
       // opens the composer with what Nova heard so he can put it right
       fix: !demoMode && m.who === 'you' && m.heard && !m.corrected && i === lastYouIdx && fixOffered({ at: m.at, now: Date.now() })
         ? () => app.fixHeard(m.at) : null,
+      // NO ANSWER CAME: the same words and photos again (src/askRetry.js)
+      retry: !demoMode && retryOf(arr, i, { busy: st.voiceBusy, kept: app.keptAsk }) ? () => app.retryAsk(i) : null,
       // THE REST it held for "go on" (src/turnFold.js)
       more: !demoMode && m.more && !m.moreSaid ? () => app.revealHeld(m.at) : null,
     })),
