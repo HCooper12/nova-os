@@ -227,6 +227,9 @@ export function valsNovaThread(app, ctx, v) {
         route: (t) => { const r = v.routePreview?.(t); return r && r.lane !== 'ask' ? { label: r.label, why: r.why } : null; },
         attach: v.attach,
         offline,
+        // the newest line got no answer: said above the box as well, because
+        // the stage shows only words and answers, never the red line above it
+        failed: lines.at(-1)?.retry ? { i: lines.length - 1, text: lines.at(-1).text.replace(/^Error:\s*/, ''), run: lines.at(-1).retry } : null,
       },
       // PROVENANCE SEAM (not built here): what is working for him right now,
       // above the composer. Null until that build fills it; renders nothing.

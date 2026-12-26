@@ -626,6 +626,28 @@ function StageMeter() {
   return <div ref={ref} className="nv-nt-wave" role="img" aria-label="Your voice, live">{Array.from({ length: 26 }, (_, i) => <i key={i} />)}</div>;
 }
 
+// NO ANSWER CAME, SAID WHERE HE IS LOOKING (26 Dec 2026). The failed line is up
+// in the history; from the stage a failure showed as nothing at all. The same
+// card stands above the box until that line itself is on screen.
+function FailedAsk({ f }) {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = document.querySelector(`.nv-nt-fail[data-line="${f.i}"]`);
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), { threshold: 0.6 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [f.i]);
+  if (seen) return null;
+  return (
+    <div className="nv-nt-fail slim atbox" role="status">
+      <span className="bang" aria-hidden="true"><Ico name="bang" /></span>
+      <span><b>No answer came</b><span>{f.text}</span></span>
+      <button type="button" className="nv-nt-qbtn" onClick={f.run}><Ico name="retry" />Retry</button>
+    </div>
+  );
+}
+
 // THE COMPOSER, as mockup 106: at rest "Type, or hold to talk" and the round
 // mic; listening, "× Type", his voice as a wave and the violet "Send now",
 // the whole bar outlined in violet. The + (attach) is a switch he kept.
@@ -641,6 +663,7 @@ function Composer({ T, dict, fieldRef, onSend, onTalk, attach = true, typingFor,
     <div className={`nv-nt-composer${dict.on ? ' listening' : ''}${C.offline ? ' off' : ''}`}>
       {/* a tap before he has said anything keeps the mic open; a second ends it */}
       <span className="nv-nt-cnote" role="status" aria-live="polite">{note}</span>
+      {!dict.on && C.failed && <FailedAsk f={C.failed} />}
       {!dict.on && pending.length > 0 && (
         <div className="nv-nt-pending">
           {pending.map((p, i) => (

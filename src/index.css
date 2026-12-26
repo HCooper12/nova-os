@@ -5999,6 +5999,9 @@ button.nv-rp-mi[aria-expanded="true"] span { text-decoration: underline; text-un
 .nv-nt-fail span span { display: block; font: 400 13px/1.4 var(--nv-font-ui); color: var(--nv-ink60); overflow-wrap: anywhere; }
 .nv-nt-fail .nv-nt-btnrow { grid-column: 2; margin-top: 8px; }
 .nv-nt-fail.slim { padding: 10px 14px; }
+.nv-nt-fail.atbox { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; margin-bottom: 8px; }
+/* the taller box covers the stage's last chip: solid, so nothing shows through */
+.nv-nt .nv-nt-composer:has(.atbox) { background: var(--nv-void); }
 
 /* A RECORDING, KEPT: his own bubble, playable, with the card under it */
 .nv-nt-you.rec { display: flex; align-items: center; gap: 10px; width: 62%; min-width: 200px; padding: 4px 14px 4px 4px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
