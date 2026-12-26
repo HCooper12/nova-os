@@ -22,6 +22,7 @@ import { MissionSummary } from './MissionSummary.jsx';
 import { ReviewInline } from '../ReviewCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
 import { StepMoment } from '../portal/StepCard.jsx';
+import { KeepsakeHud } from '../Keepsake.jsx';
 
 // Command Core (design 45): hero with eyebrow/tagline/standfirst beside the
 // living Nova core + three conic-progress satellites, the BODY metrics strip
@@ -341,6 +342,9 @@ export function MissionControl({ v }) {
             only when a session on the Mac genuinely has its hand up.
             Nothing at all when nothing is waiting — an empty marker line
             would be the dashboard drift the Method names. */}
+        {/* THE KEEPSAKE (mockup 150 frame L): the same words in the
+            console's own type, with its corner marks */}
+        {v.keepsake && <KeepsakeHud k={v.keepsake} />}
         {/* A STEP ON HIS MAC (mockup 134): the same card as the summary Home's
             moment, from the same model (valsPortal), only while it waits */}
         {v.macStep && (

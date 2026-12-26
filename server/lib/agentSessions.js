@@ -93,6 +93,17 @@ export function sessionJournalPath(cwd, sessionId) {
   return path.join(os.homedir(), '.claude', 'projects', projectSlug(cwd), `${sessionId}.jsonl`);
 }
 
+// IS THE CONVERSATION STILL ON THIS MAC? (26 Dec 2026) The CLI deletes old
+// journals; his phone keeps a session id for as long as he does not start a
+// new chat. Resuming a deleted one fails before the model is reached. True
+// only when the CLI's folder for this cwd is there and the journal is not: a
+// folder that cannot be seen says nothing about the conversation.
+export function journalMissing(cwd, sessionId, { pathOf = sessionJournalPath } = {}) {
+  if (!cwd || !sessionId) return false;
+  const file = pathOf(cwd, sessionId);
+  return existsSync(path.dirname(file)) && !existsSync(file);
+}
+
 // HOW BIG IS THIS SESSION, AND WHEN DID IT LAST SPEAK? Read from the CLI's
 // journal, so it survives a server restart: the context of the newest model
 // call (input + cache read + cache write, the tokens the next turn re-sends)

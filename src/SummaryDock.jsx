@@ -144,7 +144,7 @@ export function SummaryDock({ v }) {
   return (
     <>
     <div className="nv-sum-dock" data-away={away ? 'true' : undefined} aria-hidden={away || undefined} inert={away}>
-      <nav className="nv-sum-tabbar" aria-label="Tabs">
+      <nav className="nv-sum-tabbar" data-dress="tabbar" aria-label="Tabs">
         <span ref={lens} className="nv-sum-lens" style={{ '--i': lensAt }} aria-hidden="true" />
         {tabs.map((t, idx) => (
           <Tab key={t.screen} screen={t.screen} label={t.label} count={t.count} active={t.active} go={slots[idx].go} warm={slots[idx].warm} press={slots[idx].press} />
@@ -168,7 +168,7 @@ export function SummaryDock({ v }) {
           is open: that page's mic is reported as voiceScreenMic, not as the
           presence's liveMicOpen. Everywhere else, exactly as before. */}
       <Interactive onClick={v.novaThread?.dockTalk || v.startLiveTalk} onLongPress={v.holdNovaCore || v.holdNovaText} aria-label="Talk to Nova. Hold to open Nova, listening" onHoldPhase={hold.onHoldPhase} data-nova-core=""
-        className="nv-sum-nova" data-listening={listening ? 'true' : undefined}
+        className="nv-sum-nova" data-dress="core" data-listening={listening ? 'true' : undefined}
         base={{ cursor: 'pointer' }} focusStyle={NO_TAP_RING}>
         {!gone && <VoiceHalo speaking={v.novaSpeaking} listening={listening} inset="-3px" />}
         <span className="nv-sum-nova-orb" data-hold-bounce="">

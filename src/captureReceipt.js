@@ -181,7 +181,7 @@ export function slotChoices(rotation, slotDefs) {
 
 const WHERE_WORD = {
   shopping: 'On your shopping list', todo: 'On your to-do list', note: 'A note in your vault', idea: 'In your ideas', journal: 'In your journal',
-  reminder: 'A reminder', food: 'In your food log', expense: 'In Money', stash: 'In your Stash',
+  reminder: 'A reminder', food: 'In your food log', expense: 'In Money', stash: 'In your Stash', taste: 'In your taste',
 };
 
 /** The rail and sentence under any other capture's row (wishlist, video,

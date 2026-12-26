@@ -178,7 +178,7 @@ export function Briefing({ v }) {
           </div>
           {b.recent.length === 0 ? (
             // HONEST ABOUT WHAT HE KEPT (audit finding 7, round 2): a briefing
-            // plays from its Inbox record, and the Inbox keeps its newest 400
+            // plays from its Inbox record, and the Inbox keeps its newest 1,000
             // decisions, so an older saved briefing is a page and no longer
             // a performance. The old line, that none existed yet, was untrue for him.
             <p className="nv-bf-note">None to play. A briefing plays here while its Inbox record lasts, which is the newest 1,000 decisions. One you saved before that is still a page in Wiki/Inbox, and reads there.</p>

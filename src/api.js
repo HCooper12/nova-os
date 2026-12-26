@@ -604,6 +604,16 @@ export const api = {
   // body (an older answer with no helloId) the server's old behaviour holds.
   markGreeted: (conn, body = null) => post(conn, '/api/brief-state/greeted', body || undefined),
   markRitualDone: (conn, kind) => post(conn, '/api/brief-state/ritual-done', { kind }),
+  // the day's stance and the keepsake (mockup 150): "Push me anyway", its
+  // Undo, and "Take it off" (a filed record; its Undo is inboxUndo)
+  dayStancePush: (conn) => post(conn, '/api/day-stance/push'),
+  dayStanceEase: (conn) => post(conn, '/api/day-stance/ease'),
+  takeOffKeepsake: (conn) => post(conn, '/api/own-accord/take-off'),
+  // the day's dress (mockup 151): take it down (undo is the record's inbox undo),
+  // and his switches on Settings › Nova's own touches
+  takeDownDress: (conn) => post(conn, '/api/own-accord/take-down'),
+  ownTouches: (conn) => call(conn, '/api/own-accord/touches'),
+  setOwnTouches: (conn, patch) => put(conn, '/api/own-accord/touches', patch),
   leader: (conn) => call(conn, '/api/leader'),
   // the briefing, ready to read or play (or its progress while agents run)
   briefing: (conn, id) => call(conn, `/api/briefing/${encodeURIComponent(id)}`),

@@ -69,6 +69,9 @@ export const WRITE_SLICE_MAP = [
   { test: /^\/shopping-list(\/|$)/, slices: ['shoppingList'] },
   { test: /^\/todos(\/|$)/, slices: ['todos'] },
   { test: /^\/plan-today\/stuck$/, slices: ['stuck'] },
+  // the day's stance and the keepsake (mockup 150): "Push me anyway" and
+  // "Take it off" move the ownAccord slice; a take-off files an inbox record
+  { test: /^\/(day-stance|own-accord)(\/|$)/, slices: ['ownAccord', 'inbox'] },
 
   // — Settings-ish, self-contained —
   { test: /^\/money(\/|$)/, slices: ['money'] },

@@ -31,6 +31,7 @@ import { ReviewMoment } from '../ReviewCard.jsx';
 import { StepMoment } from '../portal/StepCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
 import { CheckinHomeBody } from '../CheckinViews.jsx';
+import { KeepsakeFeed } from '../Keepsake.jsx';
 
 // THE SUMMARY HOME (P2-B, 26 Sep 2026) — design/HOME-REDESIGN-PLAN.md, drawn
 // from mockup 56 (round 5, his pick). The third idiom of the same view model:
@@ -173,7 +174,7 @@ function Moment({ k, v }) {
       // only while a session on the Mac genuinely has its hand up
       const a = v.macSessionsHeadline;
       return (
-        <Interactive as="section" className="nv-sum-card nv-sum-rise" style={{ '--i': 2, ...lit('var(--nv-gold)') }} onClick={a.go}
+        <Interactive as="section" data-dress="card" className="nv-sum-card nv-sum-rise" style={{ '--i': 2, ...lit('var(--nv-gold)') }} onClick={a.go}
           aria-label={`${a.text} Look in Operations`}
           base={{ cursor: 'pointer', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
           {/* the gold tile (mockup 101); its live dot says the hand is still up */}
@@ -189,7 +190,7 @@ function Moment({ k, v }) {
       // the door to the page; the first Monday it says what it is
       const c = v.checkinCard;
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ '--i': 2, padding: '14px 16px 16px', ...lit('var(--nv-good)') }} aria-label="Check-in">
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ '--i': 2, padding: '14px 16px 16px', ...lit('var(--nv-good)') }} aria-label="Check-in">
           <CardHead icon="scale" label="Check-in" tile={['var(--nv-good)']} meta={c.model.latest.dayLabel} />
           <CheckinHomeBody c={c} guide={c.guide} />
         </section>
@@ -199,7 +200,7 @@ function Moment({ k, v }) {
       // WAS THAT YOUR WHOLE NIGHT? (3 Nov 2026): one question, as content
       const q = v.sleepCheck;
       return (
-        <section className={`nv-sum-card nv-sum-rise${q.leaving ? ' nv-sleepq-leave' : ''}`} style={{ ...MOMENT_PAD, ...glow('var(--nv-cy)', 'var(--nv-gold)') }} aria-label="Last night">
+        <section data-dress="card" className={`nv-sum-card nv-sum-rise${q.leaving ? ' nv-sleepq-leave' : ''}`} style={{ ...MOMENT_PAD, ...glow('var(--nv-cy)', 'var(--nv-gold)') }} aria-label="Last night">
           <CardHead icon="sleep" label="Last night" tile={['var(--nv-cy)', 'var(--nv-vi)']} meta={q.phase === 'answered' ? 'Answered' : 'Unconfirmed'} />
           <div style={{ marginTop: '11px' }}><SleepCheckBody q={q} /></div>
         </section>
@@ -211,7 +212,7 @@ function Moment({ k, v }) {
       // with the alert quoted; Noted files them as seen.
       const mm = v.moneyMoment;
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-vi)') }} aria-label="Money">
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-vi)') }} aria-label="Money">
           <MomentHead icon="trends" label="Money" tint="var(--nv-vi)" meta={<Meta tone="faint">{mm.count === 1 ? 'one thing for you' : `${mm.count} things for you`}</Meta>} />
           <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {mm.items.map((it) => (
@@ -239,7 +240,7 @@ function Moment({ k, v }) {
       const hues = p.prs.slice(0, 3).map((x) => (x.muscleGroup ? muscleVar(x.muscleGroup) : 'var(--nv-mg)'));
       const [d1, d2] = [hues[0], hues[1] || hues[0]];
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...glow(d1, d2, hues[2]) }} aria-label={n === 1 ? 'A record' : 'Records'}>
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...glow(d1, d2, hues[2]) }} aria-label={n === 1 ? 'A record' : 'Records'}>
           <CardHead icon="star" label={n === 1 ? 'A record' : 'Records'} tile={[d1, d2]} meta={dayMonth(p.date)} />
           <div style={{ marginTop: '10px', font: `italic 400 18px/1.25 ${SERIF}`, color: 'var(--nv-ink)', textWrap: 'pretty' }}>
             {n === 1 ? 'One lift went further than it ever has.' : `${n} lifts went further than they ever have.`}
@@ -269,7 +270,7 @@ function Moment({ k, v }) {
       const ready = rp.state === 'ready';
       const hue = ready ? 'var(--nv-good)' : 'var(--nv-cy)';
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit(hue) }} aria-label={ready ? 'Ready for you' : 'Working on it'}>
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit(hue) }} aria-label={ready ? 'Ready for you' : 'Working on it'}>
           <MomentHead icon="list" label={ready ? 'Ready for you' : 'Working on it'} tint={hue} tile={[hue, 'var(--nv-vi)']}
             meta={<Meta tone="faint">{rp.tally} · {rp.since}</Meta>} />
           {/* three lines, then an ellipsis: an amended goal runs to 880 characters */}
@@ -293,7 +294,7 @@ function Moment({ k, v }) {
       // IT LANDED: today's settled captures, until he has seen them
       const L = v.landedMoment;
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-good)') }} aria-label="Landed">
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-good)') }} aria-label="Landed">
           <MomentHead icon="clear" label="Landed" tint="var(--nv-good)" meta={<Meta tone="faint">{L.count} today · {L.filed} filed</Meta>} />
           <div style={{ marginTop: '9px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {L.items.map((it) => (
@@ -318,7 +319,7 @@ function Moment({ k, v }) {
     case 'lead':
       // the Leader's two faces, his swipe — the box on this card's material
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit(`var(${leaderAccent(v.leaderBox)})`) }} aria-label="Lead">
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit(`var(${leaderAccent(v.leaderBox)})`) }} aria-label="Lead">
           {/* mockup 101: the tiled header and a Pill door, as every Home card */}
           <LeaderBox box={v.leaderBox} variant="apple" mob bare
             head={({ label, chip, soon, dots, accent }) => (
@@ -341,7 +342,7 @@ function Moment({ k, v }) {
       const vt = t.vtName ? { viewTransitionName: t.vtName } : null;
       if (t.reel) {
         return (
-          <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-mg)'), ...vt }} aria-label={t.modeLabel}>
+          <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-mg)'), ...vt }} aria-label={t.modeLabel}>
             <TechniqueReveal t={t} variant="apple" mob bare head={(
               <CardHead icon="spark" label={t.modeLabel} tile={['var(--nv-mg)']} meta={(
                 <>
@@ -354,7 +355,7 @@ function Moment({ k, v }) {
         );
       }
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-mg)'), ...vt }} aria-label={t.modeLabel}>
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-mg)'), ...vt }} aria-label={t.modeLabel}>
           <MomentHead icon="spark" label={t.modeLabel} tint="var(--nv-mg)" meta={(
             <>
               {t.streak > 0 && <Meta tone="faint"><CountUp value={t.streak} fromZero />-day streak</Meta>}
@@ -376,7 +377,7 @@ function Moment({ k, v }) {
       const w = v.wrapCard;
       if (w.onlyTechnique) {
         return (
-          <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-mg)') }} aria-label="Wrap the day">
+          <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit('var(--nv-mg)') }} aria-label="Wrap the day">
             <MomentHead icon="sleep" label="Wrap the day" tint="var(--nv-mg)" meta={<Meta tone="faint">{w.note}</Meta>} />
             <div style={{ marginTop: '10px' }}><TechniqueCheck q={w.technique} label={false} /></div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
@@ -388,7 +389,7 @@ function Moment({ k, v }) {
       const short = w.floorMet === false;
       const hue = short ? 'var(--nv-gold)' : 'var(--nv-good)';
       return (
-        <section className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit(hue) }} aria-label="Wrap the day">
+        <section data-dress="card" className="nv-sum-card nv-sum-rise" style={{ ...MOMENT_PAD, ...lit(hue) }} aria-label="Wrap the day">
           <MomentHead icon="sleep" label="Wrap the day" tint={hue} meta={<Meta tone={short ? 'gold' : 'good'}>{w.note}</Meta>} />
           <div style={{ marginTop: '12px', display: 'flex', flexDirection: v.isMobile ? 'column' : 'row', alignItems: v.isMobile ? 'stretch' : 'center', gap: v.isMobile ? '14px' : '20px', minWidth: 0 }}>
             <div style={{ display: 'flex', gap: '18px', flex: 'none' }}>
@@ -425,7 +426,7 @@ function Highlight({ h, cls, style }) {
   const tone = `var(--nv-sum-${h.tone || 'c1'})`;
   const pct = h.pct == null ? null : clampPct(h.pct);
   return (
-    <section className={cls || 'nv-sum-card nv-sum-rise'} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow(tone, 'var(--nv-cy)') }} aria-label={h.eyebrow}>
+    <section data-dress="card" className={cls || 'nv-sum-card nv-sum-rise'} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow(tone, 'var(--nv-cy)') }} aria-label={h.eyebrow}>
       <CardHead icon={HL_ICON[h.key] || 'clear'} label={h.eyebrow} tile={[tone, 'var(--nv-cy)']} meta={<NowHM />} />
       <p style={{ margin: '8px 0 0', font: '400 var(--nv-sum-hl-size)/1.35 var(--nv-sum-hl-font)', color: 'var(--nv-ink)', textWrap: 'pretty' }}>
         {h.segments.map((s, i) => (s.b ? <b key={i} style={{ fontWeight: 700 }}>{s.t}</b> : <span key={i}>{s.t}</span>))}
@@ -449,7 +450,7 @@ function Highlight({ h, cls, style }) {
 // receipt; the card goes when its 30 seconds are up.
 function FoodGapCard({ g, cls, style }) {
   return (
-    <section className={`${cls || 'nv-sum-card nv-sum-rise'} nv-fg`} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow('var(--nv-cy)') }} aria-label={`Food log: nothing logged since ${g.since}`}>
+    <section data-dress="card" className={`${cls || 'nv-sum-card nv-sum-rise'} nv-fg`} style={{ '--i': 2, ...style, padding: '14px 16px', ...glow('var(--nv-cy)') }} aria-label={`Food log: nothing logged since ${g.since}`}>
       <CardHead icon="protein" label="Food log" tile={['var(--nv-cy)', 'color-mix(in srgb, var(--nv-cy) 72%, #000 28%)']} meta={g.meta} />
       <p className="nv-fg-line">Nothing logged since <b>{g.since}</b>.</p>
       <div className="nv-fg-rail" role="img" aria-label={g.railLabel}>
@@ -539,7 +540,7 @@ function YourDayCard({ d, cls = 'nv-sum-card nv-sum-rise', style }) {
   }, [shows]);
   if (!shows) return null;
   return (
-    <section className={`${cls} nv-day`} style={{ '--i': 2, padding: '14px 16px', ...lit(CARD_LIGHT.day), ...style }} aria-label="Your day, drawn">
+    <section data-dress="card" className={`${cls} nv-day`} style={{ '--i': 2, padding: '14px 16px', ...lit(CARD_LIGHT.day), ...style }} aria-label="Your day, drawn">
       <YourDay data={d.data} loading={d.loading} error={d.error} onRefresh={d.refresh} foot={d.foot}
         head={({ pos }) => <CardHead icon="day" label="Your day, drawn" tile={['var(--nv-cy)', 'var(--nv-vi)']} meta={pos ? <Meta tone="faint">{pos}</Meta> : null} />}
         onSeen={(k) => markDaySeen(k)} />
@@ -604,7 +605,7 @@ function BodyStat({ r, tone }) {
 
 function BodyCard({ card, cls, style }) {
   return (
-    <section className={cls} style={{ ...style, padding: '12px 14px 14px', display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr)', gap: '10px 14px', alignItems: 'center' }} aria-label="Body">
+    <section data-dress="card" className={cls} style={{ ...style, padding: '12px 14px 14px', display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr)', gap: '10px 14px', alignItems: 'center' }} aria-label="Body">
       <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
         <CardHead icon="body" label="Body" tile={[RING_TONES[1], RING_TONES[0]]} meta={card.meta} />
       </div>
@@ -727,7 +728,7 @@ function TodayCard({ card, cls, style }) {
     ? <GoLink onClick={card.openCalendar} label="Open the calendar">Calendar</GoLink>
     : card.stale ? <Meta tone="warn">{card.stale}</Meta> : null;
   return (
-    <section className={`${cls} nv-sum-tile`} style={style} aria-label="Today">
+    <section data-dress="card" className={`${cls} nv-sum-tile`} style={style} aria-label="Today">
       <CardHead icon="today" label="Today" tile={['var(--nv-cy)']} meta={right} />
       {card.slots.length > 0
         ? <TodayStrip slots={card.slots} />
@@ -756,7 +757,7 @@ function PlanCard({ card, cls, style }) {
     </>
   );
   return (
-    <section className={`${cls} nv-sum-tile`} style={style} aria-label="The plan">
+    <section data-dress="card" className={`${cls} nv-sum-tile`} style={style} aria-label="The plan">
       <CardHead icon="list" label="The plan" tile={[CARD_HUE.plan]} />
       {card.kind === 'state'
         ? <Interactive as="div" onClick={card.openInbox} aria-label={`Open the Inbox: ${card.text}`} base={{ cursor: 'pointer', minWidth: 0, borderRadius: '10px' }}>{body}</Interactive>
@@ -797,7 +798,7 @@ function PlanCard({ card, cls, style }) {
 // WAITING — what is waiting on his call; the whole card is the door.
 function WaitingCard({ card, cls, style }) {
   return (
-    <Interactive as="section" className={`${cls} nv-sum-tile`} style={style} onClick={card.open}
+    <Interactive as="section" data-dress="card" className={`${cls} nv-sum-tile`} style={style} onClick={card.open}
       aria-label={`Waiting: ${card.count} for your call. Open the Inbox`} base={{ cursor: 'pointer' }}>
       <CardHead icon="waiting" label="Waiting" tile={[CARD_HUE.waiting]} />
       <div className="nv-sum-big" style={{ color: CARD_HUE.waiting }}><CountText text={card.count} fromZero /></div>
@@ -810,7 +811,7 @@ function WaitingCard({ card, cls, style }) {
 // house colour of something waiting on him; the count is the hero.
 function ProjectsCard({ card, cls, style }) {
   return (
-    <Interactive as="section" className={`${cls} nv-sum-tile`} style={style} onClick={card.open}
+    <Interactive as="section" data-dress="card" className={`${cls} nv-sum-tile`} style={style} onClick={card.open}
       aria-label={`Projects: ${card.count} waiting on you. Open`} base={{ cursor: 'pointer' }}>
       <CardHead icon="waiting" label="Projects" tile={[CARD_HUE.projects]} />
       <div className="nv-sum-big" style={{ color: CARD_HUE.projects }}><CountText text={card.count} fromZero /></div>
@@ -824,7 +825,7 @@ function ProjectsCard({ card, cls, style }) {
 // opens the page and goes quiet for seven days; "Not now" does the same.
 function BeliefsCard({ card, cls, style }) {
   return (
-    <section className={cls} style={{ ...style, padding: '14px 16px' }} aria-label={`What Nova believes: ${card.line}`}>
+    <section data-dress="card" className={cls} style={{ ...style, padding: '14px 16px' }} aria-label={`What Nova believes: ${card.line}`}>
       <CardHead icon="waiting" label="What Nova believes" tile={[CARD_HUE.beliefs, 'var(--nv-cy)']} />
       <p style={{ margin: '8px 0 0', font: '400 var(--nv-sum-hl-size)/1.35 var(--nv-sum-hl-font)', color: 'var(--nv-ink)', textWrap: 'pretty' }}>{card.line}</p>
       <div style={{ marginTop: '8px', paddingLeft: '10px', borderLeft: '2px solid var(--nv-gold)', display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, textAlign: 'left' }}>
@@ -843,7 +844,7 @@ function BeliefsCard({ card, cls, style }) {
 function TrainingCard({ card, cls, style }) {
   const rec = card.record;
   return (
-    <Interactive as="section" className={`${cls} nv-sum-tile`} style={style} onClick={card.open}
+    <Interactive as="section" data-dress="card" className={`${cls} nv-sum-tile`} style={style} onClick={card.open}
       aria-label={rec ? `Training: ${rec.line}, ${rec.fig}. Open Train` : `Training: ${card.title}. Open Train`} base={{ cursor: 'pointer' }}>
       <CardHead icon="training" label="Training" meta={card.meta ? <span style={{ color: card.meta === 'done' ? 'var(--nv-good)' : undefined }}>{card.meta}</span> : null}
         tile={card.glyph ? <GlyphTile g={card.glyph} a={CARD_HUE.training} /> : [CARD_HUE.training]} />
@@ -875,7 +876,7 @@ function TrainingCard({ card, cls, style }) {
 function PracticeTile({ card, cls, style }) {
   const prep = !card.title ? card.preparing?.[0] : null;
   return (
-    <section className={`${cls} nv-sum-tile`} style={style} aria-label="Practice">
+    <section data-dress="card" className={`${cls} nv-sum-tile`} style={style} aria-label="Practice">
       <Interactive as="div" onClick={card.open} aria-label={`Open ${card.title || 'Practice'}`}
         base={{ cursor: 'pointer', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', borderRadius: '12px' }}>
         <CardHead icon="practice" label="Practice" tile={[CARD_HUE.practice]} meta={card.meta ? <Meta tone="faint">{card.meta}</Meta> : null} />
@@ -913,7 +914,7 @@ const ARROW_WORD = { up: 'rising', dn: 'falling', flat: 'level', none: 'no readi
 
 function TrendsCard({ card, cls, style }) {
   return (
-    <section className={`${cls} nv-sum-tile`} style={style} aria-label="Trends">
+    <section data-dress="card" className={`${cls} nv-sum-tile`} style={style} aria-label="Trends">
       <CardHead icon="trends" label="Trends" tile={[CARD_HUE.trends, 'var(--nv-cy)']} meta={card.demo ? <Meta tone="gold">demo</Meta> : null} />
       <ul className="nv-sum-trend">
         {card.rows.map((r) => {
@@ -1043,10 +1044,13 @@ export function MissionSummary({ v }) {
             <NovaCore size={36} engine={v.coreStyle} speaking={!!v.novaSpeaking} listening={!!v.novaListening} thinking={!!v.novaThinking} contest={!!v.novaContest} restFps={30} />
           </Interactive>
         </div>
-        <h1 className="nv-sum-rise" style={{ '--i': 1, margin: '2px 4px 4px', font: `700 34px/1.1 ${UI}`, letterSpacing: '-.025em', textWrap: 'balance' }}>{S.greeting}</h1>
-        {S.standfirst ? <p className="nv-sum-rise nv-sum-stand" style={{ '--i': 1 }}>{S.standfirst}</p> : null}
+        <h1 className="nv-sum-rise" data-dress="headline" style={{ '--i': 1, margin: '2px 4px 4px', font: `700 34px/1.1 ${UI}`, letterSpacing: '-.025em', textWrap: 'balance' }}>{S.greeting}</h1>
+        {S.standfirst ? <p className="nv-sum-rise nv-sum-stand" data-dress="standfirst" style={{ '--i': 1 }}>{S.standfirst}</p> : null}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: S.standfirst ? 0 : '12px' }}>
+          {/* THE KEEPSAKE (mockup 150): the day Nova noticed, where moments
+              sit and first among them, with the ease line under it */}
+          {v.keepsake && <KeepsakeFeed k={v.keepsake} coreStyle={v.coreStyle} />}
           {/* the Monday check-in heads Home the morning it runs, directly
               under the greeting, as its approved frame draws it (mockup 136) */}
           {S.moments.includes('checkin') && <Moment key="checkin" k="checkin" v={v} />}
@@ -1057,7 +1061,7 @@ export function MissionSummary({ v }) {
           {S.moments.filter((k) => k !== 'review' && k !== 'checkin').map((k) => <Moment key={k} k={k} v={v} />)}
         </div>
 
-        <div style={{ height: S.moments.length || (S.yourDay && !S.yourDay.pinned) ? 12 : 0 }} />
+        <div style={{ height: S.moments.length || (S.yourDay && !S.yourDay.pinned) || v.keepsake ? 12 : 0 }} />
         {cards.length > 0 && <PinnedGrid cards={S.cards} edit={S.edit} />}
         {/* the moments whose hour has passed (or not yet come) wait here, with
             the other tiles, instead of holding the top (src/momentPriority.js) */}

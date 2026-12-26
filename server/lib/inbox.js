@@ -945,6 +945,14 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
     };
   }
 
+  // ONE LINE OF HIS TASTE (lib/tasteCapture.js), under Taste on the same page.
+  // Its undo takes out that line and nothing written since.
+  if (route === 'taste') {
+    const { addTasteLine } = await import('./tasteCapture.js');
+    const { raw } = await addTasteLine(vaultPath, payload.text);
+    return { destination: 'About you — Taste', undo: { route, raw } };
+  }
+
   // A PLAYBOOK, learned from videos and podcasts (lib/playbookLearn.js): his
   // yes writes Wiki/Playbooks/<Topic>.md (or extends the page that is there,
   // keeping its sources and his edits). Undo restores or removes it.
@@ -1343,6 +1351,18 @@ async function undoRoute(vaultPath, undo) {
   }
   // HIS ANSWER ABOUT A SHORT NIGHT (3 Nov 2026, lib/sleepCheck.js): the
   // answer and, for a figure he gave, the day's sleep as it was
+  // A KEEPSAKE HE TOOK OFF HOME (mockup 150 frame I, lib/keepsake.js): back
+  // on Home for its day; the ledger keeps both rows
+  // DECORATIONS HE TOOK DOWN (mockup 151 frame G, lib/dressDay.js): back up
+  // for their day, with no arrival
+  if (undo.kind === 'own-accord-take-down') {
+    const { putUp } = await import('./dressDay.js');
+    return putUp(undo.date);
+  }
+  if (undo.kind === 'own-accord-take-off') {
+    const { putBack } = await import('./keepsake.js');
+    return putBack(undo.date);
+  }
   if (undo.kind === 'sleep-check') {
     const { undoSleepCheck } = await import('./sleepCheck.js');
     return undoSleepCheck(undo);
@@ -1691,6 +1711,10 @@ async function undoRoute(vaultPath, undo) {
     const { restoreProfileText } = await import('./profile.js');
     await restoreProfileText(vaultPath, undo.priorText ?? null);
     return 'restored your profile page as it was';
+  }
+  if (undo.route === 'taste') {
+    const { removeTasteLine } = await import('./tasteCapture.js');
+    return await removeTasteLine(vaultPath, undo.raw) ? 'taken out of your Taste' : 'that line was already gone from your Taste, so nothing changed';
   }
   if (undo.route === 'playbook') {
     const { undoPlaybook } = await import('./playbooks.js');
@@ -2131,6 +2155,13 @@ export async function startCapture(vaultPath, { text, source = 'text', mode = 'a
   if (wish) {
     const { startWishlistCapture } = await import('./wishlist.js');
     return startWishlistCapture(vaultPath, { ...wish, source, door });
+  }
+  // "my taste: …" is his own words about what he likes (lib/tasteCapture.js)
+  const { parseTaste } = await import('./tasteAsk.js');
+  const taste = parseTaste(text);
+  if (taste) {
+    const { startTaste } = await import('./tasteCapture.js');
+    return startTaste(vaultPath, { ...taste, source, door }, deps);
   }
   // a video link watches itself; a channel link studies itself. A lane that
   // is switched off, or a transcript that cannot be fetched, falls through

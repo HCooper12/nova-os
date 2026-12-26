@@ -468,7 +468,8 @@ test('the ownAccord slice: today and tomorrow, and what has been said', async ()
   const { markHelloSaid } = await import('../lib/briefState.js');
   await markHelloSaid('first');
   const s = await ownAccordToday(new Date());
-  assert.deepEqual(Object.keys(s).sort(), ['date', 'hello', 'stance', 'tomorrow']);
+  // `dress` (mockup 151): the day's look, null on an undressed day
+  assert.deepEqual(Object.keys(s).sort(), ['date', 'dress', 'hello', 'keepsake', 'moment', 'stance', 'tomorrow']);
   assert.equal(s.date, TODAY);
   assert.deepEqual(Object.keys(s.stance).sort(), ['askedEase', 'eased', 'kind', 'label', 'pushedAnyway', 'tail']);
   assert.equal(s.stance.askedEase, false);

@@ -322,6 +322,9 @@ export function normalizeNotice(n, seq = 0) {
     // { label, what, where, source, tier, action, onAction }. Its words are
     // the title too, so the queue and the screen reader read the same thing.
     card: o.card && o.card.label && o.card.what ? { ...o.card } : null,
+    // A SMALL WIN (mockup 150 frames D, E; src/WinNotice.jsx): { mark, best,
+    // title, line, evidence }. Its title and line are the notice's too.
+    win: o.win && o.win.title ? { ...o.win } : null,
   };
 }
 

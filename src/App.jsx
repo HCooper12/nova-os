@@ -97,6 +97,10 @@ import { Recipes } from './screens/Recipes.jsx';
 import { Workouts } from './screens/Workouts.jsx';
 import { MobileChrome } from './MobileChrome.jsx';
 import { RecordMoment } from './RecordMoment.jsx';
+import { ArrivalMoment } from './ArrivalMoment.jsx';
+import { dressModel, dressPhase, chimeDue, DRESS_CHIME_KEY, CHIME_AT_MS, MOMENT_LEAD_MS, DRESS_SOLO_MS } from './dressView.js';
+import { armChimesOnGesture, chimesUnlocked, unlockChimes, playChime } from './dress/chime.js';
+import { keepsakeModel, momentFor, noteMomentShown, winNotice, MOMENT_KEY, momentAwaits, MOMENT_WAIT_MS } from './keepsakeView.js';
 import { confirmedRecords } from './recordKit.js';
 import { FloatingCore } from './FloatingCore.jsx';
 import { DynamicIsland } from './DynamicIsland.jsx';
@@ -176,6 +180,10 @@ import { stampArea } from './areaHue.js';
 // Code-split: ZXing (barcode decoding) is a sizeable dependency that only
 // the food-log barcode flow needs — no reason to ship it in everyone's
 // initial bundle when most loads never touch it.
+// the day's dress (mockup 151): loaded only on a dressed day
+const loadDress = () => import('./dress/Dress.jsx');
+const Dress = lazy(() => loadDress().then((m) => ({ default: m.Dress })));
+const DressSheet = lazy(() => import('./DressSheet.jsx').then((m) => ({ default: m.DressSheet })));
 const BarcodeScanner = lazy(() => import('./BarcodeScanner.jsx').then((m) => ({ default: m.BarcodeScanner })));
 
 // THE LAZY SCREENS. One 968KB chunk meant every cold start — and iOS reclaims
@@ -579,6 +587,7 @@ export default class App extends Component {
     this.gView = { s: 1, tx: 0, ty: 0 };
     this.gPtrs = new Map();
     this.mainRef = createRef();
+    this.dressRef = createRef();
     this.ivs = [];
     this.pollers = {};
     this.recipes = recipes;
@@ -780,6 +789,20 @@ export default class App extends Component {
     ctxMenu: null, // the long-press / right-click menu: { x, y, title?, items }
     verdict: null, verdictBusy: false, // A1 — a question answered as a card
     jobTrayOpen: false, // C3 — in-flight work, visible
+    // THE ARRIVAL MOMENT AND THE KEEPSAKE (mockup 150): the moment on screen
+    // now, and what he did to today's card and stance this session
+    arrival: null,
+    ksLocal: null,
+    // THE DAY'S DRESS (mockup 151): what he did this visit ({ downDate,
+    // upDate, recordId, comingDown }), the sheet, and whether the day's moment
+    // is still to come here (null until first checked: nothing mounts before)
+    dressLocal: null,
+    dressSheet: false,
+    dressWait: null,
+    dressSolo: false,
+    arrivalBegun: false,
+    arrivalCleared: false,
+    ownTouches: null,
     prCelebration: null, // D2 — the star moment when a save contains PRs (recordKit.confirmedRecords, one per lift)
     prIndex: 0, // which of them is playing; each waits for his dismissal
     // NOVA LIVE — native conversation from the orb, on any screen
@@ -1045,6 +1068,9 @@ export default class App extends Component {
   componentDidMount() {
     // each area in its own colour (mockup 133): the root names the area he opened on
     stampArea(this.state.screen);
+    // a dressed day's chime may sound only after a tap has unlocked audio
+    this.disarmChimes = armChimesOnGesture();
+    this.syncMomentWait();
     // the step cards reach the portal through this one seam (src/portal/portalBridge.js)
     setPortalBridge({ open: (o) => this.openPortal(o), conn: () => getConnection(), status: () => this.state.portalStatus || null });
     this.refreshMacSteps();
@@ -1462,6 +1488,10 @@ export default class App extends Component {
     this.setState({ reviewIdx: Math.floor(Math.random() * this.reviews.length) });
   }
   componentWillUnmount() {
+    this.disarmChimes?.();
+    clearTimeout(this.dressChimeTimer);
+    clearTimeout(this.dressSoloTimer);
+    clearTimeout(this.momentWaitTimer);
     clearInterval(this.macStepsTimer);
     this.unbindTurnPhase?.();
     this.unbindTurnNet?.();
@@ -2437,6 +2467,8 @@ export default class App extends Component {
   componentDidUpdate(prevProps, prevState, motion) {
     // each area in its own colour (mockup 133, src/areaHue.js): re-stamped only when the screen changes
     if (prevState.screen !== this.state.screen) stampArea(this.state.screen);
+    // the keepsake card waits for a moment still to come (mockup 150)
+    if (prevState.liveOwnAccord !== this.state.liveOwnAccord || prevState.screen !== this.state.screen) this.syncMomentWait();
     // Your program's card (mockup 145): Train never waits on the rest of the sync for it
     if (prevState.screen !== this.state.screen && this.state.screen === 'workouts' && !this.state.liveTrainProgram) this.loadTrainProgram();
     // the first log after a gap (mockup 143 frame 7)
@@ -10180,6 +10212,48 @@ export default class App extends Component {
     this.loadBrowserStatus();
     this.loadNotionStatus();
     this.loadWatches();
+    this.loadOwnTouches();
+  }
+  // NOVA'S OWN TOUCHES (mockup 151 frame D): his switches, kept on the Mac
+  loadOwnTouches() {
+    const conn = getConnection();
+    if (!conn || this.ownTouchesLoading) return;
+    this.ownTouchesLoading = true;
+    this.setState({ ownTouchesError: null });
+    api.ownTouches(conn)
+      .then((t) => this.setState({ ownTouches: t, ownTouchesError: null }))
+      .catch((e) => this.setState({ ownTouchesError: plainCause(e) }))
+      .finally(() => { this.ownTouchesLoading = false; });
+  }
+  // Off while a look is up: the decorations come down as they do for Take it
+  // down, then the switch is saved; on again, the day's look goes back up.
+  saveOwnTouches(patch) {
+    const conn = getConnection();
+    const before = this.state.ownTouches;
+    if (!conn || !before) return;
+    this.setState({ ownTouches: { ...before, ...patch } });
+    const save = () => api.setOwnTouches(conn, patch)
+      .then((t) => this.setState({ ownTouches: t }))
+      .catch((e) => {
+        this.setState({ ownTouches: before, dressLocal: null });
+        notify({ id: 'touches', tone: 'warn', title: `Not saved: ${plainCause(e)}` });
+      });
+    const dm = this.dressNow();
+    if (patch.dress === false && dm && !dm.takenDown) {
+      this.setState({ dressLocal: { downDate: dm.date, upDate: null, recordId: null, comingDown: true, bySwitch: true } });
+      this.pendingTouches = save;
+      return;
+    }
+    if (patch.dress === true) this.setState({ dressLocal: null });
+    save();
+  }
+  // "Take everything off now": today's decorations and the day's card
+  takeEverythingOff() {
+    const dm = this.dressNow();
+    if (dm && !dm.takenDown) this.takeDownDress();
+    const today = localDateISO(new Date());
+    const { card } = keepsakeModel({ held: this.state.liveOwnAccord, today, local: this.state.ksLocal || {} });
+    if (card && !card.takenOff) this.takeOffKeepsake();
   }
   // HIS WATCHES (23 Dec 2026). The watch has always said "Open Pair a watch in Nova
   // on your phone", and that page did not exist: he had to be walked through it.
@@ -14935,6 +15009,7 @@ export default class App extends Component {
     const offline = this.state.connectionStatus === 'offline';
     const since = gap === 'return' && this.awayFrom ? new Date(this.awayFrom).toISOString() : null;
     const standDown = () => {
+      this.endMomentWait();
       this.greetInFlight = false;
       this.awayFrom = 0;
       try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: now })); } catch { /* best-effort */ }
@@ -15000,7 +15075,7 @@ export default class App extends Component {
     let saidHere = null;
     try { saidHere = JSON.parse(localStorage.getItem(SAID_KEY)); } catch { /* fresh */ }
     try { localStorage.setItem(SAID_KEY, JSON.stringify(noteSaid(saidHere, iso, hello.variant))); } catch { /* best-effort */ }
-    this.showGreeting(hello.text, origin, today);
+    this.showGreeting(hello.text, origin, today, hello.helloId);
     const landing = { helloId: hello.helloId, text: hello.text, at: new Date(now).toISOString() };
     const conn = getConnection();
     if (conn && this.state.connectionStatus !== 'offline') api.markGreeted(conn, landing).catch(() => this.keepHeldLanding(landing));
@@ -15049,15 +15124,250 @@ export default class App extends Component {
       this.maybeGreet('arrive', { heldOnly: this.state.connectionStatus !== 'connected' });
     }
   }
+  // THE CARD WAITS FOR ITS MOMENT: while a takeover may still play on this
+  // device, the root carries data-nv-moment="wait" and only the card holds
+  // back; ArrivalMoment replaces it with "in". A greeting that lands any
+  // other way, or MOMENT_WAIT_MS with no greeting at all, lets the card show.
+  syncMomentWait() {
+    const el = document.documentElement;
+    const waiting = el.getAttribute('data-nv-moment') === 'wait';
+    let on = false;
+    if (!this.momentWaitDone && !this.state.demoMode && !this.state.arrival && this.state.screen === 'mission') {
+      const today = localDateISO(new Date());
+      const { moment } = keepsakeModel({ held: this.state.liveOwnAccord, today, local: this.state.ksLocal || {} });
+      let shown = null; let last = null;
+      try { shown = JSON.parse(localStorage.getItem(MOMENT_KEY)); } catch { /* fresh */ }
+      try { last = JSON.parse(localStorage.getItem('novaos.voiceGreet')); } catch { /* fresh */ }
+      on = momentAwaits({ moment, today, shown, greetedToday: last?.date === new Date().toDateString() });
+    }
+    if (on && !el.hasAttribute('data-nv-moment')) {
+      el.setAttribute('data-nv-moment', 'wait');
+      clearTimeout(this.momentWaitTimer);
+      this.momentWaitTimer = setTimeout(() => this.endMomentWait(), MOMENT_WAIT_MS);
+    } else if (!on && waiting) this.endMomentWait();
+    const nowWaiting = el.getAttribute('data-nv-moment') === 'wait';
+    // while the moment is awaited the decorations are fetched, not shown:
+    // they switch on with the dim, on the moment's own clock (mockup 151)
+    if (nowWaiting) loadDress().catch(() => {});
+    if (this.state.dressWait !== nowWaiting) this.setState({ dressWait: nowWaiting });
+  }
+  endMomentWait() {
+    this.momentWaitDone = true;
+    clearTimeout(this.momentWaitTimer);
+    const el = document.documentElement;
+    if (el.getAttribute('data-nv-moment') === 'wait') el.removeAttribute('data-nv-moment');
+    // no moment after all: a dressed day's decorations go up by themselves
+    if (this.state.dressWait !== false) {
+      const wasWaiting = this.state.dressWait === true;
+      // no moment came: the lights switch on by themselves, then the rest
+      // springs on once they have had their beat
+      const solo = wasWaiting && !this.state.arrival;
+      this.setState({ dressWait: false, dressSolo: solo });
+      if (solo) {
+        clearTimeout(this.dressSoloTimer);
+        this.dressSoloTimer = setTimeout(() => this.setState({ dressSolo: false }), DRESS_SOLO_MS);
+        this.dressChime();
+      }
+    }
+  }
+  // The day's moment for a landing hello, noted as shown so it is never
+  // played twice on this device; null when the hello is not the day's own.
+  momentForHello(helloId) {
+    if (!helloId || this.state.demoMode) return null;
+    const today = localDateISO(new Date());
+    const { moment } = keepsakeModel({ held: this.state.liveOwnAccord, today, local: this.state.ksLocal || {} });
+    let shown = null;
+    try { shown = JSON.parse(localStorage.getItem(MOMENT_KEY)); } catch { /* fresh */ }
+    const m = momentFor({ moment, helloId, today, shown });
+    if (!m) return null;
+    try { localStorage.setItem(MOMENT_KEY, JSON.stringify(noteMomentShown(shown, today, helloId))); } catch { /* best-effort */ }
+    return m;
+  }
+  // TAKE IT OFF (frame I): the card folds away and the receipt waits; the
+  // server files it on the inbox rails, and Undo is that record's undo
+  takeOffKeepsake() {
+    const conn = getConnection();
+    if (!conn) return;
+    const today = localDateISO(new Date());
+    this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), takenOff: today, recordId: null }, arrival: null }));
+    api.takeOffKeepsake(conn).then((r) => {
+      this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), recordId: r?.record?.id || null } }));
+    }).catch((e) => {
+      this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), takenOff: null } }));
+      notify({ id: 'ks-off', tone: 'warn', title: `The card could not be taken off: ${plainCause(e)}` });
+    });
+  }
+  putBackKeepsake() {
+    const conn = getConnection();
+    const id = this.state.ksLocal?.recordId;
+    this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), takenOff: null, recordId: null } }));
+    if (!conn || !id) return;
+    api.inboxUndo(conn, id).catch((e) => {
+      this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), takenOff: localDateISO(new Date()), recordId: id } }));
+      notify({ id: 'ks-off', tone: 'warn', title: `The card could not be put back: ${plainCause(e)}` });
+    });
+  }
+  // PUSH ME ANYWAY (frame H) and its Undo: the server's stance, and the held
+  // copy patched at once so the line and the focus card agree before the sync
+  patchHeldStance(pushedAnyway) {
+    const held = this.state.liveOwnAccord;
+    if (!held?.stance) return;
+    const next = { ...held, stance: { ...held.stance, pushedAnyway } };
+    try { localStorage.setItem(HELD_KEY, JSON.stringify(next)); } catch { /* best-effort */ }
+    this.setState({ liveOwnAccord: next });
+  }
+  pushAnyway() {
+    const conn = getConnection();
+    if (!conn) return;
+    const today = localDateISO(new Date());
+    this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), pushed: today } }));
+    this.patchHeldStance(true);
+    api.dayStancePush(conn).catch((e) => {
+      this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), pushed: null } }));
+      this.patchHeldStance(false);
+      notify({ id: 'ks-push', tone: 'warn', title: `The plan could not be put back: ${plainCause(e)}` });
+    });
+  }
+  easeAgain() {
+    const conn = getConnection();
+    if (!conn) return;
+    this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), pushed: null } }));
+    this.patchHeldStance(false);
+    api.dayStanceEase(conn).catch((e) => {
+      this.setState((s) => ({ ksLocal: { ...(s.ksLocal || {}), pushed: localDateISO(new Date()) } }));
+      this.patchHeldStance(true);
+      notify({ id: 'ks-push', tone: 'warn', title: `Easing off again did not go through: ${plainCause(e)}` });
+    });
+  }
+  // THE DAY'S DRESS (mockup 151). One model for the root layer, the card's
+  // credit row and the sheet; null on an undressed day, in demo mode, or from
+  // a server that sends no dress. Cached per held copy, visit state and hour.
+  dressNow() {
+    if (this.state.demoMode) return null;
+    const now = new Date();
+    const today = localDateISO(now);
+    const key = `${today}:${now.getHours() < 5 ? 'n' : 'd'}`;
+    const c = this.dressCache;
+    if (c && c.held === this.state.liveOwnAccord && c.local === this.state.dressLocal && c.key === key) return c.model;
+    const local = this.state.dressLocal ? { downDate: this.state.dressLocal.downDate, upDate: this.state.dressLocal.upDate } : {};
+    const m = dressModel({ held: this.state.liveOwnAccord, today, now, local });
+    // his switch took them down: no receipt and no Undo, the switch is the way back
+    const model = m && this.state.dressLocal?.bySwitch ? { ...m, takenHere: false } : m;
+    this.dressCache = { held: this.state.liveOwnAccord, local: this.state.dressLocal, key, model };
+    return model;
+  }
+  dressPhaseNow(dm) {
+    const arriving = this.state.dressSolo || this.state.arrival?.size === 'takeover';
+    return dressPhase({ model: dm, arriving, comingDown: !!this.state.dressLocal?.comingDown });
+  }
+  openDressSheet() { this.setState({ dressSheet: true }); }
+  // the held copy follows at once, so a reload with no network agrees
+  patchHeldDress(takenDown) {
+    const held = this.state.liveOwnAccord;
+    if (!held?.dress) return;
+    const next = { ...held, dress: { ...held.dress, takenDown } };
+    if (held.keepsake?.dress) next.keepsake = { ...held.keepsake, dress: { ...held.keepsake.dress, takenDown } };
+    try { localStorage.setItem(HELD_KEY, JSON.stringify(next)); } catch { /* best-effort */ }
+    this.setState({ liveOwnAccord: next });
+  }
+  // TAKE IT DOWN (frames E to G): the decorations come down, the receipt
+  // takes the credit's place; the server files it on the inbox rails
+  takeDownDress() {
+    const conn = getConnection();
+    const dm = this.dressNow();
+    if (!conn || !dm || dm.takenDown) { this.setState({ dressSheet: false }); return; }
+    this.setState({ dressSheet: false, dressLocal: { downDate: dm.date, upDate: null, recordId: null, comingDown: true } });
+    this.dressDownCall = api.takeDownDress(conn).then((r) => {
+      const id = r?.record?.id || null;
+      this.setState((s) => ({ dressLocal: s.dressLocal ? { ...s.dressLocal, recordId: id } : s.dressLocal }));
+      this.patchHeldDress(true);
+      return id;
+    }).catch((e) => {
+      this.setState({ dressLocal: null });
+      notify({ id: 'dress-down', tone: 'warn', title: `The decorations could not be taken down: ${plainCause(e)}` });
+      return null;
+    });
+  }
+  // the layer finished taking them down
+  dressCameDown() {
+    this.setState((s) => ({ dressLocal: s.dressLocal ? { ...s.dressLocal, comingDown: false } : s.dressLocal }));
+    // his switch turned off: saved once they are down
+    const save = this.pendingTouches;
+    this.pendingTouches = null;
+    save?.();
+  }
+  // UNDO: the dress goes back up at once, no arrival; the record's own undo
+  putUpDress() {
+    const conn = getConnection();
+    const local = this.state.dressLocal;
+    if (!local?.downDate) return;
+    this.setState({ dressLocal: { ...local, upDate: local.downDate, comingDown: false } });
+    const pending = local.recordId ? Promise.resolve(local.recordId) : (this.dressDownCall || Promise.resolve(null));
+    pending.then((id) => {
+      if (!conn || !id) return;
+      return api.inboxUndo(conn, id).then(() => this.patchHeldDress(false));
+    }).catch((e) => {
+      this.setState((s) => ({ dressLocal: s.dressLocal ? { ...s.dressLocal, upDate: null } : s.dressLocal }));
+      notify({ id: 'dress-down', tone: 'warn', title: `The decorations could not go back up: ${plainCause(e)}` });
+    });
+  }
+  // The chime, once a day on this device: now if a tap has unlocked audio,
+  // else on his first tap. It follows his sound setting and never sounds
+  // while the mic holds the session (both checked by playChime).
+  dressChime() {
+    const today = localDateISO(new Date());
+    const due = () => {
+      const dm = this.dressNow();
+      if (!dm || dm.takenDown) return null;
+      let stored = null;
+      try { stored = JSON.parse(localStorage.getItem(DRESS_CHIME_KEY)); } catch { /* fresh */ }
+      return chimeDue(stored, today, dm.look.id) ? dm : null;
+    };
+    const play = () => {
+      const dm = due();
+      if (!dm || localDateISO(new Date()) !== today) return;
+      if (playChime(dm.look.chime)) {
+        try { localStorage.setItem(DRESS_CHIME_KEY, JSON.stringify({ date: today, id: dm.look.id })); } catch { /* best-effort */ }
+      }
+    };
+    if (!due()) return;
+    if (chimesUnlocked()) { play(); return; }
+    if (this.dressChimeArmed) return;
+    this.dressChimeArmed = true;
+    const onTap = () => {
+      document.removeEventListener('pointerdown', onTap, true);
+      this.dressChimeArmed = false;
+      unlockChimes();
+      play();
+    };
+    document.addEventListener('pointerdown', onTap, true);
+  }
   // A greeting on screen, the one way every hello is shown: the transcript,
   // the island when he is on another screen, speech when voice is on. Counts
   // as delivered here and only here.
-  showGreeting(text, origin, today) {
+  showGreeting(text, origin, today, helloId = null) {
     this.greetInFlight = false;
     try { localStorage.setItem('novaos.voiceGreet', JSON.stringify({ date: today, at: Date.now() })); } catch { /* best-effort */ }
     this.awayFrom = 0;
     this.finalizeStream('voiceChat', { at: Date.now(), who: 'nova', text });
-    if (this.state.screen !== 'voice') {
+    // THE DAY'S MOMENT (mockup 150): the day's own first hello, once per day
+    // on this device, lands as the takeover on Home or as one line from the
+    // top for a win, in place of the toast. The transcript and the landing
+    // the server is told about are the same either way.
+    const moment = this.state.screen !== 'voice' ? this.momentForHello(helloId) : null;
+    if (moment?.size === 'takeover' && this.state.screen === 'mission') {
+      this.momentWaitDone = true;
+      clearTimeout(this.momentWaitTimer);
+      // the lights and the chime wait for the moment's own start (onBegin)
+      this.setState({ arrival: moment, arrivalBegun: false, arrivalCleared: false, dressWait: false });
+    } else if (moment?.size === 'line') {
+      const win = winNotice(moment, text);
+      notify({
+        id: 'greet', tone: 'nova', title: win.title, message: win.line, win,
+        duration: 6_300, minShow: 3_000,
+        onPress: () => this.navigate('voice'),
+      });
+    } else if (this.state.screen !== 'voice') {
       // The doorman speaks from the island: tap to open the Voice
       // screen, Reply to answer in place (21 Sep ask), throw it up to
       // let it go. It holds 30s as the banner did; if something else
@@ -15070,6 +15380,7 @@ export default class App extends Component {
         action: { label: 'Reply', run: () => this.openReply({ text, title: 'Nova', source: 'greeting', speak: true }) },
       });
     }
+    if (!this.state.arrival && !(moment?.size === 'takeover' && this.state.screen === 'mission')) this.endMomentWait();
     // best-effort speech: browsers may block un-gestured audio; the
     // banner and transcript carry the words either way
     if (this.state.voiceSpeak) { if (origin === 'voice') this.primeSpeech(); this.speak(text); }
@@ -15109,7 +15420,7 @@ export default class App extends Component {
           this.greetJob(conn, still, origin, today2, since2, { ...again, stale: true });
           return;
         }
-        this.showGreeting(hello.text, origin, today);
+        this.showGreeting(hello.text, origin, today, hello.helloId);
         // every delivered hello is stamped for his other devices (21 Oct):
         // a return used to be this device's secret, so both said it. A named
         // hello says which one landed and when; an older server sends no id
@@ -17304,6 +17615,7 @@ export default class App extends Component {
 
   render() {
     const v = this.renderVals();
+    const dressNow = this.dressNow();
     return (
       <div style={css("position:relative;min-height:100lvh;color:var(--nv-ink);background:radial-gradient(1200px 800px at 60% -18%, var(--nv-bg2) 0%, var(--nv-bg1) 45%, var(--nv-void) 100%)")}>
         {/* starfield — themes opt in via --nv-stars-op (Observatory keeps its sky) */}
@@ -17316,7 +17628,21 @@ export default class App extends Component {
         {/* the summary sky (design/HOME-REDESIGN-PLAN.md §2): the aurora/void
             ambience above is themed for Command's HUD; under `summary` it
             hands off to a per-theme, per-hour sky instead (index.css) */}
-        {v.summary && <div className="nv-sky" aria-hidden="true"></div>}
+        {v.summary && <div className="nv-sky" data-dress="sky" aria-hidden="true"></div>}
+        {/* a dressed day's lights (mockup 151). Drawn here, before <main> and
+            every overlay, at z 71: above the top bar (70) and the page, and
+            under anything that opens over them, which comes later in the page
+            at 71 or more (the island at 95, every sheet, page and dialog), so
+            a decoration never covers a notice's words or a control. While the
+            arrival moment is up (z 150) they sit just above it, as frame A
+            draws them. */}
+        {dressNow && this.state.dressWait === false && (!this.state.arrival || this.state.arrivalBegun) && (
+          <Suspense fallback={null}>
+            <Dress key={`${dressNow.look.id}:${dressNow.date}`} ref={this.dressRef} look={dressNow.look}
+              zTop={this.state.arrival && !this.state.arrivalCleared ? 151 : 71} zEdge={this.state.arrival && !this.state.arrivalCleared ? 151 : 71}
+              phase={this.dressPhaseNow(dressNow)} onDown={() => this.dressCameDown()} />
+          </Suspense>
+        )}
 
         <div style={css("position:relative;display:flex;height:100dvh;max-width:1560px;margin:0 auto")}>
           {v.showSidebar && <Sidebar v={v} />}
@@ -17332,7 +17658,7 @@ export default class App extends Component {
           )}
           {/* the left-edge back swipe — standalone only, see src/edgeBack.js */}
           <EdgeBack />
-          <main ref={this.mainRef} style={css("flex:1;overflow-y:auto;overflow-x:hidden;min-width:0;overscroll-behavior-y:contain;touch-action:manipulation")}>
+          <main ref={this.mainRef} data-dress="scroll" style={css("flex:1;overflow-y:auto;overflow-x:hidden;min-width:0;overscroll-behavior-y:contain;touch-action:manipulation")}>
             {/* ONE boundary around the screen switch. The daily five are
                 static so they never reach it; the lazy nine hit it only on a
                 navigation that beat the idle prefetch. ScreenFallback is a
@@ -17378,6 +17704,30 @@ export default class App extends Component {
         {v.wakeWord?.on && (
           <WakeWord enabled blocked={v.wakeWord.blocked} onWake={v.wakeWord.wake} onError={v.wakeWord.error} bare={v.wakeWord.bare}
             bargeIn={v.bargeIn?.on} speaking={v.bargeIn?.speaking} saying={v.bargeIn?.saying} onBargeIn={v.bargeIn?.fire} />
+        )}
+        {this.state.arrival && (
+          <ArrivalMoment key={this.state.arrival.helloId} m={this.state.arrival} coreStyle={this.state.coreStyle}
+            lead={dressNow && !dressNow.takenDown ? MOMENT_LEAD_MS : 0}
+            onBegin={() => {
+              this.setState({ arrivalBegun: true });
+              // a dressed day's chime, as the wish starts to light
+              clearTimeout(this.dressChimeTimer);
+              this.dressChimeTimer = setTimeout(() => this.dressChime(), CHIME_AT_MS);
+            }}
+            onSettle={() => {
+              this.dressRef.current?.settle?.();
+              // Home is back before the arrival has finished flying to its card: once
+              // the dim has gone (.44 s) the lights go under a notice again, so they
+              // never hang over its words
+              clearTimeout(this.arrivalClearTimer);
+              this.arrivalClearTimer = setTimeout(() => this.setState({ arrivalCleared: true }), 440);
+            }}
+            onDone={() => this.setState({ arrival: null, arrivalBegun: false, arrivalCleared: false })} />
+        )}
+        {dressNow && this.state.dressSheet && (
+          <Suspense fallback={null}>
+            <DressSheet dress={dressNow} onDown={() => this.takeDownDress()} onClose={() => this.setState({ dressSheet: false })} />
+          </Suspense>
         )}
         {this.state.prCelebration && (
           <RecordMoment key={this.state.prIndex || 0} records={this.state.prCelebration} index={this.state.prIndex || 0}

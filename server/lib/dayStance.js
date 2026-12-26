@@ -18,6 +18,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPlan, planByTable, planVersion, addDaysISO } from './noticing.js';
+import { throughHisSwitches, touchesVersion } from './ownTouches.js';
 import { dateSignals } from './publicHolidays.js';
 import { appendLedger, readLedger } from './ownAccordLedger.js';
 import { todayISO } from './briefState.js';
@@ -53,12 +54,12 @@ export function _clearStanceCache() { cache = null; }
 
 // One date's plan as a stance needs it: the stored plan, else the table.
 async function dayPlan(date) {
-  const plan = await readPlan(date);
+  const plan = throughHisSwitches(await readPlan(date));
   if (plan) return { plan, source: plan.source || 'noticing', facts: Array.isArray(plan.facts) ? plan.facts : [] };
   const signals = dateSignals(date).filter((s) => s.kind === 'public-holiday');
   const table = planByTable({ signals });
   const facts = signals.filter((s) => table.evidence.includes(s.id)).map((s) => ({ id: s.id, kind: s.kind, label: s.label, source: s.source }));
-  return { plan: { ...table, date }, source: table.kind === 'ordinary' ? 'none' : 'table', facts };
+  return { plan: throughHisSwitches({ ...table, date }), source: table.kind === 'ordinary' ? 'none' : 'table', facts };
 }
 
 const joinLabels = (facts) => {
@@ -104,7 +105,7 @@ async function computeStance(now) {
 /** Today's stance. Cached for a minute by date; a plan this process stores,
  *  or a change to the override, is seen at once. */
 export async function readStance(now = new Date()) {
-  const key = `${todayISO(now)}|${now.getHours() < EASE_TAIL_HOUR}|${planVersion()}|${stateVersion}`;
+  const key = `${todayISO(now)}|${now.getHours() < EASE_TAIL_HOUR}|${planVersion()}|${stateVersion}|${touchesVersion()}`;
   const t = now.getTime();
   if (cache && cache.key === key && t - cache.at >= 0 && t - cache.at < CACHE_MS) return structuredClone(cache.stance);
   const stance = await computeStance(now);

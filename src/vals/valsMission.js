@@ -8,6 +8,7 @@ import { pickOneThing, prMomentFor, ringState, pickFocalVital } from '../mission
 import { plainLabel, liveBlock, isLiveBlock, blockCta, blockDetail, minsLeft, pickTagline } from '../missionLine.js';
 import { localDateISO } from '../localDate.js';
 import { easedToday } from '../helloHeld.js';
+import { keepsakeModel } from '../keepsakeView.js';
 import { checkinCached } from '../checkinFacts.js';
 import { clampWords } from '../textClamp.js';
 import { dtf } from './fmt.js';
@@ -951,8 +952,35 @@ const bodyMetrics = demoMode
   const projectsWaiting = projectsWaitingFor(st, go);
   // WHAT NOVA BELIEVES: about weekly, only when something is worth checking (valsBeliefs.js)
   const beliefsCard = beliefsHomeCard(st, app);
+  // THE KEEPSAKE AND THE EASE LINE (mockup 150): one model for all three
+  // Home idioms; nothing in demo mode, where no server decided anything
+  const ks = demoMode ? { card: null, ease: null } : keepsakeModel({ held: st.liveOwnAccord, today: todayKey, local: st.ksLocal || {} });
+  // THE DAY'S DRESS (mockup 151): the credit row on the day's own card, its
+  // sheet and its receipt, from the one dress model (src/dressView.js)
+  const dm = demoMode ? null : app.dressNow?.() || null;
+  if (ks.card && ks.card.state === 'day') {
+    const comingDown = !!st.dressLocal?.comingDown;
+    ks.card = {
+      ...ks.card,
+      dress: dm ? {
+        credit: dm.credit, trim: dm.look.trim,
+        takenDown: dm.takenDown && !comingDown,
+        // the receipt takes the row's place once the decorations are down (frame G)
+        takenHere: dm.takenHere && !comingDown,
+      } : null,
+    };
+  }
+  const keepsake = ks.card || ks.ease ? {
+    card: ks.card, ease: ks.ease, offHere: st.ksLocal?.takenOff === todayKey,
+    takeOff: () => app.takeOffKeepsake(), putBack: () => app.putBackKeepsake(),
+    push: () => app.pushAnyway(), unpush: () => app.easeAgain(),
+    takeDown: dm ? () => app.takeDownDress() : null,
+    putUp: dm ? () => app.putUpDress() : null,
+    openSheet: dm ? () => app.openDressSheet() : null,
+  } : null;
 
   return {
+    keepsake,
     // connection truth
     connectionStatus: st.connectionStatus,
     statusChip,

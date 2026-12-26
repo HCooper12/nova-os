@@ -25,6 +25,8 @@ import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { appendLedger, readLedger, summarizeLedger } from './ownAccordLedger.js';
 import { todayISO } from './briefState.js';
 import { lintSpoken } from '../../src/spokenLint.js';
+import { planMoment, countdownFrom, cooldownFor } from './keepsake.js';
+import { lookChoicesText, acceptProposedLook, lookForPlan, DRESS_KINDS } from './dressSpec.js';
 
 export const KINDS = ['celebration', 'his-own-day', 'a-win', 'a-hard-day', 'ordinary'];
 export const MAX_RUNS_PER_DATE = 3;
@@ -124,7 +126,7 @@ export function factsText(reading) {
   ].join('\n');
 }
 
-const GESTURE_WORDS = { say: 'a hello', ease: 'an eased day', nod: 'a nod ahead', 'pushed-anyway': 'he asked to be pushed anyway' };
+const GESTURE_WORDS = { say: 'a hello', ease: 'an eased day', nod: 'a nod ahead', 'pushed-anyway': 'he asked to be pushed anyway', keepsake: 'a moment and a card on Home', 'taken-off': 'he took the card off', dress: 'the app dressed for the day', 'taken-down': 'he took the decorations down' };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function ledgerText(ledger) {
@@ -154,7 +156,7 @@ ${ledgerText(ledger)}
 HOW HE LIKES TO BE SPOKEN TO:
 ${talkText}
 
-Decide six things.
+Decide seven things.
 1. kind. One of:
    "celebration": a public holiday (it is a day off for him, whether or not anything of his is on it), or a day people celebrate that he is plainly marking.
    "his-own-day": a birthday, an anniversary, a day that belongs to him or to someone close to him.
@@ -175,12 +177,16 @@ Decide six things.
    - Promise nothing and claim nothing: no "I will", no "I won't", and do not say that nothing is waiting for him.
    - A weekday that stands in for a holiday already past is a day off and no more: do not wish him that holiday. "Enjoy the day off, sir." is right; "Happy Boxing Day" on the Monday after is wrong.
    - Use no fact and no number that is not written above. Plain spoken sentences: no lists, no markdown, no emoji.
+   - On a celebration or his own day the first version is shown large on his screen as he opens the app. Give "line" as well: the opening of "first" that stands large, copied exactly from its start, one or two short sentences and under 10 words, naming the day. When ease is true, "first" may go on after the line with one short sentence saying you are holding your own reminders today and his numbers are all still here. Null on any other kind of day.
 5. nod: at most ONE short line (under 20 words) about one thing coming up in the next 7 days, to be said once, in passing, on a day before it: a public holiday, or a day of his own that he is plainly marking. It is said straight after your usual hello, so do not greet him again and do not say "sir". Speak as yourself here too. Give the id it is about. Null when nothing qualifies, when the day itself is not ordinary, or when you have already nodded to it.
 6. why: one plain sentence for your own record.
+7. look: how you dress the app for the day, from the approved kit only. Only on a celebration or his own day; null on every other kind of day, and null on a solemn day. Pick exactly one key for every part, from these and nothing else:
+${lookChoicesText()}
+   Give "id" (lower case letters, digits and hyphens) and "occasion" (the day's plain name, as it would read in "Dressed for ..."). Code checks the look and drops any that breaks these rules.
 
 Answer with JSON only, in exactly this shape:
-{"kind":"…","evidence":["…"],"ease":false,"hello":{"first":"…","back":"…"},"nod":{"about":"…","text":"…"},"why":"…"}
-Use null for hello or nod when there is none.`;
+{"kind":"…","evidence":["…"],"ease":false,"hello":{"first":"…","line":"…","back":"…"},"nod":{"about":"…","text":"…"},"look":{"id":"…","occasion":"…","lights":"…","topper":"…","garland":"…","trim":"…","backdrop":"…","palette":"…","headline":"…","chime":"…","arrival":"standard"},"why":"…"}
+Use null for hello, nod or look when there is none.`;
 }
 
 // ---- pure: the checks ------------------------------------------------------
@@ -353,7 +359,17 @@ export function validatePlan(raw, reading, { ledger } = {}) {
       }
       if (first.reason) refused.push({ what: 'hello', reason: `the first hello was dropped: ${first.reason}` });
       if (back.reason) refused.push({ what: 'hello', reason: `the return hello was dropped: ${back.reason}` });
-      if (!first.reason && !back.reason) hello = { first: dressWish(first.text, dayLabels), back: back.text.replace(/!+/g, '.') };
+      if (!first.reason && !back.reason) {
+        hello = { first: dressWish(first.text, dayLabels), back: back.text.replace(/!+/g, '.') };
+        // THE LINE THAT STANDS LARGE (mockup 150): kept only when it is the
+        // exact start of the first version as said, after the same mark rule;
+        // otherwise lib/keepsake.js takes the first sentence by code
+        if (raw.hello.line != null && (kind === 'celebration' || kind === 'his-own-day')) {
+          const want = typeof raw.hello.line === 'string' ? dressWish(raw.hello.line.replace(/\s+/g, ' ').trim(), dayLabels) : '';
+          if (want && hello.first.startsWith(want) && /[.!?]$/.test(want) && words(want) < 10) hello.line = want;
+          else refused.push({ what: 'hello line', reason: 'the line was not the start of the first hello, so code took its first sentence' });
+        }
+      }
     }
   }
 
@@ -377,8 +393,22 @@ export function validatePlan(raw, reading, { ledger } = {}) {
     }
   }
 
+  // look (mockup 151): accepted ONLY through the kit's own door
+  // (lib/dressSpec.js acceptProposedLook). A refused look is dropped with its
+  // reasons and nothing is repaired; code may still dress a known day later.
+  let look = null;
+  if (raw.look != null) {
+    if (!DRESS_KINDS.includes(kind)) {
+      refused.push({ what: 'look', reason: `a ${kind} day is never dressed` });
+    } else {
+      const v = acceptProposedLook(raw.look, { kind, signals: list(reading?.signals) });
+      if (v.look) look = v.look;
+      else refused.push({ what: 'look', reason: `the look was dropped: ${list(v.refused).join('; ').slice(0, 300)}` });
+    }
+  }
+
   const why = typeof raw.why === 'string' ? raw.why.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-  return { plan: { kind, evidence, ease, why, hello, nod }, refused, fallback: false };
+  return { plan: { kind, evidence, ease, why, hello, nod, look }, refused, fallback: false };
 }
 
 // ---- the store -------------------------------------------------------------
@@ -459,6 +489,12 @@ async function writeRows(stored, prev, refused, reading) {
   }
   if (stored.ease && !(sameDecision && prev.ease)) {
     rows.push({ ...base, gesture: 'ease', evidence: stored.evidence, label });
+  }
+  if (stored.moment && !(sameDecision && prev.moment)) {
+    rows.push({ ...base, gesture: 'keepsake', evidence: stored.evidence, label, what: stored.moment.size, variant: stored.moment.variant, ref: stored.hello?.id ?? null });
+  }
+  if (stored.look && !(sameDecision && prev.look && prev.look.id === stored.look.id)) {
+    rows.push({ ...base, gesture: 'dress', evidence: stored.evidence, label, what: stored.look.id, from: stored.lookFrom });
   }
   if (stored.nod && !(prev?.nod && prev.nod.about === stored.nod.about)) {
     const item = list(reading?.ahead).find((a) => a?.id === stored.nod.about);
@@ -560,6 +596,27 @@ async function runInner(vaultPath, dateISO, { now = new Date(), reason = 'tick',
     }
   }
 
+  // THE MOMENT AND THE KEEPSAKE (lib/keepsake.js, mockup 150): decided by
+  // code from the checked decision and its facts. A kind of day whose card he
+  // took off within the cooldown gets none, with the reason in the ledger.
+  const facts = factsOf(decision.evidence, reading);
+  let moment = planMoment(decision, facts);
+  if (moment) {
+    let rows = [];
+    try { rows = await readLedger({ now, sinceDays: 40 }); } catch { /* an unreadable ledger reads as empty */ }
+    const cool = cooldownFor(decision.kind, rows, dateISO);
+    if (cool) {
+      refused.push({ what: 'keepsake', reason: `he took this kind of day's card off on ${cool.date}, so it rests for a while` });
+      moment = null;
+    }
+  }
+  const countdown = countdownFrom(reading);
+
+  // THE DRESS (lib/dressSpec.js, mockup 151): the accepted look, else the
+  // kit's approved look for a day code knows (Christmas Day, his birthday,
+  // New Year's Day), else none. Never on a solemn day, a win or an ordinary day.
+  const dressed = lookForPlan({ kind: decision.kind, signals: reading.signals, proposed: decision.look || null });
+
   const run = prevRun + 1;
   const stored = {
     date: dateISO,
@@ -571,11 +628,15 @@ async function runInner(vaultPath, dateISO, { now = new Date(), reason = 'tick',
     readingAt: reading.builtAt ?? null,
     kind: decision.kind,
     evidence: decision.evidence,
-    facts: factsOf(decision.evidence, reading),
+    facts,
     ease: decision.ease,
     why: decision.why,
     hello: decision.hello ? { id: `h:${dateISO}:${run}`, ...decision.hello } : null,
     nod: decision.nod ? { id: `n:${dateISO}:${run}`, ...decision.nod } : null,
+    moment,
+    countdown,
+    look: dressed.look || null,
+    lookFrom: dressed.look ? dressed.from : null,
     model,
   };
   await storePlan(stored);

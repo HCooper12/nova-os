@@ -3,6 +3,8 @@ import { REST_CHOICES } from '../sessionSummaryFacts.js';
 import { hapticCapability, hapticDiagnostic } from '../haptics.js';
 import { isStandalone } from '../edgeBack.js';
 import { getConnection } from '../api.js';
+import { keepsakeModel } from '../keepsakeView.js';
+import { localDateISO } from '../localDate.js';
 import {
   cleanPath, pageTitle, lookName, notifValue, talkOver, bareName, dockSlots, tabsCopy, SPOKEN,
 } from '../settingsModel.js';
@@ -619,6 +621,24 @@ export function valsSettings(app, ctx, v) {
     check: { value: '5 tests' },
   };
 
+  // NOVA'S OWN TOUCHES (mockup 151 frame D): his switches, on the Mac. Only
+  // what is built has a switch: his word, the dress, easing off. "Take everything off now"
+  // takes down today's decorations and the day's card, whichever are up.
+  const tv = st.ownTouches;
+  const dressUp = demo ? null : app.dressNow?.() || null;
+  const ksNow = demo ? { card: null } : keepsakeModel({ held: st.liveOwnAccord, today: localDateISO(new Date()), local: st.ksLocal || {} });
+  const anythingUp = !!(dressUp && !dressUp.takenDown) || !!(ksNow.card && !ksNow.card.takenOff);
+  const touches = {
+    connected,
+    offline: st.connectionStatus === 'offline',
+    loading: connected && !tv && !st.ownTouchesError,
+    error: st.ownTouchesError || null,
+    retry: () => app.loadOwnTouches(),
+    ...Object.fromEntries(['talk', 'dress', 'ease'].map((k) => [k, { on: tv ? tv[k] !== false : true, toggle: () => app.saveOwnTouches({ [k]: !(tv ? tv[k] !== false : true) }) }])),
+    anythingUp,
+    takeAll: () => app.takeEverythingOff(),
+  };
+
   // WHAT NOVA BELIEVES: the server's read of what the agents act on (lib/beliefs.js).
   // A short list per group, then "Show all N". A row keeps its place while it
   // plays its tick or cross (beliefsRows), so a change is acted out, not stated.
@@ -688,7 +708,7 @@ export function valsSettings(app, ctx, v) {
       summary: style === 'summary',
       coreStyle: st.coreStyle,
       statusBanner: !!v.statusBanner,
-      beliefs, you, rows, voice, notif, app: app_, check, cals, models, snap, mac, watch, browser, notion, tabs, train,
+      beliefs, touches, you, rows, voice, notif, app: app_, check, cals, models, snap, mac, watch, browser, notion, tabs, train,
       wake: voice.wake,
       calm: app_.calm,
     },

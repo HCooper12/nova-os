@@ -139,7 +139,7 @@ export async function helloAheadTick(vaultPath, { now = new Date(), deps = {} } 
 
     let plan = null;
     try {
-      const { readPlan } = await import('./noticing.js');
+      const { readAllowedPlan: readPlan } = await import('./ownTouches.js');
       plan = await (deps.readPlan || readPlan)(today);
     } catch { plan = null; }
     if (plan && plan.kind !== 'ordinary' && plan.hello) {

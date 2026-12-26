@@ -1,0 +1,184 @@
+/* THE DRESS LAYER (mockup 151 version 2, approved 26 Dec 2026).
+   Every rule is keyed on attributes <Dress> sets on <html> while a look is up:
+     data-nv-dress="arriving|settling|up|returning|down"  the choreography state
+     data-nv-dress-pal                                    the day's palette is on
+     data-nv-dress-rm                                     reduced motion (prop or OS)
+     data-nv-dress-hidden                                 the page is hidden: twinkle paused
+   Only transform and opacity animate. No blur is animated. Every decorative
+   element takes no taps. */
+
+:root[data-nv-dress] {
+  --nvd-bouncy: linear(0, 0.034, 0.128, 0.266, 0.429, 0.598, 0.758, 0.896, 1.003, 1.077, 1.118, 1.13, 1.117, 1.088, 1.05, 1.012, 0.98, 0.958, 0.947, 0.946, 0.953, 0.966, 0.981, 0.995, 1.006, 1.012, 1.014, 1.012, 1.008, 1.003, 0.999, 0.997, 0.996, 0.997, 0.998, 1);
+  --nvd-out: cubic-bezier(.23,1,.32,1);
+}
+
+/* ---------------------------------------------------------------- shared */
+.nvd-layer, .nvd-edge, .nvd-host, .nvd-layer *, .nvd-host * { pointer-events: none !important; -webkit-user-select: none; user-select: none; }
+.nvd-layer svg, .nvd-host svg { display: block; overflow: visible; fill: none; stroke: none; stroke-linecap: round; stroke-linejoin: round; }
+.nvd-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.nvd-tw { position: absolute; }
+.nvd-gl { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; transform: scale(var(--k)); background: radial-gradient(circle, color-mix(in srgb, var(--c) 85%, transparent) 0, color-mix(in srgb, var(--c) 32%, transparent) 30%, transparent 68%); }
+
+/* ---------------------------------------------------------------- lights across the top
+   Pinned to the top of the screen, centred on a 390 band (the string hugs
+   the iPhone 14 notch); the page scrolls under it. */
+.nvd-layer { position: fixed; top: 0; left: 50%; width: 390px; height: 140px; margin-left: -195px; z-index: var(--nvd-z-top, 2147483000); contain: layout style; }
+.nvd-wire { position: absolute; left: 0; top: 0; width: 390px; height: 140px; }
+.nvd-bulb { position: absolute; width: 0; height: 0; transform: rotate(var(--r)) scale(var(--k)); }
+.nvd-bulb > span { position: absolute; left: 0; top: 0; }
+.nvd-bulb svg { position: absolute; left: -7px; top: -1px; width: 14px; height: 20px; }
+.nvd-flag { position: absolute; width: 0; height: 0; transform: rotate(var(--r)) scale(var(--k)); }
+.nvd-flag svg { position: absolute; left: -9px; top: -1px; width: 18px; height: 22px; }
+.nvd-orn { position: absolute; }
+.nvd-bauble { transform-origin: 50% 0; }
+
+/* the top of a scrolled page fades into the night under the lights, so no
+   words sit behind a bulb (shown only while a hooked scroller is scrolled) */
+.nvd-edge { position: fixed; left: 0; right: 0; top: 0; height: 146px; z-index: var(--nvd-z-edge, 2147482999); background: linear-gradient(180deg, rgba(3,5,15,.96) 0, rgba(3,5,15,.9) 58%, rgba(3,5,15,0)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* ---------------------------------------------------------------- backdrop (inside data-dress="sky") */
+.nvd-sky { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
+.nvd-skyart > * { position: absolute; }
+.nvd-skyart .nvd-grad, .nvd-skyart .nvd-tw { inset: 0; }
+.nvd-sky svg { left: 0; top: 0; width: 100%; height: 100%; }
+.nvd-sky .nvd-tw svg { position: absolute; }
+
+/* ---------------------------------------------------------------- furniture */
+/* the topper: an 86 box round the 58 core (data-dress="core") */
+.nvd-topper { position: absolute; left: -24.14%; top: -24.14%; width: 148.28%; height: 148.28%; z-index: 6; }
+.nvd-topper svg { width: 100%; height: 100%; }
+/* the garland on the top edge of the tab bar (data-dress="tabbar") */
+.nvd-garl { position: absolute; left: 8px; right: 8px; top: -8px; height: 17px; z-index: 2; }
+.nvd-garl svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nvd-garl .nvd-tw { inset: 0; }
+/* the card trim (data-dress="card"): under the card's content, over its glass */
+:root[data-nv-dress] [data-dress~="card"] { isolation: isolate; }
+.nvd-cardhost { display: contents; border-radius: inherit; }
+.nvd-trim { position: absolute; inset: 0; border-radius: inherit; z-index: -1; }
+.nvd-trim::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: var(--nv-dress-rim); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.nvd-trim::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--nv-dress-trimglow); }
+.nvd-cdec { position: absolute; z-index: 3; }
+/* the headline treatment: a copy laid over his own words (data-dress="headline|standfirst") */
+:root[data-nv-dress] [data-dress~="headline"], :root[data-nv-dress] [data-dress~="standfirst"] { position: relative; }
+.nvd-fx { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; white-space: inherit; }
+.nvd-fx.nvd-g { background-image: var(--nv-dress-gfoil); filter: drop-shadow(0 0 10px var(--nv-dress-gglow)); }
+.nvd-fx.nvd-s { background-image: var(--nv-dress-sfoil); }
+
+/* ---------------------------------------------------------------- the palette
+   House accents take the day's colours: a swap, never a colour tween. Data
+   colours (the Body rings, the steps bar) carry no hook and never change. */
+:root[data-nv-dress-pal][data-nv-dress] { --nv-sum-tab-on: var(--nv-dress-d3) !important; --nv-sum-tab-on-bg: color-mix(in srgb, var(--nv-dress-d3) 15%, transparent) !important; }
+:root[data-nv-dress-pal] [data-dress~="accent"] { color: var(--nv-dress-d3) !important; }
+:root[data-nv-dress-pal] [data-dress~="accent-pill"] { color: var(--nv-dress-d3) !important; background-color: color-mix(in srgb, var(--nv-dress-d3) 16%, transparent) !important; }
+:root[data-nv-dress-pal] [data-dress~="accent-soft"] { color: var(--nv-dress-d3) !important; background-color: color-mix(in srgb, var(--nv-dress-d3) 15%, transparent) !important; }
+:root[data-nv-dress-pal] [data-dress~="switch"][aria-checked="true"] { background-color: var(--nv-dress-d3) !important; }
+/* the house switch (Settings) marks its state on the label and draws its track inside */
+:root[data-nv-dress-pal] [data-dress~="switch"][data-on="true"] .tr { background: var(--nv-dress-d3) !important; }
+:root[data-nv-dress-pal] [data-dress~="card"] { --t1: var(--nv-dress-d1); --t2: var(--nv-dress-d2); }
+
+/* ---------------------------------------------------------------- twinkle
+   A handful of layers, each one opacity keyframe, staggered. */
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw { animation: nvdTw 2.4s ease-in-out infinite; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw.g1 { animation-delay: -.6s; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw.g2 { animation-delay: -1.2s; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw.g3 { animation-delay: -1.8s; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw.s0 { animation: nvdTws 3.8s ease-in-out infinite; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw.s1 { animation: nvdTws 4.6s ease-in-out -1.5s infinite; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) .nvd-tw.s2 { animation: nvdTws 5.4s ease-in-out -3s infinite; }
+:root[data-nv-dress-hidden] .nvd-tw { animation-play-state: paused !important; }
+@keyframes nvdTw { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+@keyframes nvdTws { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
+/* ---------------------------------------------------------------- arriving
+   Night first, then the lights one after another from 0.35 s. The furniture
+   waits, hidden, for the app's own moment to settle (settle()). */
+:root[data-nv-dress="arriving"] .nvd-sky { animation: nvdFin .9s ease .05s both; }
+:root[data-nv-dress="arriving"] .nvd-wire { animation: nvdFin .4s ease .15s both; }
+:root[data-nv-dress="arriving"] .nvd-bulb .nvd-on, :root[data-nv-dress="arriving"] .nvd-flag { animation: nvdBulbOn .32s var(--nvd-out) calc(.35s + var(--i) * 52ms) both; }
+:root[data-nv-dress="arriving"] .nvd-bulb .nvd-off { animation: nvdFin .3s ease .15s both; }
+:root[data-nv-dress="arriving"] .nvd-layer .nvd-gl { animation: nvdGlOn .6s var(--nvd-out) calc(.35s + var(--i) * 52ms) both; }
+:root[data-nv-dress="arriving"] .nvd-furn { opacity: 0; }
+
+/* settling: the moment has settled; 0.35 s later the decorations spring onto
+   the furniture one by one */
+:root[data-nv-dress="settling"] .nvd-peak { animation: nvdStarIn .9s var(--nvd-bouncy) .4s both; }
+:root[data-nv-dress="settling"] .nvd-bauble { animation: nvdSwing 1.9s ease-out .5s both; }
+:root[data-nv-dress="settling"] .nvd-topper { animation: nvdTopIn 1s var(--nvd-bouncy) .45s both; }
+:root[data-nv-dress="settling"] .nvd-garl { animation: nvdGarlIn .7s var(--nvd-out) .6s both; }
+:root[data-nv-dress="settling"] .nvd-trim, :root[data-nv-dress="settling"] .nvd-fx { animation: nvdFin .7s ease .55s both; }
+:root[data-nv-dress="settling"] .nvd-cdec { animation: nvdPop .8s var(--nvd-bouncy) calc(.7s + var(--j, 0) * 90ms) both; }
+
+/* returning: Undo puts everything back at once, with no arrival moment */
+:root[data-nv-dress="returning"] .nvd-sky { animation: nvdFin .9s ease .05s both; }
+:root[data-nv-dress="returning"] .nvd-wire, :root[data-nv-dress="returning"] .nvd-bulb .nvd-off { animation: nvdFinPart .3s ease both; }
+:root[data-nv-dress="returning"] .nvd-bulb .nvd-on, :root[data-nv-dress="returning"] .nvd-flag { animation: nvdBulbOn .32s var(--nvd-out) calc(var(--i) * 52ms) both; }
+:root[data-nv-dress="returning"] .nvd-layer .nvd-gl { animation: nvdGlOn .6s var(--nvd-out) calc(var(--i) * 52ms) both; }
+:root[data-nv-dress="returning"] .nvd-peak { animation: nvdStarIn .9s var(--nvd-bouncy) .05s both; }
+:root[data-nv-dress="returning"] .nvd-bauble { animation: nvdSwing 1.9s ease-out .15s both; }
+:root[data-nv-dress="returning"] .nvd-topper { animation: nvdTopIn 1s var(--nvd-bouncy) .1s both; }
+:root[data-nv-dress="returning"] .nvd-garl { animation: nvdGarlIn .7s var(--nvd-out) .25s both; }
+:root[data-nv-dress="returning"] .nvd-trim, :root[data-nv-dress="returning"] .nvd-fx { animation: nvdFin .7s ease .2s both; }
+:root[data-nv-dress="returning"] .nvd-cdec { animation: nvdPop .8s var(--nvd-bouncy) calc(.35s + var(--j, 0) * 90ms) both; }
+
+/* ---------------------------------------------------------------- down
+   Bulbs out right to left, the parts lift away, the night fades back; the
+   palette returns at 0.6 s; done by about 1.15 s. */
+:root[data-nv-dress="down"] .nvd-bulb .nvd-on, :root[data-nv-dress="down"] .nvd-flag { animation: nvdFout .14s ease calc((var(--n) - var(--i)) * 26ms) forwards; }
+:root[data-nv-dress="down"] .nvd-layer .nvd-gl { animation: nvdGlOff .3s ease calc((var(--n) - var(--i)) * 26ms) forwards; }
+:root[data-nv-dress="down"] .nvd-wire, :root[data-nv-dress="down"] .nvd-bulb .nvd-off { animation: nvdFout .35s ease .72s forwards; }
+:root[data-nv-dress="down"] .nvd-bauble { animation: nvdLiftOut .5s var(--nvd-out) .12s forwards; }
+:root[data-nv-dress="down"] .nvd-peak { animation: nvdLiftOut .45s var(--nvd-out) .2s forwards; }
+:root[data-nv-dress="down"] .nvd-topper { animation: nvdTopOut .5s var(--nvd-out) .22s forwards; }
+:root[data-nv-dress="down"] .nvd-garl { animation: nvdLiftOut .45s var(--nvd-out) .3s forwards; }
+:root[data-nv-dress="down"] .nvd-cdec { animation: nvdPopOut .35s ease calc(.25s + var(--j, 0) * 50ms) forwards; }
+:root[data-nv-dress="down"] .nvd-trim, :root[data-nv-dress="down"] .nvd-fx { animation: nvdFout .45s ease .45s forwards; }
+:root[data-nv-dress="down"] .nvd-sky { animation: nvdFout .6s ease .45s forwards; }
+
+@keyframes nvdFin { from { opacity: 0; } }
+@keyframes nvdFinPart { from { opacity: .5; } }
+@keyframes nvdFout { to { opacity: 0; } }
+@keyframes nvdBulbOn { from { opacity: 0; } }
+@keyframes nvdGlOn { 0% { opacity: 0; transform: scale(calc(var(--k) * .5)); } 45% { opacity: 1; transform: scale(calc(var(--k) * 1.35)); } 100% { transform: scale(var(--k)); } }
+@keyframes nvdGlOff { 0% { opacity: 1; } 30% { opacity: 1; transform: scale(calc(var(--k) * 1.25)); } 100% { opacity: 0; transform: scale(calc(var(--k) * .4)); } }
+@keyframes nvdStarIn { from { opacity: 0; transform: rotate(-120deg) scale(.4); } 30% { opacity: 1; } }
+@keyframes nvdSwing { 0% { opacity: 0; transform: translateY(-18px) rotate(-26deg); } 12% { opacity: 1; } 32% { transform: rotate(17deg); } 52% { transform: rotate(-9deg); } 70% { transform: rotate(4.5deg); } 86% { transform: rotate(-1.5deg); } 100% { transform: none; } }
+@keyframes nvdTopIn { from { opacity: 0; transform: translateY(-46px) scale(.7) rotate(-35deg); } 25% { opacity: 1; } }
+@keyframes nvdGarlIn { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes nvdPop { from { opacity: 0; transform: scale(.4) rotate(-14deg); } 30% { opacity: 1; } }
+@keyframes nvdLiftOut { to { opacity: 0; transform: translateY(-34px); } }
+@keyframes nvdTopOut { to { opacity: 0; transform: translateY(-16px) scale(.82); } }
+@keyframes nvdPopOut { to { opacity: 0; transform: scale(.6); } }
+
+/* ---------------------------------------------------------------- reduced motion
+   Dressed and perfectly still: no twinkle, no travel. It arrives by one fade
+   and comes down by one fade. */
+:root[data-nv-dress-rm] .nvd-tw { animation: none !important; }
+:root[data-nv-dress-rm][data-nv-dress="arriving"] .nvd-dz,
+:root[data-nv-dress-rm][data-nv-dress="returning"] .nvd-dz { opacity: 1; animation: nvdFin .5s ease .1s both !important; transform: none; }
+:root[data-nv-dress-rm][data-nv-dress="arriving"] .nvd-dz *,
+:root[data-nv-dress-rm][data-nv-dress="returning"] .nvd-dz *,
+:root[data-nv-dress-rm][data-nv-dress="settling"] .nvd-dz,
+:root[data-nv-dress-rm][data-nv-dress="settling"] .nvd-dz * { animation: none !important; }
+:root[data-nv-dress-rm][data-nv-dress="arriving"] .nvd-furn { opacity: 1; }
+:root[data-nv-dress-rm][data-nv-dress="down"] .nvd-dz { animation: nvdFout .4s ease forwards !important; }
+:root[data-nv-dress-rm][data-nv-dress="down"] .nvd-dz * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .nvd-tw { animation: none !important; }
+}
+
+/* Two surfaces open over the page lower than the lights (z 60-61, under the
+   top bar's 70): a search note and a stage panel opened full size. While
+   either is open the lights and their edge step out, so a decoration never
+   covers their words; everything else that opens sits above the lights. */
+:root:has(.nv-sr-note, .nv-ph-top.opened) .nvd-layer, :root:has(.nv-sr-note, .nv-ph-top.opened) .nvd-edge { opacity: 0; transition: opacity .2s ease; }
+
+/* The phone's top bar, as mockup 151 draws it on a dressed day: the wordmark,
+   Ask and Settings. The lights hang where LIVE and the jobs count sit, so
+   those step aside while they are up. A Mac out of reach, or something not
+   sent yet, is never left behind a bulb: it takes the wordmark's place. */
+:root[data-nv-dress]:not([data-nv-dress="down"]) [data-nv-topbar] [data-top="quiet"] { visibility: hidden; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) [data-nv-topbar] [data-top="job"] { display: none !important; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) [data-nv-topbar]:has([data-top="loud"]) .nv-title-slot { display: none; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) [data-nv-topbar]:has([data-top="loud"]) [data-top] { order: -1; margin-left: 0 !important; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) [data-nv-topbar]:has([data-top="loud"]) [data-top="quiet"] { display: none !important; }
+:root[data-nv-dress]:not([data-nv-dress="down"]) [data-nv-topbar]:has([data-top="loud"]) [data-dress~="accent-pill"] { margin-left: auto; }

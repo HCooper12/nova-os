@@ -25,6 +25,40 @@ export function ownAccordRouter() {
     try { res.json(await easeAgain()); } catch (err) { next(err); }
   });
 
+  // TAKE IT OFF (mockup 150 frame I): today's card and moment come off,
+  // filed on the inbox rails with its undo (POST /api/inbox/:id/undo)
+  router.post('/own-accord/take-off', async (req, res, next) => {
+    try {
+      const { takeOff, viewFor } = await import('../lib/keepsake.js');
+      const { record, changed } = await takeOff();
+      res.json({ record, changed, ...(await viewFor()) });
+    } catch (err) { next(err); }
+  });
+
+  // TAKE IT DOWN (mockup 151 frames F and G): today's decorations come down,
+  // filed on the inbox rails with its undo (POST /api/inbox/:id/undo puts
+  // them back up, with no arrival). Twice is once.
+  router.post('/own-accord/take-down', async (req, res, next) => {
+    try {
+      const { takeDown } = await import('../lib/dressDay.js');
+      const { viewFor } = await import('../lib/keepsake.js');
+      const { record, changed, dress } = await takeDown();
+      res.json({ record, changed, dress, ...(await viewFor()) });
+    } catch (err) { next(err); }
+  });
+
+  // HIS SWITCHES (mockup 151 frame D, Settings › Nova's own touches):
+  // { dress } today. Under /own-accord so a change moves the ownAccord slice.
+  router.get('/own-accord/touches', async (req, res, next) => {
+    try { const { getOwnTouches } = await import('../lib/ownTouches.js'); res.json(getOwnTouches()); } catch (err) { next(err); }
+  });
+  router.put('/own-accord/touches', async (req, res) => {
+    try {
+      const { setOwnTouches } = await import('../lib/ownTouches.js');
+      res.json(await setOwnTouches(req.body || {}));
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
   router.get('/own-accord/plan', async (req, res, next) => {
     try {
       const date = String(req.query.date || '');

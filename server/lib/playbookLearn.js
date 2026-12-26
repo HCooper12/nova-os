@@ -132,9 +132,9 @@ export async function transcriptFor(vaultPath, url, workDir, { fetchReport = fet
 
 /* ------------------------------- the prompts ------------------------------ */
 
-const SCHEMA = `{"topic":"the skill or task this improves, 2-5 words","summary":"one sentence: what following this playbook lets an agent do","triggers":["3-8 short lower-case phrases that should call this playbook, such as the task words he or an agent would use"],"agents":["all"],"when":["when to use it"],"method":["numbered steps, imperative, for an agent doing the task"],"rules":[{"text":"a rule with its threshold or condition, in your own words","kind":"stated|evidenced","evidence":"for evidenced only: the data or study the speaker gave, in your words; else empty","domain":"none|health|money|legal","needs":"the speaker's audience, scale or budget this rule depends on, or empty","source":1,"at":"m:ss or h:mm:ss, copied from a [stamp] in the transcript","quote":"3 to 10 words copied exactly from the transcript at or just after that stamp"}],"phrases":["exact wording worth reusing, 12 words or fewer, copied exactly from the transcript"],"mistakes":["common mistakes the speaker names"],"stops":["where this stops applying, who it does not fit"],"disagreements":["where the sources disagree, naming both and what each says; empty if none"]}`;
+export const SCHEMA = `{"topic":"the skill or task this improves, 2-5 words","summary":"one sentence: what following this playbook lets an agent do","triggers":["3-8 short lower-case phrases that should call this playbook, such as the task words he or an agent would use"],"agents":["all"],"when":["when to use it"],"method":["numbered steps, imperative, for an agent doing the task"],"rules":[{"text":"a rule with its threshold or condition, in your own words","kind":"stated|evidenced","evidence":"for evidenced only: the data or study the speaker gave, in your words; else empty","domain":"none|health|money|legal","needs":"the speaker's audience, scale or budget this rule depends on, or empty","source":1,"at":"m:ss or h:mm:ss, copied from a [stamp] in the transcript","quote":"3 to 10 words copied exactly from the transcript at or just after that stamp"}],"phrases":["exact wording worth reusing, 12 words or fewer, copied exactly from the transcript"],"mistakes":["common mistakes the speaker names"],"stops":["where this stops applying, who it does not fit"],"disagreements":["where the sources disagree, naming both and what each says; empty if none"]}`;
 
-const METHOD_RULES = `Pull out the METHOD, not the content. Keep decisions, steps, rules with their thresholds, exact phrasing worth reusing, worked examples and common mistakes. Drop stories, sales pitches, the intro and anything that only sounds wise.
+export const METHOD_RULES = `Pull out the METHOD, not the content. Keep decisions, steps, rules with their thresholds, exact phrasing worth reusing, worked examples and common mistakes. Drop stories, sales pitches, the intro and anything that only sounds wise.
 - Every rule carries "source", "at" and "quote". "at" is a [stamp] that really appears in the transcript. "quote" is copied exactly from the lines at or just after it. Code checks both and drops a rule that fails either, so do not guess a stamp.
 - "stated" is the speaker's opinion or experience. "evidenced" only when the speaker gives data or names a study, and then "evidence" says what. A claim about health, money or law with no real evidence is "stated", whatever the speaker's confidence.
 - A rule that only works at the speaker's audience size, price point, budget or body type carries that in "needs".
@@ -172,7 +172,7 @@ ${SCHEMA}`;
 
 /* ------------------------------ the model run ----------------------------- */
 
-function runModel(prompt, { cwd }) {
+export function runLearnModel(prompt, { cwd }) {
   return new Promise((resolve, reject) => {
     const child = spawn(CLAUDE_BIN, [
       '-p', prompt,
@@ -202,7 +202,7 @@ function runModel(prompt, { cwd }) {
 
 const SENSITIVE = /\b(calori\w*|macro\w*|protein|dose|dosage|\d+\s?(mg|mcg|iu)\b|supplement\w*|creatine|diet\w*|fasting|injur\w*|pain|medic\w*|symptom\w*|sleep|hormone\w*|testosterone|invest\w*|stocks?|shares?|crypto\w*|retire\w*|super(annuation)?|tax\w*|loan\w*|mortgage\w*|debt|interest rate|legal\w*|lawsuit\w*|contract\w*|liabilit\w*|lawyer\w*|copyright|trademark|visa)\b/i;
 const DOMAINS = ['health', 'money', 'legal'];
-const AGENTS = ['all', 'nova', 'coach', 'studio'];
+const AGENTS = ['all', 'nova', 'coach', 'leader', 'studio'];
 const HEALTH_WORDS = /\b(health|training|workout|exercise|lifting|strength|hypertrophy|muscle|cardio|running|sleep|recovery|nutrition|diet|calorie|protein|fat loss|supplement|injury|pain|rehab|mobility|hormone|testosterone)\b/i;
 export const isHealthTopic = (topic, triggers = [], rules = []) => HEALTH_WORDS.test([topic, ...triggers].join(' ')) || rules.some((r) => r.domain === 'health');
 
@@ -302,11 +302,11 @@ export function validateLearn(raw, sources) {
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export function draftBody({ page, links, dropped, notes, extended }) {
+export function draftBody({ page, links, dropped, notes, extended, unit = 'link' }) {
   const read = links.filter((l) => l.status === 'read');
   const failed = links.filter((l) => l.status === 'failed');
   const head = [
-    `**${extended ? 'Extends' : 'New'} playbook: ${page.title}.** Read ${plural(read.length, 'link')}${failed.length ? `, could not read ${failed.length}` : ''}. ${plural(page.rules.length, 'rule')} kept${dropped.length ? `, ${dropped.length} dropped by the checks` : ''}.`,
+    `**${extended ? 'Extends' : 'New'} playbook: ${page.title}.** Read ${plural(read.length, unit)}${failed.length ? `, could not read ${failed.length}` : ''}. ${plural(page.rules.length, 'rule')} kept${dropped.length ? `, ${dropped.length} dropped by the checks` : ''}.`,
   ];
   for (const l of read) head.push(`- Read: ${l.title || l.url} (${l.from})`);
   for (const l of failed) head.push(`- Could not read: ${l.url}. ${l.error}`);
@@ -329,7 +329,7 @@ const reasonOf = (e) => String(e?.message || e || 'unknown error').replace(/\s+/
 
 export async function runLearnJob(vaultPath, record, { urls, purpose = '', rejected = [] }, deps = {}) {
   const { updateRecord } = await import('./inboxStore.js');
-  const model = deps.runModel || runModel;
+  const model = deps.runModel || runLearnModel;
   const getTranscript = deps.transcriptFor || ((u, wd) => transcriptFor(vaultPath, u, wd, deps));
   let workDir = null;
   const links = [

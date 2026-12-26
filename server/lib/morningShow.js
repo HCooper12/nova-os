@@ -114,7 +114,7 @@ const recordLabel = (r) =>
 // → { id, text, kind, evidence } | null. Never throws.
 export async function plannedHelloFor(now = new Date()) {
   try {
-    const { readPlan } = await import('./noticing.js');
+    const { readAllowedPlan: readPlan } = await import('./ownTouches.js');
     const { getBriefState } = await import('./briefState.js');
     const plan = await readPlan(localDate(now));
     const text = typeof plan?.hello?.first === 'string' ? plan.hello.first.trim() : '';

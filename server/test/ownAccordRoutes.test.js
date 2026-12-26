@@ -65,3 +65,15 @@ test('GET /own-accord/ledger takes a bad days value as the default', async () =>
   assert.equal(r.status, 200);
   assert.ok(Array.isArray((await r.json()).rows));
 });
+
+test('POST /own-accord/take-down with nothing up changes nothing; the touches switch reads and writes', async () => {
+  const r = await (await fetch(`${base}/own-accord/take-down`, { method: 'POST' })).json();
+  assert.equal(r.changed, false);
+  assert.equal(r.record, null);
+  assert.equal(r.dress, null);
+  assert.deepEqual(await (await fetch(`${base}/own-accord/touches`)).json(), { talk: true, dress: true, ease: true });
+  const put = await fetch(`${base}/own-accord/touches`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dress: false }) });
+  assert.deepEqual(await put.json(), { talk: true, dress: false, ease: true });
+  const bad = await fetch(`${base}/own-accord/touches`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dress: 'off' }) });
+  assert.equal(bad.status, 400);
+});

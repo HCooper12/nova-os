@@ -19,7 +19,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataRoot = () => process.env.NOVA_DATA_DIR || path.join(__dirname, '..', 'data');
 export const ledgerPath = () => path.join(dataRoot(), 'own-accord', 'ledger.jsonl');
 
-export const GESTURES = ['say', 'ease', 'nod', 'held', 'refused', 'pushed-anyway', 'eased-again', 'asked-ease', 'asked-ease-undone', 'landed'];
+export const GESTURES = ['say', 'ease', 'nod', 'held', 'refused', 'pushed-anyway', 'eased-again', 'asked-ease', 'asked-ease-undone', 'landed', 'keepsake', 'taken-off', 'put-back', 'dress', 'taken-down', 'put-up'];
 
 const DAY = 24 * 60 * 60 * 1000;
 const pad = (n) => String(n).padStart(2, '0');
@@ -72,7 +72,7 @@ export async function readLedger({ sinceDays = 60, now = new Date() } = {}) {
   return rows;
 }
 
-const SHOWN = ['say', 'ease', 'nod', 'pushed-anyway'];
+const SHOWN = ['say', 'ease', 'nod', 'pushed-anyway', 'keepsake', 'taken-off'];
 
 /** PURE. What the prompt and the rules need to know about the ledger.
  *  thisMonth counts the gestures dated in the local month of `now`.

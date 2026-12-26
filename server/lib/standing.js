@@ -54,7 +54,7 @@ export async function addStandingRule(vaultPath, rule, source = 'voice') {
     await writeFile(full, raw.trimEnd() + '\n' + line + '\n', 'utf8');
   } else {
     await mkdir(path.dirname(full), { recursive: true });
-    await writeFile(full, `# Standing Instructions\n\nRules Hayden has explicitly given Nova — every agent reads these.\nEach one was approved through the Inbox; edit or delete lines freely.\n\n${line}\n`, 'utf8');
+    await writeFile(full, `# Standing Instructions\n\nRules Hayden has explicitly given Nova — every agent reads these.\nHe said each one, or approved it in the Inbox; edit or delete lines freely.\n\n${line}\n`, 'utf8');
   }
   return { raw: line, rule: clean };
 }
@@ -92,11 +92,24 @@ export async function restoreStandingLine(vaultPath, rawLine, { at = null, prev 
   return true;
 }
 
+// THE ONES THAT WERE CUT. Until 26 Dec 2026 the pattern scout sliced its rules
+// at 200 characters, so a few lines on his page stop mid-word. The rest of the
+// sentence is gone and is not guessed at. The page is his and stays as it is;
+// what an agent is handed stops at the last complete thought instead. Only at
+// a semicolon or an "and": what follows a comma may be the instruction itself.
+const CUT_AT = 200;
+export function readableRule(r) {
+  const t = r.rule;
+  if (r.source !== 'pattern-scout' || t.length < CUT_AT - 2 || t.length > CUT_AT || /[.!?)]$/.test(t)) return t;
+  const at = Math.max(t.lastIndexOf('; '), t.lastIndexOf(' and '));
+  return at > CUT_AT / 3 ? `${t.slice(0, at)}.` : t;
+}
+
 // Compact block for the model agents' contexts. Empty is honest silence —
 // no block at all rather than an empty header.
 export async function standingContext(vaultPath) {
   const rules = await loadStanding(vaultPath);
   if (!rules.length) return '';
   return 'STANDING INSTRUCTIONS (Hayden said these explicitly — they OVERRIDE defaults and observed tendencies):\n'
-    + rules.map((r) => `- ${r.rule}`).join('\n');
+    + rules.map((r) => `- ${readableRule(r)}`).join('\n');
 }

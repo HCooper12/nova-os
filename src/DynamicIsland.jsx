@@ -3,6 +3,7 @@ import * as C from './islandCore.js';
 import { subscribeIsland, currentActivities, notify, setIslandShown } from './island.js';
 import { startsInEdgeGuard } from './swipeCore.js';
 import { AlertCard } from './AlertCard.jsx';
+import { WinNotice } from './WinNotice.jsx';
 import { afterLayout } from './afterLayout.js';
 
 // THE DYNAMIC ISLAND — where Nova's notifications come from now (24 Sep 2026,
@@ -692,8 +693,8 @@ export function DynamicIsland() {
           cursor: 'grab', willChange: 'transform, opacity', overflow: 'hidden', boxSizing: 'border-box',
         }}
       >
-        <div ref={innerRef} style={{ padding: n.card ? '12px 12px 12px 18px' : '12px 14px 12px 12px', minHeight: C.CARD_MIN_HEIGHT, maxHeight: C.CARD_MAX_HEIGHT, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10 }}>
-          {n.card ? (
+        <div ref={innerRef} style={{ padding: n.win ? '14px 16px 14px 14px' : n.card ? '12px 12px 12px 18px' : '12px 14px 12px 12px', minHeight: C.CARD_MIN_HEIGHT, maxHeight: C.CARD_MAX_HEIGHT, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10 }}>
+          {n.win ? <WinNotice w={n.win} /> : n.card ? (
             <AlertCard card={n.card} onAction={(a) => { try { n.card.onAction?.(a); } finally { s.exit(); } }} />
           ) : (<>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

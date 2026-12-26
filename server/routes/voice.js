@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
-import { startGreeting, getMessageJob, prewarmAsk } from '../lib/claudeCode.js';
+import { startGreeting, getMessageJob, prewarmAsk, conversationGone } from '../lib/claudeCode.js';
 import { startAsk } from '../lib/askDispatch.js';
 import { composeDispatch } from '../lib/dispatch.js';
 import { ttsConfigured, ttsEngine, ttsReady, listVoices, synthesize } from '../lib/tts.js';
@@ -114,7 +114,7 @@ async function expandIdiomsSafe(raw) {
 
 async function readPlanSafe(dateISO) {
   try {
-    const { readPlan } = await import('../lib/noticing.js');
+    const { readAllowedPlan: readPlan } = await import('../lib/ownTouches.js');
     return await readPlan(dateISO);
   } catch { return null; }
 }
@@ -208,6 +208,12 @@ export function voiceRouter(vaultPath, deps = {}) {
   // Live context injected on the FIRST turn of a conversation; resumed turns
   // already carry it. Shared builder (lib/askContext.js) so the Voice
   // screen, the Siri sync ask, and the Telegram bridge can never drift.
+  // Is the conversation his phone names still on this Mac? One the local model
+  // opened has no Claude journal and is not gone: claudeOptsFor carries it over.
+  const goneCheck = async () => {
+    const { isLocalOnlySession } = await import('../lib/localAsk.js');
+    return (id) => !isLocalOnlySession(id) && conversationGone(vaultPath, id);
+  };
   const askContext = (sessionId, opts) => buildAskContext(vaultPath, sessionId, opts);
   // a project page's turn (Projects T7): an id the kernel or the linked list
   // could own; anything else is ignored, never trusted as a path
@@ -566,7 +572,7 @@ export function voiceRouter(vaultPath, deps = {}) {
       const { guardAskSession } = await import('../lib/askSession.js');
       // (T8) a Tell me turn keeps the Voice conversation's own session: the
       // document goes on its live line instead (docPlacement, below)
-      const guard = guardAskSession(typeof req.body?.sessionId === 'string' && req.body.sessionId ? req.body.sessionId : null);
+      const guard = guardAskSession(typeof req.body?.sessionId === 'string' && req.body.sessionId ? req.body.sessionId : null, Date.now(), { gone: await goneCheck() });
       if (guard.reason) console.log(`ask: fresh session — ${guard.reason}`);
       const sessionId = guard.sessionId;
       // Resumed turns get the volatile refresh (today's numbers + the
@@ -661,7 +667,7 @@ export function voiceRouter(vaultPath, deps = {}) {
     // a stored id the ask would refuse (another day, too old, too deep) is no
     // conversation: the turn will start fresh, so the prewarm does too
     let live = sessionId;
-    if (live) { try { const { peekAskSession } = await import('../lib/askSession.js'); if (peekAskSession(live)) live = null; } catch { /* keep it */ } }
+    if (live) { try { const { peekAskSession } = await import('../lib/askSession.js'); if (peekAskSession(live, Date.now(), { gone: await goneCheck() })) live = null; } catch { /* keep it */ } }
     if (live) { try { warmed = prewarmAsk(vaultPath, live, { resume: true }); } catch { /* best-effort */ } }
     // A NEW conversation pays ~2.4s of context assembly before the model
     // sees a word. Build it now, while he is still speaking; the ask picks

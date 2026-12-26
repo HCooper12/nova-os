@@ -67,21 +67,23 @@ export function MobileChrome({ v }) {
       {/* THE LEADER IS CHROMELESS TOO (mockup 124, approved 6 Dec 2026): his
           colour cap runs to the status bar, as the mockup draws it */}
       {!v.novaThread && !v.isLeader && (
-        <div className="nv-liquid nv-liquid-flush" style={css("position:fixed;top:0;left:0;right:0;z-index:70;display:flex;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left))")} onClick={(e) => { if (e.target === e.currentTarget) v.toTop?.(); }}>
+        <div className="nv-liquid nv-liquid-flush" data-nv-topbar="" style={css("position:fixed;top:0;left:0;right:0;z-index:70;display:flex;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left))")} onClick={(e) => { if (e.target === e.currentTarget) v.toTop?.(); }}>
           {/* ONE SLOT, TWO LAYERS. The wordmark is the compact-title slot: as the
               screen's large title scrolls under the bar the wordmark yields to it,
               and returns when he scrolls back. Scroll-driven in index.css; both
               layers ride the same tappable element so either takes him home. */}
           <Interactive as="span" onClick={v.goHome} haptic="tick" className="nv-title-slot" base={css('cursor:pointer')}>
             <span className="nv-wordmark" style={css(`font:700 17px ${R};letter-spacing:.16em;color:var(--nv-ink);white-space:nowrap`)}>
-              NOVA<span style={css("background:linear-gradient(90deg,var(--nv-cy),var(--nv-vi));-webkit-background-clip:text;background-clip:text;color:transparent")}>·OS</span>
+              NOVA<span data-dress="accent" style={css("background:linear-gradient(90deg,var(--nv-cy),var(--nv-vi));-webkit-background-clip:text;background-clip:text;color:transparent")}>·OS</span>
             </span>
             <span className="nv-compact-title" aria-hidden="true">{v.compactTitle}</span>
           </Interactive>
-          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '7px', font: apple ? `600 11px ${R}` : `500 9px ${M}`, letterSpacing: apple ? '.02em' : '.12em', color: v.statusChip.color }}><span style={{ width: '5px', height: '5px', borderRadius: '50%', background: v.statusChip.color, animation: v.statusChip.label === 'LIVE' ? 'novaPulse 2s infinite var(--nv-anim)' : 'none' }}></span>{v.statusChip.label}</span>
+          {/* data-top: on a dressed day the lights hang here (dress.css). Good
+              news steps aside for them; bad news takes the wordmark's place */}
+          <span data-top={/^(LIVE|AS OF|CONNECTING)/.test(v.statusChip.label) ? 'quiet' : 'loud'} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '7px', font: apple ? `600 11px ${R}` : `500 9px ${M}`, letterSpacing: apple ? '.02em' : '.12em', color: v.statusChip.color }}><span style={{ width: '5px', height: '5px', borderRadius: '50%', background: v.statusChip.color, animation: v.statusChip.label === 'LIVE' ? 'novaPulse 2s infinite var(--nv-anim)' : 'none' }}></span>{v.statusChip.label}</span>
           {/* C3 — in-flight work, visible: a spinner chip while agents run */}
           {v.jobTray.jobs.length > 0 && (
-            <Interactive as="span" onClick={v.jobTray.toggle} haptic="tick" base={css(`${chip('var(--nv-cy)')}`)}>
+            <Interactive as="span" data-top="job" onClick={v.jobTray.toggle} haptic="tick" base={css(`${chip('var(--nv-cy)')}`)}>
               {/* spins only while something is running; work that is only
                   waiting for him is a still gold dot, like its row */}
               {v.jobTray.running > 0
@@ -91,12 +93,12 @@ export function MobileChrome({ v }) {
             </Interactive>
           )}
           {v.outboxCount > 0 && (
-            <Interactive as="span" onClick={v.openOutbox} haptic="tick" base={css(chip('var(--nv-gold)'))}>⇪ {v.outboxCount}</Interactive>
+            <Interactive as="span" data-top="loud" onClick={v.openOutbox} haptic="tick" base={css(chip('var(--nv-gold)'))}>⇪ {v.outboxCount}</Interactive>
           )}
-          <Interactive as="span" onClick={v.openPalette} haptic="tick" base={css(apple
+          <Interactive as="span" onClick={v.openPalette} haptic="tick" data-dress="accent-pill" base={css(apple
             ? `cursor:pointer;font:600 13px ${R};padding:8px 14px;border:1px solid transparent;border-radius:999px;color:var(--nv-acc);background:var(--nv-acc-bg)`
             : `cursor:pointer;font:500 10px ${M};padding:7px 12px;border:1px solid var(--nv-acc-border);border-radius:8px;color:var(--nv-acc);background:var(--nv-acc-bg)`)}>{apple ? '✦ Ask' : '✦ ASK'}</Interactive>
-          <Interactive as="span" onClick={v.goSettings} aria-label="Settings" haptic="tick" base={css(apple
+          <Interactive as="span" onClick={v.goSettings} aria-label="Settings" haptic="tick" data-dress={v.isSettings ? 'accent-soft' : undefined} base={css(apple
             ? `cursor:pointer;font-size:15px;line-height:1;padding:8px 11px;border:1px solid transparent;border-radius:999px;color:${v.isSettings ? 'var(--nv-acc)' : 'var(--nv-ink60)'};background:${v.isSettings ? 'var(--nv-acc-bg)' : 'color-mix(in srgb, var(--nv-ink) 8%, transparent)'}`
             : `cursor:pointer;font-size:14px;line-height:1;padding:7px 10px;border:1px solid ${v.isSettings ? 'var(--nv-acc-border)' : 'var(--nv-edge)'};border-radius:8px;color:${v.isSettings ? 'var(--nv-acc)' : 'var(--nv-ink60)'}`)}>⚙</Interactive>
         </div>
@@ -190,12 +192,12 @@ export function MobileChrome({ v }) {
       {/* NO TAB BAR ON THE NOVA PAGE (31 Oct 2026, his answer on mockup 106:
           he leaves it by the back swipe; src/novaStageFacts.js ONE_NOVA_CHROME) */}
       {v.summary ? (v.novaThread && !ONE_NOVA_CHROME.tabBar ? null : <SummaryDock v={v} />) : (
-      <div className="nv-liquid nv-liquid-dock" style={css("position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + min(env(safe-area-inset-bottom), 34px));z-index:72;display:flex;align-items:center;gap:2px;padding:7px 10px;border-radius:999px")}>
+      <div className="nv-liquid nv-liquid-dock" data-dress="tabbar" style={css("position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + min(env(safe-area-inset-bottom), 34px));z-index:72;display:flex;align-items:center;gap:2px;padding:7px 10px;border-radius:999px")}>
         {dockTabs.slice(0, 3).map((t) => <DockTab key={t.screen} t={t} />)}
         {/* THE mini Nova icon — his ask: tapping it starts talking right
             here, natively, without opening the Voice section (long-press
             still goes there). The halo breathes with real audio. */}
-        <Interactive onClick={v.startLiveTalk} onLongPress={v.holdNovaText} onHoldPhase={hold.onHoldPhase} data-nova-core="" aria-label="Talk to Nova"
+        <Interactive onClick={v.startLiveTalk} onLongPress={v.holdNovaText} onHoldPhase={hold.onHoldPhase} data-nova-core="" data-dress="core" aria-label="Talk to Nova"
           base={{ position: 'relative', width: '54px', height: '54px', margin: '0 3px', flex: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
             // the bottom-right core's own treatment, moved in here: a dark
             // well with a thin lit edge, NOT a filled accent disc. The solid

@@ -25,7 +25,8 @@ import { registerBlock, whereLine, suppressGlass, forceConfirmFor } from './regi
 import { fileArtifacts, ARTIFACT_CONTRACT } from './artifacts.js';
 import { registerJobMap, recordJobReceipt } from './jobRegistry.js';
 import { FOLLOW_UP_WINDOWS as STICKY_WINDOWS } from './intentRouter.js';
-import { sessionOwnerGuard } from './askSession.js';
+import { sessionOwnerGuard, GONE_REASON } from './askSession.js';
+import { journalMissing } from './agentSessions.js';
 import { consultCapability, consultReminder, consultedBrief, openConsult, stripDirectives, unwrapDocuments, GUARD_NOTE, ANSWER_NOW } from './consult.js';
 
 // launchd services don't inherit the interactive shell's PATH — use the absolute path.
@@ -70,6 +71,8 @@ const jobs = registerJobMap('claudeCode', new Map());
 export { effortFlag, _setEffortSupportedForTest } from './spawnBoundary.js';
 import { effortFlag } from './spawnBoundary.js';
 import { playbookTurn, labelPlaybooks } from './playbooks.js';
+import { correctionBlock, takeRules, keepRules, withRules } from './corrections.js';
+import { shelfForTurn, forgetShelf, playbookOpened } from './playbookShelf.js';
 // the effort a spawn's args carry (null when none): the receipt's figure,
 // and part of what a warm process must match to serve a turn
 function argValue(args, flag) {
@@ -111,6 +114,30 @@ const WARM_MAX = 6;
 // again when the mic opens inside its follow-up window.
 let lastHeard = null; // { kind, sessionId, cwd, args, at }
 export function _lastHeard() { return lastHeard; }
+
+// A CONVERSATION THAT IS GONE (26 Dec 2026). The CLI deletes old journals,
+// and a turn that resumes a deleted one fails in 0 ms, before the model is
+// reached. Every lane that is handed a stored id asks this first and starts
+// fresh, with its full context, when the answer is yes. A live process holds
+// its conversation whatever the disk says; an id the CLI itself has refused
+// once is never tried again (refusedIds), so a fault here cannot repeat.
+const refusedIds = new Set();
+export function conversationGone(cwd, sessionId) {
+  if (!sessionId) return false;
+  if (refusedIds.has(sessionId)) return true;
+  for (const w of warm.values()) if (w.sessionId === sessionId && w.child.exitCode === null && w.answered) return false;
+  return journalMissing(cwd, sessionId);
+}
+// Why a turn failed, in the CLI's own words. A failure before the model
+// starts carries no `result`; its reason is in `errors`. Reading only
+// `result` is how "No conversation found" reached him as "request failed".
+const STARTS_FRESH = new Set(['voice', 'coach', 'leader']);
+export function turnFailure(ev, kind = '') {
+  const said = [ev?.result, ...(Array.isArray(ev?.errors) ? ev.errors : [])].filter((x) => typeof x === 'string' && x.trim()).join('; ').trim();
+  const gone = ev?.startup_failure_reason === 'resume_target_not_found' || /No conversation found with session ID/i.test(said);
+  if (gone) return { gone, raw: said, text: 'That conversation is no longer on the Mac, so it could not be picked up. ' + (STARTS_FRESH.has(kind) ? 'Ask again and it starts a fresh one' : 'Start a new one') };
+  return { gone, raw: said, text: said || `Claude stopped without giving a reason${ev?.subtype ? ` (${ev.subtype})` : ''}` };
+}
 
 function dropWarm(key) {
   const w = warm.get(key);
@@ -165,6 +192,9 @@ function laneForKind(kind) {
   }
 }
 
+// the agent a warm process speaks for, as the playbook log names it
+const agentForKind = (kind) => ({ voice: 'nova', coach: 'coach', leader: 'leader', practice: 'practice' }[kind.replace(/^consult-/, '')] || kind.replace(/^consult-/, ''));
+
 function spawnWarm(key, { cwd, args, env }) {
   const child = spawn(CLAUDE_BIN, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : undefined });
   const w = { child, currentJob: null, finishTurn: null, streamed: '', stderr: '', lastUsed: Date.now(), lastCostUsd: 0, sig: argsSig(args), effort: argValue(args, '--effort'), sessionId: argValue(args, '--resume') || argValue(args, '--session-id') };
@@ -200,6 +230,8 @@ function spawnWarm(key, { cwd, args, env }) {
         for (const c of ev.message.content) {
           const fp = c?.type === 'tool_use' && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(c.name) ? (c.input?.file_path || c.input?.notebook_path) : null;
           if (typeof fp === 'string') (w.currentJob.touched ||= new Set()).add(fp);
+          // a playbook the agent opened off the shelf: logged and named on the reply
+          if (c?.type === 'tool_use' && c.name === 'Read') playbookOpened(w.currentJob, c.input?.file_path, { agent: agentForKind(key.split(':')[0]), turnId: w.currentJob.id });
         }
         const txt = ev.message.content.filter((c) => c.type === 'text').map((c) => c.text).join('');
         if (txt) { w.streamed = txt; w.currentJob.partial = (w.currentJob.partialPrefix || '') + txt; onPartial(w.currentJob, txt); } // authoritative snapshot
@@ -212,9 +244,15 @@ function spawnWarm(key, { cwd, args, env }) {
         // retyped the question at 11:01. It is a state of the account, said
         // plainly, and his question is handed back (the client's onError).
         const limit = usageLimitNotice(ev.result || w.streamed);
+        const failure = ev.is_error && !limit ? turnFailure(ev, key.split(':')[0]) : null;
+        if (failure?.gone && w.sessionId) refusedIds.add(w.sessionId);
         const replyText = ev.is_error || limit ? null : ((ev.result || '').trim() || w.streamed.trim());
-        const errMsg = limit || (ev.is_error ? (ev.result || 'request failed') : (replyText ? null : 'Empty response'));
+        const errMsg = limit || (failure ? failure.text : (replyText ? null : 'Empty response'));
         if (limit) job.limited = true;
+        // every failed turn leaves its real reason in the log: this one left none
+        if (errMsg && w.sessionId) forgetShelf(w.sessionId);
+        if (errMsg) console.log(`claude turn failed [${key}]: ${String(failure?.raw || errMsg).slice(0, 300)}`);
+        else w.answered = true;   // the CLI holds this conversation now
         // total_cost_usd is a running total for the whole process (see the
         // comment on spawnWarm above) — record only this turn's slice.
         const totalCost = typeof ev.total_cost_usd === 'number' ? ev.total_cost_usd : null;
@@ -911,6 +949,11 @@ export async function settleAskReply(cwd, replyText, turnJob, { question, noGlas
     // PROPOSE/CARD/SHOW line living inside a document's body can never be
     // mistaken for a directive of this turn's own.
     const filed = await fileArtifacts(cwd, replyText, { agent: 'nova', question });
+    // A LASTING RULE rides beside any other proposal, so it is taken out first
+    // and filed on its own (lib/corrections.js)
+    const ruled = takeRules(filed.text);
+    filed.text = ruled.text;
+    const keptRules = await keepRules(cwd, ruled.rules, { said: question, agent: 'nova' });
     // THE TURN AND THE REST (src/turnFold.js): what follows a MORE line is
     // held for "go on", so it is folded off before any directive is read.
     // The hands-free one-shot has no next turn to ask in: there the rest is
@@ -1150,9 +1193,9 @@ export async function settleAskReply(cwd, replyText, turnJob, { question, noGlas
     // through the client's own artifactBlocks parsing, which already
     // keeps a document's body and token out of speech.
     // the code-written line of who he asked opens the reply he reads
-    text = ctl.finalText(text);
+    text = ctl.finalText(withRules(text, keptRules));
     if (direct) text = speakableText(text, { final: true });
-    turnJob.result = { text, more: held, sessionId: effectiveSessionId, panel: noGlass ? null : panel, proposal, acted, research, watch, modelChoicePending, card: noGlass ? null : (card || playedCard), played, artifacts: filed.artifacts, consult: ctl.roster.length ? ctl.roster : null, ...(extra || {}) };
+    turnJob.result = { text, more: held, sessionId: effectiveSessionId, panel: noGlass ? null : panel, proposal, acted, research, watch, modelChoicePending, card: noGlass ? null : (card || playedCard), played, ...(keptRules.length ? { rules: keptRules } : {}), artifacts: filed.artifacts, consult: ctl.roster.length ? ctl.roster : null, ...(extra || {}) };
     turnJob.status = 'ready';
   } catch (e) {
     turnJob.status = 'error';
@@ -1206,7 +1249,12 @@ export function startAskNova(cwd, { question, context, sessionId, direct = false
   const pb = consulted ? { block: '', titles: [] } : playbookTurn({ text: question, agent: 'nova', vaultPath: cwd, turnId: jobId });
   labelPlaybooks(job, pb.titles);
   // the pages that fit this question ride this turn, never the cached context
-  const promptQuestion = turnWords(question, pb.block, consulted ? '' : [vaultPages, lookup ? lookupBlock(lookup) : ''].filter(Boolean).join('\n\n'));
+  // THE SHELF (lib/playbookShelf.js): when he is talking about dealing with a
+  // person, the titles ride the turn once and he opens the page that fits
+  const shelf = consulted || pb.block ? '' : shelfForTurn({ text: question, agent: 'nova', vaultPath: cwd, sessionId: effectiveSessionId });
+  // HE MAY BE CORRECTING HIM (lib/corrections.js): one reminder, on that turn only
+  const correcting = consulted ? '' : correctionBlock(question);
+  const promptQuestion = turnWords(question, [pb.block, shelf, correcting].filter(Boolean).join('\n\n'), consulted ? '' : [vaultPages, lookup ? lookupBlock(lookup) : ''].filter(Boolean).join('\n\n'));
 
   // NOVA DIRECTS (lib/consult.js): a reply that asks the org is not the
   // answer. Code runs the asks, says who was asked, and hands the answers
@@ -1730,7 +1778,7 @@ export function startAskCoach(cwd, { question, asked = null, context, sessionId,
   // Coach's own rules and evidence standard still come first (lib/playbooks.js).
   const pb = consulted ? { block: '', titles: [] } : playbookTurn({ text: asked || question, agent: 'coach', vaultPath: cwd, turnId: jobId });
   labelPlaybooks(job, pb.titles);
-  const promptQuestion = turnWords(question, pb.block, consulted ? '' : vaultPages);
+  const promptQuestion = turnWords(question, pb.block, consulted ? '' : correctionBlock(asked || question), consulted ? '' : vaultPages);
 
   const args = [
     // conversational input mode — the warm pool keeps this process alive
@@ -1816,6 +1864,9 @@ export function startAskCoach(cwd, { question, asked = null, context, sessionId,
       // so a PROPOSE line sitting inside a document's body (a plan he asked
       // for, say) can never be mistaken for a card of its own.
       const filed = await fileArtifacts(cwd, replyText, { agent: 'coach', question: asked || question });
+      const ruled = takeRules(filed.text);   // a lasting rule is not a program change
+      filed.text = ruled.text;
+      const keptRules = await keepRules(cwd, ruled.rules, { said: asked || question, agent: 'coach' });
       // THE TURN AND THE REST (src/turnFold.js): the Coach's held detail is
       // folded off first, so its receipts land under what he hears
       const fold = foldReply(filed.text);
@@ -1866,12 +1917,12 @@ export function startAskCoach(cwd, { question, asked = null, context, sessionId,
       // a change made is always said and a question always ends the turn
       const refold = modelHeld ? { said: refold0.said, held: modelHeld } : foldReply(refold0.said, { budget: spokenBudget(asked || question) });
       const coachHeld = refold.held;
-      const text = ctl.finalText(refold.said);
+      const text = ctl.finalText(withRules(refold.said, keptRules));
       const proposalsOut = settled.filed.map((f) => ({ recordId: f.recordId, title: f.title, ...(f.status ? { status: f.status } : {}), destination: f.destination || null }));
       const withdrawn = settled.withdrawn.filter((w) => w.ok).map((w) => w.id);
       const proposalOut = proposalsOut[0] || null;
       const coachPanel = await coachPanelFor(cwd, question);
-      turnJob.result = { text, more: coachHeld, sessionId: effectiveSessionId, proposal: proposalOut, proposals: proposalsOut, withdrawn, ...(settled.quiet ? { receipt: settled.quiet } : {}), panel: coachPanel, consulted: turnJob.consulted || null, consult: ctl.roster.length ? ctl.roster : null, artifacts: [...filed.artifacts, ...rewriteArtifacts].filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i), ...(rolled ? { sessionRolled: true } : {}) };
+      turnJob.result = { text, more: coachHeld, sessionId: effectiveSessionId, proposal: proposalOut, proposals: proposalsOut, withdrawn, ...(settled.quiet ? { receipt: settled.quiet } : {}), panel: coachPanel, consulted: turnJob.consulted || null, consult: ctl.roster.length ? ctl.roster : null, artifacts: [...filed.artifacts, ...rewriteArtifacts].filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i), ...(keptRules.length ? { rules: keptRules } : {}), ...(rolled ? { sessionRolled: true } : {}) };
       turnJob.status = 'ready';
       // landing-side markers (the skipped-work cooldown) burn only on a
       // delivered answer — a failed job used to consume the window silently
@@ -2009,6 +2060,7 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
   let ownGuard = { sessionId, reason: null };
   if (!consulted && sessionId) {
     ownGuard = sessionOwnerGuard(sessionId, 'leader');
+    if (!ownGuard.reason && conversationGone(cwd, sessionId)) ownGuard = { sessionId: null, reason: GONE_REASON };
     if (ownGuard.reason) console.log(`leader: fresh session — ${ownGuard.reason}`);
   }
   const refused = !!ownGuard.reason;
@@ -2059,6 +2111,9 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
     try {
       // THE DOCUMENTS, FIRST — before REFLECT ever sees this text.
       const filed = await fileArtifacts(cwd, replyText, { agent: 'leader', question });
+      const ruled = takeRules(filed.text);   // a lasting rule he set (lib/corrections.js)
+      filed.text = ruled.text;
+      const keptRules = await keepRules(cwd, ruled.rules, { said: question, agent: 'leader' });
       const { parseLeaderReflect, applyLeaderReflection } = await import('./leader.js');
       const fold = foldReply(filed.text, { budget: spokenBudget(question) });
       const { cleanText, reflect, parseError } = parseLeaderReflect(fold.said);
@@ -2082,7 +2137,8 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
       } else if (parseError) {
         text += `\n\n(I tried to note that in your profile but ${parseError} — tell me again and I'll get it down.)`;
       }
-      turnJob.result = { text: ctl.finalText(text), more: fold.held, sessionId: effectiveSessionId, reflected, artifacts: filed.artifacts, consult: ctl.roster.length ? ctl.roster : null };
+      text = withRules(text, keptRules);
+      turnJob.result = { text: ctl.finalText(text), more: fold.held, sessionId: effectiveSessionId, reflected, ...(keptRules.length ? { rules: keptRules } : {}), artifacts: filed.artifacts, consult: ctl.roster.length ? ctl.roster : null };
       // KEPT, ON THE LEADER'S OWN DOOR (Blend 1): the reply as he will read
       // it, with whom it asked, so it survives a reload and can be marked
       // seen. Before the job is ready, so the page's next read has it.
@@ -2100,13 +2156,20 @@ export function startAskLeader(cwd, { question, context, sessionId, consulted = 
     }
   };
 
+  // HIS PLAYBOOKS: a trigger he hit word for word is put in the turn; and the
+  // shelf of titles is given once a conversation, whatever he said, because
+  // dealing with people is the Leader's whole subject (lib/playbookShelf.js)
+  const pb = consulted ? { block: '', titles: [] } : playbookTurn({ text: question, agent: 'leader', vaultPath: cwd, turnId: jobId });
+  labelPlaybooks(job, pb.titles);
+  const books = [pb.block, shelfForTurn({ text: question, agent: 'leader', vaultPath: cwd, sessionId: effectiveSessionId, force: true }), consulted ? '' : correctionBlock(question)].filter(Boolean).join('\n\n');
+
   const send = (ctx) => warmTurn({
     kind,
     sessionId: effectiveSessionId,
     cwd,
     args,
-    text: isNewSession ? buildLeaderPrompt({ question, context: ctx, consulted, talkPrefs: consulted ? '' : talkPrefsBlock(cwd), spoken: heard })
-      : consulted ? consultedResumeText(consulted, question) : `${LEADER_TURN_REMINDER}\n\n${heard ? `${LEADER_SPEAK_FIRST}\n\n` : ''}${question}`,
+    text: isNewSession ? buildLeaderPrompt({ question: turnWords(question, books), context: ctx, consulted, talkPrefs: consulted ? '' : talkPrefsBlock(cwd), spoken: heard })
+      : consulted ? consultedResumeText(consulted, question) : `${LEADER_TURN_REMINDER}\n\n${heard ? `${LEADER_SPEAK_FIRST}\n\n` : ''}${turnWords(question, books)}`,
     job,
     finishTurn,
   });

@@ -22,6 +22,7 @@ const sessions = new Map(); // id → { startedAt, day, turns }
 // that agent-sessions.json records for ANOTHER lane is refused, and the turn
 // starts fresh. Lanes are the recorded kinds: 'voice' (Nova), 'coach',
 // 'leader'.
+export const GONE_REASON = 'that conversation is no longer on this Mac';
 const LANE_NAME = { voice: 'nova', coach: 'coach', leader: 'leader' };
 export function sessionOwnerGuard(sessionId, lane, { owner = sessionOwner } = {}) {
   if (!sessionId) return { sessionId: null, reason: null };
@@ -37,10 +38,11 @@ const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.get
 // to start fresh. Pure over its own map; `now` is injectable for the test.
 /** Would guardAskSession refuse this id right now? The reason, or null.
  *  Never changes anything (the prewarm asks before the turn exists). */
-export function peekAskSession(sessionId, now = Date.now(), { owner } = {}) {
+export function peekAskSession(sessionId, now = Date.now(), { owner, gone = null } = {}) {
   if (!sessionId) return 'no session';
   const lane = sessionOwnerGuard(sessionId, 'voice', owner ? { owner } : {});
   if (lane.reason) return lane.reason;
+  if (gone?.(sessionId)) return GONE_REASON;
   const s = sessions.get(sessionId);
   if (!s) return null;
   if (s.day !== dayOf(now)) return 'new day';
@@ -49,11 +51,17 @@ export function peekAskSession(sessionId, now = Date.now(), { owner } = {}) {
   return null;
 }
 
-export function guardAskSession(sessionId, now = Date.now(), { owner } = {}) {
+export function guardAskSession(sessionId, now = Date.now(), { owner, gone = null } = {}) {
   if (!sessionId) return { sessionId: null, reason: null };
   // another lane's conversation is never Nova's to resume
   const lane = sessionOwnerGuard(sessionId, 'voice', owner ? { owner } : {});
   if (lane.reason) { sessions.delete(sessionId); return lane; }
+  // THE CONVERSATION MUST STILL EXIST (26 Dec 2026). This map is memory, so
+  // after a restart any id was adopted on sight, however old. His phone held
+  // one whose journal the CLI had deleted: the resume failed in 0 ms, the
+  // phone kept the id, and every retry would have failed the same way.
+  // `gone` is the caller's check (lib/claudeCode.js conversationGone).
+  if (gone?.(sessionId)) { sessions.delete(sessionId); return { sessionId: null, reason: GONE_REASON }; }
   const s = sessions.get(sessionId);
   if (!s) {
     // first sight of this id since the server started — adopt it

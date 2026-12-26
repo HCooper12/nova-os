@@ -205,6 +205,7 @@ function payloadPreview(decision) {
   if (decision.route === 'reminder') return `"${p.text}" — ${p.whenISO ? new Date(p.whenISO).toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}`;
   if (decision.route === 'stash') return `${p.name} → ${p.category}${p.note ? ' — ' + p.note : ''}`;
   if (decision.route === 'routine-edit') return `${p.action === 'swap' ? `${p.removeName} → ${p.addName}` : p.action === 'add' ? `+ ${p.addName}` : p.action === 'remove' ? `− ${p.removeName}` : `${p.removeName} targets`} in ${p.routineName}${p.reason ? ' — ' + p.reason : ''}`;
+  if (decision.route === 'taste') return p.text || '';
   if (decision.route === 'agent-mode') return `${p.target}: ${p.from} → ${p.to}`;
   if (decision.route === 'profile') return p.summary || '';
   if (decision.route === 'distill-apply' || decision.route === 'ingest-apply') return `${(p.paths || []).length} files: ${(p.paths || []).slice(0, 3).join(', ')}${(p.paths || []).length > 3 ? '…' : ''}`;
@@ -247,6 +248,7 @@ function fullPayload(decision) {
   if (route === 'todo') return (p.items || []).map((it) => (typeof it === 'string' ? `• ${it}` : `• ${it.text}${it.category ? `  #${it.category}` : ''}`)).join('\n');
   if (route === 'shopping') return (p.items || []).map((i) => `• ${i.amount ? `${i.amount} ` : ''}${i.name}${i.category ? `  (${i.category})` : ''}${i.source ? `  — ${i.source}` : ''}`).join('\n');
   if (route === 'preference') return p.rule || '';
+  if (route === 'taste') return [p.text, p.url].filter(Boolean).join('\n');
   if (route === 'stash') return [p.name, p.url, p.category && `→ ${p.category}`, p.note].filter(Boolean).join('\n');
   return payloadPreview(decision);
 }

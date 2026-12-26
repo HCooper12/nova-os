@@ -16,7 +16,7 @@ import { BeliefsPage } from './BeliefsPage.jsx';
 import { Ico, Tile, NavRow, SwitchRow, Group, HeaderCard, ActRow, Stages, Val } from './SettingsKit.jsx';
 import {
   VoicePage, NotifPage, AppearancePage, CheckPage, YouPage, CalendarsPage, ModelsPage, ModelGroupPage,
-  SnapshotsPage, BrowserPage, NotionPage, WatchPage, TabsPage, TrainPage,
+  SnapshotsPage, BrowserPage, NotionPage, WatchPage, TabsPage, TrainPage, TouchesPage,
 } from './SettingsPages.jsx';
 
 // SETTINGS, DIRECTION A ("Rows"): his pick on 7 Oct 2026: "Love the rows
@@ -62,6 +62,7 @@ function RootPage({ P, open, q, setQ }) {
             <SwitchRow k="wake" tile={<Tile icon="mic" hue="var(--nv-cy)" />} label="“Hey Nova”" aria="Hey Nova" on={P.wake.on} disabled={P.wake.disabled} why={P.wake.why}
               onToggle={(on) => P.wake.set(on)} />
             <NavRow k="notif" tile={<Tile icon="bell" />} label="Notifications" value={R.notif.value} staleAt={P.staleAt} onOpen={() => open('notif')} />
+            <NavRow k="touches" tile={<Tile icon="bulb" />} label="Nova's own touches" value={P.touches.talk.on || P.touches.dress.on || P.touches.ease.on ? '' : 'Off'} onOpen={() => open('touches')} />
           </Group>
           <Group label="Look" i={3}>
             <NavRow k="app" tile={<Tile className={`disc nv-set-d-${P.app.look.theme}`}><span /></Tile>} label="Appearance" value={R.app.value} onOpen={() => open('app')} />
@@ -184,6 +185,7 @@ function PageBody({ id, P, open }) {
   if (id === 'tabs') return <TabsPage P={P} />;
   if (id === 'train') return <TrainPage P={P} />;
   if (id === 'beliefs') return <BeliefsPage P={P} />;
+  if (id === 'touches') return <TouchesPage P={P} />;
   return null;
 }
 
@@ -209,7 +211,7 @@ function NavBar({ title, backTo, onBack, top }) {
   }, [title]);
   return (
     <div ref={ref} className={`nv-set-nav${on ? ' on' : ''}`} style={{ '--nv-set-top': top }}>
-      <button type="button" className="nv-set-bk" onClick={onBack} aria-label={`Back to ${backTo}`}>
+      <button type="button" className="nv-set-bk" data-dress="accent" onClick={onBack} aria-label={`Back to ${backTo}`}>
         <Ico n="back" /><span>{backTo}</span>
       </button>
       <span className="nv-set-nt" aria-hidden="true">{title}</span>

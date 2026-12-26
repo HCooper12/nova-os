@@ -28,6 +28,7 @@ export const PAGES = {
   tabs: 'Tab bar',
   train: 'Train',
   beliefs: 'What Nova believes',
+  touches: "Nova's own touches",
 };
 
 export function isPage(id) {
@@ -217,6 +218,10 @@ export const SEARCH_INDEX = [
   ['Your numbers', 'you', 'numbers', 'intake calories protein', 'You'],
   ['What Nova has noticed', 'you', 'ladder', 'trust learning kept dismissed', 'You'],
   ['What Nova believes', 'you', 'beliefs', 'believes injuries standing rules what works out of date check', 'You'],
+  ['A word for the day', 'touches', 'talk', 'hello greeting occasion holiday christmas birthday own touches', "Nova's own touches"],
+  ['Easing off on days you mark', 'touches', 'ease', 'easy rest day off reminders push holiday own touches', "Nova's own touches"],
+  ['Dressing the app', 'touches', 'dress', 'decorations lights christmas birthday occasion own touches take down', "Nova's own touches"],
+  ['Take everything off now', 'touches', 'takeall', 'decorations card take off down', "Nova's own touches"],
 ].map(([label, page, lit, words, where]) => ({ label, page, lit, words, where }));
 
 // every word he typed must appear in the setting's name, its words or its page

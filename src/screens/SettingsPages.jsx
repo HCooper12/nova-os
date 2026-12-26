@@ -850,3 +850,44 @@ export function TrainPage({ P }) {
     </>
   );
 }
+
+// NOVA'S OWN TOUCHES (mockup 151 frame D). Only what is built has a switch.
+// The frame's "Notes outside the app" and "How strong a look can be" wait
+// until each is something a switch can really turn off.
+export function TouchesPage({ P }) {
+  const T = P.touches;
+  useEffect(() => { if (T.connected) T.retry(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <h1 className="nv-set-lt nv-set-rise" style={{ '--i': 0 }} data-set-hcard="">Nova&apos;s own touches</h1>
+      <p className="nv-set-spoken nv-set-touch-sp nv-set-rise" style={{ '--i': 1 }}>
+        Nova notices the day himself and does something small about it. Most days, nothing. Say <q>take the decorations down</q> any time.
+      </p>
+      {!T.connected ? (
+        <p className="nv-set-empty">{T.offline ? 'The Mac is offline, so these cannot change right now.' : 'These live on the Mac. Connect it to set them.'}</p>
+      ) : (
+        <>
+          <Group label="What he may do" k="touches" i={2} foot="Anything that would change your training or food still comes to you as a tick or a cross.">
+            {T.error ? (
+              <ActRow label="Dressing the app" sub={`Could not read it from the Mac. ${T.error}`}><TextAction onClick={T.retry}>Try again</TextAction></ActRow>
+            ) : T.loading ? (
+              <ActRow label="Dressing the app" sub=""><span className="nv-set-sk" role="img" aria-label="Loading" /></ActRow>
+            ) : (
+              <>
+              <SwitchRow k="talk" tile={<Tile icon="talk" />} label="A word for the day" sub="A line on a day worth one" on={T.talk.on} onToggle={() => T.talk.toggle()} />
+              <SwitchRow k="dress" tile={<Tile icon="bulb" />} label="Dressing the app" sub="Lights, decorations and a night sky for the day" on={T.dress.on} onToggle={() => T.dress.toggle()} />
+              <SwitchRow k="ease" tile={<Tile icon="pause" />} label="Easing off on days you mark" sub="He stops pushing; your numbers stay" on={T.ease.on} onToggle={() => T.ease.toggle()} />
+              </>
+            )}
+          </Group>
+          <Group label="More" k="touchesmore" i={3}>
+            <button type="button" className={`nv-set-row nx${T.anythingUp ? '' : ' dis'}`} data-set-key="takeall" aria-disabled={T.anythingUp ? undefined : 'true'}
+              onClick={() => { if (T.anythingUp) T.takeAll(); }}>
+              <span className="nv-set-rt"><span className="nv-set-rl">Take everything off now</span>{T.anythingUp ? null : <span className="nv-set-rs">Nothing is up today.</span>}</span>
+            </button>
+          </Group>
+        </>
+      )}
+    </>
+  );
+}

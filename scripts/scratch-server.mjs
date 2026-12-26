@@ -10,7 +10,7 @@
 // /api/health answers, then stays up until killed (Ctrl-C or SIGTERM), and
 // removes the copies on the way out unless --keep.
 //
-//   node scripts/scratch-server.mjs [--port 4174] [--scratch <dir>] [--keep] [--real-claude] [--log <file>] [--tts]
+//   node scripts/scratch-server.mjs [--port 4174] [--scratch <dir>] [--keep] [--real-claude] [--log <file>] [--tts] [--local-model]
 //   node scripts/fluidity.mjs --server http://127.0.0.1:4174 ...
 //
 // Extracted from offline-walk.mjs (3 Nov 2026), which keeps its own copy
@@ -60,7 +60,9 @@ await mkdir(path.join(scratch, 'projects'), { recursive: true });
 console.error(`${TOOL}: copying server/data and the vault into ${scratch}`);
 execFileSync('cp', ['-R', path.join(ROOT, 'server', 'data'), dataCopy]);
 // his private photos never leave their folder, not even for a rehearsal copy
-execFileSync('rsync', ['-a', '--exclude', '.trash', '--exclude', PHOTO_FOLDER, `${liveVault}/`, `${vaultCopy}/`]);
+// old backups are left behind: iCloud has evicted most of them, and rsync waits
+// for each one to download again
+execFileSync('rsync', ['-a', '--exclude', '.trash', '--exclude', '.nova-backups', '--exclude', PHOTO_FOLDER, `${liveVault}/`, `${vaultCopy}/`]);
 // Notion and web push keep their credentials in the data dir: off the COPY
 for (const f of ['integrations/notion.json', 'push.json', 'push-keys.json', 'push-held.json']) await rm(path.join(dataCopy, f), { force: true });
 await mkdir(shim, { recursive: true });
@@ -81,6 +83,8 @@ const server = spawn(process.execPath, ['index.js'], {
     ICLOUD_USERNAME: '', ICLOUD_APP_PASSWORD: '', BRAVE_SEARCH_KEY: '', ELEVENLABS_API_KEY: '',
     NOVA_REMINDERS_SYNC: 'off', NOVA_TAILNET_AUTOUP: '0', NOVA_COACH_CADENCE: 'off',
     NOVA_TTS_LOCAL: tts ? '1' : '0', ...(tts ? { NOVA_TTS_PORT: String(PORT + 11) } : {}), NOVA_STT_LOCAL: '0', NOVA_OLLAMA_NO_SPAWN: '1',
+    // his Mac's one local model is his: a rehearsal used to load it and take three cores
+    ...(argv.includes('--local-model') ? {} : { NOVA_OLLAMA_URL: 'http://127.0.0.1:9' }),
     ...(realClaude ? {} : { CLAUDE_BIN: path.join(shim, 'claude'), NOVA_CLAUDE_BIN: path.join(shim, 'claude') }),
     NOVA_PROJECTS_DIR: path.join(scratch, 'projects'),
     PATH: `${shim}:${process.env.PATH}`,

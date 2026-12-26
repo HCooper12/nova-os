@@ -1160,8 +1160,12 @@ export function NovaCore({ size = 312, fps = 0, variant = 'full', engine = 'fila
         if (restGap && ts - lastDraw < restGap) return;
       }
       lastDraw = ts;
-      if (frames++ % 30 === 0 && canvas.checkVisibility) covered = !canvas.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-      if (!covered) draw(performance.now() / 1000);
+      // while covered, looked at again every 6 frames, not 30: a core that
+      // mounts faded out and fades in (the arrival moment) would otherwise
+      // show an empty canvas, only its glow, for half a second or more
+      if (frames++ % (covered ? 6 : 30) === 0 && canvas.checkVisibility) covered = !canvas.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      // the first frame is always drawn, so a faded-in core has a picture
+      if (!covered || frames === 1) draw(performance.now() / 1000);
     };
     const run = () => {
       cancelAnimationFrame(raf);

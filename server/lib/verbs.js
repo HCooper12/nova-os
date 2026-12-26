@@ -1593,6 +1593,26 @@ verb({
   },
 });
 
+// THE DAY'S DRESS (lib/dressDay.js, mockup 151): "take the decorations
+// down" does what the card's Take it down does. 'act': it changes only
+// today's dress, and undo puts it back up with no arrival.
+verb({
+  id: 'dress.down', tier: 'act',
+  describe: 'he asks Nova to take the decorations down: the lights, the card trim and the colours of the day come off the app for the rest of the day',
+  args: {},
+  async run(vaultPath, args, ctx = {}) {
+    const { takeDown } = await import('./dressDay.js');
+    const r = await takeDown(new Date(), { receiptId: ctx.recordId || null });
+    if (!r.dress) return { destination: 'Nothing is up today', said: 'Nothing is up today.', receipt: false, undo: null };
+    if (!r.changed) return { destination: 'Already taken down', said: 'They are already down.', receipt: false, undo: null };
+    return { destination: 'Taken down. Noted for next time.', said: 'Taken down. Noted for next time.', undo: { date: r.dress.date } };
+  },
+  async undo(vaultPath, u) {
+    const { putUp } = await import('./dressDay.js');
+    return putUp(u.date);
+  },
+});
+
 for (const def of JOB_VERBS) verb(def);
 for (const def of PROJECT_VERBS) verb(def);
 
@@ -1803,6 +1823,8 @@ export function parseCommand(text, ctx = {}) {
   // EASED DAYS: exact phrasings only (lib/dayStance.js)
   if (/^push me(?: today)?(?: anyway)?$|^push me anyway today$/.test(q)) return { verb: 'day.push', args: {} };
   if (/^ease off(?: again| today)?$|^go easy on me(?: today)?$/.test(q)) return { verb: 'day.ease', args: {} };
+  // THE DAY'S DRESS: exact phrasings only (lib/dressDay.js)
+  if (/^(?:please\s+)?take (?:the |your )?decorations down(?: now)?$|^take down (?:the |your )?decorations$/.test(q)) return { verb: 'dress.down', args: {} };
   // WHICH BRAIN: exact phrasings only; anything looser reaches the model's ACT
   if (/^(?:please\s+)?(?:switch|go|change|move)\s+(?:over\s+)?(?:to\s+)?(?:your\s+|the\s+)?local(?:\s+brain)?$|^use\s+(?:the\s+mac|your\s+local\s+brain)$/.test(q)) return { verb: 'brain.local', args: {} };
   if (/^(?:please\s+)?(?:switch|go|come|change)\s+(?:back\s+)?(?:over\s+)?to\s+claude$|^use\s+claude$|^back\s+to\s+claude$/.test(q)) return { verb: 'brain.claude', args: {} };

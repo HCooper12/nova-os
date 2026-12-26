@@ -28,3 +28,19 @@ export function parseLearnAsk(text) {
     .trim();
   return { urls, purpose };
 }
+
+// "save how we did this": the conversation itself is the source
+// (lib/playbookKeep.js). Here, beside its twin, for the same reason: the
+// grammar must load without the lane behind it.
+const KEEP_HOW_RE = /^(?:(?:can|could|would) you\s+|please\s+)?(?:(?:save|keep|remember|write down|note)\s+(?:(?:exactly\s+)?how|the way)\s+(?:we|you|i)\s+(?:(?:just|have|'?ve)\s+)*(?:did|do|done|made|built|worked (?:this |that |it )?out|got to|handled)\s*(?:this|that|it)?|(?:turn|make)\s+(?:this conversation|what we (?:just )?did|how we did (?:this|that|it)|this|that)\s+(?:into\s+)?an?\s+(?:playbook|skill)|(?:make|write|build)\s+(?:me\s+)?an?\s+(?:playbook|skill)\s+(?:from|out of|of)\s+(?:this conversation|what we (?:just )?did|how we did (?:this|that|it)|this|that))\b/i;
+
+/** { purpose } when he asks for the conversation itself to be kept, else null.
+ *  A link in the sentence is a learn from that link, never this. */
+export function parseKeepHow(text) {
+  const raw = String(text || '').replace(/[’‘]/g, "'").replace(GREETING_RE, '').trim();
+  if (/https?:\/\//i.test(raw)) return null;
+  const m = raw.match(KEEP_HOW_RE);
+  if (!m) return null;
+  const rest = raw.slice(m[0].length).replace(/[.!?]+$/, '').trim();
+  return { purpose: rest.replace(/^(?:for|to|as|so (?:that )?|and)\b[\s,:]*/i, '').trim() };
+}

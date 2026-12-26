@@ -120,7 +120,7 @@ What counts as a real pattern:
 - A correction he has made more than once in similar words.
 
 What to propose (0 to 2 items, and ZERO is the normal, expected answer most weeks):
-- {"type": "standing-rule", "text": "<one timeless sentence every agent will obey>", "why": "<the observed pattern, with rough counts>"} — when a rule would redirect existing behaviour.
+- {"type": "standing-rule", "text": "<one timeless sentence every agent will obey, under 280 characters>", "why": "<the observed pattern, with rough counts>"} — when a rule would redirect existing behaviour.
 - {"type": "skill-backlog", "text": "<the skill Nova should learn, one line, imperative>", "why": "<the observed pattern>"} — when it needs NEW machinery built.
 
 Discipline:
@@ -134,12 +134,25 @@ ${context || '(usage picture unavailable — output zero proposals)'}
 Output ONLY a JSON object: {"proposals": [ ... ]} (empty array when nothing clears the bar). No code fences, no commentary.`;
 }
 
+// A RULE IS WHOLE OR IT IS NOTHING (26 Dec 2026). This used to be a plain
+// slice at 200 characters, and four of the thirteen rules every agent read ended
+// mid-word ("hand it to the capability that pe"). Too long now means shortened
+// to its last full sentence, or dropped: half an instruction is not one.
+export const PROPOSAL_MAX = 300;
+function whole(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= PROPOSAL_MAX) return t;
+  const cut = t.slice(0, PROPOSAL_MAX);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
+  return end > 40 ? `${cut.slice(0, end)}.` : '';
+}
+
 export function normalizeScoutProposals(parsed) {
   const list = Array.isArray(parsed?.proposals) ? parsed.proposals : [];
   return list
     .map((p) => ({
       type: p?.type === 'standing-rule' ? 'standing-rule' : p?.type === 'skill-backlog' ? 'skill-backlog' : null,
-      text: String(p?.text || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      text: whole(p?.text),
       why: String(p?.why || '').trim().slice(0, 300),
     }))
     .filter((p) => p.type && p.text)

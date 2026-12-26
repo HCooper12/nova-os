@@ -33,6 +33,7 @@ import { providerFor, laneCanRunLocal, fallbackEnabled, localBoard, laneEnabled 
 import { localModelConfigured, memoryHeadroom } from './localModel.js';
 import { needsClaude } from './askRoute.js';
 import { playbooksFor } from './playbooks.js';
+import { peopleTalk } from './playbookShelf.js';
 import { recordLookup } from './wallRecall.js';
 
 /** Can the model on this Mac stand in right now? A cheap, synchronous
@@ -377,6 +378,8 @@ function startAskNow(cwd, opts = {}) {
       // and handed over anyway (8 Nov): a lookup turn is Claude's from the start
       || (opts.lookup ? (opts.lookup.depth === 'deep' ? 'a deep lookup is a synthesis across many pages' : 'the pages were read for this turn and he is waiting') : null)
       || (playbooksFor({ text: opts.question, agent: 'nova', vaultPath: cwd }).length ? 'a playbook fits this' : null)
+      // picking one page off a shelf of a hundred, and reading it, is Claude's
+      || (peopleTalk(opts.question) ? 'it is about dealing with a person' : null)
     : null;
   if (routed) console.log(`ask: ${routed}; Claude answers (the model on this Mac is not asked)`);
   if (local && !routed) {

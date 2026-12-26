@@ -32,6 +32,7 @@ import { ReviewGroup } from '../ReviewCard.jsx';
 import { WrapFocus } from '../motion/WrapFocus.jsx';
 import { StepMoment } from '../portal/StepCard.jsx';
 import { CheckinHomeBody } from '../CheckinViews.jsx';
+import { KeepsakePane, EaseRow } from '../Keepsake.jsx';
 
 // Mission Control in the "Apple layout" — same view model as the classic
 // screen, rendered as a grouped stack whose ORDER follows the day:
@@ -505,8 +506,10 @@ export function MissionStructured({ v }) {
           ? <Interactive as="span" onClick={v.openCalendarView} base={{ cursor: 'pointer', font: `600 12px ${UI}`, color: 'var(--nv-acc)' }} hoverStyle={{ filter: 'brightness(1.15)' }}>Next 14 days ›</Interactive>
           : v.todayStaleLabel ? <Meta tone="warn">{v.todayStaleLabel}</Meta> : null
       }>
+        {/* the ease line as the group's first row (mockup 150 frame K) */}
+        <EaseRow k={v.keepsake} />
         {v.todayEvents.map((ev, i) => (
-          <GRow key={i} first={i === 0}
+          <GRow key={i} first={i === 0 && !v.keepsake?.ease}
             leading={<span style={{ font: `600 12px ${M}`, fontVariantNumeric: 'tabular-nums', width: '46px', color: ev.now ? 'var(--nv-cy)' : 'var(--nv-ink40)' }}>{ev.now ? '▸ ' : ''}{ev.time}</span>}
             title={<span style={{ color: ev.now ? 'var(--nv-cy)' : ev.past ? 'var(--nv-ink40)' : 'var(--nv-ink)' }}>{ev.label}{ev.until && <span style={{ font: 'var(--nv-micro-m)', color: 'var(--nv-cy)', marginLeft: '8px' }}>{ev.until}</span>}</span>}
             trailing={ev.category ? <span style={{ font: 'var(--nv-micro-m)', letterSpacing: '.05em', padding: '3px 8px', borderRadius: '999px', color: `rgba(${ev.categoryHue},.9)`, background: `rgba(${ev.categoryHue},.12)` }}>{ev.category.toUpperCase()}</span> : null}
@@ -595,7 +598,7 @@ export function MissionStructured({ v }) {
   // ...and the Monday check-in leads on the day it ran, under anything still
   // running, as the Summary Home draws it (mockup 136); the card only exists
   // that day, so its presence is the promotion
-  const order = promoteLead(
+  const order0 = promoteLead(
     promoteLead(
       promoteLead(
         morning ? ORDERS.morning : hour < 17 ? ORDERS.day : ORDERS.evening,
@@ -607,6 +610,9 @@ export function MissionStructured({ v }) {
     !!v.checkinCard,
     'checkin',
   );
+  // an eased day: the Today group, which carries the ease line as its first
+  // row, sits directly under the keepsake pane, as frame K of mockup 150 draws it
+  const order = v.keepsake?.ease ? ['today', ...order0.filter((k) => k !== 'today')] : order0;
   // a section key missing from ANY order array would vanish silently for
   // part of the day — the dev build says so the moment it happens
   if (import.meta.env?.DEV) assertOrdersCover(Object.keys(sections));
@@ -637,8 +643,8 @@ export function MissionStructured({ v }) {
             <span style={{ color: 'var(--nv-ink40)' }}>·</span>
             <span style={{ color: v.systemsLabel.color }}>{v.systemsLabel.text}</span>
           </div>
-          <h1 style={{ margin: '8px 0 0', font: `700 ${mob ? '31px' : '36px'}/1.06 ${UI}`, letterSpacing: '-.02em', textWrap: 'balance' }}>{v.greeting}</h1>
-          <div style={css(`margin-top:4px;font:italic 400 ${mob ? '20px' : '23px'}/1.25 ${S};background:linear-gradient(90deg,var(--nv-cy),var(--nv-vi) 55%,var(--nv-mg));-webkit-background-clip:text;background-clip:text;color:transparent;text-wrap:balance`)}>{v.heroTagline}</div>
+          <h1 data-dress="headline" style={{ margin: '8px 0 0', font: `700 ${mob ? '31px' : '36px'}/1.06 ${UI}`, letterSpacing: '-.02em', textWrap: 'balance' }}>{v.greeting}</h1>
+          <div data-dress="standfirst" style={css(`margin-top:4px;font:italic 400 ${mob ? '20px' : '23px'}/1.25 ${S};background:linear-gradient(90deg,var(--nv-cy),var(--nv-vi) 55%,var(--nv-mg));-webkit-background-clip:text;background-clip:text;color:transparent;text-wrap:balance`)}>{v.heroTagline}</div>
         {/* WHO IS ASKING, on the way past. Step B of the Agent World plan
             (design/AGENT-WORLD-PLAN.md §3d), pulled forward by his
             instruction of 23 Sep: one line, in the serif news idiom, and
@@ -662,6 +668,10 @@ export function MissionStructured({ v }) {
           </Interactive>
         )}
         </div>
+
+        {/* THE KEEPSAKE (mockup 150 frame K): the same card as the summary
+            Home's, from the same view model, as a pane under the title */}
+        {v.keepsake?.card && <KeepsakePane k={v.keepsake} />}
 
         {/* WAS THAT YOUR WHOLE NIGHT? (3 Nov 2026): the summary Home's
             moment, from the same view model (v.sleepCheck), as a grouped

@@ -143,7 +143,8 @@ test('validator: a good plan passes whole, with every field', () => {
   const { plan, refused, fallback } = validatePlan(celebration, reading());
   assert.deepEqual(refused, []);
   assert.equal(fallback, false);
-  assert.deepEqual(Object.keys(plan).sort(), ['ease', 'evidence', 'hello', 'kind', 'nod', 'why']);
+  assert.deepEqual(Object.keys(plan).sort(), ['ease', 'evidence', 'hello', 'kind', 'look', 'nod', 'why']);
+  assert.equal(plan.look, null, 'no look proposed is none (mockup 151)');
   assert.equal(plan.hello.first, celebration.hello.first);
 });
 
@@ -311,14 +312,22 @@ test('a judged celebration is stored with its ids, and writes one say and one ea
   assert.equal(plan.readingAt, reading().builtAt);
   assert.deepEqual(plan.facts, [{ id: NYD_ID, kind: 'public-holiday', label: "New Year's Day", source: 'Victorian public holidays' }]);
   const rows = await readLedger({ now });
-  assert.deepEqual(rows.map((r) => r.gesture).sort(), ['ease', 'say']);
+  // New Year's Day wears the kit's approved look by code (mockup 151, lib/dressSpec.js)
+  assert.deepEqual(rows.map((r) => r.gesture).sort(), ['dress', 'ease', 'keepsake', 'say']);
+  assert.equal(plan.look.id, 'new-year');
   assert.equal(rows.find((r) => r.gesture === 'say').label, "New Year's Day");
+  // the moment and the card are code's, from the checked hello (lib/keepsake.js)
+  assert.equal(plan.moment.size, 'takeover');
+  assert.equal(plan.moment.variant, 'quiet');
+  assert.equal(plan.moment.title, "New Year's Day");
+  assert.deepEqual(plan.moment.evidence, { lead: 'From', text: "Victoria's public holidays" });
+  assert.equal(plan.countdown, null);
 
   // the same decision again writes no duplicate rows
   const again = await runNoticing(VAULT, '2027-01-01', { now, deps: depsFor(reading(), celebration, calls) });
   assert.equal(again.run, 2);
   assert.equal(again.hello.id, 'h:2027-01-01:2');
-  assert.deepEqual((await readLedger({ now })).map((r) => r.gesture).sort(), ['ease', 'say']);
+  assert.deepEqual((await readLedger({ now })).map((r) => r.gesture).sort(), ['dress', 'ease', 'keepsake', 'say']);
 });
 
 test('the run cap: a fourth run for a date changes nothing', async () => {

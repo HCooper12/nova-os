@@ -34,6 +34,9 @@ const MARKS = {
   grip: <path d="M5 8h14M5 12h14M5 16h14" />,
   copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>,
   notion: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /><path d="M9.5 10.5h5M9.5 14.5h5M9.5 18h3" /></>,
+  talk: <path d="M5 6h14v10H10l-4 3v-3H5z" />,
+  pause: <><rect x="6.5" y="5.5" width="3.5" height="13" rx="1.2" /><rect x="14" y="5.5" width="3.5" height="13" rx="1.2" /></>,
+  bulb: <path d="M12 3v3M8 9a4 4 0 1 1 8 0c0 2.5-2 3.5-2 6h-4c0-2.5-2-3.5-2-6zM10 18h4M10.5 21h3" />,
 };
 
 export function Ico({ n, className = '' }) {
@@ -72,7 +75,7 @@ export function Val({ v, ok, staleAt, className = '' }) {
 export function Switch({ on, onToggle, label, disabled, why }) {
   const ref = useRef(null);
   return (
-    <label className="nv-set-sw" data-on={on ? 'true' : 'false'} aria-disabled={disabled ? 'true' : undefined} ref={ref}>
+    <label className="nv-set-sw" data-dress="switch" data-on={on ? 'true' : 'false'} aria-disabled={disabled ? 'true' : undefined} ref={ref}>
       <input ref={switchHapticRef} type="checkbox" role="switch" checked={!!on} aria-label={label}
         aria-disabled={disabled ? 'true' : undefined}
         onChange={() => { if (disabled) { refuse(ref.current, why); return; } onToggle?.(!on); }} />

@@ -15,8 +15,8 @@ import { computeProgressions, hisWordsOf } from './coach.js';
 import { vaultPagesFor } from './vaultRetrieve.js';
 import { goalsContext } from './fitnessGoals.js';
 import { profileContext } from './profile.js';
-import { startAskCoach, sessionContextTokens, claimConsultSession, getMessageJob } from './claudeCode.js';
-import { sessionOwnerGuard } from './askSession.js';
+import { startAskCoach, sessionContextTokens, claimConsultSession, getMessageJob, conversationGone } from './claudeCode.js';
+import { sessionOwnerGuard, GONE_REASON } from './askSession.js';
 import { isDeepAsk, coachDepth } from './intentRouter.js';
 import { loadRecentDays, weightTrendLine, sleepEfficiencyLine, vo2MaxLine } from './healthData.js';
 import { carryoverContext } from './workoutCarryover.js';
@@ -252,10 +252,15 @@ async function startClaudeCoachTurn(vaultPath, { question, sessionId = null, liv
   let rolled = null;
   let carry = '';
   if (sessionId && !consulted) {
-    rolled = await rollReason(vaultPath, sessionId).catch(() => null);
+    // the CLI deletes old conversations; his 13 Nov one was gone on 26 Dec and
+    // the resume failed before Coach was reached. Nothing can be read back.
+    const gone = conversationGone(vaultPath, sessionId);
+    rolled = gone ? { tokens: null, why: GONE_REASON } : await rollReason(vaultPath, sessionId).catch(() => null);
     if (rolled) {
       console.log(`coach: session rolled (${rolled.why})`);
-      carry = await carryLine(vaultPath, sessionId, rolled).catch(() => '');
+      carry = gone
+        ? 'NEW CONVERSATION (your previous one with him is no longer on this Mac and cannot be read back; the full picture is above. Ask him where you were only if it matters.)'
+        : await carryLine(vaultPath, sessionId, rolled).catch(() => '');
       lastLive.delete(sessionId);
       sessionId = null;
     }

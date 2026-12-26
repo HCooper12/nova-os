@@ -27,7 +27,7 @@ export function localTimeLine(now) {
 
 async function readPlanSafe(dateISO) {
   try {
-    const { readPlan } = await import('./noticing.js');
+    const { readAllowedPlan: readPlan } = await import('./ownTouches.js');
     return await readPlan(dateISO);
   } catch { return null; }
 }
@@ -103,7 +103,8 @@ export async function gatherGreetingFacts(vaultPath, { gap = 'new-day', since = 
     leisure = leisureEventToday(events);
     if (leisure) bits.push(`Today's calendar includes "${leisure.label}" — worth a warm word if it genuinely fits, never forced.`);
     // the Noticing judged the day ordinary: nothing is put to the doorman to judge again
-    if (!judgedOrdinary) {
+    // and with "A word for the day" off, no day is put to him at all
+    if (!judgedOrdinary && (await import('./ownTouches.js')).getOwnTouches().talk) {
       const dateFacts = await dateFactsFor(today);
       occasion = (await getBriefState()).occasion ? null : occasionFact(events, { skip: leisure, dateFacts });
       if (occasion) bits.push(occasion.text);

@@ -33,7 +33,8 @@ import { TAB_META } from '../../src/tabOrder.js';
 // a circular import, safe: matchName is a hoisted function declaration and
 // nothing here calls it while the modules are still loading
 import { matchName } from './verbs.js';
-import { parseLearnAsk } from './playbookAsk.js';
+import { parseLearnAsk, parseKeepHow } from './playbookAsk.js';
+import { parseTaste } from './tasteAsk.js';
 
 // The lanes, reached lazily (each drags its own model plumbing in) and
 // swappable in tests, which must never start a real job.
@@ -54,6 +55,8 @@ const REAL = {
   startRepertoire: async (vaultPath, opts) => (await import('./repertoireLane.js')).startRepertoire(vaultPath, opts),
   resolvePracticeAsk: async (vaultPath, text) => (await import('./practiceLane.js')).resolvePracticeAsk(vaultPath, text),
   startPrepare: async (vaultPath, opts) => (await import('./practiceLane.js')).startPrepare(vaultPath, opts),
+  startTaste: async (vaultPath, opts) => (await import('./tasteCapture.js')).startTaste(vaultPath, opts),
+  startKeepHow: async (vaultPath, opts) => (await import('./playbookKeep.js')).startKeepHow(vaultPath, opts),
   startLearn: async (vaultPath, opts) => (await import('./playbookLearn.js')).startLearn(vaultPath, opts),
   startBrowse: async (vaultPath, task) => (await import('./browse.js')).startBrowse(vaultPath, task),
 };
@@ -233,6 +236,38 @@ export const JOB_VERBS = [
         said: `Learning from ${n === 1 ? 'that one' : `those ${n}`}. The draft playbook lands in your Inbox for your yes, and nothing is applied until you give it.`,
         undo: { recordId: record.id, what: 'the playbook' },
         extra: { record: { id: record.id, kind: 'playbook' } },
+      };
+    },
+    undo: undoJob,
+  },
+  {
+    id: 'playbook.keep', tier: 'act',
+    describe: 'keep the WAY you and he have just worked something out in this conversation as a playbook for next time ("save how we did this", "turn this into a playbook" with no link). Only when he asks for the method itself to be kept, never for a fact, a note or a result. A draft lands pending in his Inbox; his yes saves it. With a link it is playbook.learn',
+    args: { purpose: 'optional: what the playbook should help with next time, in his words' },
+    async run(vaultPath, args) {
+      const record = await lanes.startKeepHow(vaultPath, { purpose: say(args.purpose) });
+      return {
+        destination: 'Playbook — how we did this',
+        said: 'Writing down how we did it. The draft lands in your Inbox for a yes.',
+        undo: { recordId: record.id, what: 'the playbook' },
+        extra: { record: { id: record.id, kind: 'playbook' } },
+      };
+    },
+    undo: undoJob,
+  },
+  {
+    id: 'taste.add', tier: 'act',
+    describe: 'keep something as his TASTE, what he finds good to look at, wear, use or read ("my taste: warm wood and low light", "this is so me <link>"). Only when he says it is his taste or his style. His own words go in at once with Undo; a link with nothing said is looked at and one line about it waits for his yes. A preference about how agents behave is not taste',
+    args: { words: 'what he likes, in his own words, exactly as he said it; empty when he gave only a link', url: 'the link, when he gave one' },
+    async run(vaultPath, args) {
+      const words = say(args.words); const url = urlsIn(String(args.url || ''))[0] || null;
+      if (!words && !url) throw new Error('there is nothing in that to keep as your taste');
+      const record = await lanes.startTaste(vaultPath, { words, url });
+      return {
+        destination: 'About you — Taste',
+        said: words ? 'Added to your taste, in your words.' : 'Looking at it now. What I think it says about your taste lands in your Inbox for a yes.',
+        undo: { recordId: record.id, what: 'the line in your Taste' },
+        extra: { record: { id: record.id, kind: 'taste' } },
       };
     },
     undo: undoJob,
@@ -545,6 +580,12 @@ export function parseJobCommand(text, ctx = {}) {
   // LEARN A PLAYBOOK: one link or several, his words after the lead are the purpose
   const learn = parseLearnAsk(raw);
   if (learn) return { verb: 'playbook.learn', args: { links: learn.urls.join(' '), ...(learn.purpose ? { purpose: learn.purpose } : {}) } };
+  // HIS TASTE, said first ("my taste: …"), with or without a link
+  const taste = parseTaste(raw);
+  if (taste) return { verb: 'taste.add', args: { ...(taste.words ? { words: taste.words } : {}), ...(taste.url ? { url: taste.url } : {}) } };
+  // KEEP HOW WE DID THIS: no link, the conversation itself is the source
+  const keep = parseKeepHow(raw);
+  if (keep) return { verb: 'playbook.keep', args: keep.purpose ? { purpose: keep.purpose } : {} };
   if (urls.length > 1) return null; // several links: a study or a plan — not one verb
   // "open https://…", "play https://…": the Mac's hand or the browser's, not a job
   if (urls.length && OPEN_LEAD_RE.test(p)) return null;

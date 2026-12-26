@@ -55,7 +55,7 @@ import { localDateISO } from './localDate.js';
 //   - bullet
 
 export const PLAYBOOKS_DIR = 'Wiki/Playbooks';
-export const AGENT_IDS = ['nova', 'coach', 'studio'];
+export const AGENT_IDS = ['nova', 'coach', 'leader', 'studio'];
 // the most that goes into one turn, in characters: two playbooks share it
 export const BLOCK_CHARS = 3200;
 export const MAX_MATCHES = 2;
@@ -433,9 +433,11 @@ export function playbookBlock(matched, { agent = null } = {}) {
 
 /* --------------------------------- the log -------------------------------- */
 
-export function logApplied(matched, { agent, turnId = null, now = new Date() } = {}) {
+// `how`: 'matched' when his words hit a trigger and code put the page in the
+// turn; 'opened' when the agent read it off the shelf (lib/playbookShelf.js).
+export function logApplied(matched, { agent, turnId = null, now = new Date(), how = 'matched' } = {}) {
   if (!matched.length) return;
-  const lines = matched.map((m) => JSON.stringify({ date: localDateISO(now), at: now.toISOString(), playbook: m.title, agent, turnId })).join('\n');
+  const lines = matched.map((m) => JSON.stringify({ date: localDateISO(now), at: now.toISOString(), playbook: m.title, agent, turnId, how })).join('\n');
   mkdir(path.dirname(appliedLogPath()), { recursive: true })
     .then(() => appendFile(appliedLogPath(), `${lines}\n`, 'utf8'))
     .catch(() => {}); // the log never fails a turn
@@ -453,9 +455,19 @@ export function playbookTurn({ text, agent, vaultPath, turnId = null }) {
 // The authorship line: "using: Sales follow-ups". Set on the job so the
 // reply's result carries it whichever path settles it. Chains any status
 // accessor already on the job (the same pattern as askDispatch labelRouted).
+// A turn can gain a title while it runs (a page the agent opens mid-answer),
+// so the titles are read when the job settles. True when any title was new.
+const titlesOf = new WeakMap(); // job -> its titles, in the order they came
 export function labelPlaybooks(job, titles) {
-  if (!job || !titles?.length) return;
-  const line = `using: ${titles.join(', ')}`;
+  if (!job || !titles?.length) return false;
+  const known = titlesOf.get(job);
+  if (known) {
+    const fresh = titles.filter((t) => !known.includes(t));
+    known.push(...fresh);
+    return fresh.length > 0;
+  }
+  const mine = [...titles];
+  titlesOf.set(job, mine);
   const prior = Object.getOwnPropertyDescriptor(job, 'status');
   let status = job.status;
   Object.defineProperty(job, 'status', {
@@ -463,10 +475,11 @@ export function labelPlaybooks(job, titles) {
     configurable: true,
     get: () => (prior?.get ? prior.get() : status),
     set: (v) => {
-      if (v === 'ready' && job.result && typeof job.result === 'object' && job.result.text) job.result = { ...job.result, usedPlaybooks: titles, playbookLine: line };
+      if (v === 'ready' && job.result && typeof job.result === 'object' && job.result.text) job.result = { ...job.result, usedPlaybooks: [...mine], playbookLine: `using: ${mine.join(', ')}` };
       if (prior?.set) prior.set(v); else status = v;
     },
   });
+  return true;
 }
 
 // What the log says, for the second-brain audit: uses per playbook.

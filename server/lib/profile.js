@@ -12,7 +12,7 @@ import { profileCoverage as coverageOf } from './profileCoverage.js';
 // in Obsidian; Nova reads it into the top of every conversation so answers
 // point at what he's actually working toward, not just his data.
 
-const PROFILE_REL = 'Wiki/Profile.md';
+export const PROFILE_REL = 'Wiki/Profile.md';
 
 // THE SECTIONS (his ask, 26 Oct 2026: "Nova has full context of me in an MD
 // file in the vault", filled by talking). The body holds one `## <title>`

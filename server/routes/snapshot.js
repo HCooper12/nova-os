@@ -93,14 +93,33 @@ const endOfISO = (iso) => {
   return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
 };
 
+// Tomorrow's look, held on the phone so the dress goes up with no network
+// (as tomorrow's hello does); null with his switch off or on any fault.
+async function tomorrowDress(plan) {
+  try {
+    const { wornLook } = await import('../lib/dressDay.js');
+    const { creditFor } = await import('../lib/dressSpec.js');
+    const { getOwnTouches } = await import('../lib/ownTouches.js');
+    const look = getOwnTouches().dress ? wornLook(plan) : null;
+    return look ? { look, credit: creditFor(look), takenDown: false, date: plan.date } : null;
+  } catch { return null; }
+}
+
 /** The ownAccord slice. Never throws: on any fault it is null, and the
  *  phone keeps the copy it holds. Read-only: no model, no calendar.
  *  → { date, stance: { eased, kind, label, pushedAnyway, askedEase, tail },
  *      hello: { id, first, back, said, validUntil } | null,
- *      tomorrow: { date, hello: { id, first, back, validUntil } | null } } */
+ *      tomorrow: { date, hello: { id, first, back, validUntil } | null, dress },
+ *      keepsake: { id, state: 'countdown' | 'day' | 'after', date, title, meta, ... } | null,
+ *      moment: { helloId, size: 'takeover' | 'line', variant, ... } | null,
+ *      dress: { look, credit, takenDown, date } | null }
+ *  keepsake and moment (mockup 150, lib/keepsake.js keepsakeView) are new in
+ *  Phase 2: an older client ignores them, and a fault in them alone leaves
+ *  them null without taking the hello with it. */
 export async function ownAccordToday(now = new Date()) {
   try {
-    const { readPlan, addDaysISO } = await import('../lib/noticing.js');
+    const { addDaysISO } = await import('../lib/noticing.js');
+    const { readAllowedPlan: readPlan } = await import('../lib/ownTouches.js');
     const { readStance } = await import('../lib/dayStance.js');
     const { getBriefState } = await import('../lib/briefState.js');
     const date = isoOfDay(now);
@@ -116,6 +135,24 @@ export async function ownAccordToday(now = new Date()) {
     };
     const today = helloOf(plan, date);
     const said = state?.today === date && Array.isArray(state.hellosSaid) ? state.hellosSaid : [];
+    let view = { keepsake: null, moment: null };
+    try {
+      const { viewFor } = await import('../lib/keepsake.js');
+      view = await viewFor(now);
+    } catch (e) { console.error(`own accord slice, the keepsake: ${e.message}`); }
+    // THE DRESS (mockup 151, lib/dressDay.js): new in Phase 3, null on any
+    // fault in it alone. The keepsake card for the dress's own day carries
+    // its credit; there is no `label` in it, so an older client, which drew
+    // its row only from a label, draws nothing.
+    let dress = null;
+    try {
+      const { dressNow } = await import('../lib/dressDay.js');
+      const d = await dressNow(now);
+      if (d) {
+        dress = { look: d.look, credit: d.credit, takenDown: d.takenDown, date: d.date };
+        if (view.keepsake && view.keepsake.date === d.date) view = { ...view, keepsake: { ...view.keepsake, dress: { credit: d.credit, takenDown: d.takenDown, date: d.date } } };
+      }
+    } catch (e) { console.error(`own accord slice, the dress: ${e.message}`); }
     return {
       date,
       stance: {
@@ -127,7 +164,10 @@ export async function ownAccordToday(now = new Date()) {
         tail: !!stance?.tail,
       },
       hello: today ? { id: today.id, first: today.first, back: today.back, said, validUntil: today.validUntil } : null,
-      tomorrow: { date: tomorrow, hello: helloOf(next, tomorrow) },
+      tomorrow: { date: tomorrow, hello: helloOf(next, tomorrow), dress: await tomorrowDress(next) },
+      keepsake: view.keepsake,
+      moment: view.moment,
+      dress,
     };
   } catch (e) {
     console.error(`own accord slice: ${e.message}`);
