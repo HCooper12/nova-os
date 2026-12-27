@@ -329,3 +329,15 @@ test('Save, Log again and Edit carry the entry\'s own decimals; only the screen 
   assert.deepEqual([opened.p, opened.c, opened.f, opened.kcal], [0.6, 0.3, 0.1, 4]);
   assert.equal(F.log.rows[0].p, 1, 'the row itself reads in whole grams');
 });
+
+test('what a portion saves keeps its decimal, and every screen that shows one rounds it', () => {
+  const app = read('src/App.jsx');
+  const scale = app.slice(app.indexOf('scaleFoodEntryEdit(factor) {'), app.indexOf('saveFoodEntryEdit() {'));
+  assert.match(scale, /scaleMacros\(/, 'the edit form\'s "Ate less" uses the one portion rule');
+  assert.doesNotMatch(scale, /Math\.round/);
+  // every shown scaleMacros goes through wholeMacros; only the saves are bare
+  for (const f of ['src/vals/valsRecipes.js', 'src/RecipeSheet.jsx']) {
+    const src = read(f).replace(/^import .*$/gm, '');
+    for (const m of src.matchAll(/scaleMacros\(/g)) assert.equal(src.slice(m.index - 12, m.index), 'wholeMacros(', `${f} shows an unrounded portion`);
+  }
+});

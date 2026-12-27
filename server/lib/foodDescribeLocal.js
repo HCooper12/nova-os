@@ -262,7 +262,7 @@ export async function describeLocal(text, { vaultPath, lookup, days = 90 } = {})
   const missing = components.filter((c) => c.unmatched).map((c) => c.name);
   return {
     name: said,
-    macros: { p: Math.round(sum.p), c: Math.round(sum.c), f: Math.round(sum.f), kcal: Math.round(sum.kcal) },
+    macros: scaleMacros(sum, 1), // the sum of its lines, to one decimal
     components,
     sourceNote: `${have.length} of ${components.length} parts matched from your log, recipes or a food database; the rest are name-only.`,
     confidence: 'low',

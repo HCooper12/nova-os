@@ -4,13 +4,14 @@
 // a half without re-entering it as a brand-new food. So a logged entry is a
 // recipe PLUS a factor, and the macros scale.
 //
-// Rounding is the whole risk here. Rounding each macro independently makes
+// Rounding is the whole risk here. Rounding each macro to a whole gram makes
 // the numbers stop agreeing with each other (0.5 × 7g protein = 3.5 → 4,
-// three of those read as 12g where the recipe says 10.5), and the kcal line
-// stops matching its own P/C/F. So: round each macro to the nearest gram for
-// display, but keep kcal as ITS OWN scaled value rather than recomputing it
-// from the rounded grams — the recipe's kcal is the measured truth, and
-// 4/4/9 arithmetic over rounded grams would quietly invent a different one.
+// three of those read as 12g where the recipe says 10.5), and it wrote a
+// 4 kcal pretzel's 0.6 g of protein down as 1 (28 Dec 2026). So: what is SAVED
+// keeps one decimal, like every other line in the log, and only a screen rounds
+// to whole grams (wholeMacros). kcal is ITS OWN scaled value, never recomputed
+// from the grams: the recipe's kcal is the measured truth, and 4/4/9 arithmetic
+// would quietly invent a different one.
 
 export const PORTIONS = [
   { factor: 1 / 4, label: '¼' },
@@ -43,7 +44,7 @@ export function portionName(name, factor) {
 export function scaleMacros(macros, factor) {
   const f = Number(factor);
   const m = macros || {};
-  const g = (v) => Math.round((Number(v) || 0) * f);
+  const g = (v) => Math.round((Number(v) || 0) * f * 10) / 10;
   return {
     p: g(m.p),
     c: g(m.c),
@@ -52,6 +53,9 @@ export function scaleMacros(macros, factor) {
     kcal: Math.round((Number(m.kcal) || 0) * f),
   };
 }
+
+/** The same figures as a screen says them. */
+export const wholeMacros = (m) => (m ? { p: Math.round(m.p), c: Math.round(m.c), f: Math.round(m.f), kcal: Math.round(m.kcal) } : null);
 
 // Guard for the custom field: a portion must be a positive, sane number.
 // Zero would log a phantom entry; a stray "100" would poison the day's

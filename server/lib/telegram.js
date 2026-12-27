@@ -284,7 +284,8 @@ export function pickLargestPhoto(photos) {
 export function foodRecordFromScan(result, caption = '') {
   const name = String(result?.name || caption || 'photographed food').trim().slice(0, 120);
   const m = result?.macros || {};
-  const macros = { p: Math.round(m.p || 0), c: Math.round(m.c || 0), f: Math.round(m.f || 0), kcal: Math.round(m.kcal || 0) };
+  const tenth = (v) => Math.round((Number(v) || 0) * 10) / 10;
+  const macros = { p: tenth(m.p), c: tenth(m.c), f: tenth(m.f), kcal: Math.round(m.kcal || 0) };
   const low = result?.confidence === 'low';
   return {
     id: randomUUID().slice(0, 8),
@@ -296,7 +297,7 @@ export function foodRecordFromScan(result, caption = '') {
     decision: {
       route: 'food',
       confidence: low ? 'low' : 'high',
-      title: `Log ${name} — ${macros.p}P · ${macros.c}C · ${macros.f}F · ${macros.kcal} kcal`,
+      title: `Log ${name} — ${Math.round(macros.p)}P · ${Math.round(macros.c)}C · ${Math.round(macros.f)}F · ${macros.kcal} kcal`,
       reason: `Read from your photo${low ? ' — LOW confidence, check the numbers' : ''}${result?.question ? `. ${String(result.question).trim()}` : ''}${result?.sourceNote ? `. ${String(result.sourceNote).trim().replace(/\.$/, '')}` : ''}.`,
       // the audited lines ride along so approving files an itemised plate
       payload: { name, macros, ...(Array.isArray(result?.components) && result.components.length > 1 ? { items: result.components } : {}) },

@@ -9,7 +9,7 @@ import { useSheetDrag } from './useSheetDrag.js';
 import { Button, Meta, Tag } from './Controls.jsx';
 import { MealEditor } from './RecipeOverlay.jsx';
 import { FIcon } from './FuelIcon.jsx';
-import { PORTIONS, portionLabel, scaleMacros, validPortion } from './portion.js';
+import { PORTIONS, portionLabel, scaleMacros, validPortion, wholeMacros } from './portion.js';
 import { RecipeMetaRow, RecipeScale, RecipeIngredients, RecipeMethod, RecipeMenu, RecipeShopAsk } from './RecipePage.jsx';
 import { ShopReceipt, noteReceiptOrigin } from './ShopReceipt.jsx';
 import { PhotoReveal } from './motion/PhotoReveal.jsx';
@@ -103,7 +103,7 @@ export function RecipeSheet({ v }) {
   const typed = custom.trim();
   const f = typed ? Number(typed) : factor;
   const valid = validPortion(f);
-  const m = R.macros ? (valid ? scaleMacros(R.macros.raw, f) : R.macros) : null;
+  const m = R.macros ? (valid ? wholeMacros(scaleMacros(R.macros.raw, f)) : R.macros) : null;
   const one = Math.abs(f - 1) < 0.001;
   // what each number was before his label moved it (mockup 141 frame 5); a portion of it says none
   const was = one && P?.was ? P.was : null;

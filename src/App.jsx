@@ -4579,11 +4579,10 @@ export default class App extends Component {
   // logged" without arithmetic. Applied to the FIELDS, so he still sees the
   // numbers before committing.
   scaleFoodEntryEdit(factor) {
-    const n = (v) => Math.round((Number(v) || 0) * factor);
-    this.setState((s) => ({
-      foodEditP: String(n(s.foodEditP)), foodEditC: String(n(s.foodEditC)),
-      foodEditF: String(n(s.foodEditF)), foodEditKcal: String(n(s.foodEditKcal)),
-    }));
+    this.setState((s) => {
+      const m = scaleMacros({ p: s.foodEditP, c: s.foodEditC, f: s.foodEditF, kcal: s.foodEditKcal }, factor);
+      return { foodEditP: String(m.p), foodEditC: String(m.c), foodEditF: String(m.f), foodEditKcal: String(m.kcal) };
+    });
   }
   saveFoodEntryEdit() {
     const conn = getConnection();

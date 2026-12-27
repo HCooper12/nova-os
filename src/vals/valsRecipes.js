@@ -12,7 +12,7 @@ import { ROTATION_SLOT_DEFS, slotDefFor as slotDef } from '../mealSlots.js';
 import { kcalFromMacros } from '../fuelRead.js';
 import { itemMacros, readFacts } from '../foodReadFacts.js';
 import { dtf } from './fmt.js';
-import { scaleMacros, portionName, validPortion, PORTIONS } from '../portion.js';
+import { scaleMacros, wholeMacros, portionName, validPortion, PORTIONS } from '../portion.js';
 import { offPlanTotals, recipeBankState, RECIPE_BANK_COPY } from '../fuelFacts.js';
 import { rotationTickedIn, loggedLine, dayWord } from '../fuelDay.js';
 import { shelfName, plainFood } from '../labelNames.js';
@@ -1412,7 +1412,7 @@ export function valsRecipes(app, ctx) {
       const custom = String(st.foodPortionCustom || '').trim();
       const factor = custom ? Number(custom) : st.foodPortionFactor;
       const ok = validPortion(factor);
-      const scaled = ok ? scaleMacros(st.foodRecipePick.macros, factor) : null;
+      const scaled = ok ? wholeMacros(scaleMacros(st.foodRecipePick.macros, factor)) : null;
       return {
         name: st.foodRecipePick.name,
         base: st.foodRecipePick.macros,
@@ -1761,7 +1761,7 @@ export function valsRecipes(app, ctx) {
       const custom = String(st.foodPortionCustom || '').trim();
       const factor = custom ? Number(custom) : st.foodPortionFactor;
       const ok = validPortion(factor);
-      const scaled = ok ? scaleMacros(st.portionSheet.macros, factor) : null;
+      const scaled = ok ? wholeMacros(scaleMacros(st.portionSheet.macros, factor)) : null;
       return {
         name: st.portionSheet.name,
         base: st.portionSheet.macros,

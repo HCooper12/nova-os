@@ -3,22 +3,28 @@
 // line, or a portion field that lets a typo poison a whole day's totals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scaleMacros, portionName, portionLabel, validPortion, PORTIONS } from '../../src/portion.js';
+import { scaleMacros, wholeMacros, portionName, portionLabel, validPortion, PORTIONS } from '../../src/portion.js';
 
 const BAG = { p: 21, c: 60, f: 12, kcal: 432 };
 
 test('his example: a full bag logged as a third and a half', () => {
   assert.deepEqual(scaleMacros(BAG, 1 / 3), { p: 7, c: 20, f: 4, kcal: 144 });
-  assert.deepEqual(scaleMacros(BAG, 1 / 2), { p: 11, c: 30, f: 6, kcal: 216 });
+  assert.deepEqual(scaleMacros(BAG, 1 / 2), { p: 10.5, c: 30, f: 6, kcal: 216 });
+  assert.deepEqual(wholeMacros(scaleMacros(BAG, 1 / 2)), { p: 11, c: 30, f: 6, kcal: 216 }, 'the screen reads whole grams');
   assert.deepEqual(scaleMacros(BAG, 1), BAG, 'a full serving is untouched');
 });
 
 test('kcal scales from the recipe, never recomputed from rounded grams', () => {
-  // 4/4/9 over the ROUNDED half-portion would give 11*4+30*4+6*9 = 218,
-  // inventing 2 kcal the recipe never had. The measured value scales instead.
-  const half = scaleMacros(BAG, 0.5);
-  assert.equal(half.kcal, 216);
+  // this recipe's own energy is under its 4/4/9 sum (sweeteners), and stays so
+  const half = scaleMacros({ ...BAG, kcal: 400 }, 0.5);
+  assert.equal(half.kcal, 200);
   assert.notEqual(half.kcal, half.p * 4 + half.c * 4 + half.f * 9);
+});
+
+test('a small food is saved as it is: three halves add up, and 0.6 g is not 1', () => {
+  assert.deepEqual(scaleMacros({ p: 0.6, c: 0.3, f: 0.1, kcal: 4 }, 1), { p: 0.6, c: 0.3, f: 0.1, kcal: 4 });
+  assert.deepEqual(scaleMacros({ p: 0.6, c: 0.3, f: 0.1, kcal: 4 }, 8), { p: 4.8, c: 2.4, f: 0.8, kcal: 32 });
+  assert.equal(3 * scaleMacros({ p: 7 }, 0.5).p, 10.5, 'whole grams made it 12');
 });
 
 test('names say what was eaten, and a full serving stays clean', () => {

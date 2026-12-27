@@ -50,7 +50,7 @@ test('a photo becomes a pending food-log capture on the food rail — the larges
   const rec = foodRecordFromScan({ name: 'Chicken Caesar Pasta', macros: { p: 41.6, c: 55.2, f: 18.4, kcal: 470.9 }, confidence: 'low', question: 'Was that a full bowl?' }, 'lunch');
   assert.equal(rec.status, 'pending', 'pending → it announces with Yes / Leave; approving is what logs it');
   assert.equal(rec.decision.route, 'food');
-  assert.deepEqual(rec.decision.payload, { name: 'Chicken Caesar Pasta', macros: { p: 42, c: 55, f: 18, kcal: 471 } });
+  assert.deepEqual(rec.decision.payload, { name: 'Chicken Caesar Pasta', macros: { p: 41.6, c: 55.2, f: 18.4, kcal: 471 } });
   assert.equal(rec.decision.confidence, 'low');
   assert.match(rec.decision.title, /^Log Chicken Caesar Pasta — 42P · 55C · 18F · 471 kcal$/);
   assert.match(rec.decision.reason, /LOW confidence.*Was that a full bowl\?/);
