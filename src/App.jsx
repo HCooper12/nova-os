@@ -4251,7 +4251,7 @@ export default class App extends Component {
             foodLogF: r.macros?.f != null ? String(r.macros.f) : '',
             foodLogKcal: r.macros?.kcal != null ? String(r.macros.kcal) : '',
           });
-          this.toastMsg(r.unmatched?.length && !r.macros?.kcal ? 'No figures found for that yet. The card says why' : asks ? 'Estimated — rough, check the fields below' : 'Estimated — check the fields below before adding');
+          this.toastMsg(r.unmatched?.length && !r.macros?.kcal ? 'No figures found for that yet. The card says why' : asks ? 'Read. One question for you below' : 'Read. Check it, then Add');
         } else {
           this.setState({
             foodEstimateLines: plate, foodRefineThread: [], foodRefineInput: '',
@@ -4278,7 +4278,7 @@ export default class App extends Component {
           if (meta.auto && !asks && r.name && r.macros) {
             this.toastMsg(`Logged from the photo: ${r.name}.${r.barcodeNote ? ` ${r.barcodeNote}` : ''} Tap it in the log to correct or remove it`);
           } else {
-            this.toastMsg(`${r.confidence === 'low' ? 'Analyzed — rough estimate, check the fields below' : 'Analyzed — check the fields below before saving'}${r.barcodeNote ? `. ${r.barcodeNote}` : ''}`);
+            this.toastMsg(`${asks ? 'Read. One question for you below' : 'Read. Check it, then Add'}${r.barcodeNote ? `. ${r.barcodeNote}` : ''}`);
           }
         }
       },

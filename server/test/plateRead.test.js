@@ -165,6 +165,8 @@ test('a photo with no food says what to do instead of showing a number', () => {
   assert.equal(r.macros.kcal, 0);
   assert.equal(r.confidence, 'low');
   assert.match(r.question, /desk/);
+  const lost = readPlate({ name: 'Photo not found', items: [], question: 'There is no file at /private/tmp/nova-food-scan/ab12/photo-1.jpg, so nothing was read.' }, { photo: true });
+  assert.equal(lost.question, 'There is no file at the photo, so nothing was read.');
 });
 
 test('kinds of food come from the words', () => {

@@ -218,7 +218,8 @@ export function readPlate(parsed, { photo = false, said = '', known = NO_KNOWN }
   const missed = rows.filter((r) => r.unmatched).map((r) => r.name);
   const sourced = priced.filter((r) => r.sourced).length;
   const doubted = priced.find((r) => r.doubt);
-  const asked = String(parsed?.question || '').trim();
+  // a photo that would not open is described by its place on the Mac; he sees words
+  const asked = String(parsed?.question || '').replace(/\S*\/\S+\.(?:jpe?g|png|heic|webp|gif)\b/gi, 'the photo').trim().slice(0, 240);
   const swing = pos(parsed?.swing);
 
   let question = '';
