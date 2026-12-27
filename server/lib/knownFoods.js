@@ -158,6 +158,9 @@ export function priceKnown(row, { n, g, byWeight = false, weighed = true } = {})
   return {
     macros: { p: r1(of.p * k), c: r1(of.c * k), f: r1(of.f * k), kcal: Math.round(of.kcal * k) },
     ...(weight ? { grams: Math.round(weight) } : {}),
+    // what the card says it stands on: one of it, or 100 g of it (mockup 152, frame 6)
+    basis: row.per100 ? { kind: 'saved', per: '100g', kcal: Math.round(row.per100.kcal) }
+      : { kind: row.kind, per: 'one', kcal: Math.round(row.macros.kcal), ...(row.brand ? { brand: row.brand } : {}), ...(row.grams ? { grams: Math.round(row.grams) } : {}), n: Math.round(k * 100) / 100 },
     source: `${WHO[row.kind](row)}: ${row.name}${row.kind === 'label' ? '' : ` (${k === 1 ? row.serve : `${Math.round(k * 100) / 100} × ${row.serve}`})`}`,
   };
 }

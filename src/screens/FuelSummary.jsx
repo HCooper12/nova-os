@@ -344,9 +344,8 @@ function InProgress({ c, manualVisible, onHold }) {
         </div>
       )}
       {/* always mounted: it holds the card while Add's write is in flight */}
-      <FoodReadSlot read={c.read} pending={c.pending} refine={c.refine} saveToRecipe={c.saveToRecipe} error={c.error}
-        cardClass="nv-sum-card nv-fs-work" onHold={onHold}
-        renderQuiet={(toggle, open) => <div className="nv-fr-quiet"><Act tone="quiet" onClick={toggle}>{open ? 'Hide the macros' : 'Type the macros'}</Act></div>} />
+      <FoodReadSlot read={c.read} refine={c.refine} saveToRecipe={c.saveToRecipe} error={c.error}
+        cardClass="nv-sum-card nv-fr-sum" onHold={onHold} />
       {!c.read && c.pending && (
         <div className="nv-sum-card nv-fs-work nv-deck-rise">
           <span className="nv-fs-work-h" style={{ color: 'var(--nv-fs-k)' }}>Found {c.pending.count} lines</span>

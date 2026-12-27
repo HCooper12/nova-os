@@ -488,6 +488,8 @@ export const api = {
   restoreFoodLogItem: (conn, id, body) => post(conn, `/api/food-log/${encodeURIComponent(id)}/item/restore`, body),
   startFoodScan: (conn, mode, images, note) => post(conn, '/api/food-log/scan', { mode, images, note }, { timeoutMs: 90_000 }),
   foodScanJob: (conn, jobId) => call(conn, `/api/food-log/scan/${encodeURIComponent(jobId)}`),
+  plateWeight: (conn) => call(conn, '/api/food-log/plate'),
+  setPlateWeight: (conn, body) => put(conn, '/api/food-log/plate', body),
   lookupBarcode: (conn, code) => call(conn, `/api/food-log/barcode/${encodeURIComponent(code)}`),
   addQuickRecipe: (conn, body) => post(conn, '/api/recipes/quick', body),
   // opts pass-through: the post-snapshot straggler fetch needs a longer

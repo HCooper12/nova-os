@@ -1367,6 +1367,12 @@ export function valsRecipes(app, ctx) {
       if (!facts) return null;
       return {
         ...facts,
+        // the plate behind the numbers (mockup 152): the card works it as he
+        // types or drags, and hands back what he settled on
+        plate: st.foodEstimateLines?.length ? st.foodPlate || null : null,
+        tune: st.foodTune || null, isPhoto: st.foodLogFillSource === 'scan', photo: st.foodReadPhoto || null, plateG: st.foodPlateG || null,
+        setTune: (t) => app.tuneFoodPlate(t),
+        setPlateG: (g) => app.setPlateWeight(g),
         add: () => app.submitFoodLog(),
         nameField: { value: st.foodLogName, set: (e) => app.setFoodLogField('foodLogName', e) },
         fields: [

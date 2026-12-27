@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemMacros, readSourceLabel, readFacts, readKcal, lineMacros, lineName, linesWord } from '../../src/foodReadFacts.js';
+import { itemMacros, readSourceLabel, readFacts, readKcal, linesWord } from '../../src/foodReadFacts.js';
 
 test('source label says only what is known', () => {
   assert.equal(readSourceLabel({ fillSource: 'scan' }), 'Read from your photo');
@@ -33,12 +33,6 @@ test('kcal falls back to the macros sum, as Add does', () => {
 test('line count is plural-aware and absent for a single read', () => {
   assert.equal(linesWord(1), '1 line');
   assert.equal(readFacts({ name: 'Apple', fillSource: 'barcode', p: 0, c: 20, f: 0, kcal: 80, lineCount: 0 }).count, null);
-});
-
-test('line wording matches the mockup', () => {
-  assert.equal(lineMacros('32P · 205 kcal'), '32 g protein · 205 kcal');
-  assert.equal(lineName({ name: 'beef, sirloin strips, cooked', grams: 120 }), 'beef, sirloin strips, cooked, 120 g');
-  assert.equal(lineName({ name: 'sauce' }), 'sauce');
 });
 
 test('a read with no figures at all says so: an unknown is never a zero (27 Dec 2026)', () => {

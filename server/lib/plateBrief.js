@@ -63,7 +63,8 @@ const END = (photo) => `Also give:
 - name: a short natural name for the whole meal
 - total: the weight he gives for the whole plate or meal, in grams; otherwise leave it out
 - question: the ONE short question whose answer would change the total most (regular or no sugar, what oil or sauce, how big), or "" if nothing would. Ask only about the foods ${photo ? 'you can see or he named' : 'he named'}; never whether he had something else as well.
-- swing: how many kcal the answer could move the total by, a whole number (0 when there is no question)${photo ? `
+- swing: how many kcal the answer could move the total by, a whole number (0 when there is no question)
+- answers: the 2 or 3 replies he can tap for that question, the one you assumed among them; [] when there is no question. Each is {"say": <1 to 3 words, like "Lean" or "Half a cup">, "line": <which item it is about, counting from 0>, "kcal", "p", "c", "f": <what that reply adds to that line as you weighed it, or takes off as a minus; whole numbers>}. All four are 0 for the one you assumed.${photo ? `
 - barcode: the digits printed under a barcode, ONLY if one is clearly in view and you are sure of every digit; otherwise leave it out.
 If a photo shows no food and no label, give an empty items list and say in question what you see and what to photograph instead.` : ''}`;
 
@@ -100,5 +101,5 @@ ${photo ? `
 Photo${many ? 's' : ''} (open with the Read tool):
 ${imagePaths.map((p) => `- ${p}`).join('\n')}
 ` : ''}
-Output ONLY a JSON object: {"name": "...", "items": [...], "question": "...", "swing": 0}. No markdown, no commentary.`;
+Output ONLY a JSON object: {"name": "...", "items": [...], "question": "...", "swing": 0, "answers": []}. No markdown, no commentary.`;
 }

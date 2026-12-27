@@ -77,6 +77,7 @@ import { startDecision, tickedSets } from './sessionGuard.js';
 import { PRACTICE_SCENE_KEY, stripPracticeDirective, stillPreparing, shorten as shortenPractice } from './vals/valsPractice.js';
 import { parseBriefingVoice, explainQuestion } from './briefingVoice.js';
 import { scaleMacros, portionName, validPortion } from './portion.js';
+import { tunePlate } from './plateMath.js';
 import { linkify as todoLabel } from './vals/valsTodos.js';
 import { stashFromHistory } from './stashActions.js';
 import { createValsMemo, verifyVals } from './vals/compose.js';
@@ -507,6 +508,10 @@ function restorePracticeScene() {
   } catch { return empty; }
 }
 
+// nothing read: no plate, nothing set on it, no picture of it
+const NO_PLATE = { foodPlate: null, foodTune: null, foodReadPhoto: null };
+const PLATE_WEIGHT_KEY = 'novaos.plateWeight';
+const keptPlateWeight = () => { try { return JSON.parse(localStorage.getItem(PLATE_WEIGHT_KEY) || 'null'); } catch { return null; } };
 export function restoreFoodScanPhotos() {
   try {
     const raw = sessionStorage.getItem(FOOD_PHOTO_KEY);
@@ -783,6 +788,10 @@ export default class App extends Component {
     // THE ESTIMATE AS A PLATE, and the conversation that corrects it (26 Sep):
     // every line (even one), his corrections so far, and what he is typing
     foodEstimateLines: null, foodRefineThread: [], foodRefineInput: '',
+    // THE READING AS IT CAME, and what he has set since (mockup 152): the scale,
+    // a tapped answer, a dragged weight. foodEstimateLines and the form always
+    // hold the plate with those applied; foodPlateG is his plate, empty
+    ...NO_PLATE, foodPlateG: keptPlateWeight()?.g || null,
     barcodeScannerOpen: false,
     noteQuery: '', noteType: 'All', openNoteId: 'n1',
     galaxySel: null, galaxyTypes: null, galaxyOverlay: null, galaxyZoomed: false, reviewIdx: 0,
@@ -3519,7 +3528,7 @@ export default class App extends Component {
     const drops = field !== 'foodLogName' && this.state.foodLogItems;
     const ex = this.state.foodLogExtra;
     const keepIdentity = field !== 'foodLogName' && ex ? { foodLogExtra: { words: ex.words, barcode: ex.barcode, fdcId: ex.fdcId } } : {};
-    this.setState({ [field]: val, ...keepIdentity, ...(drops ? { foodLogItems: null } : {}), ...(field !== 'foodLogName' ? { foodEstimateLines: null } : {}) });
+    this.setState({ [field]: val, ...keepIdentity, ...(drops ? { foodLogItems: null } : {}), ...(field !== 'foodLogName' ? { foodEstimateLines: null, foodPlate: null, foodTune: null } : {}) });
     if (drops) this.toastMsg('Your number now — the itemised lines were dropped');
   }
   // Retro tracking: flip the food log to a past day. The list, adds, and
@@ -3788,11 +3797,14 @@ export default class App extends Component {
     const previousForm = {
       foodLogName: this.state.foodLogName, foodLogP: this.state.foodLogP, foodLogC: this.state.foodLogC,
       foodLogF: this.state.foodLogF, foodLogKcal: this.state.foodLogKcal, foodLogFillSource: this.state.foodLogFillSource, foodLogExtra: this.state.foodLogExtra,
+      // the whole card comes back, lines and all, so a second Add logs the same plate
+      foodLogItems: this.state.foodLogItems, foodEstimateLines: this.state.foodEstimateLines,
+      foodPlate: this.state.foodPlate, foodTune: this.state.foodTune, foodReadPhoto: this.state.foodReadPhoto,
     };
     const clearForm = {
       foodLogBusy: false, foodLogName: '', foodLogP: '', foodLogC: '', foodLogF: '', foodLogKcal: '', foodLogFillSource: null, foodLogItems: null, foodLogExtra: null,
       foodScanQuestion: null, foodScanQAPhotos: [], foodScanQANote: '', foodScanAnswer: '',
-      foodEstimateLines: null, foodRefineThread: [], foodRefineInput: '',
+      foodEstimateLines: null, foodRefineThread: [], foodRefineInput: '', ...NO_PLATE,
     };
     if (previousDay?.entries) {
       haptic('commit');
@@ -4218,12 +4230,18 @@ export default class App extends Component {
         const r = job.result;
         const asks = r.confidence === 'low' && r.question;
         const plate = r.components?.length ? r.components : (r.name ? [{ name: r.name, macros: r.macros }] : null);
+        // a question with replies to tap lives in the card; one he must type keeps its own
+        const taps = r.answers?.length ? r.answers : null;
+        const read = plate ? {
+          foodPlate: { lines: plate, answers: taps, question: taps ? r.question : null, sized: !!r.range, note: r.range ? null : r.barcode ? r.sourceNote || null : null },
+          foodTune: { a: taps ? taps.findIndex((x) => !x.kcal && !x.p && !x.c && !x.f) : null },
+        } : { foodPlate: null, foodTune: null };
         if (meta.kind === 'refine') {
           // a correction landed: the plate, the fields and the thread move
           // together, and nothing is logged until he taps Add
           this.setState((st) => ({
             foodScanBusy: false, foodScanError: null,
-            foodEstimateLines: plate,
+            foodEstimateLines: plate, ...read,
             foodLogItems: r.components?.length > 1 ? r.components : null,
             foodScanQuestion: r.question || null,
             foodRefineThread: [...(st.foodRefineThread || []), { said: meta.said, changes: r.changes || '', removed: r.diff?.removed || [], added: r.diff?.added || [], kcalDelta: r.diff?.kcalDelta ?? 0 }],
@@ -4238,12 +4256,12 @@ export default class App extends Component {
         }
         if (meta.kind === 'describe') {
           this.setState({
-            foodEstimateLines: plate, foodRefineThread: [], foodRefineInput: '',
+            foodEstimateLines: plate, ...read, foodReadPhoto: null, foodRefineThread: [], foodRefineInput: '',
             foodScanBusy: false, foodScanError: null, foodDescribeInput: '',
             foodLogFillSource: 'described',
             foodLogExtra: { words: meta.text },
             foodLogItems: r.components?.length > 1 ? r.components : null,
-            foodScanQuestion: asks ? r.question : null,
+            foodScanQuestion: asks && !taps ? r.question : null,
             foodScanQAPhotos: [], foodScanQANote: asks ? meta.text : '',
             foodLogName: r.name || meta.text,
             foodLogP: r.macros?.p != null ? String(r.macros.p) : '',
@@ -4253,14 +4271,17 @@ export default class App extends Component {
           });
           this.toastMsg(r.unmatched?.length && !r.macros?.kcal ? 'No figures found for that yet. The card says why' : asks ? 'Read. One question for you below' : 'Read. Check it, then Add');
         } else {
+          // the picture stays with the reading; after a reload it is the staged copy
+          const photo = (meta.photos || restoreFoodScanPhotos())[0] || null;
+          this.persistFoodScanPhotos([]);
           this.setState({
-            foodEstimateLines: plate, foodRefineThread: [], foodRefineInput: '',
+            foodEstimateLines: plate, ...read, foodReadPhoto: photo, foodRefineThread: [], foodRefineInput: '',
             foodScanBusy: false, foodScanError: null,
             foodScanPhotos: [], foodScanNote: '',
             foodLogFillSource: 'scan', // provenance survives to the log entry
             foodLogExtra: r.barcode ? { barcode: r.barcode, fdcId: r.fdcId, fibreG: r.fibreG, sugarG: r.sugarG, sodiumMg: r.sodiumMg } : null,
             foodLogItems: r.components?.length > 1 ? r.components : null,
-            foodScanQuestion: asks ? r.question : null,
+            foodScanQuestion: asks && !taps ? r.question : null,
             // keep what produced the question so an answer can re-estimate
             // (answering is optional — the fields below are always saveable)
             foodScanQAPhotos: asks ? (meta.photos || []) : [],
@@ -4307,6 +4328,39 @@ export default class App extends Component {
       .catch((e) => this.setState({ foodScanBusy: false, foodScanError: isOfflineError(e)
         ? 'Couldn’t reach your Mac to send the photo (twice). It’s still here — tap Analyze to try again.'
         : e.message }));
+  }
+  // HE SET SOMETHING ON THE PLATE (mockup 152): its weight, an answer, one line.
+  // All arithmetic, all on the phone (plateMath.js): the form and the lines hold
+  // the new figures at once, so Add always logs exactly what the card shows.
+  tuneFoodPlate(tune) {
+    this.setState((st) => {
+      if (!st.foodPlate) return null;
+      const r = tunePlate(st.foodPlate, tune);
+      return {
+        foodTune: tune, foodEstimateLines: r.lines, foodLogItems: r.lines.length > 1 ? r.lines : null,
+        foodLogP: String(r.macros.p), foodLogC: String(r.macros.c), foodLogF: String(r.macros.f), foodLogKcal: String(r.macros.kcal),
+      };
+    });
+  }
+  // His plate, empty. Kept here at once and on the Mac for every device; a phone
+  // that was offline sends it the next time the food log loads.
+  setPlateWeight(g) {
+    const kept = { g: Number(g) > 0 ? Math.round(Number(g)) : null, at: new Date().toISOString() };
+    try { localStorage.setItem(PLATE_WEIGHT_KEY, JSON.stringify(kept)); } catch { /* private mode: this sitting only */ }
+    this.setState({ foodPlateG: kept.g });
+    const conn = getConnection();
+    if (conn) api.setPlateWeight(conn, kept).catch(() => { /* loadPlateWeight sends it later */ });
+  }
+  loadPlateWeight(conn) {
+    const kept = keptPlateWeight();
+    api.plateWeight(conn).then((mac) => {
+      if (kept?.at && (!mac.at || kept.at > mac.at)) return api.setPlateWeight(conn, kept);
+      if (mac.at && mac.at !== kept?.at) {
+        try { localStorage.setItem(PLATE_WEIGHT_KEY, JSON.stringify(mac)); } catch { /* as above */ }
+        this.setState({ foodPlateG: mac.g });
+      }
+      return null;
+    }).catch(() => { /* offline: the kept one stands */ });
   }
   // CORRECT THE ESTIMATE IN WORDS, AS OFTEN AS HE LIKES (26 Sep). His report:
   // a vegetarian rissole read as beef, and no way to say so after the first
@@ -4379,6 +4433,7 @@ export default class App extends Component {
     const conn = getConnection();
     if (!conn) return;
     api.foodHistory(conn).then(({ items }) => this.setState({ liveFoodHistory: items })).catch(() => {});
+    if (!this.plateWeightAsked) { this.plateWeightAsked = true; this.loadPlateWeight(conn); }
     // Log again's raw days (mockup 110), re-read with the history every time
     api.foodRecent(conn).then(({ days }) => { if (Array.isArray(days)) this.setState({ liveFoodRecent: days }); }).catch(() => {});
   }
@@ -4715,6 +4770,8 @@ export default class App extends Component {
       this.setState({
         foodScanBusy: false,
         foodLogFillSource: 'barcode',
+        // a photo read and not yet added must not lend the packet its lines
+        ...NO_PLATE, foodLogItems: null, foodEstimateLines: null, foodRefineThread: [], foodRefineInput: '',
         foodLogExtra: { barcode: r.barcode || code, fdcId: r.fdcId, fibreG: r.fibreG, sugarG: r.sugarG, sodiumMg: r.sodiumMg },
         foodLogName: r.name || '',
         foodLogP: r.macros?.p != null ? String(r.macros.p) : '',

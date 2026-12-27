@@ -854,7 +854,7 @@ function RecipesPage({ v }) {
           {v.foodLogError && <div style={css("margin-top:8px;font-size:12px;color:#e08f6f")}>{v.foodLogError}</div>}
           {/* THE READ AS ONE CARD (mockup 143, frame 8): name, numbers, lines, Add.
               Always mounted, it holds the card while Add's write is in flight. */}
-          <FoodReadSlot read={v.foodRead} pending={v.foodLogPending} refine={v.foodRefine}
+          <FoodReadSlot read={v.foodRead} refine={v.foodRefine}
             saveToRecipe={v.canSaveScanToRecipe ? v.saveScanToRecipe : null} error={v.foodLogError} />
           {!v.foodRead && v.foodLogPending && (
             <div style={css("margin-top:10px;border:1px solid color-mix(in srgb, var(--nv-good) 30%, transparent);border-radius:11px;padding:11px 13px;background:color-mix(in srgb, var(--nv-good) 05%, transparent)")}>

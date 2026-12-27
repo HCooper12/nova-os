@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { addEntry, removeEntry, removeEntryOn, getToday, getDay, resolveLogDate } from '../lib/foodLog.js';
 import { computeFoodHistory } from '../lib/foodHistory.js';
 import { startFoodScan, startFoodDescribe, startFoodRefine, getFoodScanJob } from '../lib/scanFood.js';
+import { getPlateWeight, setPlateWeight } from '../lib/plateWeight.js';
 import { recordDaySnapshot } from '../lib/nutritionSnapshot.js';
 import { lookupBarcode, validateBarcode } from '../lib/barcodeLookup.js';
 // a write the Mac could not do (iCloud refused the vault read) is 503, never
@@ -227,6 +228,14 @@ export function foodLogRouter(vaultPath) {
     } catch (err) {
       res.status(writeStatus(err)).json({ error: err.message });
     }
+  });
+
+  // his empty plate, weighed once (lib/plateWeight.js)
+  router.get('/food-log/plate', async (req, res, next) => {
+    try { res.json(await getPlateWeight()); } catch (err) { next(err); }
+  });
+  router.put('/food-log/plate', async (req, res) => {
+    try { res.json(await setPlateWeight(req.body?.g ?? null, req.body?.at)); } catch (err) { res.status(400).json({ error: err.message }); }
   });
 
   router.get('/food-log/scan/:jobId', (req, res) => {

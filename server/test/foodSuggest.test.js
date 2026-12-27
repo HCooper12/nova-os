@@ -84,7 +84,7 @@ test('describe-it brief: name and weigh the parts, never recall totals', async (
   assert.match(p, /what each part WEIGHS/);
   assert.match(p, /Do not scale them: Nova does that from g/);
   assert.doesNotMatch(p, /total calories|add up the calories/i);
-  assert.match(p, /Output ONLY a JSON object: \{"name": "\.\.\.", "items": \[\.\.\.\], "question": "\.\.\.", "swing": 0\}/);
+  assert.match(p, /Output ONLY a JSON object: \{"name": "\.\.\.", "items": \[\.\.\.\], "question": "\.\.\.", "swing": 0, "answers": \[\]\}/);
 });
 
 test('describe-it refuses input too thin or too long to be honest about', async () => {
