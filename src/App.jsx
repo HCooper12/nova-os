@@ -100,7 +100,7 @@ import { RecordMoment } from './RecordMoment.jsx';
 import { ArrivalMoment } from './ArrivalMoment.jsx';
 import { dressModel, dressPhase, chimeDue, DRESS_CHIME_KEY, CHIME_AT_MS, MOMENT_LEAD_MS, DRESS_SOLO_MS } from './dressView.js';
 import { armChimesOnGesture, chimesUnlocked, unlockChimes, playChime } from './dress/chime.js';
-import { keepsakeModel, momentFor, noteMomentShown, winNotice, MOMENT_KEY, momentAwaits, MOMENT_WAIT_MS } from './keepsakeView.js';
+import { keepsakeModel, momentFor, noteMomentShown, winNotice, MOMENT_KEY, momentAwaits, MOMENT_WAIT_MS, momentPlace, owedMoment, OWED_KEY } from './keepsakeView.js';
 import { confirmedRecords } from './recordKit.js';
 import { FloatingCore } from './FloatingCore.jsx';
 import { DynamicIsland } from './DynamicIsland.jsx';
@@ -2469,6 +2469,8 @@ export default class App extends Component {
     if (prevState.screen !== this.state.screen) stampArea(this.state.screen);
     // the keepsake card waits for a moment still to come (mockup 150)
     if (prevState.liveOwnAccord !== this.state.liveOwnAccord || prevState.screen !== this.state.screen) this.syncMomentWait();
+    // opened elsewhere, the day's moment waited for this
+    if (prevState.screen !== this.state.screen && this.state.screen === 'mission') this.momentOnHome();
     // Your program's card (mockup 145): Train never waits on the rest of the sync for it
     if (prevState.screen !== this.state.screen && this.state.screen === 'workouts' && !this.state.liveTrainProgram) this.loadTrainProgram();
     // the first log after a gap (mockup 143 frame 7)
@@ -15005,6 +15007,9 @@ export default class App extends Component {
     // On Christmas Day four opens of 7 to 13 seconds heard nothing while a
     // composed hello took about 9 seconds to land.
     const held = this.heldHello(gap, now);
+    // the day's moment belongs on Home: on any other page this hello stays
+    // due, unsaid, until he gets there (momentOnHome)
+    if (held && this.momentPlaceFor(held.helloId) === 'wait') return;
     const conn = getConnection();
     const offline = this.state.connectionStatus === 'offline';
     const since = gap === 'return' && this.awayFrom ? new Date(this.awayFrom).toISOString() : null;
@@ -15070,6 +15075,8 @@ export default class App extends Component {
     return helloToSay({ held: this.state.liveOwnAccord, today: localDateISO(new Date(now)), gap, saidHere, now }).hello;
   }
   sayHeldHello(hello, origin, today) {
+    // he left Home while the Mac was being asked
+    if (this.momentPlaceFor(hello.helloId) === 'wait') { this.greetInFlight = false; return; }
     const now = Date.now();
     const iso = localDateISO(new Date(now));
     let saidHere = null;
@@ -15144,12 +15151,23 @@ export default class App extends Component {
       el.setAttribute('data-nv-moment', 'wait');
       clearTimeout(this.momentWaitTimer);
       this.momentWaitTimer = setTimeout(() => this.endMomentWait(), MOMENT_WAIT_MS);
-    } else if (!on && waiting) this.endMomentWait();
+    } else if (!on && waiting) {
+      // he left Home before it played: it is still to come, so only the
+      // holding back ends here
+      if (this.state.screen !== 'mission' && !this.momentWaitDone) {
+        clearTimeout(this.momentWaitTimer);
+        el.removeAttribute('data-nv-moment');
+      } else this.endMomentWait();
+    }
     const nowWaiting = el.getAttribute('data-nv-moment') === 'wait';
     // while the moment is awaited the decorations are fetched, not shown:
     // they switch on with the dim, on the moment's own clock (mockup 151)
     if (nowWaiting) loadDress().catch(() => {});
-    if (this.state.dressWait !== nowWaiting) this.setState({ dressWait: nowWaiting });
+    // On another page the day's look is already up. Reaching Home does not
+    // take it down to wait: it stays until the dim, then switches on afresh.
+    if (this.state.screen !== 'mission' && this.dressNow()) this.dressWornAway = true;
+    const hold = nowWaiting && !this.dressWornAway;
+    if (this.state.dressWait !== hold) this.setState({ dressWait: hold });
   }
   endMomentWait() {
     this.momentWaitDone = true;
@@ -15168,6 +15186,47 @@ export default class App extends Component {
         this.dressSoloTimer = setTimeout(() => this.setState({ dressSolo: false }), DRESS_SOLO_MS);
         this.dressChime();
       }
+    }
+  }
+  // what is needed to place the day's moment: the day's own, and what this
+  // device has already played (src/keepsakeView.js)
+  momentFacts() {
+    const today = localDateISO(new Date());
+    const { moment } = keepsakeModel({ held: this.state.liveOwnAccord, today, local: this.state.ksLocal || {} });
+    let shown = null;
+    try { shown = JSON.parse(localStorage.getItem(MOMENT_KEY)); } catch { /* fresh */ }
+    return { moment, today, shown };
+  }
+  momentPlaceFor(helloId) {
+    if (!helloId || this.state.demoMode) return null;
+    return momentPlace({ ...this.momentFacts(), helloId, screen: this.state.screen });
+  }
+  playMoment(moment) {
+    this.momentWaitDone = true;
+    clearTimeout(this.momentWaitTimer);
+    // the lights and the chime wait for the moment's own start (onBegin)
+    this.setState({ arrival: moment, arrivalBegun: false, arrivalCleared: false, dressWait: false });
+  }
+  // HE HAS REACHED HOME (his call, 27 Dec 2026). A moment whose words he heard
+  // on Nova's page plays now, silently; one still waiting is said now, by the
+  // same road as any arrival, so the Mac is asked first as always.
+  momentOnHome() {
+    if (this.state.demoMode || this.state.arrival || this.standbyOn()) return;
+    const facts = this.momentFacts();
+    if (!facts.moment) return;
+    let owed = null;
+    try { owed = JSON.parse(localStorage.getItem(OWED_KEY)); } catch { /* none */ }
+    const m = owedMoment({ ...facts, owed });
+    if (m) {
+      try {
+        localStorage.removeItem(OWED_KEY);
+        localStorage.setItem(MOMENT_KEY, JSON.stringify(noteMomentShown(facts.shown, facts.today, m.helloId)));
+      } catch { /* best-effort */ }
+      this.playMoment(m);
+      return;
+    }
+    if (momentPlace({ ...facts, helloId: facts.moment.helloId, screen: 'mission' }) === 'play') {
+      this.maybeGreet('arrive', { heldOnly: this.state.connectionStatus !== 'connected' });
     }
   }
   // The day's moment for a landing hello, noted as shown so it is never
@@ -15354,12 +15413,12 @@ export default class App extends Component {
     // on this device, lands as the takeover on Home or as one line from the
     // top for a win, in place of the toast. The transcript and the landing
     // the server is told about are the same either way.
+    if (this.momentPlaceFor(helloId) === 'owe') {
+      try { localStorage.setItem(OWED_KEY, JSON.stringify({ date: localDateISO(new Date()), helloId })); } catch { /* best-effort */ }
+    }
     const moment = this.state.screen !== 'voice' ? this.momentForHello(helloId) : null;
     if (moment?.size === 'takeover' && this.state.screen === 'mission') {
-      this.momentWaitDone = true;
-      clearTimeout(this.momentWaitTimer);
-      // the lights and the chime wait for the moment's own start (onBegin)
-      this.setState({ arrival: moment, arrivalBegun: false, arrivalCleared: false, dressWait: false });
+      this.playMoment(moment);
     } else if (moment?.size === 'line') {
       const win = winNotice(moment, text);
       notify({
@@ -15420,6 +15479,8 @@ export default class App extends Component {
           this.greetJob(conn, still, origin, today2, since2, { ...again, stale: true });
           return;
         }
+        // the day's own hello, and he is not on Home: it waits, unsaid
+        if (this.momentPlaceFor(hello.helloId) === 'wait') { this.greetInFlight = false; dropPartial(); return; }
         this.showGreeting(hello.text, origin, today, hello.helloId);
         // every delivered hello is stamped for his other devices (21 Oct):
         // a return used to be this device's secret, so both said it. A named

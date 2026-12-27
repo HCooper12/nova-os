@@ -136,3 +136,32 @@ test('the card waits for an unplayed takeover, and only for one', async () => {
   assert.equal(momentAwaits({ moment: { ...m, size: 'line' }, today: '2030-03-04', shown: null, greetedToday: false }), false);
   assert.equal(momentAwaits({ moment: null, today: '2030-03-04', shown: null, greetedToday: false }), false);
 });
+
+// ---- 27 Dec: opened elsewhere, the moment waits for Home --------------------
+
+test('momentPlace: plays on Home, waits on another page, is owed from Nova\'s own page', async () => {
+  const { momentPlace } = await import('./keepsakeView.js');
+  const D = '2030-03-04';
+  const moment = { helloId: `h:${D}:1:first`, size: 'takeover', variant: 'quiet', lines: ['A line.'] };
+  const at = (screen, over = {}) => momentPlace({ moment, helloId: moment.helloId, today: D, shown: null, screen, ...over });
+  assert.equal(at('mission'), 'play');
+  assert.equal(at('workouts'), 'wait');
+  assert.equal(at('recipes'), 'wait');
+  assert.equal(at('voice'), 'owe');
+  assert.equal(at('workouts', { shown: { date: D, ids: [moment.helloId] } }), null, 'played here already: the hello is said as any other');
+  assert.equal(at('workouts', { helloId: `h:${D}:1:back` }), null, 'the return version has no moment');
+  assert.equal(at('workouts', { moment: { ...moment, size: 'line' } }), null, 'a win is one line from the top, on any page');
+  assert.equal(at('workouts', { moment: null }), null, 'an ordinary day');
+});
+
+test('owedMoment: only today\'s, once, and only while the day still carries it', async () => {
+  const { owedMoment } = await import('./keepsakeView.js');
+  const D = '2030-03-04';
+  const moment = { helloId: `h:${D}:1:first`, size: 'takeover', variant: 'quiet', lines: ['A line.'] };
+  const owed = { date: D, helloId: moment.helloId };
+  assert.equal(owedMoment({ moment, owed, today: D, shown: null }), moment);
+  assert.equal(owedMoment({ moment, owed, today: '2030-03-05', shown: null }), null);
+  assert.equal(owedMoment({ moment, owed, today: D, shown: { date: D, ids: [moment.helloId] } }), null);
+  assert.equal(owedMoment({ moment: null, owed, today: D, shown: null }), null, 'taken off, or the switch turned off');
+  assert.equal(owedMoment({ moment, owed: null, today: D, shown: null }), null);
+});

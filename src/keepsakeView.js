@@ -128,6 +128,31 @@ export function momentAwaits({ moment, today, shown, greetedToday }) {
   return !ids.includes(moment.helloId);
 }
 
+/**
+ * PURE. Where the day's takeover goes for a hello about to land (his call, 27
+ * Dec 2026: opened somewhere other than Home, the moment waits for Home):
+ * → 'play'  he is on Home: the moment, now
+ *   'wait'  he is on another page: nothing is said, and the hello stays due
+ *           until he is next on Home, so the words are never said twice
+ *   'owe'   he opened Nova's own page to talk: the words land there, and the
+ *           moment plays without them being spoken again when he reaches Home
+ *   null    this hello has no takeover left to play on this device
+ */
+export function momentPlace({ moment, helloId, today, shown, screen }) {
+  const m = momentFor({ moment, helloId, today, shown });
+  if (!m || m.size !== 'takeover') return null;
+  if (screen === 'mission') return 'play';
+  return screen === 'voice' ? 'owe' : 'wait';
+}
+export const OWED_KEY = 'novaos.momentOwed';
+/** PURE. The moment owed from Nova's page, or null: only today's, only while
+ *  the day still carries it (taken off, or his switch turned off, it is gone). */
+export function owedMoment({ moment, owed, today, shown }) {
+  if (!isObj(owed) || owed.date !== today) return null;
+  const m = momentFor({ moment, helloId: owed.helloId, today, shown });
+  return m?.size === 'takeover' ? m : null;
+}
+
 /** PURE. The win's island card (mockup 150 frames D and E): gold only for a best. */
 export function winNotice(moment, text) {
   if (!moment || moment.size !== 'line') return null;
