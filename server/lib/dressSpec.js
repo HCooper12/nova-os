@@ -30,11 +30,11 @@ export function acceptProposedLook(raw, day = null) {
 }
 
 /** PURE. The prompt's closed choice: every part with its keys, read from the
- *  kit's own sets (never retyped), and the one combination rule. */
+ *  kit's own sets (never retyped), and which headline each palette was drawn with. */
 export function lookChoicesText() {
   const parts = PART_NAMES.map((p) => `   ${p}: ${PARTS[p].map((k) => `"${k}"`).join(', ')}`);
-  const pairs = Object.entries(HEADLINE_PALETTE).map(([h, p]) => `"${h}" only with "${p}"`).join(', ');
-  return [...parts, `   A headline goes only with its own palette: ${pairs}.`].join('\n');
+  const pairs = Object.entries(HEADLINE_PALETTE).map(([h, p]) => `"${h}" with "${p}"`).join(', ');
+  return [...parts, `   Every part mixes with every other. The headlines were drawn ${pairs}: keep those pairs unless this day is better served by another.`].join('\n');
 }
 
 const list = (x) => (Array.isArray(x) ? x : []);

@@ -33,9 +33,9 @@ export const PARTS = Object.freeze({
 
 export const PART_NAMES = Object.freeze(Object.keys(PARTS));
 
-// The headline's leaf and glow were drawn and approved as one piece with a
-// palette (mockup 151 keeps foil, glow and accents in one palette object), so
-// a headline only goes with its own palette. Every other part mixes freely.
+// The palette each headline was DRAWN with (mockup 151 keeps foil, glow and
+// accents in one object). A default, not a rule: he is happy for them to be
+// mixed as suited (his call, 27 Dec 2026), so every part mixes freely.
 export const HEADLINE_PALETTE = Object.freeze({
   'gold-leaf': 'christmas',
   'rose-gold': 'birthday',

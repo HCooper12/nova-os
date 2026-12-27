@@ -44,10 +44,10 @@ test('unknown part, unknown key, missing part, bad meta are refused, all reasons
   for (const bad of [null, undefined, 3, 'christmas', []]) assert.ok(validateLook(bad).refused);
 });
 
-test('a headline goes only with its own palette', () => {
-  const r = validateLook({ ...EXAMPLE_LOOKS.christmas, headline: 'silver-leaf' });
-  assert.ok(r.refused);
-  assert.match(r.refused[0], /silver-leaf headline was drawn only with the new-year palette/);
+test('a headline mixes with any palette (his call, 27 Dec 2026)', () => {
+  for (const headline of PARTS.headline) for (const palette of PARTS.palette) {
+    assert.deepEqual(validateLook({ ...EXAMPLE_LOOKS.christmas, headline, palette }).refused, undefined);
+  }
 });
 
 test('other parts mix freely across looks', () => {

@@ -4,8 +4,8 @@
 // palette, headline, chime, arrival }, each part a key from the closed sets in
 // kitSets.js. validateLook() is the only door: it returns { look } (a fresh,
 // frozen copy holding exactly the known fields) or { refused: [reasons] }.
-// Nothing is guessed or repaired: an unknown part, an unknown key, a missing
-// part or a combination the kit does not allow is refused.
+// Nothing is guessed or repaired: an unknown part, an unknown key or a missing
+// part is refused. Every part mixes with every other.
 
 import { PARTS, PART_NAMES, HEADLINE_PALETTE, EXAMPLE_LOOKS, LOOK_META, ID_RE, OCCASION_MAX } from './kitSets.js';
 
@@ -31,10 +31,6 @@ export function validateLook(spec) {
     const v = spec[part];
     if (v === undefined) refused.push(`missing part "${part}"`);
     else if (typeof v !== 'string' || !PARTS[part].includes(v)) refused.push(`unknown ${part} "${String(v)}"`);
-  }
-  if (!refused.length) {
-    const want = HEADLINE_PALETTE[spec.headline];
-    if (want !== spec.palette) refused.push(`the ${spec.headline} headline was drawn only with the ${want} palette`);
   }
   if (refused.length) return { refused };
   const look = {};

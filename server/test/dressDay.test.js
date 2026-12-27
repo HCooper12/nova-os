@@ -49,7 +49,8 @@ test('the prompt offers the kit by its own keys, read from kitSets.js', () => {
     for (const key of S.PARTS[part]) assert.ok(p.includes(`"${key}"`), `${part} ${key}`);
   }
   assert.match(p, /7\. look:/);
-  assert.match(p, /"gold-leaf" only with "christmas"/);
+  assert.match(p, /"gold-leaf" with "christmas"/);
+  assert.match(p, /Every part mixes with every other/);
   assert.match(p, /"look":\{"id"/);
 });
 
@@ -84,7 +85,8 @@ test('validatePlan: a look is accepted only through the kit\'s door; a refused o
   assert.equal(bad.plan.look, null);
   assert.ok(bad.refused.some((r) => r.what === 'look' && /unknown backdrop "snow"/.test(r.reason)));
   const mixed = validatePlan({ ...raw, look: { ...CUSTOM, headline: 'gold-leaf' } }, reading('2027-01-26', [AUS]));
-  assert.equal(mixed.plan.look, null, 'nothing is repaired');
+  assert.equal(mixed.plan.look.headline, 'gold-leaf', 'a leaf mixes with any palette (his call, 27 Dec 2026)');
+  assert.notEqual(S.HEADLINE_PALETTE['gold-leaf'], CUSTOM.palette);
   const ordinary = validatePlan({ kind: 'ordinary', evidence: [], ease: false, hello: null, nod: null, look: CUSTOM, why: 'x' }, reading('2027-03-10'));
   assert.equal(ordinary.plan.look, null);
   assert.ok(ordinary.refused.some((r) => r.what === 'look' && /ordinary day is never dressed/.test(r.reason)));

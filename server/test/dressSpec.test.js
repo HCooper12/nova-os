@@ -30,7 +30,8 @@ test('a proposal outside the kit is refused whole, never repaired', () => {
   assert.ok(r.refused.some((x) => /unknown part "sparkle"/.test(x)));
   assert.deepEqual(acceptProposedLook('Sure! Here is a look: {').refused, ['proposal is not one JSON object']);
   assert.deepEqual(acceptProposedLook('x'.repeat(5000)).refused, ['proposal too long']);
-  assert.ok(acceptProposedLook(JSON.stringify({ ...EXAMPLE_LOOKS.birthday, headline: 'gold-leaf' })).refused);
+  assert.ok(acceptProposedLook(JSON.stringify({ ...EXAMPLE_LOOKS.birthday, headline: 'bronze-leaf' })).refused);
+  assert.ok(acceptProposedLook(JSON.stringify({ ...EXAMPLE_LOOKS.birthday, headline: 'gold-leaf' })).look, 'a leaf mixes with any palette');
 });
 
 test('a solemn day refuses even a perfect look', () => {

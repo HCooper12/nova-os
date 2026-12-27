@@ -37,10 +37,9 @@ label (up to 60). Every part is required:
 | `chime` | `christmas-bells`, `music-box`, `midnight-bell` |
 | `arrival` | `standard` |
 
-One combination rule: a headline goes only with its own palette
-(`gold-leaf` with `christmas`, `rose-gold` with `birthday`, `silver-leaf` with
-`new-year`), because the mockup drew each leaf and its glow as one piece with
-its palette. Everything else mixes freely.
+Every part mixes with every other. The mockup drew `gold-leaf` with
+`christmas`, `rose-gold` with `birthday` and `silver-leaf` with `new-year`, and
+those stay the default pairs; since 27 Dec 2026 they may be mixed as suited.
 
 ## Mounting
 
