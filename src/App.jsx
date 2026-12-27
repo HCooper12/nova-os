@@ -4691,10 +4691,12 @@ export default class App extends Component {
   // to the recipe bank without re-entering anything (macro-only is allowed).
   openAddRecipeFrom({ name, macros }) {
     if (!getConnection()) { this.toastMsg('Connect a backend in Settings first'); return; }
-    const num = (n) => (n != null && !Number.isNaN(Number(n)) ? String(Math.round(Number(n))) : '');
+    // Grams keep their decimal: a one-piece snack at 0.6 g of protein was saved as
+    // 1 g, and six pieces of it then counted 6 g for a real 3.6 (28 Dec 2026)
+    const num = (n, dp = 1) => (n != null && n !== '' && !Number.isNaN(Number(n)) ? String(Math.round(Number(n) * 10 ** dp) / 10 ** dp) : '');
     this.setState({
       recipeAddOpen: true, recipeAddName: name || '', recipeAddCategory: 'ROTATION / SWAP MEALS', recipeAddMakes: '',
-      recipeAddP: num(macros?.p), recipeAddC: num(macros?.c), recipeAddF: num(macros?.f), recipeAddKcal: num(macros?.kcal), recipeAddKj: '',
+      recipeAddP: num(macros?.p), recipeAddC: num(macros?.c), recipeAddF: num(macros?.f), recipeAddKcal: num(macros?.kcal, 0), recipeAddKj: '',
       recipeAddIngredients: '', recipeAddMethod: '', recipeAddError: null,
       recipeScanBusy: false, recipeScanError: null, recipeAddPhotoDataUrl: null,
     });

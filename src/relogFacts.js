@@ -58,6 +58,20 @@ export const plural = (w) => {
 };
 export const unitWord = (unit, n) => (Math.abs(n - 1) < 1e-9 ? unit : plural(unit));
 
+// THE MOST EXACT TIME HE LOGGED IT. The newest entry prices a food, except that a
+// small thing logged in whole grams ("1 g, 0 g, 0 g") says far less than the same
+// thing logged as 0.6, 0.3 and 0.1. When the newest is whole grams and an earlier
+// one carries decimals at the same calories, the earlier one is the better record.
+const wholeGrams = (m) => [m.p, m.c, m.f].every((v) => Number.isInteger(v));
+function exactest(food) {
+  const per = (o) => { const a = o.amount || 1; return { p: o.macros.p / a, c: o.macros.c / a, f: o.macros.f / a, kcal: o.macros.kcal / a }; };
+  const last = per(food.last);
+  if (!wholeGrams(food.last.macros) || last.kcal >= 60) return last;
+  const better = [...food.occ].sort((a, b) => (a.at < b.at ? 1 : -1))
+    .find((o) => !wholeGrams(o.macros) && Math.abs(per(o).kcal - last.kcal) <= Math.max(1, last.kcal * 0.15));
+  return better ? per(better) : last;
+}
+
 /** What a logged name says about its amount.
  *  -> { base, kind: 'count'|'serving', amount, unit?, sep? } */
 export function parseAmount(name) {
@@ -203,8 +217,6 @@ export function buildRelog({ days = [], rotationNames = [], now = new Date() } =
       food.occ.push(occ);
       if (!food.last || at > food.last.at) {
         food.last = occ;
-        const a = pa.amount || 1;
-        food.unitMacros = { p: m.p / a, c: m.c / a, f: m.f / a, kcal: m.kcal / a };
         food.base = pa.base; food.sep = pa.sep;
       }
     });
@@ -226,6 +238,7 @@ export function buildRelog({ days = [], rotationNames = [], now = new Date() } =
     }
     outDays.push({ date: day.date, occs });
   }
+  for (const f of byKey.values()) f.unitMacros = exactest(f);
   const foods = [...byKey.values()].sort((a, b) => (a.last.at < b.last.at ? 1 : a.last.at > b.last.at ? -1 : b.count - a.count));
 
   // days into groups and rows

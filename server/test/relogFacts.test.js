@@ -71,6 +71,20 @@ const DAYS = [
 ];
 const NOW = new Date('2026-11-03T22:44:00');
 
+test('a small thing is priced from the time it was logged most exactly', () => {
+  const crumb = (id, name, macros, date) => ({ date, entries: [{ id, name, time: '10:00', macros }] });
+  const fine = crumb('a', 'Salted snap (1 piece)', M(0.6, 0.3, 0.1, 4), '2026-10-20');
+  const rough = crumb('b', 'Salted snap (1 piece)', M(1, 0, 0, 4), '2026-10-28');
+  const food = (days) => buildRelog({ days, now: NOW }).foods[0];
+  assert.deepEqual(food([fine, rough]).unitMacros, { p: 0.6, c: 0.3, f: 0.1, kcal: 4 });
+  assert.deepEqual(amountMacros(food([fine, rough]), 6), { p: 3.6, c: 1.8, f: 0.6, kcal: 24 });
+  assert.equal(food([rough]).unitMacros.p, 1, 'nothing better on file');
+  // a different recipe of the same name is not a better record of it
+  assert.equal(food([crumb('a', 'Salted snap (1 piece)', M(0.6, 3.3, 0.1, 17), '2026-10-20'), rough]).unitMacros.p, 1);
+  // and a whole meal in whole grams is exact enough to stand
+  assert.equal(food([crumb('a', 'Pasta bake', M(40.2, 60.1, 12.3, 512), '2026-10-20'), crumb('b', 'Pasta bake', M(38, 55, 14, 498), '2026-10-28')]).unitMacros.p, 38);
+});
+
 test('the rotation is left out; everything else is newest first, one food per row', () => {
   const r = buildRelog({ days: DAYS, rotationNames: ['Easy Meal Prep Lasagna', 'Rice cakes with banana and honey'], now: NOW });
   const names = r.foods.map((f) => f.base);
