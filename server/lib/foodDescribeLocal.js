@@ -37,6 +37,8 @@ const UNITS = {
 };
 // typical weight of one of a countable food, for the database step only
 const EACH_GRAMS = { egg: 49, banana: 127, toast: 33, bread: 33, apple: 164, avocado: 160, orange: 130, pretzel: 10, weetbix: 16, crumpet: 50, croissant: 67, bagel: 120, muffin: 67, wrap: 54, sausage: 89, rasher: 22, beer: 375, coffee: 240, tea: 240 };
+const AS_EATEN = /\b(beef|steak|mince|chicken|lamb|pork|veal|turkey|fish|salmon|barramundi|prawns?|sausages?|bacon|potato(es)?|pumpkin|broccoli|vegetables)\b/i;
+const SAYS_STATE = /\b(raw|cooked|roast(ed)?|grilled|fried|baked|boiled|steamed|poached|bbq|smoked|canned|tinned|sandwich|roll|wrap|pie|burger|soup|salad|curry|chips)\b/i;
 const STOP = new Set(['of', 'the', 'a', 'an', 'some', 'my', 'with', 'and', 'on', 'in', 'plain', 'to']);
 
 const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -175,13 +177,21 @@ function best(cands, qTok) {
   return topScore >= 0.5 ? top : null;
 }
 
+// words that describe one of a food without making it a different one
+const JUST_ONE = new Set('large medium small big little boiled fried poached scrambled hard soft ripe fresh toasted buttered white brown wholemeal wholegrain multigrain grain sourdough rye thick thin plain black hot iced slice piece raw peeled whole cooked grilled can bottle cup mug glass beef pork chicken'.split(' '));
+const SLICES = [[/\bpizza\b/, 70], [/\bcheese\b/, 21], [/\b(ham|salami|turkey|prosciutto)\b/, 18], [/\b(cake|loaf cake|banana bread)\b/, 90], [/\b(bread|toast|sourdough|rye|baguette)\b/, 33], [/\btomato\b/, 20]];
 function gramsFor(amount, name) {
   if (!amount) return null;
   if (amount.kind === 'g') return amount.v;
+  // a slice is only a weight once it is a slice of something
+  if (amount.unit === 'slice') { const s = SLICES.find(([re]) => re.test(String(name).toLowerCase())); return s ? amount.v * s[1] : null; }
   if (amount.unit && amount.grams) return amount.v * amount.grams;
   if (!amount.unit) {
-    const each = keyTokens(name).map((t) => EACH_GRAMS[t]).find(Boolean);
-    if (each) return amount.v * each;
+    // "1 banana" weighs what a banana does; "1 chicken wrap" is not an empty wrap
+    const words = keyTokens(name);
+    const food = words.filter((t) => EACH_GRAMS[t]);
+    const only = food.length === 1 && words.every((t) => t === food[0] || (JUST_ONE.has(t) && !(food[0] === 'wrap' && /^(beef|pork|chicken)$/.test(t))));
+    if (only) return amount.v * EACH_GRAMS[food[0]];
   }
   return null;
 }
@@ -225,7 +235,9 @@ export async function describeLocal(text, { vaultPath, lookup, days = 90 } = {})
     const grams = gramsFor(p.amount, p.name);
     let fact = null;
     if (grams && lookup !== null) {
-      try { fact = await (lookup || (await import('./nutritionFacts.js')).lookupPer100g)(p.name); } catch { fact = null; }
+      // what he ate was cooked, whatever he left unsaid; raw meat weighs a third more
+      const eaten = AS_EATEN.test(p.name) && !SAYS_STATE.test(p.name) ? `${p.name}, cooked` : p.name;
+      try { fact = await (lookup || (await import('./nutritionFacts.js')).lookupPer100g)(eaten); } catch { fact = null; }
     }
     if (fact?.per100g) {
       const sc = scaleTo(fact.per100g, grams);

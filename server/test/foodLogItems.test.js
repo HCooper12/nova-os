@@ -131,3 +131,10 @@ test('a line that is not there, or an entry with no breakdown, says so', async (
   const withItems = await addEntry({ name: 'Plate', macros: { p: 0, c: 0, f: 0, kcal: 0 }, date: dayAgo(9), items: PLATE });
   await assert.rejects(removeEntryItem(dayAgo(9), withItems.entries.at(-1).id, 'zzzz'), /that line is no longer there/);
 });
+
+test('a line nobody had figures for is kept as a gap, not as a zero', async () => {
+  const { normalizeItems } = await import('../lib/foodLog.js');
+  const [gravy, water] = normalizeItems([{ name: 'gravy', macros: null, unmatched: true, source: 'no amount given: say how much' }, { name: 'black coffee', macros: { p: 0, c: 0, f: 0, kcal: 0 } }]);
+  assert.equal(gravy.unmatched, true);
+  assert.equal(water.unmatched, undefined, 'a real zero is a figure');
+});

@@ -23,8 +23,9 @@
 //   - the total is the sum of the lines, and the diff he sees is computed by
 //     comparing the two plates, not narrated by the model.
 
-import { readPlate, kcalRange, NO_KNOWN } from './plateRead.js';
+import { readPlate, kcalRange, onTheScale, NO_KNOWN } from './plateRead.js';
 import { REAL_WEIGHTS } from './plateBrief.js';
+import { tableFood } from './foodTable.js';
 
 const MAX_LINES = 24;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
@@ -65,7 +66,7 @@ Output ONLY a JSON object: {"name": "...", "lines": [ ... ], "changes": "...", "
 /** A model-proposed line, priced and checked. Null when it cannot be a real portion. */
 export function freshLine(raw, { known = NO_KNOWN } = {}) {
   if (!raw || typeof raw !== 'object') return null;
-  const row = readPlate({ items: [{ ...raw, g: raw.g ?? raw.grams, by: 'words' }] }, { known }).components[0];
+  const row = readPlate({ items: [{ ...raw, g: raw.g ?? raw.grams, by: raw.by || 'words' }] }, { known }).components[0];
   if (!row?.macros || !(row.macros.kcal > 0)) return null;
   // a portion cannot weigh less than the macros inside it
   if (row.grams && row.macros.p + row.macros.c + row.macros.f > row.grams * 1.05) return null;
@@ -82,21 +83,24 @@ export function scaleLine(line, k) {
   return out;
 }
 
-const DRINK = /\b(juice|soft drink|coffee|tea|beer|wine|water|cola|coke|lemonade|cordial|smoothie|cider|milk|hot chocolate|flat white|latte|cappuccino)\b/i;
 /**
  * HE WEIGHED THE PLATE. Every line is rescaled so they add up to it, at once and
- * with no model: on weighed meals this took calories from 12% out to 9 or 10%,
- * more than anything else measured. A drink is beside the plate, so it stays.
- * → { lines, k } or null when the lines carry no weights or the figure cannot be right.
+ * with no model: on 102 weighed meals it halved the bad misses. A drink stands
+ * beside the plate, so it stays, and so does any line in `set`, whose weight he
+ * gave by itself.
+ * → { lines, k } or null when a line has no weight or the figure cannot be right.
  */
-export function weighPlate(lines, total) {
+export function weighPlate(lines, total, { set = new Set() } = {}) {
   const whole = Number(total);
-  const food = lines.filter((l) => !DRINK.test(l.name));
-  const on = food.length ? food : lines;
-  if (!(whole > 0) || !on.length || !on.every((l) => l.grams > 0 && l.macros)) return null;
-  const k = whole / on.reduce((a, l) => a + l.grams, 0);
-  if (k < 0.2 || k > 5) return null;
-  return { lines: lines.map((l) => (on.includes(l) ? scaleLine(l, k) : l)), k };
+  if (!(whole > 0) || !lines.length || !lines.every((l) => l.macros)) return null;
+  // the table's own name for a line says best whether it was poured ("VB" is a beer)
+  const on = onTheScale(lines.map((l) => ({ l, name: l.name, find: tableFood(l.ausnutId)?.n, g: l.grams })), whole).map((x) => x.l);
+  if (!on.every((l) => l.grams > 0)) return null;
+  const loose = on.filter((l) => !set.has(l));
+  const left = whole - on.filter((l) => set.has(l)).reduce((a, l) => a + l.grams, 0);
+  const k = left / loose.reduce((a, l) => a + l.grams, 0);
+  if (!loose.length || !(k >= 0.2 && k <= 5)) return null;
+  return { lines: lines.map((l) => (loose.includes(l) ? scaleLine(l, k) : l)), k };
 }
 
 const sum = (lines) => {
@@ -117,13 +121,19 @@ export function applyRefine(previous, parsed, { known = NO_KNOWN } = {}) {
   let lines = [];
   const added = [];
   let skipped = 0;
+  const set = new Set(); // lines whose weight he gave in this very sentence
+  const unweighed = [];
   for (const raw of rawLines) {
     const k = raw && raw.keep != null ? Number(raw.keep) : null;
     if (k != null && Number.isInteger(k) && prev[k] && !used.has(k)) {
       const g = Number(raw.g ?? raw.grams); const times = Number(raw.times);
       const by = g > 0 && prev[k].grams > 0 ? g / prev[k].grams : times > 0 ? times : 1;
       used.add(k);
-      lines.push((by !== 1 || g > 0) && by > 0.02 && by < 50 && !prev[k].unmatched ? { ...scaleLine(prev[k], by), fresh: true } : { ...prev[k], fresh: false });
+      // a weight for a line that never had one: there is nothing to scale it from
+      if (g > 0 && !(prev[k].grams > 0) && !prev[k].unmatched) unweighed.push({ name: prev[k].name, g });
+      const line = (by !== 1 || g > 0) && by > 0.02 && by < 50 && !prev[k].unmatched && (prev[k].grams > 0 || times > 0) ? { ...scaleLine(prev[k], by), fresh: true } : { ...prev[k], fresh: false };
+      if (g > 0) set.add(line);
+      lines.push(line);
       continue;
     }
     const line = freshLine(raw, { known });
@@ -131,7 +141,7 @@ export function applyRefine(previous, parsed, { known = NO_KNOWN } = {}) {
     else skipped += 1;
   }
   if (!lines.length) throw new Error('the refinement left nothing on the plate — say it another way');
-  if (Number(parsed.total) > 0) lines = weighPlate(lines, parsed.total)?.lines || lines;
+  if (Number(parsed.total) > 0) lines = weighPlate(lines, parsed.total, { set })?.lines || lines;
   const removed = prev.filter((_, i) => !used.has(i)).map((l) => l.name);
   const before = sum(prev);
   const macros = sum(lines);
@@ -141,8 +151,9 @@ export function applyRefine(previous, parsed, { known = NO_KNOWN } = {}) {
     macros,
     range: kcalRange(lines),
     diff: { removed, added, kept: used.size, kcalDelta: macros.kcal - before.kcal, skipped },
-    changes: String(parsed?.changes || '').trim().slice(0, 240),
-    question: String(parsed?.question || '').trim().slice(0, 200),
+    // never the model's word for a change that could not be made
+    changes: unweighed.length ? `No weight on file for ${unweighed.map((u) => u.name).join(', ')}, so it was left as it was.` : String(parsed?.changes || '').trim().slice(0, 240),
+    question: unweighed.length ? `How much of the ${unweighed[0].name} did you have: half, all of it, or twice as much?` : String(parsed?.question || '').trim().slice(0, 200),
   };
 }
 

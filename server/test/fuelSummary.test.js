@@ -312,3 +312,20 @@ test('App renders the sheet only under summary, and the Fuel vals go last', () =
   assert.match(app, /\.\.\.this\.pagesFromHistory\(\)/);
   assert.match(app, /pagesFromHistory\(\) \{\n    return \{ \.\.\.this\.pinnedFromHistory\(\), \.\.\.this\.trainCoachFromHistory\(\), \.\.\.this\.viewFromHistory\(\), \.\.\.this\.deeperReportFromHistory\(\), \.\.\.this\.captureSheetFromHistory\(\), \.\.\.this\.captureTagFromHistory\(\), \.\.\.this\.documentsFromHistory\(\), \.\.\.this\.recordFromHistory\(\), \.\.\.this\.reviewSheetFromHistory\(\), \.\.\.this\.programFromHistory\(\) \};/);
 });
+
+test('a line with no figures is a row that says so, not a page that will not open', () => {
+  const entries = [{ id: 'q', time: '12:00', name: 'Roast plate', source: 'scan', macros: { p: 30, c: 20, f: 10, kcal: 290 }, items: [{ id: 'i1', name: 'Roast beef', grams: 120, macros: { p: 30, c: 20, f: 10, kcal: 290 } }, { id: 'i2', name: 'Gravy', macros: null, unmatched: true }, { id: 'i3', name: 'Peas', macros: { p: 0, c: 0, f: 0, kcal: 0 }, unmatched: true }] }];
+  const { fuelSummary: F } = run({ liveFoodLog: { date: '2026-09-27', entries } });
+  assert.deepEqual(F.log.rows[0].lines.map((l) => l.sub), ['30 g protein · 290 kcal', 'no figures yet', 'no figures yet']);
+});
+
+test('Save, Log again and Edit carry the entry\'s own decimals; only the screen rounds', () => {
+  const entries = [{ id: 's', time: '10:00', name: 'Salted snap', source: 'scan', macros: { p: 0.6, c: 0.3, f: 0.1, kcal: 4 } }];
+  const { fuelSummary: F, v, calls } = run({ liveFoodLog: { date: '2026-09-27', entries } });
+  F.log.rows[0].relog();
+  assert.deepEqual(calls.find((c) => c[0] === 'relogFoodItem')[1].macros, { p: 0.6, c: 0.3, f: 0.1, kcal: 4 });
+  v.foodLogEntries[0].edit();
+  const opened = calls.find((c) => c[0] === 'startFoodEntryEdit')[1];
+  assert.deepEqual([opened.p, opened.c, opened.f, opened.kcal], [0.6, 0.3, 0.1, 4]);
+  assert.equal(F.log.rows[0].p, 1, 'the row itself reads in whole grams');
+});

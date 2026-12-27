@@ -108,7 +108,7 @@ export function valsFuelSummary(app, ctx, v) {
 
   const rows = (v.foodLogEntries || []).map((e) => {
     const s = shaped.get(e.id) || {};
-    const macros = { p: e.p, c: e.c, f: e.f, kcal: e.kcal };
+    const macros = e.exact || { p: e.p, c: e.c, f: e.f, kcal: e.kcal };
     return {
       id: e.id, name: e.name, time: s.time || null, p: e.p, kcal: e.kcal, tail: s.tail || '',
       sub: s.sub || `${e.p} g protein · ${kc(e.kcal)} kcal`,

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseAmount, amountName, amountLabel, amountMacros, stepAmount, amountChips, buildRelog,
-  regulars, usualNow, searchFoods, whenShort, dayHeading, validAmount, usedHint,
+  regulars, usualNow, searchFoods, whenShort, dayHeading, validAmount, usedHint, logPayload,
 } from '../../src/relogFacts.js';
 
 const M = (p, c, f, kcal) => ({ p, c, f, kcal });
@@ -160,4 +160,13 @@ test('the tray says when he used his counts, and that he logs this one a unit at
   assert.equal(td.oneAtATime, true);
   const sn = r.foods.find((f) => f.base.startsWith("Allen's"));
   assert.equal(sn.oneAtATime, false, 'two snakes is not a habit of ones');
+});
+
+test('one tap for the same amount writes the exact record, not the last rounding of it', () => {
+  const day = (id, macros, date) => ({ date, entries: [{ id, name: 'Salted snap (1 piece)', time: '10:00', macros }] });
+  const food = buildRelog({ days: [day('a', M(0.6, 0.3, 0.1, 4), '2026-10-20'), day('b', M(1, 0, 0, 4), '2026-10-28')], now: NOW }).foods[0];
+  assert.deepEqual(logPayload(food, 1).macros, { p: 0.6, c: 0.3, f: 0.1, kcal: 4 });
+  // an ordinary food is still logged to the decimal it was last logged at
+  const meal = buildRelog({ days: [{ date: '2026-10-28', entries: [{ id: 'c', name: 'Pasta bake', time: '19:00', macros: M(38.4, 55.2, 14.1, 498) }] }], now: NOW }).foods[0];
+  assert.deepEqual(logPayload(meal, 1).macros, { p: 38.4, c: 55.2, f: 14.1, kcal: 498 });
 });

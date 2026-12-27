@@ -27,6 +27,9 @@ const PAIRS = [
   [/\bice creams?\b/g, 'icecream'], [/\bsoft drinks?\b/g, 'softdrink'], [/\bpeanut (butter|paste)\b/g, 'peanutbutter'], [/\bspring rolls?\b/g, 'springroll'],
   [/\bsausage rolls?\b/g, 'sausageroll'], [/\bsweet potato(es)?\b|\bkumara\b/g, 'sweetpotato'], [/\bdim ?sims?\b/g, 'dimsim'], [/\bhot ?dogs?\b/g, 'hotdog'],
   [/\bstir fr(y|ies)\b/g, 'stirfry'], [/\bstir fried\b/g, 'fried'], [/\brice paper\b/g, 'ricepaper'], [/\bfrench toast\b/g, 'frenchtoast'],
+  // the table says "Egg, chicken": left as it is, an egg sandwich counts as chicken
+  [/\begg, chicken\b/g, 'egg'], [/\bchicken eggs?\b(?! (?:noodle|fried|roll|drop|soup|salad))/g, 'egg'],
+  [/\bspaghetti in sauce, canned\b/g, 'cannedspaghetti'], [/\bbaked beans?\b/g, 'bakedbean'], [/\bfried rice\b/g, 'friedrice'], [/\bcous cous\b/g, 'couscous'], [/\b(tuna|salmon|swordfish|barramundi|fish) steaks?\b/g, '$1'],
   [/\b(sports|energy|fruit|protein) drinks?\b/g, '$1drink'], [/\bprotein powders?\b/g, 'proteinpowder'], [/\bbarbec?ued?\b|\bbbqd?\b/g, 'bbq'],
 ];
 
@@ -38,15 +41,17 @@ const SAY = [
   [/\b(?:ground|minced) (beef|lamb|pork|chicken|turkey|veal)\b/g, '$1~mince'], [/\b(beef|lamb|pork|chicken|turkey|veal) (?:ground|mince)\b/g, '$1~mince'],
   [/\b(?:diet|zero|sugar free|no sugar) (?:coke|cola|pepsi)\b|\b(?:coke|cola|pepsi) (?:zero|max|no sugar|diet)(?: sugar)?\b/g, 'softdrink~cola~flavour~intense~sweetened~diet'],
   [/\b(?:coca ?cola|coke|pepsi)\b/g, 'softdrink~cola~flavour'], [/(?<!softdrink, )\bcola\b(?!~)/g, 'softdrink~cola~flavour'], [/\blemonade\b/g, 'softdrink~fruit~flavours'], [/\bginger (?:beer|ale)\b/g, 'softdrink~ginger~ale~beer'],
+  [/\b(?<!(?:tuna|salmon|ham|lamb|pork|fish|kangaroo|veal|cauliflower|beef) )steaks?\b/g, 'beef~steak'], [/\b(beef|lamb|pork|chicken|veggie|vegetable) (?:patt(?:y|ies)|rissoles?|burger patt(?:y|ies))\b/g, 'rissole~patty~$1'],
+  [/\b(?:canned|tinned) spaghetti\b|\bspaghetti, (?:canned|tinned)\b/g, 'cannedspaghetti'], [/\bbeans?, baked\b/g, 'bakedbean'], [/\brice, (?:white, |brown, )?fried\b/g, 'friedrice'], [/\bschnitzels?\b/g, 'schnitzel~breadcrumb~coating'], [/\b(potato(?:es)?\b.*?)\b(?:with (?:the )?skin|skin on)\b/g, '$1unpeeled'],
+  [/^(?:shredded |grated |sliced |melted )?cheese(?: slices?)?$/g, 'cheese~cheddar'], [/\b(?<!(?:creamy|cream|white|pesto|carbonara|cheese) )pasta sauce\b/g, 'sauce~pasta~tomato~based'], [/\b(?:frozen|mixed|stir fry) (?:mixed )?vegetables\b/g, 'mixed~vegetables'],
   [/\bbutter chicken\b/g, 'curry~chicken'], [/\bchilli con carne\b/g, 'chilli~beef~bean'], [/\bbeef stew\b/g, 'casserole~beef~gravy~sauce'], [/\bstews?\b/g, 'casserole'],
   [/\bhot chocolate\b/g, 'beverage~chocolate~flavour~made~drinking~cows'],
   [/\b(?:french )?fries\b|\bhot chips?\b|\bpotato wedges\b/g, 'potato~chips'], [/\bpotato crisps\b|(?<!potato )\bcrisps\b/g, 'potato~crisps~chips'], [/\bhash ?browns?\b/g, 'potato~hash~brown'],
   [/\bpotato mash\b|\bmashed potato(?:es)?\b/g, 'potato~mashed'], [/\bcorn on the cob\b|\bcorn cobs?\b|\bsweet ?corn\b/g, 'corn'],
   [/\b(red|green|yellow) (?:bell )?peppers?\b/g, 'capsicum~$1'], [/\bbell peppers?\b/g, 'capsicum'], [/\bshrimps?\b/g, 'prawn'], [/\bbeets?\b/g, 'beetroot'], [/\bcilantro\b/g, 'coriander'],
   [/\barugula\b/g, 'rocket'], [/\bcantaloupe\b/g, 'rockmelon'], [/\bscallions?\b|\bspring onions?\b/g, 'onion~spring'], [/\bgreen beans?\b/g, 'bean~green'],
-  [/\begg whites?\b/g, 'egg~chicken~white~albumen~only'], [/\begg yolks?\b/g, 'egg~chicken~yolk'],
+  [/\begg whites?\b/g, 'egg~white~albumen~only'], [/\begg yolks?\b/g, 'egg~yolk'],
   [/\b(almond|cashew|walnut|pecan|hazelnut|pistachio|macadamia|peanut)s?\b(?! (?:milk|meal|butter|spread|beverage|oil|sauce|croissant))/g, 'nut~$1'],
-  [/\b(?<!(?:duck|quail|emu|goose) )eggs?\b(?! (?:noodle|plant|nog|roll))/g, 'egg~chicken'],
   [/\bomelets?\b/g, 'omelette'], [/\byogh?urts?\b/g, 'yoghurt'], [/\bdonuts?\b/g, 'doughnut'], [/\bcookies?\b/g, 'biscuit~sweet'], [/\bgranola\b/g, 'muesli~toasted'],
   [/\bgumm(?:ies|y)\b|\bcand(?:y|ies)\b|\blollies\b/g, 'lolly'], [/\bmagnum\b/g, 'icecream~stick~chocolate~coated'],
   [/\b(?:chocolate|coffee) gelato\b/g, 'gelato~sorbet~milk~based~chocolate~coffee~flavoured'], [/\b(?:vanilla )?gelato\b(?!~)/g, 'gelato~sorbet~milk~based~non~chocolate~coffee~flavours'],
@@ -73,6 +78,7 @@ const DRY_HEAT = /\b(roast|roasted|baked|grilled|fried|bbq|seared|toasted|sautee
 const WET_HEAT = /\b(boiled|steamed|poached|stewed|casseroled|braised|microwaved)\b/;
 const COOKED = new RegExp(`\\b(${[...METHOD, 'scrambled'].join('|')})\\b`);
 const RAW = /\b(raw|uncooked)\b/;
+const DRY_PULSE = /\b(lentil|chickpea|beans?|peas?|barley)\b.*\b(dried|dry)\b/; // 322 kcal in the packet, 92 on the plate
 // "no added fat" and "added fat" are the same words and opposite foods
 const NO_FAT = /\bno (added |cooking )?(fat|oil|butter)\b|\bwithout (fat|oil|butter)\b|\bno fat added\b|\bsteamed\b|\bboiled\b|\bpoached\b/;
 const WITH_FAT = /\badded fat\b|\b(with|in|and) (a little |some )?(olive |vegetable )?(oil|butter)\b|\bbuttered\b|\bpan fried\b|\bdeep fried\b/;
@@ -91,8 +97,8 @@ const fatOf = (t) => (NO_FAT.test(t) ? 'no' : WITH_FAT.test(t) ? 'yes' : null);
 // animals nobody eats without saying so: "egg" once came back as an emu's. Some
 // say nothing new ("commercial", "peeled", "not further defined").
 const words = (s) => new Set(s.split(' ').map(stem));
-const CHANGES = words('reduced low light diet intense sweetened free alternative substitute vegan vegetarian dehydrated dried dry powder instant canned condensed candied pickled infant toddler nut seed stuffed filled filling skim smoked crumbed battered deep coated coating breadcrumb raw uncooked sweet dealcoholised alcoholised bone peel only liver kidney offal sugar turkish wedge mashed curried crisp chinese oriental yolk albumen creamed baby scrambled mayonnaise extra increased paste puree juice cake soup popcorn home brewed arrowroot topped mixed');
-const RARE = words('emu crocodile goose camel buffalo possum kangaroo wallaby quail duck turtle goat sheep ostrich rabbit pigeon dugong snake horse');
+const CHANGES = words('reduced low light diet intense sweetened free alternative substitute vegan vegetarian dehydrated dried dry powder instant canned condensed candied pickled infant toddler nut seed stuffed filled filling skim smoked crumbed battered deep coated coating breadcrumb raw uncooked sweet dealcoholised alcoholised bone peel only liver kidney offal heart tongue tripe giblet foot feet tail cheek kiev parmigiana separable sugar turkish wedge mashed curried crisp chinese oriental yolk albumen creamed baby scrambled mayonnaise extra increased paste puree juice cake soup popcorn home brewed arrowroot topped mixed');
+const RARE = words('emu crocodile goose camel buffalo possum kangaroo wallaby quail duck turtle goat sheep ostrich rabbit pigeon dugong snake horse konjac');
 const PLAIN = words('lean fat flesh frozen purchased plain regular common natural mature peeled unpeeled cavendish salt salted unsalted drained fluid cow white pale skinned further defined vitamin mineral b b1 b2 b3 b6 b12 fe zn ca mg folate based unfortified fortified outlet style whole organic d middle rasher commercial homemade takeaway leg wheat fresh');
 // THE FILLING IS THE FOOD. A cheese quesadilla came back as a meat wrap and a
 // chicken salad as a seafood one: most words agreed, and the ones that did not
@@ -103,7 +109,7 @@ const STANDS_FOR = {
   fish: 'tuna salmon barramundi snapper cod flathead', pasta: 'lasagne ravioli tortellini gnocchi macaroni', cheese: 'mozzarella parmesan cheddar fetta ricotta',
 };
 for (const k of Object.keys(STANDS_FOR)) STANDS_FOR[k] = STANDS_FOR[k].split(' ').map(stem);
-const COST = { change: 0.16, rare: 0.4, filling: 0.25, head: 0.12, other: 0.05, method: 0.08, cooked: 0.06, fat: 0.25 };
+const COST = { change: 0.16, rare: 0.4, filling: 0.25, head: 0.12, other: 0.05, method: 0.08, cooked: 0.06, fat: 0.25, plain: 0.06, added: 0.1 };
 
 /* ---------------------------------- index --------------------------------- */
 
@@ -116,9 +122,10 @@ function load() {
     const t = paired(f.n);
     const first = f.n.split(',')[0];
     return {
-      f, name: new Set(split(t)), head: new Set(split(paired(first))), either: /\bor\b|[(&/]/.test(first),
+      f, name: new Set(split(t)), head: new Set(split(paired(first))), either: /\bor\b|[(/]/.test(first),
       desc: new Set(split(paired(f.d))), group: new Set(split(paired(f.g))),
-      fat: fatOf(t), dry: DRY_HEAT.test(t), wet: WET_HEAT.test(t), toasted: /\btoasted\b/.test(t), rawOnly: RAW.test(t) && !COOKED.test(t),
+      fat: fatOf(t), dry: DRY_HEAT.test(t), wet: WET_HEAT.test(t), toasted: /\btoasted\b/.test(t), rawOnly: (RAW.test(t) || DRY_PULSE.test(t)) && !COOKED.test(t),
+      added: new Set(split(paired((/\bwith ([^,]+)/i.exec(f.n) || [])[1] || ''))),
     };
   });
   const df = new Map();
@@ -161,7 +168,8 @@ export function searchFoodTable(name, n = 14, { tableWay = false, also = '' } = 
   const full = want.reduce((a, t) => a + worth(t), 0);
   const cooked = COOKED.test(all);
   const raw = RAW.test(said);
-  const fat = fatOf(all);
+  // "fried" by itself means in oil; the table's own "baked, fried or grilled" does not
+  const fat = fatOf(all) || (/\bfried\b/.test(all) && !/\b(air|dry|roast|roasted|baked|grilled|bbq)\b/.test(all) ? 'yes' : null);
   const dry = DRY_HEAT.test(all);
   const wet = WET_HEAT.test(all);
   const toasted = /\btoasted\b/.test(all);
@@ -179,19 +187,22 @@ export function searchFoodTable(name, n = 14, { tableWay = false, also = '' } = 
     for (const t of want) if (FILLINGS.has(t) && !d.name.has(t) && ![...d.name].some((e) => STANDS_FOR[e]?.includes(t))) s -= COST.filling;
     // and everything the entry says that he did not
     let method = false;
+    let exact = true;
     for (const t of d.name) {
       if (heard.has(t)) continue;
+      exact = false;
       if (METHOD.has(t)) method = true;
       else if (FILLINGS.has(t)) { if (!meets(t)) s -= COST.filling; } else if (RARE.has(t)) s -= COST.rare;
       else if (RAW.test(t)) { if (!d.rawOnly) s -= COST.change; } else if (CHANGES.has(t)) s -= COST.change;
-      else if (!PLAIN.has(t)) s -= d.head.has(t) && !d.either ? COST.head : COST.other;
+      else if (!PLAIN.has(t)) s -= d.head.has(t) && !d.either ? COST.head : d.added.has(t) ? COST.added : COST.other;
     }
     if (method && !cooked) s -= COST.cooked;
     // boiled and roasted are different foods by weight: the water stays or goes
     if ((dry && d.wet && !d.dry) || (wet && d.dry && !d.wet) || (toasted && !d.toasted)) s -= COST.method;
     if (fat && d.fat && fat !== d.fat) s -= COST.fat;
+    else if (!fat && d.fat === 'yes') s -= COST.plain; // nobody mentioned oil
     if (raw && !d.rawOnly) s *= 0.9;
-    out.push({ score: s, food: d.f });
+    out.push({ score: s, food: d.f, exact });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, n);
 }
@@ -213,19 +224,34 @@ export function farApart(kcalA, kcalB) {
   return Math.abs(a - b) > 40 && Math.max(a, b) > Math.max(1, Math.min(a, b)) * TOO_FAR;
 }
 
+const WEIGHED_COOKED = /\b(rice|pasta|spaghetti|penne|fettuccine|noodles?|quinoa|cous ?cous|lentils?|chickpeas?|barley|burghul|bulgur|freekeh)\b(?! (?:cake|cracker|paper|milk|flour|bran|salad))/;
+const SAYS_STATE = /\b(dry|dried|uncooked|raw|cooked|boiled|steamed|fried|canned|instant)\b/;
 const NEAR = 0.6; // how much the figures weigh against the words (set on the weighed meals)
 export const FIT_FLOOR = 0.45; // below this the words do not name the same food
 export const NAME_FLOOR = 0.6; // with nothing but a name to go on, be surer
 
 /** The table's entry for a food, as a fact, or null when none is that food.
  *  @param {{name:string, find?:string, own?:{kcal,p,c,f}}} food */
-export function matchFoodTable({ name, find, own } = {}, { floor = find ? FIT_FLOOR : NAME_FLOOR } = {}) {
+export function matchFoodTable({ name: said, find, own } = {}, { floor = find ? FIT_FLOOR : NAME_FLOOR } = {}) {
+  // "200 g rice" on a plate is cooked rice: dry, it is two and a half times the food
+  const food = String(said || '').replace(/^\s*\d+(?:[.,/]\d+)?\s*(?:(?:kg|g|grams?|ml|l|cups?|tbsp|tsp|x)\b)?\s*(?:of )?(?=[a-z])/i, '');
+  const name = !find && own?.kcal == null && WEIGHED_COOKED.test(flat(food)) && !SAYS_STATE.test(flat(food)) ? `${food}, cooked` : food;
   const seen = new Map();
   if (find) for (const x of searchFoodTable(find, 14, { tableWay: true, also: name })) seen.set(x.food.id, x);
   for (const x of searchFoodTable(name, 10, { also: find })) {
     const s = find ? x.score * 0.9 : x.score;
     const had = seen.get(x.food.id);
     if (!had || had.score < s) seen.set(x.food.id, { ...x, score: s });
+  }
+  // A NAME ALONE CANNOT CHOOSE between two foods that hold very different things:
+  // "pork loin" fitted a lean chop and a strip of pure fat equally well. With no
+  // figures to settle it, that is no answer, and USDA or the reader is asked.
+  if (own?.kcal == null) {
+    const rank = [...seen.values()].filter((x) => x.score >= floor).sort((a, b) => b.score - a.score);
+    if (!rank.length || rank.some((x) => x.score > rank[0].score - 0.05 && farApart(x.food.k, rank[0].food.k))) return null;
+    // "beef, cooked" fits seven cuts equally well: the middle one, not the first in the file
+    const tied = rank.filter((x) => x.score > rank[0].score - 0.005).sort((a, b) => a.food.k - b.food.k);
+    return factOf((tied.find((x) => x.exact) || tied[(tied.length - 1) >> 1]).food);
   }
   let best = null;
   let top = -Infinity;

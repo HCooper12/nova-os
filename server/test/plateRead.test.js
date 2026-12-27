@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { readPlate, panelFigures, ownPer100, foodKind, knownIndex } = await import('../lib/plateRead.js');
+const { readPlate, panelFigures, ownPer100, foodKind, isDrink, knownIndex } = await import('../lib/plateRead.js');
 const { loadKnownFoods } = await import('../lib/knownFoods.js');
 const line = (o) => ({ g: 100, low: 90, high: 115, by: 'words', kcal: 100, p: 5, c: 10, f: 4.4, alc: 0, ...o });
 const read = (items, more = {}, opts = {}) => readPlate({ name: 'Plate', items, question: '', swing: 0, ...more }, opts);
@@ -175,4 +175,46 @@ test('kinds of food come from the words', () => {
   assert.equal(foodKind('Juice, orange', ''), 'drink');
   assert.equal(foodKind('Salad, greek', ''), 'plant');
   assert.equal(foodKind('Beef, steak, grilled', ''), 'meat');
+});
+
+test('eight crackers are not eight serves of a panel that never says how big a serve is', () => {
+  const label = { per: 'serve', kcal: 140, p: 3, c: 20, f: 5.3 };
+  const one = panelFigures(label, { g: 30, n: 8, own: { kcal: 460 } });
+  assert.equal(one.macros.kcal, 140, 'it came to 1,120');
+  assert.match(one.doubt, /not how much a serve is/, 'and he is asked, because it was worked out');
+  assert.equal(panelFigures(label, { g: 60, n: 2, own: { kcal: 460 } }).macros.kcal, 280, 'two real serves stay two');
+  assert.equal(panelFigures({ ...label, serveG: 30 }, { g: 60, n: 16 }).macros.kcal, 280, 'a stated serve settles it');
+});
+
+test('what stands in a glass is a drink; what only mentions one is food', () => {
+  for (const n of ['full cream milk', 'glass of red wine', 'Coke Zero', 'flat white', 'protein shake', '375 ml lemonade', 'gin and tonic', 'coconut water']) assert.ok(isDrink(n), n);
+  for (const n of ['mashed potato with milk and butter', 'beer battered fish', 'milk chocolate', 'watermelon', 'tea cake', 'tuna in spring water', 'red wine jus', 'smoothie bowl', 'hot chocolate pudding', 'rum and raisin ice cream', 'coconut milk', 'water crackers']) assert.ok(!isDrink(n), n);
+  assert.ok(isDrink('VB', 'Beer, full strength'), 'the table name says what a brand cannot');
+  assert.ok(!isDrink('choc', 'Milk chocolate'));
+});
+
+test('a plate that already adds up to his weight is left alone, milk and all', () => {
+  const bowl = [line({ name: 'wheat biscuits', find: 'Breakfast cereal, whole wheat, biscuits', by: 'count', g: 45, low: 45, high: 45, kcal: 355, p: 12, c: 67, f: 1.3 }), line({ name: 'full cream milk', find: 'Milk, cow, fluid, regular fat', by: 'eye', g: 230, kcal: 64, p: 3.4, c: 4.8, f: 3.5 }), line({ name: 'banana', find: 'Banana, raw', by: 'eye', g: 100, kcal: 89, p: 1.1, c: 20, f: 0.3 })];
+  const r = read(bowl, { total: 375 }, { photo: true, said: 'the bowl was 375 g' });
+  assert.deepEqual(r.components.map((c) => c.grams), [45, 230, 100], 'it once became 605 g and twice the calories');
+  // and when it does not add up, the milk is in the bowl, so it is on the scale
+  const half = read(bowl, { total: 750 }, { photo: true, said: '750 g' });
+  assert.deepEqual(half.components.map((c) => c.grams), [90, 460, 200]);
+  const plate = read([line({ name: 'steak, grilled', find: 'Beef, steak, lean, grilled', by: 'eye', g: 200, kcal: 190, p: 30, c: 0, f: 7 }), line({ name: 'mashed potato with milk and butter', find: 'Potato, mashed, with milk and butter', by: 'eye', g: 300, kcal: 110, p: 2, c: 14, f: 5 })], { total: 500 }, { photo: true, said: '500 g' });
+  assert.deepEqual(plate.components.map((c) => c.grams), [200, 300]);
+});
+
+test('a line with no amount is shown and asked about, never dropped in silence', () => {
+  const r = read([line({ name: 'white rice, cooked', find: 'Rice, white, cooked', g: 150 }), line({ name: 'gravy', find: 'Gravy', g: null })]);
+  assert.equal(r.components.length, 2);
+  assert.equal(r.components[1].macros, null);
+  assert.equal(r.components[1].unmatched, true);
+  assert.equal(r.confidence, 'low');
+  assert.match(r.question, /How much gravy was there\? The total leaves it out/);
+  assert.doesNotMatch(r.sourceNote, /All 2 parts checked/);
+  assert.ok(!('noWeight' in r.components[1]), 'a working mark stays out of the reply');
+});
+
+test('a hole in the reply is not a crash', () => {
+  assert.equal(read([null, 'rice', line({ name: 'white rice, cooked', find: 'Rice, white, cooked' })]).components.length, 1);
 });

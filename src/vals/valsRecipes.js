@@ -19,6 +19,8 @@ import { shelfName, plainFood } from '../labelNames.js';
 import { servingsOf, portionsOf, scaleRecipe, parseAmount, formatQuarter, shortSourceLabel } from '../recipeScale.js';
 import { revealFor } from '../motion/recipeReveal.js';
 
+const tenth = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
 // The rename UI keys off a variant id. The version IN USE has none — it is
 // the recipe's main block, not an alternate — so it needs a sentinel rather
 // than null, which already means "no rename in progress".
@@ -1242,11 +1244,14 @@ export function valsRecipes(app, ctx) {
       id: e.id, time: e.time, name: e.name,
       items: (e.items || []).map((it) => ({
         id: it.id, name: it.name, grams: it.grams || null,
-        macros: `${Math.round(it.macros.p)}P · ${Math.round(it.macros.kcal)} kcal`,
+        // a line nobody had figures for has none to round (it once took the page down)
+        macros: itemMacros(it.macros ? it : { unmatched: true }),
         source: it.source || null, sourced: !!it.sourced,
         remove: () => app.deleteFoodLogItem(e.id, it.id),
       })),
       p: Math.round(e.macros.p), c: Math.round(e.macros.c), f: Math.round(e.macros.f), kcal: Math.round(e.macros.kcal),
+      // the figures to save, log again or edit: 0.6 g is not 1 g
+      exact: { p: e.macros.p, c: e.macros.c, f: e.macros.f, kcal: e.macros.kcal },
       // every row comes off: a rotation row un-ticks its slot for that day
       // (app.removeFoodLogRow), any other is the delete with its Undo
       remove: () => app.removeFoodLogRow(e),
@@ -1254,7 +1259,7 @@ export function valsRecipes(app, ctx) {
       edited: !!e.edited,
       // logged with no Mac, waiting in the Outbox (outboxOverlay.js)
       queued: isQueuedId(e.id) ? QUEUED_WORDS : null,
-      edit: () => app.startFoodEntryEdit({ id: e.id, name: e.name, p: Math.round(e.macros.p), c: Math.round(e.macros.c), f: Math.round(e.macros.f), kcal: Math.round(e.macros.kcal) }),
+      edit: () => app.startFoodEntryEdit({ id: e.id, name: e.name, p: tenth(e.macros.p), c: tenth(e.macros.c), f: tenth(e.macros.f), kcal: Math.round(e.macros.kcal) }),
       editing: st.foodEditId === e.id,
     })),
     // one tap back from a line he dropped, or a whole meal — visible, not

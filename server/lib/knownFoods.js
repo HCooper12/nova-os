@@ -114,6 +114,29 @@ const WHO = { published: (r) => `published by ${r.brand}`, label: () => 'your la
 /** How a row reads in the brief. */
 export const knownLine = (r) => `${r.id} | ${r.brand ? `${r.brand} ` : r.kind === 'recipe' ? 'his recipe: ' : 'his label: '}${r.name} | ${r.serve}${r.grams && !/\d\s*g/i.test(r.serve) ? `, ${Math.round(r.grams)} g` : ''}`;
 
+// "6pc Chicken McNuggets" is one serve of six. Told he had six, it is one of that
+// row and not six of it: a photo of one box once came to 1,374 kcal for 229.
+// Only a menu names a pack this way; a recipe called "4 Ingredient Cocoa Balls" is not one.
+function piecesIn(row) {
+  if (row.kind !== 'published') return 1;
+  const m = /(?:^|\s)(\d{1,2})\s*(?:pcs?|pieces?)?\s(?!\s*-?\s*inch)/i.exec(String(row.name).replace(/^new\s+/i, ''));
+  return m && Number(m[1]) > 1 ? Number(m[1]) : 1;
+}
+const WHOLE_MEAL = /\b(combo|box|boxfull|meal|lunch|bucket|dinner|feast)\b/i;
+const off = (a, b) => Math.abs(Math.log(a / b));
+function servesOf(row, n, g) {
+  const p = piecesIn(row);
+  const weighed = g && row.grams ? g / row.grams : null;
+  if (p > 1) {
+    // his count is of pieces or of packs: the weight says which
+    if (weighed) return off(n / p, weighed) <= off(n, weighed) ? n / p : n;
+    if (WHOLE_MEAL.test(row.name)) return n === p ? 1 : n;
+    return n === 1 ? 1 : n / p;
+  }
+  // twenty pieces of popcorn chicken in one carton are one serve, by its weight
+  return weighed && n / weighed > 3.3 ? weighed : n;
+}
+
 /** The row's own numbers for what he had: `n` serves, else by weight, else one.
  *  `byWeight`: another size of the same food, so only its weight can scale it. */
 export function priceKnown(row, { n, g, byWeight = false, weighed = true } = {}) {
@@ -121,6 +144,7 @@ export function priceKnown(row, { n, g, byWeight = false, weighed = true } = {})
   const grams = Number(g) > 0 ? Number(g) : null;
   // a burger off a menu is one burger: a weight guessed by eye does not resize it
   // unless it plainly was not the whole of it
+  if (count && !row.per100) count = servesOf(row, count, grams);
   if (!count && !byWeight && !weighed && grams && row.grams && grams / row.grams > 0.7 && grams / row.grams < 1.45) count = 1;
   let k; let of; let weight;
   if (row.per100) {

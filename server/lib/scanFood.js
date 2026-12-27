@@ -123,8 +123,9 @@ export async function applyBarcodeToScan(result, { read, lookupFn } = {}) {
   // THE PACK IN HIS HAND BEATS A DATABASE (28 Dec 2026). These entries are typed
   // in by the public. Weet-Bix is listed at 584 kJ per 100 g; the box in the same
   // photo says 1,480, and Nova used to throw the box away for the listing.
-  if (line?.source === 'read from the label') {
-    return { ...result, barcode: v.code, barcodeNote: `Barcode ${v.code} is ${called} (${product.source}). The figures are from the label in your photo.` };
+  const better = /^read from the label/.test(line?.source || '') ? 'the label in your photo' : /^your label/.test(line?.source || '') ? 'the label you saved' : /^your recipe/.test(line?.source || '') ? 'your recipe' : /^published/.test(line?.source || '') ? 'its maker' : null;
+  if (better) {
+    return { ...result, barcode: v.code, barcodeNote: `Barcode ${v.code} is ${called} (${product.source}). The figures are from ${better}.` };
   }
   const { fibreG, sugarG, sodiumMg, fdcId, per100 } = product;
   const eaten = Number(line?.grams) > 0 ? Number(line.grams) : null;
@@ -156,49 +157,48 @@ export async function applyBarcodeToScan(result, { read, lookupFn } = {}) {
 // ONE RUN OF A FOOD LANE: a brief in, the reader's JSON out, or an error that
 // says what really happened. The envelope is read before the exit code, so a
 // usage limit is known as one.
-function readOnce(lane, prompt, tools, { usable, model }) {
-  return new Promise((resolve, reject) => {
-    // stdin closed: an open pipe makes the CLI wait 3 s for input (measured 18 Oct 2026)
-    const child = spawn(CLAUDE_BIN, [
-      '-p', prompt,
-      '--permission-mode', 'bypassPermissions',
-      // only what the lane needs; MCP servers stay unbooted too
-      ...boundaryArgs(tools),
-      '--output-format', 'json',
-      '--model', model,
-      ...effortArgs(lane),
-      '--no-session-persistence',
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      try {
-        const outer = parseEnvelope(stdout, { lane, code, stderr });
-        const text = String(outer.result || '').trim();
-        const found = firstBalancedObjectMatch(text);
-        let parsed = null;
-        try { parsed = found && parseModelJson(found[0]); } catch { /* unreadable: said below */ }
-        if (!parsed || !usable(parsed)) throw new Error('no JSON breakdown in the reply');
-        resolve(parsed);
-      } catch (e) { reject(e); }
-    });
-  });
+const laneArgs = (lane, prompt, tools, model) => [
+  '-p', prompt,
+  '--permission-mode', 'bypassPermissions',
+  // only what the lane needs; MCP servers stay unbooted too
+  ...boundaryArgs(tools),
+  '--output-format', 'json',
+  '--model', model,
+  ...effortArgs(lane),
+  '--no-session-persistence',
+];
+const runClaude = (args) => new Promise((resolve, reject) => {
+  // stdin closed: an open pipe makes the CLI wait 3 s for input (measured 18 Oct 2026)
+  const child = spawn(CLAUDE_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (d) => { stdout += d; });
+  child.stderr.on('data', (d) => { stderr += d; });
+  child.on('error', reject);
+  child.on('close', (code) => resolve({ stdout, stderr, code }));
+});
+async function readOnce(lane, prompt, tools, { usable, model, run = runClaude }) {
+  const ran = await run(laneArgs(lane, prompt, tools, model));
+  const { stdout, stderr = '', code = 0 } = typeof ran === 'string' ? { stdout: ran } : ran;
+  const outer = parseEnvelope(stdout, { lane, code, stderr });
+  const found = firstBalancedObjectMatch(String(outer.result || '').trim());
+  let parsed = null;
+  try { parsed = found && parseModelJson(found[0]); } catch { /* unreadable: said below */ }
+  if (!parsed || !usable(parsed)) throw new Error('no JSON breakdown in the reply');
+  return parsed;
 }
 
 // A crash or an unreadable reply is usually a one-off, so it gets one more go. A
 // usage limit does not. The second go asks for the model by its plain name, so a
 // version that is ever withdrawn cannot take food reading down with it.
-async function readWithRetry(lane, prompt, tools, { usable = () => true, retryMs = 800 } = {}) {
+async function readWithRetry(lane, prompt, tools, { usable = () => true, retryMs = 800, run } = {}) {
   try {
-    return await readOnce(lane, prompt, tools, { usable, model: exactModelFor(lane) });
+    return await readOnce(lane, prompt, tools, { usable, run, model: exactModelFor(lane) });
   } catch (e) {
     if (e.limited) throw e;
     console.warn(`${lane}: trying once more. ${String(e.message).slice(0, 200)}`);
     await new Promise((r) => setTimeout(r, retryMs));
-    return readOnce(lane, prompt, tools, { usable, model: modelFor(lane) });
+    return readOnce(lane, prompt, tools, { usable, run, model: modelFor(lane) });
   }
 }
 
@@ -328,30 +328,9 @@ export function startFoodRefine({ name, lines, macros, correction, history } = {
     const him = deps.vaultPath ? fuelFacts(await profileContext(deps.vaultPath, { only: ['fuel'] }).catch(() => '')) : '';
     const { known, brief } = await heldFor(said, deps);
     const prompt = buildRefinePrompt({ name: previous.name, lines: previous.lines, correction: said, history: past, him, known: brief.known });
-    const run = deps.run || ((args) => new Promise((resolve, reject) => {
-      // stdin closed: an open pipe makes the CLI wait 3 s for input (measured 18 Oct 2026)
-      const child = spawn(CLAUDE_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-      let out = '';
-      let err = '';
-      child.stdout.on('data', (d) => { out += d; });
-      child.stderr.on('data', (d) => { err += d; });
-      child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(err.trim() || `claude exited with code ${code}`))));
-      child.on('error', reject);
-    }));
-    const stdout = await run([
-      '-p', prompt,
-      '--permission-mode', 'bypassPermissions',
-      ...boundaryArgs(''), // words in, words out: no tools at all
-      '--output-format', 'json',
-      '--model', exactModelFor('food-refine'),
-      ...effortArgs('food-refine'),
-      '--no-session-persistence',
-    ]);
-    const outer = parseEnvelope(stdout, { lane: 'food-refine' });
-    const text = (outer.result || '').trim();
-    const m = firstBalancedObjectMatch(text);
-    if (!m) throw new Error(text.slice(0, 200) || 'No response received');
-    const r = applyRefine(previous, parseModelJson(m[0]), { known });
+    // words in, words out: no tools at all; retried once, as a scan is
+    const parsed = await readWithRetry('food-refine', prompt, '', { ...deps, usable: (p) => Array.isArray(p.lines) });
+    const r = applyRefine(previous, parsed, { known });
     job.result = {
       name: r.name,
       macros: r.macros,
@@ -364,7 +343,7 @@ export function startFoodRefine({ name, lines, macros, correction, history } = {
       diff: r.diff,
     };
     job.status = 'ready';
-  })().catch((e) => { job.status = 'error'; job.error = e.message; });
+  })().catch((e) => { job.status = 'error'; job.error = plainCause(e); });
   return jobId;
 }
 

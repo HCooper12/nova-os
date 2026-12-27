@@ -17,6 +17,7 @@ const WINDOW_DAYS = 21; // ...within the last three weeks
 const MAX_PER_RUN = 2; // don't flood the inbox in one pass
 const DECLINE_COOLDOWN_DAYS = 60;
 
+const tenth = (n) => Math.round((Number(n) || 0) * 10) / 10;
 export async function runFoodSuggestions(vaultPath, { now = Date.now() } = {}) {
   let recipeKeys = new Set();
   try {
@@ -51,7 +52,8 @@ export async function runFoodSuggestions(vaultPath, { now = Date.now() } = {}) {
   const created = [];
   const { portionVariance } = await import('./foodHistory.js');
   for (const it of candidates) {
-    const macros = { p: Math.round(it.macros.p), c: Math.round(it.macros.c), f: Math.round(it.macros.f), kcal: Math.round(it.macros.kcal) };
+    // one decimal: a 4 kcal pretzel holds 0.6 g of protein, and 1 g is not it
+    const macros = { p: tenth(it.macros.p), c: tenth(it.macros.c), f: tenth(it.macros.f), kcal: Math.round(it.macros.kcal) };
     // the numbers confess when the group disagreed — the payload stays the latest portion's
     const pv = portionVariance(it.kcals);
     const portionNote = pv.varied ? ` Portions varied across your logs (${pv.min}–${pv.max} kcal) — this saves the latest (${macros.kcal} kcal).` : '';

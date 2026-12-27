@@ -62,3 +62,27 @@ test('a drink brings its alcohol, and every fact names its entry', () => {
   assert.ok(wine.per100g.kcal > 70, 'four macros of it are nearly nothing; the alcohol is the energy');
   assert.equal(tableFood(wine.ausnutId).n, wine.matched);
 });
+
+test('with only a name, two foods that hold very different things is no answer', () => {
+  // "pork loin" fitted a chop and a strip of pure fat alike, and the fat won: 1,274 kcal a serve
+  assert.doesNotMatch(String(named('pork loin')), /separable fat/);
+  assert.equal(named('beef pasta bake'), null);
+  // the same name with the reader's figures is settled by them
+  assert.match(matchFoodTable({ name: 'pork loin, roasted', find: 'Pork, loin, lean, roasted', own: { kcal: 165, p: 29, c: 0, f: 5 } }).matched, /^Pork,.*lean/);
+});
+
+test('everyday names that used to come back as something else', () => {
+  const is = (name, want, [lo, hi]) => { const m = matchFoodTable({ name }); assert.match(String(m?.matched), want, name); assert.ok(m.per100g.kcal >= lo && m.per100g.kcal <= hi, `${name}: ${m.per100g.kcal}`); };
+  is('pasta sauce', /^Sauce, pasta, tomato/, [20, 70]); // carbonara, 382
+  is('frozen vegetables', /^Mixed vegetables/, [20, 60]); // a pizza, 221
+  is('shredded cheese', /^Cheese, cheddar/, [380, 420]); // macaroni cheese, 167
+  is('egg salad sandwich', /^Sandwich or roll, egg/, [180, 260]); // chicken & salad
+  is('200 g rice', /^Rice, white, cooked/, [140, 170]); // uncooked, 340
+  is('250 g steak', /^Beef, steak/, [100, 180]); // canned vegetables & steak, 62
+  is('lentils', /^Lentil, .*cooked|^Lentil, canned/, [80, 110]); // the dry packet, 322
+  is('baked beans', /^Baked beans, canned/, [80, 100]);
+  is('chicken schnitzel', /^Chicken, schnitzel/, [190, 260]);
+  is('fried egg', /^Egg, chicken, whole, fried/, [140, 200]);
+  is('cous cous', /^Couscous, cooked/, [140, 180]);
+  is('potatoes, roasted, with skin', /^Potato, unpeeled/, [80, 100]); // the skin by itself, 188
+});

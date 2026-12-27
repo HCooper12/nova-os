@@ -134,3 +134,12 @@ test('a food he said he will not eat is never offered, however often it is logge
   assert.ok(!res.records.some((r) => /Vegemite/.test(r.decision.payload.name)));
   await rm(path.join(vault, 'Wiki/Profile.md'));
 });
+
+test('a small food keeps its decimals on the way to the recipe bank', async () => {
+  const small = (date) => writeFile(path.join(logDir, `${date}.json`), JSON.stringify({ date, entries: [{ id: `${date}-s`, time: '10:00', name: 'Salted snap (1 piece)', macros: { p: 0.6, c: 0.3, f: 0.1, kcal: 4 } }] }));
+  for (const d of ['2027-03-01', '2027-03-04', '2027-03-08']) await small(d);
+  const res = await runFoodSuggestions(vault, { now: Date.parse('2027-03-09T10:00:00') });
+  const rec = res.records.find((r) => /Salted snap/.test(r.text));
+  assert.ok(rec, 'it is offered');
+  assert.deepEqual(rec.decision.payload.macros, { p: 0.6, c: 0.3, f: 0.1, kcal: 4 });
+});

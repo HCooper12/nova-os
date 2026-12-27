@@ -60,3 +60,30 @@ test('the row\'s own numbers, by the count, the weight, or one serve', () => {
   assert.equal(priceKnown(mince, { n: 2 }).grams, 250, 'two serves of 125 g');
   assert.match(priceKnown(mince, { g: 250 }).source, /^your label/);
 });
+
+test('a pack is not multiplied by the pieces in it', () => {
+  const row = (name) => rows.find((r) => r.name === name);
+  const kcal = (name, o) => priceKnown(row(name), o).macros.kcal;
+  // one box of six, counted as six, came to 1,374 kcal
+  assert.equal(kcal('6pc Chicken McBits®', { n: 6, g: 97 }), 229);
+  assert.equal(kcal('6pc Chicken McBits®', { n: 6 }), 229);
+  assert.equal(kcal('6pc Chicken McBits®', { n: 1 }), 229);
+  assert.equal(kcal('6pc Chicken McBits®', { n: 12, g: 194 }), 458);
+  assert.equal(kcal('6pc Chicken McBits®', { n: 2, g: 194 }), 458, 'two boxes, by their weight');
+  assert.equal(kcal('3 Wicked Wings', { n: 3 }), 389);
+  assert.equal(kcal('3 Wicked Wings', { n: 6, g: 248 }), 778);
+  // a count is still a count
+  assert.equal(kcal('Cheeseburger', { n: 2 }), 638);
+  assert.equal(kcal('Fries', { n: 20, g: 72 }), 219, 'twenty chips are one serve of chips');
+});
+
+test('a combo named for its pieces is one meal, and his own recipes are never packs', async () => {
+  const more = await loadKnownFoods({ products: [], catalogue: { brands: { c: { name: 'Cluck Palace', kind: 'fast-food', items: [{ ...item('3 Wicked Wings Combo - Regular', 619, 674), brand: 'Cluck Palace' }, { ...item('Schnitzel 6-inch Sub', null, 489), serve: '6-inch sub', brand: 'Cluck Palace' }] } } },
+    recipes: [{ id: 'a', name: '4 Ingredient Cocoa Balls', macros: { p: 4, c: 5, f: 2, kcal: 50 } }, { id: 'b', name: '2 Minute Lava Cake', macros: { p: 20, c: 30, f: 11, kcal: 300 } }] });
+  const kcal = (name, o) => priceKnown(more.find((r) => r.name === name), o).macros.kcal;
+  assert.equal(kcal('3 Wicked Wings Combo - Regular', { n: 3 }), 674);
+  assert.equal(kcal('3 Wicked Wings Combo - Regular', { n: 2 }), 1348);
+  assert.equal(kcal('Schnitzel 6-inch Sub', { n: 1 }), 489, 'six inches is not six of it');
+  assert.equal(kcal('4 Ingredient Cocoa Balls', { n: 2 }), 100);
+  assert.equal(kcal('2 Minute Lava Cake', { n: 1 }), 300);
+});

@@ -112,3 +112,14 @@ test('photo: no barcode read means the result is untouched', async () => {
   const b = base();
   assert.equal(await applyBarcodeToScan(b, { read: '' }), b);
 });
+
+test('photo: a public listing never replaces his own label, his recipe, or the maker\'s figures', async () => {
+  const lookupFn = async () => ({ name: 'Acme Yoghurt (per serving, 200 g)', macros: { p: 8.5, c: 10, f: 4, kcal: 156 }, source: 'Open Food Facts' });
+  for (const [source, says] of [['read from the label', 'the label in your photo'], ['your label: Acme Yoghurt', 'the label you saved'], ['your recipe: Yoghurt bowl (1 serving)', 'your recipe'], ['published figures, looked up online', 'its maker']]) {
+    const scan = { name: 'Yoghurt', macros: { p: 17, c: 10, f: 4, kcal: 144 }, components: [{ name: 'Yoghurt', macros: { p: 17, c: 10, f: 4, kcal: 144 }, source, sourced: true }], confidence: 'high', question: '' };
+    const r = await applyBarcodeToScan(scan, { read: '9300633603106', lookupFn });
+    assert.equal(r.macros.p, 17, `${source} was replaced: 17 g of protein became 8.5`);
+    assert.match(r.barcodeNote, new RegExp(`The figures are from ${says}`));
+    assert.equal(r.barcode, '9300633603106');
+  }
+});

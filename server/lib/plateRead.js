@@ -41,7 +41,7 @@ const printed = (v) => { const m = /^\s*(?:<|less than)\s*([\d.]+)/i.exec(String
  * scales it. → { macros, grams, per100 | null, doubt } or null when it is not a
  * whole panel. `doubt` says, in words, when the figures cannot all be right.
  */
-export function panelFigures(label, { g, n } = {}) {
+export function panelFigures(label, { g, n, own } = {}) {
   if (!label || typeof label !== 'object') return null;
   const [p, c, f] = [printed(label.p), printed(label.c), printed(label.f)];
   const kj = printed(label.kj); const cal = printed(label.kcal);
@@ -62,8 +62,15 @@ export function panelFigures(label, { g, n } = {}) {
   const serve = pos(label.serveG) || null;
   const count = pos(n) || null;
   const grams = pos(g) || (serve ? serve * (count || 1) : null);
-  const k = per100 ? (grams ? grams / 100 : null) : serve && grams ? grams / serve : count || 1;
+  let k = per100 ? (grams ? grams / 100 : null) : serve && grams ? grams / serve : count || 1;
   if (k == null) return null;
+  // "per serve" with no weight printed, and he had eight: eight serves, or one serve
+  // of eight crackers? What the food holds by weight settles it.
+  if (!per100 && !serve && count > 1) {
+    const serves = grams && own?.kcal > 0 ? grams * own.kcal / 100 / kcal : null;
+    if (serves && Math.abs(Math.log(count / serves)) > Math.log(1.6)) k = Math.max(0.25, Math.round(serves * 4) / 4);
+    doubt = doubt || 'it gives figures for one serve but not how much a serve is';
+  }
   const to100 = per100 ? 1 : serve ? 100 / serve : null;
   return {
     macros: { p: r1(p * k), c: r1(c * k), f: r1(f * k), kcal: Math.round(kcal * k) },
@@ -75,10 +82,30 @@ export function panelFigures(label, { g, n } = {}) {
 
 /* --------------------------------- weights -------------------------------- */
 
+// WHAT STANDS IN A GLASS. The main word decides: "mashed potato with milk" is a
+// potato, "beer battered fish" is fish, and a smoothie bowl is a bowl.
+const POURED = /\b(juice|water|beer|ale|lager|stout|wine|champagne|prosecco|cider|milk|coffee|tea|cordial|smoothie|milkshake|thickshake|shake|coca[- ]?cola|cola|coke|pepsi|sprite|fanta|solo|lemonade|tonic|kombucha|chai|latte|cappuccino|mocha|espresso|long black|flat white|(?:hot|iced) chocolate|beverage|spirit|vodka|gin|rum|whisk(?:e)?y|bourbon|cocktail|liqueur|port|sherry|sake|eggnog|babyccino|carlton draught|(?:soft)?drink)s?$/;
+const ASIDE = /\b(cans?|glass(?:es)?|bottles?|cups?|mugs?|pints?|schooners?|stubb(?:y|ies)|jugs?|large|small|medium|regular|plain|chilled|cold|half|of|a|an|the|zero|max|no sugar|sugar free|diet|light|lite|classic|original|\d+ ?(?:ml|l)?)\b/g;
+const mainWords = (s) => s.split(/,|\(| with | in | on | made | from /)[0].replace(ASIDE, ' ').replace(/\s+/g, ' ').trim();
+export function isDrink(name, find) {
+  const s = String(find || name || '').toLowerCase();
+  return !/\bcoconut (milk|cream)\b|\bmilk, coconut\b|\b(prawn|seafood|fruit) cocktail\b/.test(s) && POURED.test(mainWords(s));
+}
+const CEREAL = /\b(weet ?-?bix|cereal|porridge|oats|muesli|granola|corn ?flakes|bran|rice bubbles|nutri-?grain)\b/i;
+/** The lines a scale would have held: the food, and not the glass beside it. Milk
+ *  over cereal is in the bowl. Lines that already add up were all on it. */
+export function onTheScale(lines, total) {
+  const sum = lines.reduce((a, l) => a + (l.g || 0), 0);
+  if (Math.abs(sum - total) <= total * 0.06) return lines;
+  const bowl = lines.some((l) => CEREAL.test(`${l.name} ${l.find || ''}`));
+  const food = lines.filter((l) => !isDrink(l.name, l.find) || (bowl && /\bmilk\b/i.test(l.name)));
+  return food.length ? food : lines;
+}
+
 /** What sort of food a line is, from its words. */
 export function foodKind(find, name) {
   const n = `${find || ''} ${name || ''}`.toLowerCase();
-  if (/\b(juice|soft drink|coffee|tea|beer|wine|water|cola|coke|lemonade|ginger beer|milk|cordial|smoothie|squash|hot chocolate|cider)\b/.test(n) && !/ice cream|chocolate (brownie|cake)|yoghurt/.test(n)) return 'drink';
+  if (isDrink(name, find)) return 'drink';
   if (/\b(dressing|sauce|gravy|butter|margarine|jam|honey|vegemite|spread|mayonnaise|wasabi|ginger|avocado|oil|sugar|dip|hommus)\b/.test(n) && !/chicken|beef|noodle|pasta|rice|sandwich|wrap|roll|toast|muffin|salad|brownie/.test(n)) return 'spread';
   if (/\b(stir-fry|stir fry|curry|noodles?|pasta|lasagne?|lasagna|risotto|fried rice|cannelloni|tortellini|satay|casserole|soup|bolognese)\b/.test(n)) return 'mixed';
   if (/\b(wrap|sandwich|roll|burger|pizza|quiche|pie|melt)\b/.test(n) && !/sushi/.test(n)) return 'handheld';
@@ -105,15 +132,14 @@ function weigh(items, { photo, said, total }) {
     const g = pos(i.g ?? i.grams);
     const by = ['words', 'label', 'count', 'eye'].includes(i.by) ? i.by : photo ? 'eye' : 'words';
     const low = pos(i.low); const high = pos(i.high);
-    return { raw: i, by, kind: foodKind(i.find, i.name), g, low: g && low ? Math.min(low, g) : g, high: g && high ? Math.max(high, g) : g };
+    return { raw: i, name: i.name, find: i.find, by, kind: foodKind(i.find, i.name), g, low: g && low ? Math.min(low, g) : g, high: g && high ? Math.max(high, g) : g };
   });
   const by = (l, k) => { if (l.g) { l.g *= k; l.low *= k; l.high *= k; } };
   const whole = pos(total);
   if (whole > 0) {
     // HE WEIGHED IT. The plate's lines are scaled to add up to his figure. A drink
     // stands beside the plate, and a weight he gave for one part is already right.
-    const plate = lines.filter((l) => l.g && l.kind !== 'drink');
-    const on = plate.length ? plate : lines.filter((l) => l.g);
+    const on = onTheScale(lines.filter((l) => l.g), whole);
     const loose = on.filter((l) => l.by !== 'words' && l.by !== 'label');
     const left = whole - on.filter((l) => !loose.includes(l)).reduce((a, l) => a + l.g, 0);
     const sum = loose.reduce((a, l) => a + l.g, 0);
@@ -136,7 +162,7 @@ function price(line, { photo, known }) {
   const g = line.g > 0 ? line.g : null;
   const own = ownPer100(i);
 
-  const panel = panelFigures(i.label, { g, n: i.n });
+  const panel = panelFigures(i.label, { g, n: i.n, own });
   if (panel) {
     // with no photo there was no label to read, so the figures can only be searched ones
     const web = i.label.from === 'web' || !photo;
@@ -153,7 +179,8 @@ function price(line, { photo, known }) {
   const held = hit && priceKnown(hit.row, { n: i.n, g, byWeight: hit.byWeight, weighed: line.by === 'words' || line.by === 'label' });
   if (held) return { name, ...held, sourced: true };
 
-  if (!g) return null;
+  // named but not weighed: shown and asked about, never left out in silence
+  if (!g) return { name, macros: null, unmatched: true, noWeight: true, sourced: false, source: 'no amount given: say how much' };
   const fact = matchFoodTable({ name, find: i.find, own });
   if (!fact && !own) return { name, grams: Math.round(g), macros: null, unmatched: true, sourced: false, source: 'not matched: add its macros' };
   const t = fact?.per100g;
@@ -208,7 +235,7 @@ const WORTH_ASKING = (kcal) => Math.max(60, kcal * 0.1);
  *   `said`: his note with the photo. `known.byId` holds only the rows offered in the brief, so an id cannot be invented.
  */
 export function readPlate(parsed, { photo = false, said = '', known = NO_KNOWN } = {}) {
-  const items = (Array.isArray(parsed?.items) ? parsed.items : Array.isArray(parsed?.components) ? parsed.components : []).slice(0, MAX_LINES);
+  const items = (Array.isArray(parsed?.items) ? parsed.items : Array.isArray(parsed?.components) ? parsed.components : []).filter((i) => i && typeof i === 'object').slice(0, MAX_LINES);
   const lines = weigh(items, { photo, said, total: parsed?.total });
   // a glass of water beside the plate is not a line of food
   const rows = lines.map((line) => price(line, { photo, known })).filter((r) => r && !(r.macros?.kcal === 0 && /\bwater\b/i.test(r.name)));
@@ -223,7 +250,11 @@ export function readPlate(parsed, { photo = false, said = '', known = NO_KNOWN }
   const swing = pos(parsed?.swing);
 
   let question = '';
-  if (missed.length) question = `No figures found for ${missed.join(', ')}, so the total leaves ${missed.length > 1 ? 'them' : 'it'} out. What was in it?`;
+  if (missed.length) {
+    question = rows.every((r) => !r.unmatched || r.noWeight)
+      ? `How much ${missed.join(', and how much ')} was there? The total leaves ${missed.length > 1 ? 'them' : 'it'} out until you say.`
+      : `No figures found for ${missed.join(', ')}, so the total leaves ${missed.length > 1 ? 'them' : 'it'} out. What was in it?`;
+  }
   else if (doubted) question = `Check the label for ${doubted.name}: ${doubted.doubt}. Is it ${doubted.macros.kcal} kcal and ${doubted.macros.p} g of protein?`;
   else if (!priced.length) question = asked || (photo ? 'I could not see any food in that. Try the photo again with the whole plate in frame.' : 'What was in it?');
   else if (asked && (swing == null || swing >= WORTH_ASKING(macros.kcal))) question = asked;
@@ -233,7 +264,7 @@ export function readPlate(parsed, { photo = false, said = '', known = NO_KNOWN }
   return {
     name: String(parsed?.name || '').trim().slice(0, 120) || rows[0]?.name || '',
     macros,
-    components: rows.map(({ doubt, ...row }) => row),
+    components: rows.map(({ doubt, noWeight, ...row }) => row),
     ...(all ? { range: kcalRange(priced) } : {}),
     sourceNote: !all ? 'no parts could be worked out'
       : sourced === all ? `${all === 1 ? 'Checked' : `All ${all} parts checked`} against the Australian food table, a label or published figures.`

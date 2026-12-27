@@ -162,6 +162,8 @@ export function normalizeItems(items) {
       // "estimated, not matched to a database". Shown, never invented.
       ...(raw?.source ? { source: String(raw.source).slice(0, 120) } : {}),
       ...(raw?.sourced != null ? { sourced: !!raw.sourced } : {}),
+      // nobody had figures for it: its zeros are a gap, and the row says so
+      ...(raw?.unmatched && !raw.macros ? { unmatched: true } : {}),
       ...sanitizeExtras(raw),
     };
   }).filter(Boolean).slice(0, ITEM_CAP);

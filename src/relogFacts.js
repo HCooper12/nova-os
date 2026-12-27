@@ -353,7 +353,10 @@ export function dayHeading(iso, today) {
  *  macros are that entry's own, to the decimal; any other amount scales. */
 export function logPayload(food, amt, exact = null) {
   const same = exact && Math.abs(exact.amount - amt) < 1e-9;
-  const lastSame = !same && food.last && Math.abs(food.last.amount - amt) < 1e-9;
+  // "to the decimal" only while the last entry is still the exact record (exactest)
+  const u = food.unitMacros; const a0 = food.last?.amount || 1;
+  const lastSame = !same && food.last && Math.abs(food.last.amount - amt) < 1e-9
+    && (!u || ['p', 'c', 'f'].every((k) => Math.abs(num(food.last.macros?.[k]) / a0 - num(u[k])) < 0.05));
   return {
     name: amountName(food, amt),
     macros: same ? { ...exact.macros } : lastSame ? { ...food.last.macros } : amountMacros(food, amt),

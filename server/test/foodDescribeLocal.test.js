@@ -137,3 +137,24 @@ test('lane off: runs locally instead of throwing', async () => {
     await rm(path.join(dataDir, 'model-prefs.json'), { force: true });
   }
 });
+
+test('one of a food weighs what that food weighs, or it is not guessed', async () => {
+  const asked = [];
+  const lookup = async (name) => { asked.push(name); return { source: 'table', matched: name, per100g: { p: 10, c: 20, f: 5, kcal: 165 } }; };
+  // "1 chicken wrap" was given an empty wrap's 54 g and came to 82 kcal
+  const wrap = await describeLocal('1 chicken wrap', { lookup });
+  assert.equal(wrap.components[0].unmatched, true);
+  assert.deepEqual(asked, []);
+  const plain = await describeLocal('1 wholemeal wrap', { lookup });
+  assert.equal(plain.components[0].grams, 54);
+  // a slice is a weight only once it is a slice of something
+  assert.equal((await describeLocal('2 slices of pizza', { lookup })).components[0].grams, 140);
+  assert.equal((await describeLocal('1 slice of quiche', { lookup })).components[0].unmatched, true);
+});
+
+test('what he ate is priced as cooked when he does not say', async () => {
+  const asked = [];
+  const lookup = async (name) => { asked.push(name); return null; };
+  for (const said of ['250g steak', '150g grilled salmon', '180g potato salad']) await describeLocal(said, { lookup });
+  assert.deepEqual(asked, ['steak, cooked', 'grilled salmon', 'potato salad']);
+});
