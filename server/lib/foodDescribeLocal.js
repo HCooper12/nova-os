@@ -4,14 +4,15 @@
 // parse each amount, and match in order against
 //   1. his own past food log (entries, then the lines inside itemised plates)
 //   2. his saved recipes
-//   3. USDA FoodData Central, only when the amount can be turned into grams
-//      (needs network; any failure just leaves the component unmatched).
+//   3. the Australian food table on this Mac, so it works with no network at
+//      all, then USDA FoodData Central; only when the amount can be turned into
+//      grams, and any failure just leaves the component unmatched.
 // Nothing is invented: a component that matches nothing comes back with its
 // name and null macros, flagged `unmatched`, so it can be saved name-only and
 // filled in later. The result has the same shape the model path produces.
 import { loadRecentDays } from './foodLog.js';
 import { loadRecipeData } from './recipes.js';
-import { scaleTo, kcalFrom, scaleExtras } from './nutritionFacts.js';
+import { scaleTo, energyOf, scaleExtras } from './nutritionFacts.js';
 import { plainCause } from './plainCause.js';
 
 const WORD_NUMBERS = {
@@ -28,14 +29,14 @@ const UNITS = {
   tbsp: { kind: 'n', unit: 'tbsp', grams: 15 }, tablespoon: { kind: 'n', unit: 'tbsp', grams: 15 }, tablespoons: { kind: 'n', unit: 'tbsp', grams: 15 },
   tsp: { kind: 'n', unit: 'tsp', grams: 5 }, teaspoon: { kind: 'n', unit: 'tsp', grams: 5 }, teaspoons: { kind: 'n', unit: 'tsp', grams: 5 },
   scoop: { kind: 'n', unit: 'scoop', grams: 30 }, scoops: { kind: 'n', unit: 'scoop', grams: 30 },
-  slice: { kind: 'n', unit: 'slice', grams: 35 }, slices: { kind: 'n', unit: 'slice', grams: 35 },
+  slice: { kind: 'n', unit: 'slice', grams: 33 }, slices: { kind: 'n', unit: 'slice', grams: 33 },
   serve: { kind: 'n', unit: 'serve', grams: null }, serves: { kind: 'n', unit: 'serve', grams: null },
   serving: { kind: 'n', unit: 'serve', grams: null }, servings: { kind: 'n', unit: 'serve', grams: null },
   bowl: { kind: 'n', unit: 'bowl', grams: null }, bowls: { kind: 'n', unit: 'bowl', grams: null },
   piece: { kind: 'n', unit: 'piece', grams: null }, pieces: { kind: 'n', unit: 'piece', grams: null },
 };
-// typical weight of one of a countable food, for the USDA step only
-const EACH_GRAMS = { egg: 50, banana: 118, toast: 35, bread: 35, apple: 180, avocado: 150, orange: 130, pretzel: 10 };
+// typical weight of one of a countable food, for the database step only
+const EACH_GRAMS = { egg: 49, banana: 127, toast: 33, bread: 33, apple: 164, avocado: 160, orange: 130, pretzel: 10, weetbix: 16, crumpet: 50, croissant: 67, bagel: 120, muffin: 67, wrap: 54, sausage: 89, rasher: 22, beer: 375, coffee: 240, tea: 240 };
 const STOP = new Set(['of', 'the', 'a', 'an', 'some', 'my', 'with', 'and', 'on', 'in', 'plain', 'to']);
 
 const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -229,9 +230,9 @@ export async function describeLocal(text, { vaultPath, lookup, days = 90 } = {})
     if (fact?.per100g) {
       const sc = scaleTo(fact.per100g, grams);
       line.grams = Math.round(grams);
-      line.macros = { ...sc, kcal: kcalFrom(sc) };
+      line.macros = { ...sc, kcal: energyOf(fact.per100g, grams) };
       Object.assign(line, scaleExtras(fact.per100g, grams), fact.fdcId ? { fdcId: fact.fdcId } : {});
-      line.matched = `USDA FoodData Central: ${fact.matched || p.name}`;
+      line.matched = `${fact.source || 'Food database'}: ${fact.matched || p.name}`;
       line.source = line.matched;
       line.sourced = true;
     } else {
@@ -251,7 +252,7 @@ export async function describeLocal(text, { vaultPath, lookup, days = 90 } = {})
     name: said,
     macros: { p: Math.round(sum.p), c: Math.round(sum.c), f: Math.round(sum.f), kcal: Math.round(sum.kcal) },
     components,
-    sourceNote: `${have.length} of ${components.length} parts matched from your log, recipes or USDA; the rest are name-only.`,
+    sourceNote: `${have.length} of ${components.length} parts matched from your log, recipes or a food database; the rest are name-only.`,
     confidence: 'low',
     question: '',
     source: 'code',

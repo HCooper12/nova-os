@@ -192,6 +192,19 @@ export function resolvedModels() {
   return out;
 }
 
+// 'claude-opus-5-6' -> [5, 6]; a trailing build date names no version
+const versionOf = (id) => String(id).replace(/^claude-[a-z]+-/, '').split('-').filter((x) => !/^\d{8}$/.test(x)).map(Number);
+const newer = (a, b) => { const x = versionOf(a); const y = versionOf(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+
+/** The newest version a name has ever been seen to mean. A name can point back at
+ *  an older version for a day while a release rolls out; this never does. */
+export function newestSeen(alias) {
+  const data = loadWatchRaw();
+  const ids = [data.resolved?.[alias]?.id, NEWEST_KNOWN[alias], ...(data.changes || []).filter((c) => c?.alias === alias).flatMap((c) => [c.from, c.to])]
+    .filter((id) => id && CLAUDE_ID.test(id) && familyOf(id) === alias);
+  return ids.reduce((best, id) => (!best || newer(id, best) ? id : best), null);
+}
+
 export function lastCheckedAt() {
   return loadWatchRaw().checkedAt;
 }

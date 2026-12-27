@@ -201,7 +201,7 @@ export function foodLogRouter(vaultPath) {
         imagePaths.push(imgPath);
       }
 
-      const jobId = startFoodScan(mode, imagePaths, workDir, note ? String(note).trim() : '');
+      const jobId = startFoodScan(mode, imagePaths, workDir, note ? String(note).trim() : '', { vaultPath });
       res.json({ jobId });
     } catch (err) {
       next(err);

@@ -17,7 +17,7 @@ import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { modelFor, laneEnabled, laneOffError, effortArgs } from './modelPrefs.js';
 import { boundaryArgs } from './spawnBoundary.js';
 import { parseEnvelope } from './modelSpend.js';
-import { lookupPer100g, scaleTo, kcalFrom } from './nutritionFacts.js';
+import { lookupPer100g, energyOf } from './nutritionFacts.js';
 import { plainCause } from './plainCause.js';
 import { registerJobMap } from './jobRegistry.js';
 
@@ -112,14 +112,17 @@ export async function assembleDescribe(parsed, { lookupFn = lookupPer100g, onPro
       if (grams > 0 && food) {
         looked++;
         say(`Reading ${plural(labelCount, 'label')}, looking up ${plural(lookupCount, 'food')} (${Math.min(looked, lookupCount)} of ${lookupCount})`);
-        fact = await Promise.resolve(lookupFn(food)).catch(() => null);
+        const k = 100 / grams;
+        const own = hasAny(est) ? { own: { p: est.p * k, c: est.c * k, f: est.f * k, kcal: est.kcal * k } } : {};
+        fact = await Promise.resolve(lookupFn(food, own)).catch(() => null);
       }
       const u = fact?.per100g;
       if (u) {
-        const uk = kcalFrom(scaleTo(u, grams));
+        const uk = energyOf(u, grams);
+        const who = fact.source || 'USDA FoodData Central';
         const disagrees = hasAny(est) && est.kcal >= 50 && (uk > est.kcal * MATCH_SPREAD || uk < est.kcal / MATCH_SPREAD);
-        if (!disagrees) return { per100: { p: num(u.p), c: num(u.c), f: num(u.f), kcal: kcalFrom(u) }, source: 'usda', sourceDetail: `USDA FoodData Central: ${fact.matched || food}` };
-        detail = `estimated; USDA "${fact.matched || food}" was too far from the estimate to trust`;
+        if (!disagrees) return { per100: { p: num(u.p), c: num(u.c), f: num(u.f), kcal: energyOf(u, 100) }, source: 'usda', sourceDetail: `${who}: ${fact.matched || food}` };
+        detail = `estimated; "${fact.matched || food}" (${who}) was too far from the estimate to trust`;
       }
       const k = grams > 0 ? 100 / grams : 0;
       return {

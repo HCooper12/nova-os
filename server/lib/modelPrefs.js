@@ -2,7 +2,7 @@ import { readFileSync, statSync, existsSync } from 'node:fs';
 import { mkdir, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolvedModels, lastCheckedAt, modelLabel } from './modelWatch.js';
+import { resolvedModels, lastCheckedAt, modelLabel, newestSeen } from './modelWatch.js';
 import { spendSummary } from './modelSpend.js';
 import { effortFlag } from './spawnBoundary.js';
 import {
@@ -1015,6 +1015,18 @@ export function modelFor(laneId) {
   if (!lane) throw new Error(`unknown model lane: ${laneId}`);
   const saved = loadRaw()[laneId]?.model;
   return saved && isValidModel(saved) ? saved : lane.def;
+}
+
+/**
+ * The exact version this lane should run on, for lanes whose NUMBERS depend on
+ * it (28 Dec 2026). "opus" is a name, and on 27 Dec it meant two different models
+ * on the same day: one read weighed meals 12% out on calories, the other 18%. So
+ * where a lane is set to a name, this answers with the newest version of that
+ * family Nova has ever seen the name mean. A version he pinned himself is his.
+ */
+export function exactModelFor(laneId) {
+  const model = modelFor(laneId);
+  return ALIAS_DEFS.some((a) => a.value === model) ? newestSeen(model) || model : model;
 }
 
 /** Is this lane switched on? Unset means on — a lane you have never touched

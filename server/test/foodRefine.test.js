@@ -11,8 +11,11 @@ process.env.NOVA_DATA_DIR = await mkdtemp(path.join(tmpdir(), 'nova-food-refine-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { applyRefine, previousPlate, freshLine, buildRefinePrompt } = await import('../lib/foodRefine.js');
+const { applyRefine, previousPlate, freshLine, buildRefinePrompt, scaleLine, weighPlate } = await import('../lib/foodRefine.js');
 const { startFoodRefine, getFoodScanJob } = await import('../lib/scanFood.js');
+
+// a food no table lists, so the figures given are the figures used
+const VEG = { name: 'zorblat rissole', find: 'Zorblat', g: 80, by: 'eye', kcal: 180, p: 7.5, c: 15, f: 10, alc: 0 };
 
 // his plate, as the scan described it
 const PLATE = previousPlate({ name: 'Chicken schnitzel', lines: [
@@ -25,24 +28,59 @@ const PLATE = previousPlate({ name: 'Chicken schnitzel', lines: [
 test('THE REPORT: the rissole changes, every other line keeps its exact numbers', () => {
   const r = applyRefine(PLATE, {
     name: 'Chicken schnitzel plate',
-    lines: [{ keep: 0 }, { keep: 1 }, { keep: 2 }, { name: 'vegetable rissole', grams: 80, p: 6, c: 12, f: 8 }],
+    lines: [{ keep: 0 }, { keep: 1 }, { keep: 2 }, VEG],
     changes: 'Swapped the beef rissole for a vegetable one.',
   });
   assert.deepEqual(r.lines.slice(0, 3).map((l) => l.macros.kcal), [390, 327, 270], 'lines he did not mention do not drift');
-  assert.equal(r.lines[3].name, 'vegetable rissole');
-  assert.equal(r.lines[3].macros.kcal, 6 * 4 + 12 * 4 + 8 * 9, 'kcal is derived from the macros, never the model');
+  assert.equal(r.lines[3].name, 'zorblat rissole');
+  assert.equal(r.lines[3].macros.kcal, 144, 'per 100 g figures, scaled by code to the 80 g it weighs');
   assert.equal(r.macros.kcal, 390 + 327 + 270 + 144, 'the total is the sum of the lines');
   assert.deepEqual(r.diff.removed, ['tomato-base rissole']);
-  assert.deepEqual(r.diff.added, ['vegetable rissole']);
+  assert.deepEqual(r.diff.added, ['zorblat rissole']);
   assert.equal(r.diff.kcalDelta, 144 - 162);
   assert.equal(r.name, 'Chicken schnitzel plate');
 });
 
 test('"I didn\'t eat the sausages" drops a line; "and a can of coke" adds one', () => {
-  const r = applyRefine(PLATE, { lines: [{ keep: 0 }, { keep: 1 }, { keep: 3 }, { name: 'can of Coca-Cola', grams: 375, p: 0, c: 40, f: 0 }] });
+  const r = applyRefine(PLATE, { lines: [{ keep: 0 }, { keep: 1 }, { keep: 3 }, { name: 'can of Coca-Cola', find: 'Soft drink, cola flavour', g: 375, by: 'words', kcal: 43, p: 0, c: 10.6, f: 0, alc: 0 }] });
   assert.deepEqual(r.diff.removed, ['2 thin sausages']);
   assert.equal(r.lines.length, 4);
-  assert.equal(r.lines[3].macros.kcal, 160);
+  assert.ok(r.lines[3].macros.kcal > 150 && r.lines[3].macros.kcal < 190, `got ${r.lines[3].macros.kcal}`);
+  assert.match(r.lines[3].source, /Australian food table: Soft drink, cola/);
+});
+
+test('"it was 300 g" and "I only had half" are multiplications, not new estimates', () => {
+  const r = applyRefine(PLATE, { lines: [{ keep: 0, g: 300 }, { keep: 1, times: 0.5 }, { keep: 2 }, { keep: 3 }] });
+  assert.deepEqual(r.lines[0].macros, { p: 24, c: 80, f: 40, kcal: 780 });
+  assert.equal(r.lines[0].grams, 300);
+  assert.deepEqual(r.lines[1].macros, { p: 16.5, c: 7.5, f: 8.5, kcal: 164 });
+  assert.equal(r.lines[1].grams, 75);
+  assert.equal(r.lines[2].macros.kcal, 270, 'and nothing else moves');
+  assert.deepEqual(r.diff.added, []);
+  assert.deepEqual(r.diff.removed, []);
+});
+
+test('he weighed the whole plate: every line moves together, the drink stays, and nonsense is refused', () => {
+  const lines = [...PLATE.lines, { name: 'glass of orange juice', grams: 250, macros: { p: 1, c: 20, f: 0, kcal: 90 } }];
+  const w = weighPlate(lines, 980); // the food was read as 490 g
+  assert.deepEqual(w.lines.map((l) => l.grams), [300, 300, 220, 160, 250]);
+  assert.equal(w.lines[0].macros.kcal, 780);
+  assert.equal(w.lines[4].macros.kcal, 90);
+  assert.equal(weighPlate(lines, 9), null);
+  assert.equal(weighPlate([{ name: 'soup', macros: { p: 1, c: 1, f: 1, kcal: 17 } }], 300), null, 'no weight on file to scale from');
+  const r = applyRefine(PLATE, { lines: PLATE.lines.map((_, i) => ({ keep: i })), total: 980 });
+  assert.equal(r.macros.kcal, 2 * (390 + 327 + 270 + 162));
+});
+
+test('a rescaled line keeps where its figures came from; so does a kept one', () => {
+  const p = previousPlate({ name: 'x', lines: [{ name: 'rice', grams: 200, macros: { p: 6, c: 60, f: 1, kcal: 290 }, source: 'Australian food table: Rice, white, cooked', sourced: true, fibreG: 2 }] });
+  const unsure = previousPlate({ name: 'x', lines: [{ name: 'rice', grams: 200, gramsLow: 150, gramsHigh: 260, macros: { p: 6, c: 60, f: 1, kcal: 290 }, source: 'Australian food table: Rice, white, cooked' }] });
+  const width = (lines) => { const r = applyRefine(unsure, { lines }).range; return r.high - r.low; };
+  assert.ok(width([{ keep: 0, g: 200 }]) < width([{ keep: 0 }]), 'a weight he gives narrows the range');
+  const half = scaleLine(p.lines[0], 0.5);
+  assert.match(half.source, /Rice, white/);
+  assert.equal(half.fibreG, 1);
+  assert.match(applyRefine(p, { lines: [{ keep: 0 }] }).lines[0].source, /Rice, white/);
 });
 
 test('a line kept twice is kept once; an unknown keep index is not invented', () => {
@@ -52,10 +90,10 @@ test('a line kept twice is kept once; an unknown keep index is not invented', ()
 });
 
 test('an impossible line is refused: macros heavier than the portion, negatives, no name', () => {
-  assert.equal(freshLine({ name: 'x', grams: 50, p: 40, c: 20, f: 10 }), null);
-  assert.equal(freshLine({ name: 'x', p: -1, c: 0, f: 0 }), null);
-  assert.equal(freshLine({ name: '', p: 1, c: 1, f: 1 }), null);
-  assert.equal(freshLine({ name: 'water', p: 0, c: 0, f: 0 }), null, 'zero calories is not a food line');
+  assert.equal(freshLine({ name: 'zorblat', g: 50, p: 60, c: 40, f: 10 }), null);
+  assert.equal(freshLine({ name: 'zorblat', g: 50, p: -1, c: 0, f: 0 }), null);
+  assert.equal(freshLine({ name: '', g: 50, p: 1, c: 1, f: 1 }), null);
+  assert.equal(freshLine({ name: 'zorblat', g: 50, p: 0, c: 0, f: 0 }), null, 'zero calories is not a food line');
 });
 
 test('an answer with no usable lines is an error, not an empty plate', () => {
@@ -73,14 +111,15 @@ test('the prompt carries the numbered plate, what he said before, and never asks
   assert.match(prompt, /3\. tomato-base rissole \(80 g\)/);
   assert.match(prompt, /"it was a small plate"/);
   assert.match(prompt, /His correction now: "the rissole was vegetarian"/);
-  assert.match(prompt, /Never output calories/);
+  assert.match(prompt, /Never output calories for the plate/);
+  assert.match(prompt, /in a different AMOUNT: output \{"keep"/);
 });
 
 test('startFoodRefine runs the model with no tools and lands a scan-shaped result on the same job map', async () => {
   let args = null;
   const run = async (a) => {
     args = a;
-    return JSON.stringify({ is_error: false, result: JSON.stringify({ name: 'Chicken schnitzel plate', lines: [{ keep: 0 }, { keep: 1 }, { keep: 2 }, { name: 'vegetable rissole', grams: 80, p: 6, c: 12, f: 8 }], changes: 'Swapped the rissole.', question: '' }) });
+    return JSON.stringify({ is_error: false, result: JSON.stringify({ name: 'Chicken schnitzel plate', lines: [{ keep: 0 }, { keep: 1 }, { keep: 2 }, VEG], changes: 'Swapped the rissole.', question: '' }) });
   };
   const id = startFoodRefine({ name: PLATE.name, lines: PLATE.lines, correction: 'the rissole was vegetarian' }, { run });
   let job;

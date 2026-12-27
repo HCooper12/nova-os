@@ -28,6 +28,13 @@ export function validateBarcode(code) {
 }
 
 const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+// a whole per-100 column that 100 g of food could hold, so what he ate can be
+// scaled from it; anything less is not offered
+function per100Of(v) {
+  const all = [v.p, v.c, v.f, v.kcal].map((x) => (x == null || x === '' ? NaN : Number(x)));
+  if (!all.every((x) => Number.isFinite(x) && x >= 0) || all[0] + all[1] + all[2] > 102 || !(all[3] > 0)) return null;
+  return { p: all[0], c: all[1], f: all[2], kcal: all[3] };
+}
 
 async function fromOpenFoodFacts(code, fetchFn) {
   const res = await fetchFn(OFF_URL(code), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -49,9 +56,12 @@ async function fromOpenFoodFacts(code, fetchFn) {
   if (n[`sugars${sfx}`] != null) extras.sugarG = round1(n[`sugars${sfx}`]);
   if (n[`sodium${sfx}`] != null) extras.sodiumMg = Math.round(Number(n[`sodium${sfx}`]) * 1000); // OFF gives grams
 
+  const per100 = per100Of({ p: n.proteins_100g, c: n.carbohydrates_100g, f: n.fat_100g, kcal: n['energy-kcal_100g'] ?? (n['energy-kj_100g'] != null ? n['energy-kj_100g'] / 4.184 : null) });
   return {
     name: `${data.product.product_name || 'Unknown product'} (${basis})`,
+    title: data.product.product_name || 'Unknown product',
     macros: { p: round1(raw.p), c: round1(raw.c), f: round1(raw.f), kcal: Math.round(raw.kcal) },
+    ...(per100 ? { per100 } : {}),
     ...extras,
     source: 'Open Food Facts',
   };
@@ -93,6 +103,8 @@ async function fromUsdaBranded(code, fetchFn, apiKey) {
   const title = food.description ? food.description.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : 'Unknown product';
   return {
     name: `${brand && !title.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ` : ''}${title} (${basis})`,
+    title,
+    ...(per100Of({ ...per100, kcal }) ? { per100: per100Of({ ...per100, kcal }) } : {}),
     macros: { p: round1(per100.p * k), c: round1(per100.c * k), f: round1(per100.f * k), kcal: Math.round(kcal * k) },
     ...(per100.fibre != null ? { fibreG: round1(per100.fibre * k) } : {}),
     ...(per100.sugar != null ? { sugarG: round1(per100.sugar * k) } : {}),

@@ -37,7 +37,7 @@ test('scaleExtras only returns what the database gave', async () => {
 });
 
 test('a v1 cache entry is refetched, and kept as the fallback when the refetch fails', async () => {
-  const { lookupPer100g } = await import('../lib/nutritionFacts.js');
+  const { lookupUsda } = await import('../lib/nutritionFacts.js');
   const { createHash } = await import('node:crypto');
   const name = 'cached oats';
   const key = createHash('sha1').update('cached oats').digest('hex').slice(0, 16);
@@ -48,7 +48,7 @@ test('a v1 cache entry is refetched, and kept as the fallback when the refetch f
   try {
     // offline: v1 still serves
     globalThis.fetch = async () => { throw new Error('offline'); };
-    assert.deepEqual((await lookupPer100g(name)).per100g, v1.fact.per100g);
+    assert.deepEqual((await lookupUsda(name)).per100g, v1.fact.per100g);
     // online: refetched, rewritten as v2 with the extras
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ foods: [{
       dataType: 'SR Legacy', description: 'Cached oats', fdcId: 7,
@@ -57,13 +57,13 @@ test('a v1 cache entry is refetched, and kept as the fallback when the refetch f
         { nutrientName: 'Total lipid (fat)', value: 7 }, { nutrientName: 'Fiber, total dietary', value: 10 },
       ],
     }] }) });
-    const fact = await lookupPer100g(name);
+    const fact = await lookupUsda(name);
     assert.equal(fact.per100g.fibre, 10);
     const onDisk = JSON.parse(await readFile(path.join(dir, 'nutrition-cache', `${key}.json`), 'utf8'));
-    assert.equal(onDisk.v, 3);
+    assert.equal(onDisk.v, 4);
     // now a current entry: served with no fetch at all
     globalThis.fetch = async () => { throw new Error('must not fetch'); };
-    assert.equal((await lookupPer100g(name)).per100g.fibre, 10);
+    assert.equal((await lookupUsda(name)).per100g.fibre, 10);
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -145,12 +145,9 @@ test('removing a line recomputes the entry extras, and a hand edit of the totals
   assert.equal(edited.entries.find((x) => x.id === e.id).fibreG, undefined);
 });
 
-test('a photo part from USDA arrives with extras and fdcId on its line', async () => {
-  const { resolvePhotoParts } = await import('../lib/nutritionFacts.js');
-  const r = await resolvePhotoParts([{ name: 'oats', grams: 100, macros: { p: 13, c: 66, f: 7, kcal: 380 } }], {
-    lookupFn: async () => ({ source: 'USDA FoodData Central', matched: 'Oats', fdcId: 7, per100g: { p: 13, c: 68, f: 7, fibre: 10, sodium: 2 } }),
-  });
-  assert.equal(r.components[0].fibreG, 10);
-  assert.equal(r.components[0].sodiumMg, 2);
-  assert.equal(r.components[0].fdcId, 7);
+test('a line priced by the table brings its fibre, sugars and sodium to the log', async () => {
+  const { readPlate } = await import('../lib/plateRead.js');
+  const r = readPlate({ name: 'Oats', items: [{ name: 'rolled oats, dry', find: 'Oats, rolled, uncooked', g: 50, by: 'words', kcal: 375, p: 12, c: 56, f: 9 }] });
+  assert.ok(r.components[0].fibreG > 2);
+  assert.ok(r.components[0].sodiumMg != null);
 });

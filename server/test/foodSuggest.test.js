@@ -74,26 +74,23 @@ test('never re-proposes the same item on a later run', async () => {
   assert.equal(res.proposed, 0, 'already proposed once → no repeat, even after dismissal');
 });
 
-test('describe-it prompt: decompose into weighed components, never recall totals', async () => {
-  const { buildDescribePrompt } = await import('../lib/scanFood.js');
-  const p = buildDescribePrompt('1 large movie popcorn from Village Cinemas');
+test('describe-it brief: name and weigh the parts, never recall totals', async () => {
+  const { buildPlateBrief } = await import('../lib/plateBrief.js');
+  const p = buildPlateBrief({ said: '1 large movie popcorn from Village Cinemas' });
   assert.match(p, /1 large movie popcorn from Village Cinemas/);
-  assert.match(p, /Australian context/);
-  // THE CONTRACT CHANGED, deliberately. Asking the model to recall totals is
-  // what produced 1050 kcal/50g then 940/36g for one pizza. It now supplies
-  // WEIGHTS and code does the arithmetic against USDA.
-  assert.match(p, /NOT the arithmetic/i, 'the model must be told the sums are not its job');
-  assert.match(p, /grams: your best estimate/i, 'weights are the thing being asked for');
-  assert.match(p, /WEIGHTS right is the whole job/i, 'accuracy lives in the portion estimate');
-  assert.match(p, /Output ONLY a JSON object with exactly these keys: name, components, confidence, question/);
-  assert.doesNotMatch(p, /already know these well enough/, 'the recall instruction must be gone');
-  assert.match(p, /confidence.*"high" or "low"/s);
+  assert.match(p, /Australian food and serving sizes unless he says otherwise/);
+  // Asking the model to recall totals is what produced 1050 kcal/50g then 940/36g
+  // for one pizza. It supplies WEIGHTS; code does the arithmetic.
+  assert.match(p, /what each part WEIGHS/);
+  assert.match(p, /Do not scale them: Nova does that from g/);
+  assert.doesNotMatch(p, /total calories|add up the calories/i);
+  assert.match(p, /Output ONLY a JSON object: \{"name": "\.\.\.", "items": \[\.\.\.\], "question": "\.\.\.", "swing": 0\}/);
 });
 
 test('describe-it refuses input too thin or too long to be honest about', async () => {
   const { startFoodDescribe } = await import('../lib/scanFood.js');
   assert.throws(() => startFoodDescribe('ok'), /few more words/);
-  assert.throws(() => startFoodDescribe('x'.repeat(301)), /under 300 characters/);
+  assert.throws(() => startFoodDescribe('x'.repeat(601)), /under 600 characters/);
 });
 
 

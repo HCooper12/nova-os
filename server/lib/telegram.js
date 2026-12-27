@@ -321,7 +321,7 @@ async function scanPhoto(vaultPath, chatId, msg) {
     await writeFile(imgPath, Buffer.from(await r.arrayBuffer()));
     const { startFoodScan, getFoodScanJob } = await import('./scanFood.js');
     const caption = String(msg.caption || '').trim();
-    const jobId = startFoodScan('auto', [imgPath], workDir, caption);
+    const jobId = startFoodScan('auto', [imgPath], workDir, caption, { vaultPath });
     const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
       const job = getFoodScanJob(jobId);

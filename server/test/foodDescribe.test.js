@@ -26,23 +26,25 @@ process.env.CLAUDE_BIN = stub;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { startFoodDescribe, getFoodScanJob, buildDescribePrompt } = await import('../lib/scanFood.js');
+const { startFoodDescribe, getFoodScanJob } = await import('../lib/scanFood.js');
+const { buildPlateBrief } = await import('../lib/plateBrief.js');
 const { describeLocal } = await import('../lib/foodDescribeLocal.js');
 const { buildRefinePrompt, previousPlate } = await import('../lib/foodRefine.js');
 const { macrosFor } = await import('../lib/recipeFromVideo.js');
 test.after(async () => { await rm(root, { recursive: true, force: true }); });
 
 const WORDS = '1 scoop of Quandong ice cream and 1 scoop of Honey & Fig ice cream from the corner shop';
-const ONE = { name: 'gelato, quandong', grams: 80, per100g: { p: 4, c: 25, f: 14 } };
-const TWO = { name: 'gelato, honey and fig', grams: 80, per100g: { p: 4, c: 30, f: 10 } };
-const plate = (components, more = {}) => JSON.stringify({ name: 'Two scoops', components, confidence: 'high', question: '', ...more });
+// foods no table lists, so the reader's own figure is all there is
+const ONE = { name: 'zorblat, quandong', find: 'Zorblat', g: 80, low: 70, high: 90, by: 'count', kcal: 242, p: 4, c: 25, f: 14, alc: 0 };
+const TWO = { name: 'zorblat, honey and fig', find: 'Zorblat', g: 80, low: 70, high: 90, by: 'count', kcal: 226, p: 4, c: 30, f: 10, alc: 0 };
+const plate = (items, more = {}) => JSON.stringify({ name: 'Two scoops', items, question: '', swing: 0, ...more });
 const envelope = (result) => JSON.stringify({ type: 'result', result, is_error: false, duration_ms: 5 });
 const noMatch = async () => null;
 
 async function run(replies, { lookup = noMatch, text = WORDS, ...deps } = {}) {
   await writeFile(path.join(root, 'n'), '0');
   for (const [i, r] of replies.entries()) await writeFile(path.join(root, `reply-${i + 1}`), r);
-  const id = startFoodDescribe(text, { lookup, retryMs: 1, ...deps });
+  const id = startFoodDescribe(text, { lookup, retryMs: 1, known: [], ...deps });
   for (let i = 0; i < 200; i++) {
     const j = getFoodScanJob(id);
     if (j.status !== 'running') return { job: j, runs: Number(await readFile(path.join(root, 'n'), 'utf8')) };
@@ -51,9 +53,23 @@ async function run(replies, { lookup = noMatch, text = WORDS, ...deps } = {}) {
   throw new Error('job never settled');
 }
 
-test('the prompt asks for the fallback figure the arithmetic has always been able to use', () => {
-  assert.match(buildDescribePrompt(WORDS), /per100g: \{p, c, f\}/);
-  assert.match(buildDescribePrompt(WORDS), /\{name, grams, per100g\}/);
+test('the brief asks for weights, the table\'s words, rough figures and alcohol', () => {
+  const p = buildPlateBrief({ said: WORDS });
+  assert.match(p, /- g: your best single figure for the weight eaten/);
+  assert.match(p, /- find: the same food written the way the Australian food table writes it/);
+  assert.match(p, /- kcal, p, c, f, alc: your own figures PER 100 GRAMS/);
+  assert.match(p, new RegExp(WORDS.replace(/[&]/g, '.')));
+  assert.doesNotMatch(p, /Read tool/, 'no photo, so nothing to open');
+});
+
+test('a normal entry is priced by the table, beer and all', async () => {
+  const { job } = await run([envelope(JSON.stringify({ name: 'Steak and a beer', question: '', swing: 0, items: [
+    { name: 'rump steak, grilled', find: 'Beef, steak, rump, lean, grilled, no added fat', g: 250, low: 250, high: 250, by: 'words', kcal: 180, p: 30, c: 0, f: 6, alc: 0 },
+    { name: 'full strength beer, one can', find: 'Beer, full strength', g: 375, low: 375, high: 375, by: 'words', kcal: 42, p: 0.4, c: 3, f: 0, alc: 3.8 },
+  ] }))], { text: '250 g rump steak and a can of beer' });
+  assert.equal(job.result.components.length, 2);
+  assert.match(job.result.components[0].source, /Australian food table: Beef/);
+  assert.ok(job.result.components[1].macros.kcal > 125, 'a can of beer was 60 before its alcohol counted');
 });
 
 test('foods the database does not list are estimated and labelled, never zero, and Claude is not blamed', async () => {
@@ -70,16 +86,16 @@ test('foods the database does not list are estimated and labelled, never zero, a
 });
 
 test('a part nobody has figures for is shown and named, never left out in silence', async () => {
-  const { job } = await run([envelope(plate([ONE, { name: 'mystery topping', grams: 20 }]))]);
-  const line = job.result.components.find((c) => c.name === 'mystery topping');
+  const { job } = await run([envelope(plate([ONE, { name: 'zorblat topping', find: 'Zorblat', g: 20 }]))]);
+  const line = job.result.components.find((c) => c.name === 'zorblat topping');
   assert.equal(line.unmatched, true);
   assert.equal(line.macros, null);
-  assert.deepEqual(job.result.unmatched, ['mystery topping']);
-  assert.match(job.result.question, /No figures found for mystery topping, so the total leaves it out/);
+  assert.deepEqual(job.result.unmatched, ['zorblat topping']);
+  assert.match(job.result.question, /No figures found for zorblat topping, so the total leaves it out/);
 });
 
 test('an impossible figure is refused, not logged', async () => {
-  const { job } = await run([envelope(plate([ONE, { ...TWO, per100g: { p: 50, c: 60, f: 20 } }]))]);
+  const { job } = await run([envelope(plate([ONE, { ...TWO, p: 50, c: 60, f: 20 }]))]);
   assert.deepEqual(job.result.unmatched, [TWO.name]);
 });
 
@@ -101,7 +117,7 @@ test('when Claude really cannot answer, the card names the real reason', async (
   assert.equal(odd.runs, 2);
   assert.match(odd.job.result.note, /^Claude answered, but not in a form Nova could read/);
 
-  const bare = await run([envelope(plate([{ name: 'x food', grams: 10 }]))]);
+  const bare = await run([envelope(plate([{ name: 'zorblat', find: 'Zorblat', g: 10 }]))]);
   assert.match(bare.job.result.note, /^Neither the food database nor Claude had figures for this/);
 });
 

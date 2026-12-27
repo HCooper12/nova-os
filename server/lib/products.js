@@ -23,7 +23,7 @@
 //   - a MODEL reads a label (scanFood 'label-per100'), and once per recipe
 //     says how many grams each line is ("3 eggs" → 150 g) with a plain food
 //     name a database holds;
-//   - USDA (nutritionFacts.lookupPer100g) gives the estimate for a line with
+//   - a food database (nutritionFacts.lookupPer100g) gives the estimate for a line with
 //     no product of his, and says so;
 //   - HIS PRODUCT, when an ingredient has one, is the truth for that line;
 //   - CODE scales, sums, divides by servings and rounds. No model adds up.
@@ -53,6 +53,7 @@ import { boundaryArgs } from './spawnBoundary.js';
 import { modelFor, effortArgs, laneEnabled, laneOffError } from './modelPrefs.js';
 import { parseEnvelope } from './modelSpend.js';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
+import { energyOf } from './nutritionFacts.js';
 import { lineKey, leadingCount, ingredientKey } from '../../src/productKey.js';
 import { portionsOf } from '../../src/recipeScale.js';
 
@@ -450,10 +451,12 @@ function runBreakdown(prompt) {
   });
 }
 
-const lookup = async (food) => {
+// what a line's estimate is stored as when a database had the food
+const FROM_DATABASE = /^(?:USDA|Australian food table):\s*/;
+const lookup = async (food, own) => {
   if (deps?.lookup) return deps.lookup(food);
   const { lookupPer100g } = await import('./nutritionFacts.js');
-  return lookupPer100g(food);
+  return lookupPer100g(food, own ? { own } : {});
 };
 
 /**
@@ -473,9 +476,10 @@ export async function ensureLines(recipe, { reference = true, texts = null } = {
       const t = missing[i];
       const g = got.find((x) => Number(x.n) === i + 1) || got[i] || {};
       const grams = gramsOnLine(t) ?? (Number(g.grams) > 0 ? Number(g.grams) : null);
-      const fact = g.food ? await lookup(String(g.food)) : null;
+      // the breakdown's own rough figure keeps a match by name honest
+      const fact = g.food ? await lookup(String(g.food), cleanPer100(g.per100)) : null;
       const est = fact?.per100g
-        ? { per100: { p: round1(fact.per100g.p), c: round1(fact.per100g.c), f: round1(fact.per100g.f), kcal: Math.round(fact.per100g.p * 4 + fact.per100g.c * 4 + fact.per100g.f * 9) }, source: `USDA: ${fact.matched}` }
+        ? { per100: { p: round1(fact.per100g.p), c: round1(fact.per100g.c), f: round1(fact.per100g.f), kcal: energyOf(fact.per100g, 100) }, source: `${/^USDA/.test(fact.source || 'USDA') ? 'USDA' : fact.source}: ${fact.matched}` }
         : cleanPer100(g.per100) ? { per100: cleanPer100(g.per100), source: 'Nova\'s estimate (no database match)' } : null;
       const prev = store.lines[lineKey(t)] || {};
       store.lines[lineKey(t)] = { ...prev, text: t, grams, count: gramsOnLine(t) == null ? leadingCount(t) : null, food: g.food || null, estimate: est };
@@ -908,7 +912,7 @@ export async function countLines(vaultPath, { recipeId, ingredients, servings = 
       from: whole ? r.from : 'unresolved',
       product: r.product ? { ...r.product, source: sourceOf.get(r.product.id) || null } : null, scope: r.scope,
       // what the estimate is of: the database food, or Nova's own guess
-      source: r.from !== 'estimate' ? null : /^USDA:/.test(r.estimate || '') ? String(r.estimate).replace(/^USDA:\s*/, '') : 'no database match',
+      source: r.from !== 'estimate' ? null : FROM_DATABASE.test(r.estimate || '') ? String(r.estimate).replace(FROM_DATABASE, '') : 'no database match',
       seasoning: !!whole && r.from === 'estimate' && isSeasoning(r.text, r.grams),
       per100: whole ? { p: round1(r.per100.p), c: round1(r.per100.c), f: round1(r.per100.f), kcal: Math.round(r.per100.kcal) } : null, // for the batch calculator (batchCook.js)
       whole: whole ? { p: round1(whole.p), c: round1(whole.c), f: round1(whole.f), kcal: Math.round(whole.kcal) } : null,

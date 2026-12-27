@@ -19,7 +19,7 @@ export function shelfName(name) {
 const STATES = /^(raw|frozen|cooked|dried|dry|canned|boiled|roasted|baked|fried|grilled|steamed)$/;
 const KIND_FIRST = new Set(['spices', 'seeds', 'nuts', 'soup', 'beverages', 'sweets', 'snacks', 'cereals']);
 export function plainFood(desc) {
-  const parts = String(desc || '').replace(/^USDA:\s*/i, '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const parts = String(desc || '').replace(/^(?:USDA|Australian food table):\s*/i, '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (!parts.length) return '';
   const [a, b] = parts;
   let head = a;

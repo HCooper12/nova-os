@@ -15,32 +15,46 @@
 // model decides which lines his words change (a language judgement); this
 // code does everything numeric:
 //   - a line the model says to KEEP is copied from the previous estimate
-//     verbatim — its numbers cannot drift because he mentioned something else;
-//   - a NEW or CHANGED line is validated and its kcal DERIVED from the macros
-//     (Atwater), never taken from the model;
+//     verbatim, so its numbers cannot drift because he mentioned something else;
+//   - a line that only changes AMOUNT is rescaled here from its own numbers:
+//     "it was 300 g" is a multiplication, never a new estimate (28 Dec 2026);
+//   - a NEW or CHANGED line is priced by plateRead.js, exactly as a photo's is:
+//     label or published figures, then the Australian table, alcohol counted;
 //   - the total is the sum of the lines, and the diff he sees is computed by
 //     comparing the two plates, not narrated by the model.
 
-import { kcalFrom } from './nutritionFacts.js';
+import { readPlate, kcalRange, NO_KNOWN } from './plateRead.js';
+import { REAL_WEIGHTS } from './plateBrief.js';
 
 const MAX_LINES = 24;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 
-export function buildRefinePrompt({ name, lines, correction, history = [], him = '' }) {
+export function buildRefinePrompt({ name, lines, correction, history = [], him = '', known = [] }) {
   const plate = lines.map((l, i) => (l.unmatched ? `${i}. ${l.name}${l.grams ? ` (${l.grams} g)` : ''} — NO FIGURES YET` : `${i}. ${l.name}${l.grams ? ` (${l.grams} g)` : ''} — ${r1(l.macros.p)} g protein, ${r1(l.macros.c)} g carbs, ${r1(l.macros.f)} g fat`)).join('\n');
   const said = history.length ? `\nWhat he already told you about this plate, oldest first:\n${history.map((h) => `- "${h}"`).join('\n')}\n` : '';
   return `You are refining a nutrition estimate of one plate of food Hayden ate. The current estimate${name ? ` ("${name}")` : ''} is these numbered lines:
 ${plate}
 ${said}${him ? `\nWhat he has said about how he eats: ${him}\n` : ''}
 His correction now: "${correction}"
-
+${known.length ? `\nNova already holds exact figures for these. When his words mean one of them, give that line "known": its id, and n: how many of it he had.\n${known.join('\n')}\n` : ''}
 Revise the plate to reflect everything he has said. Rules:
 - A line his words do not change: output {"keep": <its number>} and nothing else for it. Do not restate or adjust its numbers.
-- A line his words change (a different food, a different amount, a different cooking method): output a replacement {"name", "grams", "p", "c", "f"} for it — realistic per-portion grams of protein, carbs and fat for that amount, from your knowledge of typical foods (a vegetarian rissole is not a beef rissole). Include "grams" as the portion weight.
+- A line that is the same food in a different AMOUNT: output {"keep": <its number>, "g": <the new weight in grams>}, or {"keep": <its number>, "times": <0.5 for half, 2 for double>} when he gives a share. Nova rescales it.
+- A line that is a different food or cooked differently: output a replacement line, described below (a vegetarian rissole is not a beef rissole). Keep the old weight unless he changes it.
 - A line marked NO FIGURES YET: never keep it. Output a replacement with your best estimate, using his words for the amount and a typical portion otherwise.
 - Something he says he did not eat: leave it out.
-- Something he says he also ate: add a new line {"name", "grams", "p", "c", "f"}.
-- Never output calories; they are computed from the macros.
+- Something he says he also ate: add a new line.
+- If he gives the weight of the whole plate, keep the lines and set "total" to it in grams. Nova rescales them.
+- Never output calories for the plate; Nova adds it up.
+
+A new or replacement line is {"name", "brand", "n", "find", "g", "by", "kcal", "p", "c", "f", "alc"}:
+- name: what it is, with how it was cooked. brand: only when he names one. n: how many, when it is counted.
+- find: the same food the way the Australian food table writes it, main food first, generic words ("Chicken, breast, lean, grilled, no added fat"; "Patty or rissole, vegetable"; "Beer, full strength").
+- g: the weight eaten in grams. by: "words" when he gave the amount, otherwise "eye".
+- kcal, p, c, f, alc: your own figures PER 100 GRAMS of that food as eaten; carbohydrate without fibre; alcohol in grams, 0 unless it is an alcoholic drink.
+${REAL_WEIGHTS}
+
+Also give:
 - "name": a short name for the whole plate, updated if the correction changes what it is.
 - "changes": one short plain sentence saying what you changed, e.g. "Swapped the beef rissole for a vegetable one." If nothing needed changing, say so.
 - If his words are genuinely ambiguous about an amount, you may add "question": one short question. Otherwise "".
@@ -48,20 +62,41 @@ Revise the plate to reflect everything he has said. Rules:
 Output ONLY a JSON object: {"name": "...", "lines": [ ... ], "changes": "...", "question": ""}. No markdown, no commentary.`;
 }
 
-/** A model-proposed line, validated. Null when it cannot be a real portion. */
-export function freshLine(raw) {
-  const name = String(raw?.name || '').trim().slice(0, 80);
-  const p = Number(raw?.p);
-  const c = Number(raw?.c);
-  const f = Number(raw?.f);
-  if (!name || ![p, c, f].every((n) => Number.isFinite(n) && n >= 0)) return null;
-  const grams = Number(raw?.grams);
-  const g = Number.isFinite(grams) && grams > 0 ? Math.round(grams) : null;
+/** A model-proposed line, priced and checked. Null when it cannot be a real portion. */
+export function freshLine(raw, { known = NO_KNOWN } = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = readPlate({ items: [{ ...raw, g: raw.g ?? raw.grams, by: 'words' }] }, { known }).components[0];
+  if (!row?.macros || !(row.macros.kcal > 0)) return null;
   // a portion cannot weigh less than the macros inside it
-  if (g != null && p + c + f > g * 1.02) return null;
-  const kcal = kcalFrom({ p, c, f });
-  if (kcal <= 0) return null;
-  return { name, ...(g ? { grams: g } : {}), macros: { p: r1(p), c: r1(c), f: r1(f), kcal } };
+  if (row.grams && row.macros.p + row.macros.c + row.macros.f > row.grams * 1.05) return null;
+  return row;
+}
+
+const EXTRAS = [['fibreG', 1], ['sugarG', 1], ['sodiumMg', 0]];
+/** The same food, `k` times as much of it: every figure moves together. */
+export function scaleLine(line, k) {
+  const out = { ...line, macros: { p: r1(line.macros.p * k), c: r1(line.macros.c * k), f: r1(line.macros.f * k), kcal: Math.round(line.macros.kcal * k) } };
+  if (line.grams > 0) out.grams = Math.max(1, Math.round(line.grams * k));
+  for (const [key, dp] of EXTRAS) if (Number.isFinite(line[key])) out[key] = dp ? r1(line[key] * k) : Math.round(line[key] * k);
+  delete out.gramsLow; delete out.gramsHigh; // a weight he gave has no range
+  return out;
+}
+
+const DRINK = /\b(juice|soft drink|coffee|tea|beer|wine|water|cola|coke|lemonade|cordial|smoothie|cider|milk|hot chocolate|flat white|latte|cappuccino)\b/i;
+/**
+ * HE WEIGHED THE PLATE. Every line is rescaled so they add up to it, at once and
+ * with no model: on weighed meals this took calories from 12% out to 9 or 10%,
+ * more than anything else measured. A drink is beside the plate, so it stays.
+ * → { lines, k } or null when the lines carry no weights or the figure cannot be right.
+ */
+export function weighPlate(lines, total) {
+  const whole = Number(total);
+  const food = lines.filter((l) => !DRINK.test(l.name));
+  const on = food.length ? food : lines;
+  if (!(whole > 0) || !on.length || !on.every((l) => l.grams > 0 && l.macros)) return null;
+  const k = whole / on.reduce((a, l) => a + l.grams, 0);
+  if (k < 0.2 || k > 5) return null;
+  return { lines: lines.map((l) => (on.includes(l) ? scaleLine(l, k) : l)), k };
 }
 
 const sum = (lines) => {
@@ -74,26 +109,29 @@ const sum = (lines) => {
  * Returns { name, lines, macros, diff: { removed, added, kept, kcalDelta }, changes, question }.
  * Throws when the answer cannot be trusted at all (no usable lines).
  */
-export function applyRefine(previous, parsed) {
+export function applyRefine(previous, parsed, { known = NO_KNOWN } = {}) {
   const prev = previous.lines || [];
   const rawLines = Array.isArray(parsed?.lines) ? parsed.lines.slice(0, MAX_LINES) : null;
   if (!rawLines) throw new Error('the refinement came back without a plate');
   const used = new Set();
-  const lines = [];
+  let lines = [];
   const added = [];
   let skipped = 0;
   for (const raw of rawLines) {
     const k = raw && raw.keep != null ? Number(raw.keep) : null;
     if (k != null && Number.isInteger(k) && prev[k] && !used.has(k)) {
+      const g = Number(raw.g ?? raw.grams); const times = Number(raw.times);
+      const by = g > 0 && prev[k].grams > 0 ? g / prev[k].grams : times > 0 ? times : 1;
       used.add(k);
-      lines.push({ ...prev[k], fresh: false });
+      lines.push((by !== 1 || g > 0) && by > 0.02 && by < 50 && !prev[k].unmatched ? { ...scaleLine(prev[k], by), fresh: true } : { ...prev[k], fresh: false });
       continue;
     }
-    const line = freshLine(raw);
+    const line = freshLine(raw, { known });
     if (line) { lines.push({ ...line, fresh: true }); added.push(line.name); }
     else skipped += 1;
   }
   if (!lines.length) throw new Error('the refinement left nothing on the plate — say it another way');
+  if (Number(parsed.total) > 0) lines = weighPlate(lines, parsed.total)?.lines || lines;
   const removed = prev.filter((_, i) => !used.has(i)).map((l) => l.name);
   const before = sum(prev);
   const macros = sum(lines);
@@ -101,6 +139,7 @@ export function applyRefine(previous, parsed) {
     name: String(parsed?.name || previous.name || '').trim().slice(0, 120) || previous.name || 'Meal',
     lines,
     macros,
+    range: kcalRange(lines),
     diff: { removed, added, kept: used.size, kcalDelta: macros.kcal - before.kcal, skipped },
     changes: String(parsed?.changes || '').trim().slice(0, 240),
     question: String(parsed?.question || '').trim().slice(0, 200),
@@ -116,6 +155,11 @@ export function previousPlate({ name, lines, macros }) {
     if (Number.isFinite(g) && g > 0) out.grams = Math.round(g);
     // a line nobody had figures for is unknown, never a real zero
     if (l?.unmatched === true) out.unmatched = true;
+    // where a kept line's figures came from is part of the line, so it stays with it
+    if (l?.source) out.source = String(l.source).slice(0, 160);
+    if (l?.sourced != null) out.sourced = !!l.sourced;
+    if (Number(l?.gramsHigh) > Number(l?.gramsLow)) { out.gramsLow = Number(l.gramsLow); out.gramsHigh = Number(l.gramsHigh); }
+    for (const [key] of EXTRAS) if (l?.[key] != null && Number(l[key]) >= 0) out[key] = Number(l[key]);
     return out;
   }).filter((l) => l.name).slice(0, MAX_LINES);
   // a single-line estimate (a label, a bar) still refines: it is one line

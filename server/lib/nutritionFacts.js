@@ -19,9 +19,12 @@ import { fileURLToPath } from 'node:url';
 //
 //   the model  decomposes "a large pepperoni pizza" into components with
 //              gram weights. That is a language judgement, which it is good at.
-//   this code  looks each component up in USDA FoodData Central, multiplies
-//              by the real weight, sums, and derives kcal from the Atwater
-//              factors. That is arithmetic, which it is bad at.
+//   this code  looks each component up (the Australian food table on this Mac,
+//              then USDA FoodData Central), multiplies by the real weight and
+//              sums. That is arithmetic, which it is bad at.
+//
+// A photo or a sentence about a meal is priced in plateRead.js. This is the
+// lookup beneath it, and the pricing for recipe ingredients.
 //
 // Same description in, same numbers out — every time, and every number
 // traceable to a source he can check.
@@ -42,9 +45,13 @@ const LOOKUP_TIMEOUT_MS = 12_000;
 // stated kcal that disagrees with its own macros is the most common way an
 // estimate is quietly self-contradictory, and there is no reason to accept
 // one when the macros are right there.
-export const ATWATER = { p: 4, c: 4, f: 9 };
-export function kcalFrom({ p = 0, c = 0, f = 0 }) {
-  return Math.round(p * ATWATER.p + c * ATWATER.c + f * ATWATER.f);
+//
+// ALCOHOL IS ENERGY TOO (28 Dec 2026). It is 7 kcal a gram and none of the three
+// macros, so a glass of red wine came out at 21 kcal and a can of beer at 60.
+// Fibre is 2, for figures whose carbohydrate leaves it out, as Australian ones do.
+export const ATWATER = { p: 4, c: 4, f: 9, alc: 7, fibre: 2 };
+export function kcalFrom({ p = 0, c = 0, f = 0, alc = 0, fibre = 0 }) {
+  return Math.round(p * ATWATER.p + c * ATWATER.c + f * ATWATER.f + alc * ATWATER.alc + fibre * ATWATER.fibre);
 }
 
 /**
@@ -59,6 +66,13 @@ export function scaleExtras(per100g, grams) {
   if (per100g?.sugar != null) out.sugarG = +(per100g.sugar * k).toFixed(1);
   if (per100g?.sodium != null) out.sodiumMg = Math.round(per100g.sodium * k);
   return out;
+}
+
+/** The energy in a weight of a food: the source's own figure when it gave one. */
+export function energyOf(per100g, grams) {
+  const k = (Number(grams) || 0) / 100;
+  if (per100g?.kcal != null && Number.isFinite(Number(per100g.kcal))) return Math.round(per100g.kcal * k);
+  return kcalFrom({ p: per100g.p * k, c: per100g.c * k, f: per100g.f * k, alc: (per100g.alcohol || 0) * k });
 }
 
 /** Scale a per-100g fact to a real weight. */
@@ -83,7 +97,8 @@ const cachePath = (name) => path.join(CACHE_DIR(), `${createHash('sha1').update(
 // none of them, so it is NOT served as current: the lookup refetches once and
 // rewrites it as v2. If that refetch fails (offline, rate-limited) the v1 fact
 // is still returned, since its protein, carbs and fat are as good as ever.
-const CACHE_VERSION = 3; // v3: picked by candidateFoods + the food-pick lane, misses kept
+const CACHE_VERSION = 4; // v3: picked by candidateFoods + the food-pick lane, misses kept
+// v4: carbohydrate without fibre, USDA's own energy, alcohol, and no raw entry for a cooked food
 async function readCache(name) {
   const p = cachePath(name);
   if (!existsSync(p)) return null;
@@ -109,7 +124,7 @@ async function writeCache(name, entry) {
 /* ------------------------------ the lookup -------------------------------- */
 
 export function pickNutrients(food) {
-  const out = { p: null, c: null, f: null, kcal: null, fibre: null, sugar: null, sodium: null };
+  const out = { p: null, c: null, f: null, kcal: null, fibre: null, sugar: null, sodium: null, alcohol: null };
   for (const n of food.foodNutrients || []) {
     const name = n.nutrientName || n.nutrient?.name || '';
     const val = Number(n.value ?? n.amount);
@@ -121,7 +136,11 @@ export function pickNutrients(food) {
     else if (name === 'Fiber, total dietary') out.fibre = val;
     else if (/^(total sugars|sugars, total)/i.test(name)) out.sugar = val;
     else if (name === 'Sodium, Na') out.sodium = val; // USDA reports sodium in mg
+    else if (name === 'Alcohol, ethyl') out.alcohol = val;
   }
+  // USDA's carbohydrate counts fibre; an Australian label's and the Australian
+  // table's do not. One plate has to add up on one set of terms.
+  if (out.c != null && out.fibre > 0) out.c = Math.max(0, +(out.c - out.fibre).toFixed(2));
   return out;
 }
 
@@ -136,6 +155,7 @@ const NAME_FILLER = new Set(['a', 'an', 'and', 'the', 'of', 'with', 'in', 'on', 
 const DIFFERENT_FOOD = new Set(['oil', 'ghee', 'powder', 'powdered', 'dried', 'dry', 'uncooked', 'flour', 'lunchmeat', 'baby', 'babyfood', 'juice', 'substitute', 'imitation', 'infant', 'meatless']);
 const WEIGHED_COOKED = /\b(rice|pasta|spaghetti|noodles?|quinoa|couscous|lentils?)\b/;
 const SAYS_STATE = /\b(dry|uncooked|raw|cooked)\b/;
+const COOKED_WORDS = /\b(cooked|roast|roasted|grilled|baked|boiled|fried|steamed|poached|toasted|braised|stewed)\b/;
 // Australian words USDA does not use
 const AU_NAMES = [[/\bmince\b/g, 'ground'], [/\bcapsicums?\b/g, 'peppers'], [/\bprawns?\b/g, 'shrimp'], [/\bbeetroot\b/g, 'beets']];
 const words = (s) => norm(s).split(' ').filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, '') : w));
@@ -149,9 +169,12 @@ export function candidateFoods(name, foods) {
   const want = [...saidWords].filter((w) => !NAME_FILLER.has(w));
   if (!want.length) return [];
   const needCooked = WEIGHED_COOKED.test(said) && !SAYS_STATE.test(said);
+  // cooking drives water off: a roast drumstick holds half as much again as a raw one
+  const saysCooked = COOKED_WORDS.test(said);
   const scored = [];
   for (const food of foods) {
     const have = new Set(words(food.f.description));
+    if (saysCooked && have.has('raw')) continue;
     if (!want.every((w) => have.has(w))) continue;
     if ([...have].some((w) => DIFFERENT_FOOD.has(w) && !saidWords.has(w))) continue;
     if (needCooked && !have.has('cooked') && !have.has('boiled')) continue;
@@ -181,11 +204,23 @@ async function pickWithModel(name, candidates) {
 }
 
 /**
- * Per-100g facts for one component, from USDA. Returns null rather than a
- * guess — an honest miss lets the caller fall back to the model's own figure
- * and SAY it did, which is worth more than a confident wrong number.
+ * Per-100 g facts for one food. The Australian table first: it is on this Mac,
+ * so it is instant and works offline, and on weighed Australian meals it was
+ * nearer than USDA, whose entries made a good reading worse. USDA only for a
+ * food the table does not have. `find` is the food in the table's own words and
+ * `own` the reader's rough figures, when there are any. Null rather than a guess:
+ * an honest miss lets the caller use the reader's own figure and SAY it did.
  */
-export async function lookupPer100g(name, { picker = pickWithModel } = {}) {
+export async function lookupPer100g(name, { find, own, picker } = {}) {
+  const { matchFoodTable, farApart } = await import('./foodTable.js');
+  const fact = matchFoodTable({ name, find, own });
+  if (fact) return fact;
+  const usda = await lookupUsda(name, picker ? { picker } : {});
+  // no match by words outranks what the reader could see
+  return usda && own?.kcal != null && farApart(usda.per100g.kcal ?? kcalFrom(usda.per100g), own.kcal) ? null : usda;
+}
+
+export async function lookupUsda(name, { picker = pickWithModel } = {}) {
   const cached = await readCache(name);
   if (cached && !cached.stale) return cached.fact;
 
@@ -230,7 +265,9 @@ export async function lookupPer100g(name, { picker = pickWithModel } = {}) {
       fdcId: best.f.fdcId || null,
       per100g: {
         p: best.n.p, c: best.n.c, f: best.n.f,
+        ...(best.n.kcal != null ? { kcal: best.n.kcal } : {}),
         // optional: only what USDA gave for this food
+        ...(best.n.alcohol > 0 ? { alcohol: best.n.alcohol } : {}),
         ...(best.n.fibre != null ? { fibre: best.n.fibre } : {}),
         ...(best.n.sugar != null ? { sugar: best.n.sugar } : {}),
         ...(best.n.sodium != null ? { sodium: best.n.sodium } : {}),
@@ -246,7 +283,7 @@ export async function lookupPer100g(name, { picker = pickWithModel } = {}) {
 /* ------------------------------- the total -------------------------------- */
 
 /**
- * ONE component to ONE audited row: USDA first, the model's own per-100g
+ * ONE component to ONE audited row: the databases first, the model's own per-100g
  * figure second (labelled estimated), or null when neither exists. Shared by
  * the typed describe path and the photo path so the two cannot drift.
  * `lookupFn` is injectable so tests never touch the network.
@@ -263,10 +300,11 @@ function ownPer100(raw) {
 async function resolveRow(c, lookupFn) {
   const grams = Number(c?.grams) || 0;
   if (!c?.name || grams <= 0) return null;
-  const fact = lookupFn ? await lookupFn(c.name) : null;
+  const own = ownPer100(c.per100g);
+  const fact = lookupFn ? await lookupFn(c.name, { find: c.find, ...(own ? { own: { ...own, kcal: kcalFrom(own) } } : {}) }) : null;
   // The model's own per-100g figure is the fallback, and it is LABELLED as
   // such. A number whose provenance he can see is a number he can correct.
-  const per100g = fact?.per100g || ownPer100(c.per100g);
+  const per100g = fact?.per100g || own;
   if (!per100g) return null;
   const scaled = scaleTo(per100g, grams);
   return {
@@ -275,18 +313,19 @@ async function resolveRow(c, lookupFn) {
     per100g,
     fact,
     ...(fact ? { ...scaleExtras(fact.per100g, grams), ...(fact.fdcId ? { fdcId: fact.fdcId } : {}) } : {}),
-    macros: { ...scaled, kcal: kcalFrom(scaled) },
-    source: fact ? `${fact.source} — ${fact.matched}${fact.dataType ? ` (${fact.dataType})` : ''}` : 'estimated, not matched to a database',
+    // a database's own energy counts the fibre and alcohol its macros leave out
+    macros: { ...scaled, kcal: energyOf(per100g, grams) },
+    source: fact ? `${fact.source}: ${fact.matched}${fact.dataType ? ` (${fact.dataType})` : ''}` : 'estimated, not matched to a database',
     sourced: !!fact,
   };
 }
 
-function totalRows(rows, { sumKcal = false } = {}) {
+function totalRows(rows) {
   const t = rows.reduce((a, r) => ({
     p: a.p + r.macros.p, c: a.c + r.macros.c, f: a.f + r.macros.f, kcal: a.kcal + (r.macros.kcal || 0),
   }), { p: 0, c: 0, f: 0, kcal: 0 });
   const macros = { p: Math.round(t.p), c: Math.round(t.c), f: Math.round(t.f) };
-  macros.kcal = sumKcal ? Math.round(t.kcal) : kcalFrom(t); // derived, always
+  macros.kcal = Math.round(t.kcal); // the sum of its lines
   return macros;
 }
 
@@ -319,61 +358,7 @@ export async function computeFromComponents(components, { lookup = true, lookupF
     unsourced: rows.length - sourced,
     missed,
     note: rows.length
-      ? `${sourced} of ${rows.length} components matched to USDA data; energy computed from the macros.`
+      ? `${sourced} of ${rows.length} components matched to a food database.`
       : 'no components could be resolved',
   };
-}
-
-/**
- * A PHOTO'S BREAKDOWN, AUDITED BY CODE. The model names each part and says
- * how many grams it sees, plus its own macros as a fallback. Each part is
- * looked up in USDA and scaled to those grams; a part USDA misses keeps the
- * model's figure and says so ("estimated"). A part read straight off a
- * nutrition label (`label: true`) keeps the label's figures, since a printed
- * label beats a database average. The total is the sum of the lines, so the
- * itemised-plate contract (entry macros = sum of items) holds from the start.
- * @param {{name, grams?, label?, macros?:{p,c,f,kcal}}[]} parts
- */
-const MATCH_SPREAD = 2;
-export async function resolvePhotoParts(parts, { lookupFn = lookupPer100g, lookup = true } = {}) {
-  const rows = [];
-  for (const c of (parts || []).slice(0, 24)) {
-    const name = String(c?.name || '').trim().slice(0, 80);
-    if (!name) continue;
-    const grams = Number(c.grams) || 0;
-    const m = c.macros || {};
-    const own = { p: Number(m.p) || 0, c: Number(m.c) || 0, f: Number(m.f) || 0, kcal: Math.round(Number(m.kcal) || 0) };
-    const hasOwn = own.kcal > 0 || own.p + own.c + own.f > 0;
-    const keep = (source, sourced) => ({
-      name, ...(grams > 0 ? { grams: Math.round(grams) } : {}), macros: own, source, sourced,
-    });
-    if (c.label) { if (hasOwn) rows.push(keep('read from the label', true)); continue; }
-    if (grams > 0 && lookup) {
-      const row = await resolveRow({ name, grams }, lookupFn);
-      // A free-text database search can land on the wrong food (measured on
-      // his own log: "butter chicken" matched ghee at 5x the calories, "basmati
-      // rice" matched the dry grain at 2.5x). When the model gave its own
-      // figure for this part and the match is more than 2x away from it in
-      // either direction, the match is the likelier mistake: keep the model's
-      // figure, labelled estimated, and say what was rejected.
-      const disagrees = hasOwn && own.kcal >= 50 && row && (row.macros.kcal > own.kcal * MATCH_SPREAD || row.macros.kcal < own.kcal / MATCH_SPREAD);
-      if (disagrees) {
-        rows.push(keep(`estimated, not matched to a database (USDA "${row.fact.matched}" was too far from the estimate to trust)`, false));
-        continue;
-      }
-      if (row) {
-        rows.push({
-          name, grams: Math.round(grams), macros: row.macros, source: row.source, sourced: true,
-          ...scaleExtras(row.fact.per100g, grams),
-          ...(row.fact?.fdcId ? { fdcId: row.fact.fdcId } : {}),
-        });
-        continue;
-      }
-    }
-    // USDA missed (or no weight to scale): the model's figure stays, flagged
-    if (hasOwn) rows.push(keep('estimated, not matched to a database', false));
-  }
-  const macros = totalRows(rows.map((r) => ({ macros: r.macros })), { sumKcal: true });
-  const sourced = rows.filter((r) => r.sourced).length;
-  return { macros, components: rows, sourced, unsourced: rows.length - sourced };
 }
