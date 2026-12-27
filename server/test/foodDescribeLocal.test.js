@@ -121,7 +121,7 @@ test('model failure: the job still ends ready, from code, with a sentence', asyn
   assert.equal(j.status, 'ready');
   assert.equal(j.result.fallback, 'code');
   assert.equal(j.result.source, 'code');
-  assert.match(j.result.note, /Claude was unavailable, so Nova matched these from your own log/);
+  assert.match(j.result.note, /^Claude's usage limit is used up for now, so Nova matched what it could/);
   assert.equal(j.result.components.length, 2);
 });
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readSourceLabel, readFacts, readKcal, lineMacros, lineName, linesWord } from '../../src/foodReadFacts.js';
+import { itemMacros, readSourceLabel, readFacts, readKcal, lineMacros, lineName, linesWord } from '../../src/foodReadFacts.js';
 
 test('source label says only what is known', () => {
   assert.equal(readSourceLabel({ fillSource: 'scan' }), 'Read from your photo');
@@ -39,4 +39,16 @@ test('line wording matches the mockup', () => {
   assert.equal(lineMacros('32P · 205 kcal'), '32 g protein · 205 kcal');
   assert.equal(lineName({ name: 'beef, sirloin strips, cooked', grams: 120 }), 'beef, sirloin strips, cooked, 120 g');
   assert.equal(lineName({ name: 'sauce' }), 'sauce');
+});
+
+test('a read with no figures at all says so: an unknown is never a zero (27 Dec 2026)', () => {
+  const read = { name: 'Two scoops', p: '0', c: '0', f: '0', kcal: '0', fillSource: 'described', lineCount: 2 };
+  const f = readFacts({ ...read, unpriced: true });
+  assert.deepEqual(f.nums.map((n) => n.value), ['—', '—', '—', '—']);
+  assert.equal(f.addKcal, '· name only');
+  // his own typed number ends the unknown; a real zero (black coffee) stays a zero
+  assert.equal(readFacts({ ...read, p: '10', unpriced: true }).addKcal, '· 40 kcal');
+  assert.equal(readFacts(read).addKcal, '· 0 kcal');
+  assert.equal(itemMacros({ name: 'x', macros: null, unmatched: true }), 'no figures yet');
+  assert.equal(itemMacros({ name: 'x', macros: { p: 3.2, kcal: 194 } }), '3P · 194 kcal');
 });

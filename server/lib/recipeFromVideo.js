@@ -356,7 +356,7 @@ export async function macrosFor(recipe, { compute } = {}) {
     if (m && m.kcal > 0) {
       return {
         macros: { p: r1(m.p / servings), c: r1(m.c / servings), f: r1(m.f / servings), kcal: Math.round(m.kcal / servings) },
-        source: `computed from the ingredient weights${out.unsourced ? ' (some lines estimated)' : ''}, ÷ ${servings}`,
+        source: `computed from the ingredient weights${out.unsourced ? ' (some lines estimated)' : ''}, ÷ ${servings}${out.missed?.length ? `. Not counted, no figures found: ${out.missed.map((x) => x.name).join(', ')}` : ''}`,
       };
     }
   }

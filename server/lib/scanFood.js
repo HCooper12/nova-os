@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { plainCause } from './plainCause.js';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -113,6 +114,7 @@ YOUR JOB IS THE BREAKDOWN, NOT THE ARITHMETIC. Nova looks every component up in 
 For each component:
 - name: a plain, searchable food name a nutrition database would hold — "mozzarella cheese", "pizza dough", "pepperoni", "rolled oats", "chicken breast, grilled". NOT a brand or a dish name unless the dish itself is the database entry (e.g. "pepperoni pizza" is fine as ONE component if you cannot sensibly split it).
 - grams: your best estimate of the ACTUAL cooked/served weight of that component.
+- per100g: {p, c, f}, typical grams of protein, carbohydrate and fat in 100 g of that food. Nova uses this ONLY when the database has no match (gelato flavours, branded sweets, restaurant dishes) and shows it as an estimate, so always give it.
 
 Getting the WEIGHTS right is the whole job — that is where accuracy lives. Real anchors: a large (~13 inch) pizza is 800-1000g total; a restaurant chicken breast 150-200g; a slice of bread 35g; a tablespoon of oil 14g; a medium banana 118g peeled; a standard AU takeaway burger 220-280g.
 
@@ -125,7 +127,7 @@ Also give:
 - confidence: "high" or "low" — low when the portion genuinely cannot be pinned down
 - question: if low, the ONE question that would most improve it (e.g. "was that a 9-inch or a 13-inch?"). Empty string if high.
 
-Output ONLY a JSON object with exactly these keys: name, components, confidence, question — where components is an array of {name, grams}. No markdown, no code fences, no commentary.`;
+Output ONLY a JSON object with exactly these keys: name, components, confidence, question — where components is an array of {name, grams, per100g}. No markdown, no code fences, no commentary.`;
 }
 
 // THE ITEMISED PLATE (ATHLETE-AI-PLAN #3): a photo's breakdown is kept, not
@@ -306,6 +308,53 @@ export function startFoodScan(mode, imagePaths, workDir, note, deps = {}) {
   return jobId;
 }
 
+// ONE RUN OF THE DESCRIBE LANE: his words in, a usable breakdown out, or an
+// error that says what really happened. The envelope is read before the exit
+// code, so a usage limit is known as one.
+function describeOnce(text) {
+  return new Promise((resolve, reject) => {
+    // stdin closed: an open pipe makes the CLI wait 3 s for input (measured 18 Oct 2026)
+    const child = spawn(CLAUDE_BIN, [
+      '-p', buildDescribePrompt(text),
+      '--permission-mode', 'bypassPermissions',
+      ...boundaryArgs('WebSearch'),
+      '--strict-mcp-config',
+      '--output-format', 'json',
+      '--model', modelFor('food-describe'), // was unpinned until the model board
+      ...effortArgs('food-describe'),
+      '--no-session-persistence',
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try {
+        const outer = parseEnvelope(stdout, { lane: 'food-describe', code, stderr });
+        const found = firstBalancedObjectMatch(String(outer.result || ''));
+        let parsed = null;
+        try { parsed = found && parseModelJson(found[0]); } catch { /* unreadable: said below */ }
+        if (!Array.isArray(parsed?.components) || !parsed.components.length) throw new Error('no JSON breakdown in the reply');
+        resolve(parsed);
+      } catch (e) { reject(e); }
+    });
+  });
+}
+
+// A crash or an unreadable reply is usually a one-off, so it gets one more go.
+// A usage limit does not.
+async function describeWithRetry(text, { retryMs = 800 } = {}) {
+  try {
+    return await describeOnce(text);
+  } catch (e) {
+    if (e.limited) throw e;
+    console.warn(`food describe: trying once more. ${String(e.message).slice(0, 200)}`);
+    await new Promise((r) => setTimeout(r, retryMs));
+    return describeOnce(text);
+  }
+}
+
 // Same job map and result shape as a photo scan, so the client polls the very
 // same endpoint and renders the very same preview.
 export function startFoodDescribe(description, deps = {}) {
@@ -325,15 +374,17 @@ export function startFoodDescribe(description, deps = {}) {
   const runLocal = async (why, cause) => {
     if (settled) return;
     settled = true;
+    // on the log, so the next "why did this happen" has an answer to read
+    if (cause) console.warn(`food describe: answered by code. ${String(cause.message || cause).slice(0, 200)}`);
     try {
       const { describeLocal, fallbackNote } = await import('./foodDescribeLocal.js');
       const r = await describeLocal(text, { vaultPath: deps.vaultPath, lookup: deps.lookup });
-      const note = fallbackNote(r, why);
+      const note = fallbackNote(r, why, cause);
       job.result = { ...r, fallback: 'code', note, question: note };
       job.status = 'ready';
     } catch (e) {
       job.status = 'error';
-      job.error = `${cause ? `${cause}; ` : ''}the offline matcher failed too: ${e.message}`;
+      job.error = `${cause ? `${plainCause(cause)}, and the` : 'The'} offline matcher failed too: ${plainCause(e)}`;
     }
   };
 
@@ -342,68 +393,48 @@ export function startFoodDescribe(description, deps = {}) {
     return jobId;
   }
 
-  // stdin closed: an open pipe makes the CLI wait 3 s for input (measured 18 Oct 2026)
-  const child = spawn(CLAUDE_BIN, [
-    '-p', buildDescribePrompt(text),
-    '--permission-mode', 'bypassPermissions',
-    ...boundaryArgs('WebSearch'),
-    '--strict-mcp-config',
-    '--output-format', 'json',
-    '--model', modelFor('food-describe'), // was unpinned until the model board
-    ...effortArgs('food-describe'),
-    '--no-session-persistence',
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
-
-  let stdout = '';
-  let stderr = '';
-  child.stdout.on('data', (d) => { stdout += d; });
-  child.stderr.on('data', (d) => { stderr += d; });
-  child.on('close', (code) => {
-    if (code !== 0) {
-      runLocal('failed', stderr.trim() || `claude exited with code ${code}`);
-      return;
-    }
+  (async () => {
     let parsed;
     try {
-      const outer = parseEnvelope(stdout, { lane: 'food-describe' });
-      const out = (outer.result || '').trim();
-      const jsonMatch = firstBalancedObjectMatch(out);
-      if (!jsonMatch) throw new Error(out.slice(0, 200) || 'No response received');
-      parsed = parseModelJson(jsonMatch[0]);
+      parsed = await describeWithRetry(text, deps);
     } catch (e) {
-      runLocal('failed', e.message);
+      await runLocal('failed', e);
       return;
     }
     // THE MODEL BROKE IT DOWN; CODE DOES THE SUMS. Each component is
     // looked up in USDA FoodData Central, scaled to its real weight, and
-    // the energy derived from the macros — so the same description always
-    // returns the same number, and every number names its source.
-    (async () => {
-      try {
-        const { computeFromComponents } = await import('./nutritionFacts.js');
-        const computed = await computeFromComponents(parsed.components || []);
-        if (!computed.components.length) {
-          // Nothing resolved (offline or an odd breakdown): his own log may
-          // still know these foods, so try that before giving up.
-          await runLocal('failed', 'no components could be matched');
-          return;
-        }
-        settled = true;
-        job.result = {
-          name: String(parsed.name || '').trim(),
-          macros: computed.macros,
-          components: computed.components,
-          sourceNote: computed.note,
-          confidence: parsed.confidence === 'low' || computed.unsourced > computed.sourced ? 'low' : 'high',
-          question: parsed.question ? String(parsed.question).trim() : '',
-        };
-        job.status = 'ready';
-      } catch (e) {
-        await runLocal('failed', e.message);
+    // the energy derived from the macros, so every number names its source.
+    // A food USDA does not list keeps the model's own per-100 g figure,
+    // labelled estimated. Until 27 Dec 2026 the prompt never asked for that
+    // figure, so a dessert was read correctly, thrown away, and
+    // shown as 0 kcal with Claude blamed for it.
+    try {
+      const { computeFromComponents } = await import('./nutritionFacts.js');
+      const computed = await computeFromComponents(parsed.components, deps.lookup ? { lookupFn: deps.lookup } : {});
+      if (!computed.components.length) {
+        await runLocal('failed', new Error('Neither the food database nor Claude had figures for this'));
+        return;
       }
-    })();
-  });
-  child.on('error', (err) => { runLocal('failed', err.message); });
+      settled = true;
+      const missed = computed.missed.map((m) => ({ ...m, macros: null, unmatched: true, sourced: false, source: 'not matched: add its macros' }));
+      const estimated = computed.sourced === 0;
+      job.result = {
+        name: String(parsed.name || '').trim() || text,
+        macros: computed.macros,
+        components: [...computed.components, ...missed],
+        sourceNote: computed.note,
+        confidence: parsed.confidence === 'low' || missed.length || computed.unsourced > computed.sourced ? 'low' : 'high',
+        // a part with no figure is not in the total, so it is always said first
+        question: missed.length
+          ? `No figures found for ${missed.map((m) => m.name).join(', ')}, so the total leaves it out. What was in it?`
+          : String(parsed.question || '').trim() || (estimated ? 'None of this matched a food database, so these are estimates. Check the weights.' : ''),
+        ...(missed.length ? { unmatched: missed.map((m) => m.name) } : {}),
+      };
+      job.status = 'ready';
+    } catch (e) {
+      await runLocal('failed', e);
+    }
+  })();
 
   return jobId;
 }

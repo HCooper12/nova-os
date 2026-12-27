@@ -12,6 +12,7 @@
 import { loadRecentDays } from './foodLog.js';
 import { loadRecipeData } from './recipes.js';
 import { scaleTo, kcalFrom, scaleExtras } from './nutritionFacts.js';
+import { plainCause } from './plainCause.js';
 
 const WORD_NUMBERS = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -50,12 +51,20 @@ function singular(w) {
   return w;
 }
 
-/** Split the sentence into components on "and", "+", commas, "with", "&". */
+/** Split the sentence into components on "and", "+", commas, "with". "&" is splitAmpersand's. */
 export function splitComponents(text) {
   return String(text || '')
-    .split(/\s*(?:,|\+|&|;|\band\b|\bwith\b|\bplus\b)\s*/i)
+    .split(/\s*(?:,|\+|;|\band\b|\bwith\b|\bplus\b)\s*/i)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+// "&" is two foods ("eggs & toast") or one name ("Honey & Fig ice cream",
+// which became two lines on 27 Dec). It splits only when his own log or
+// recipes know one of the halves; otherwise his words stay whole.
+function splitAmpersand(part, find) {
+  const bits = part.split(/\s*&\s*/).filter(Boolean);
+  return bits.length > 1 && bits.some((b) => find(parseComponent(b).name)) ? bits : [part];
 }
 
 /**
@@ -193,12 +202,12 @@ export async function describeLocal(text, { vaultPath, lookup, days = 90 } = {})
     } catch { /* no vault or no recipe file: skip the step */ }
   }
 
+  const find = (name) => { const t = keyTokens(name); return best(cands, t) || best(recipes, t); };
   const components = [];
-  for (const part of parts.length ? parts : [said]) {
+  for (const part of (parts.length ? parts : [said]).flatMap((x) => splitAmpersand(x, find))) {
     const p = parseComponent(part);
-    const qTok = keyTokens(p.name);
     const line = { name: p.name, said: p.said };
-    const hit = best(cands, qTok) || best(recipes, qTok);
+    const hit = find(p.name);
     if (hit) {
       const { r, scaled } = ratioFor(p.amount, hit.amt);
       line.macros = scaleMacros(hit.macros, r);
@@ -250,11 +259,16 @@ export async function describeLocal(text, { vaultPath, lookup, days = 90 } = {})
   };
 }
 
-/** The sentence the client can show: why code answered, and what is left to fill. */
-export function fallbackNote(result, why) {
-  const lead = why === 'off'
-    ? 'Claude is switched off, so Nova matched these from your own log.'
-    : 'Claude was unavailable, so Nova matched these from your own log.';
-  const miss = result.unmatched?.length ? ` Not found: ${result.unmatched.join(', ')}. Add the macros below, or save them by name and fill them in later.` : '';
+/** The sentence the client can show: why code answered, and what is left to fill.
+ *  `cause` is what actually went wrong (an Error or its words); it is said as
+ *  it was seen. This line once blamed Claude for a run that had answered in
+ *  three seconds (27 Dec 2026), so nothing here assumes whose fault it was. */
+export function fallbackNote(result, why, cause) {
+  const reason = why === 'off' ? 'Claude is switched off'
+    : cause?.limited ? "Claude's usage limit is used up for now"
+      : cause ? plainCause(cause) : 'The estimate could not be made';
+  const matched = (result.components || []).some((c) => c.macros);
+  const lead = matched ? `${reason}, so Nova matched what it could from your own log and the food database.` : `${reason}.`;
+  const miss = result.unmatched?.length ? ` Not found${matched ? '' : ' in your own log'}: ${result.unmatched.join(', ')}. Add the macros below, or save them by name and fill them in later.` : '';
   return lead + miss;
 }

@@ -4251,7 +4251,7 @@ export default class App extends Component {
             foodLogF: r.macros?.f != null ? String(r.macros.f) : '',
             foodLogKcal: r.macros?.kcal != null ? String(r.macros.kcal) : '',
           });
-          this.toastMsg(asks ? 'Estimated — rough, check the fields below' : 'Estimated — check the fields below before adding');
+          this.toastMsg(r.unmatched?.length && !r.macros?.kcal ? 'No figures found for that yet. The card says why' : asks ? 'Estimated — rough, check the fields below' : 'Estimated — check the fields below before adding');
         } else {
           this.setState({
             foodEstimateLines: plate, foodRefineThread: [], foodRefineInput: '',

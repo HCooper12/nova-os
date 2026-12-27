@@ -10,7 +10,7 @@ import { receiptView } from '../shopReceipt.js';
 import { weekDishes, weekReceipt, MAX_BATCHES } from '../shopWeek.js';
 import { ROTATION_SLOT_DEFS, slotDefFor as slotDef } from '../mealSlots.js';
 import { kcalFromMacros } from '../fuelRead.js';
-import { readFacts } from '../foodReadFacts.js';
+import { itemMacros, readFacts } from '../foodReadFacts.js';
 import { dtf } from './fmt.js';
 import { scaleMacros, portionName, validPortion, PORTIONS } from '../portion.js';
 import { offPlanTotals, recipeBankState, RECIPE_BANK_COPY } from '../fuelFacts.js';
@@ -1290,7 +1290,7 @@ export function valsRecipes(app, ctx) {
         key: `${i}-${it.name}`,
         name: it.name,
         grams: it.grams || null,
-        macros: `${Math.round(it.macros?.p ?? it.p ?? 0)}P · ${Math.round(it.macros?.kcal ?? it.kcal ?? 0)} kcal`,
+        macros: itemMacros(it),
         source: it.source || null,
         // a line his last correction changed or added — the card lights it
         fresh: !!it.fresh && (st.foodRefineThread || []).length > 0,
@@ -1357,6 +1357,7 @@ export function valsRecipes(app, ctx) {
       const facts = readFacts({
         name: st.foodLogName, p: st.foodLogP, c: st.foodLogC, f: st.foodLogF, kcal: st.foodLogKcal,
         fillSource: st.foodLogFillSource, extra: st.foodLogExtra, lineCount: st.foodLogItems?.length || 0,
+        unpriced: !!st.foodEstimateLines?.length && st.foodEstimateLines.every((l) => l.unmatched),
       });
       if (!facts) return null;
       return {

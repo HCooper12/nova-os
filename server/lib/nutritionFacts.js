@@ -251,16 +251,22 @@ export async function lookupPer100g(name, { picker = pickWithModel } = {}) {
  * the typed describe path and the photo path so the two cannot drift.
  * `lookupFn` is injectable so tests never touch the network.
  */
+// The model's own per-100g figure, only if it could be a real food: all three
+// given, none negative, and no more than 100 g of macros in 100 g of food.
+function ownPer100(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const vals = [raw.p, raw.c, raw.f].map((v) => (v == null || v === '' ? NaN : Number(v)));
+  if (!vals.every((n) => Number.isFinite(n) && n >= 0) || vals[0] + vals[1] + vals[2] > 102) return null;
+  return { p: vals[0], c: vals[1], f: vals[2] };
+}
+
 async function resolveRow(c, lookupFn) {
   const grams = Number(c?.grams) || 0;
   if (!c?.name || grams <= 0) return null;
   const fact = lookupFn ? await lookupFn(c.name) : null;
   // The model's own per-100g figure is the fallback, and it is LABELLED as
   // such. A number whose provenance he can see is a number he can correct.
-  const per100g = fact?.per100g
-    || (c.per100g && Number.isFinite(Number(c.per100g.p)) ? {
-      p: Number(c.per100g.p) || 0, c: Number(c.per100g.c) || 0, f: Number(c.per100g.f) || 0,
-    } : null);
+  const per100g = fact?.per100g || ownPer100(c.per100g);
   if (!per100g) return null;
   const scaled = scaleTo(per100g, grams);
   return {
@@ -287,10 +293,14 @@ function totalRows(rows, { sumKcal = false } = {}) {
 /**
  * Turn the model's component breakdown into ONE audited total.
  * @param {{name:string, grams:number, per100g?:{p,c,f}}[]} components
- * @returns {{macros, components, sourced, unsourced, note}}
+ * `missed` is every weighed part nobody had a figure for. It is NOT in the
+ * total, so a caller must show it: a part dropped in silence is an undercount
+ * he cannot see (27 Dec 2026).
+ * @returns {{macros, components, sourced, unsourced, missed, note}}
  */
 export async function computeFromComponents(components, { lookup = true, lookupFn } = {}) {
   const rows = [];
+  const missed = [];
   // `lookup:false` keeps the arithmetic tests hermetic — a unit test of
   // multiplication must not fail because a rate-limited public API had a
   // bad minute, which is exactly what happened on the first run of these.
@@ -298,6 +308,7 @@ export async function computeFromComponents(components, { lookup = true, lookupF
   for (const c of (components || []).slice(0, 12)) {
     const row = await resolveRow(c, fn);
     if (row) { delete row.fact; rows.push(row); }
+    else if (c?.name && Number(c.grams) > 0) missed.push({ name: c.name, grams: Number(c.grams) });
   }
   const macros = totalRows(rows);
   const sourced = rows.filter((r) => r.sourced).length;
@@ -306,6 +317,7 @@ export async function computeFromComponents(components, { lookup = true, lookupF
     components: rows,
     sourced,
     unsourced: rows.length - sourced,
+    missed,
     note: rows.length
       ? `${sourced} of ${rows.length} components matched to USDA data; energy computed from the macros.`
       : 'no components could be resolved',

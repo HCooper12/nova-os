@@ -13,6 +13,7 @@ const RULES = [
   [(e, m) => /usage limit|rate.?limit|quota|credit balance|out of (extra )?usage|429/i.test(m), () => "Claude's usage limit is used up for now"],
   [(e, m) => /timed out|ETIMEDOUT|SIGKILL/i.test(m), () => 'It took too long and was stopped'],
   [(e, m) => /ENOTFOUND|ECONNREFUSED|ECONNRESET|network|fetch failed/i.test(m), () => "The Mac couldn't reach the internet"],
+  [(e, m) => /^spawn .*ENOENT/.test(m), () => "The Mac couldn't start Claude (its program was not found)"],
   [(e, m) => /ENOSPC/.test(m), () => 'The Mac is out of disk space'],
   // yt-dlp's own reasons (watcher.js passes its ERROR line through)
   [(e, m) => /No video formats found|no video in|did not produce a video file/i.test(m), () => "That link has no video Nova could download (a photo or carousel post, or one Instagram won't hand over)"],

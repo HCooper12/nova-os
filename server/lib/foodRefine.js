@@ -27,7 +27,7 @@ const MAX_LINES = 24;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 
 export function buildRefinePrompt({ name, lines, correction, history = [], him = '' }) {
-  const plate = lines.map((l, i) => `${i}. ${l.name}${l.grams ? ` (${l.grams} g)` : ''} — ${r1(l.macros.p)} g protein, ${r1(l.macros.c)} g carbs, ${r1(l.macros.f)} g fat`).join('\n');
+  const plate = lines.map((l, i) => (l.unmatched ? `${i}. ${l.name}${l.grams ? ` (${l.grams} g)` : ''} — NO FIGURES YET` : `${i}. ${l.name}${l.grams ? ` (${l.grams} g)` : ''} — ${r1(l.macros.p)} g protein, ${r1(l.macros.c)} g carbs, ${r1(l.macros.f)} g fat`)).join('\n');
   const said = history.length ? `\nWhat he already told you about this plate, oldest first:\n${history.map((h) => `- "${h}"`).join('\n')}\n` : '';
   return `You are refining a nutrition estimate of one plate of food Hayden ate. The current estimate${name ? ` ("${name}")` : ''} is these numbered lines:
 ${plate}
@@ -37,6 +37,7 @@ His correction now: "${correction}"
 Revise the plate to reflect everything he has said. Rules:
 - A line his words do not change: output {"keep": <its number>} and nothing else for it. Do not restate or adjust its numbers.
 - A line his words change (a different food, a different amount, a different cooking method): output a replacement {"name", "grams", "p", "c", "f"} for it — realistic per-portion grams of protein, carbs and fat for that amount, from your knowledge of typical foods (a vegetarian rissole is not a beef rissole). Include "grams" as the portion weight.
+- A line marked NO FIGURES YET: never keep it. Output a replacement with your best estimate, using his words for the amount and a typical portion otherwise.
 - Something he says he did not eat: leave it out.
 - Something he says he also ate: add a new line {"name", "grams", "p", "c", "f"}.
 - Never output calories; they are computed from the macros.
@@ -113,6 +114,8 @@ export function previousPlate({ name, lines, macros }) {
     const out = { name: String(l?.name || '').trim().slice(0, 80), macros: { p: r1(m.p), c: r1(m.c), f: r1(m.f), kcal: Math.round(Number(m.kcal) || 0) } };
     const g = Number(l?.grams);
     if (Number.isFinite(g) && g > 0) out.grams = Math.round(g);
+    // a line nobody had figures for is unknown, never a real zero
+    if (l?.unmatched === true) out.unmatched = true;
     return out;
   }).filter((l) => l.name).slice(0, MAX_LINES);
   // a single-line estimate (a label, a bar) still refines: it is one line
