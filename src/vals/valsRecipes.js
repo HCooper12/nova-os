@@ -4,7 +4,7 @@ import { isQueuedId, QUEUED_WORDS } from '../outboxOverlay.js';
 import { mono } from './shared.js';
 import { earnedOn, earnedWords } from '../fuelSummaryFacts.js';
 import { localDateISO } from '../localDate.js';
-import { lineKey } from '../productKey.js';
+import { lineKey, gramsOnLine } from '../productKey.js';
 import { alreadyOn } from '../shopAsk.js';
 import { receiptView } from '../shopReceipt.js';
 import { weekDishes, weekReceipt, MAX_BATCHES } from '../shopWeek.js';
@@ -385,7 +385,7 @@ export function productSheetOf(app, ps, id, live, { st = null, activeAlt = null 
   const info = lp?.lines?.[lineKey(ps.line)] || null;
   const ing = info ? lp.ingredients?.[info.ingredient] || null : null;
   const photoUrl = info ? st?.productPhotoUrls?.[info.productId] || null : null;
-  const grams = (() => { const m = /(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/i.exec(ps.line); if (!m) return null; const n = Number(m[1]); return /^(kg|l)$/i.test(m[2]) ? n * 1000 : n; })();
+  const grams = gramsOnLine(ps.line);
   const servings = Number(live?.servings) > 0 ? Number(live.servings) : 1;
   const unit = scaleNoun(live?.makes, servings);
   // what 400 g of this means across the recipe, said by code
@@ -443,8 +443,11 @@ export function productSheetOf(app, ps, id, live, { st = null, activeAlt = null 
 }
 
 function scaleNoun(makes, n) {
-  const m = /^\s*(?:makes|serves)?\s*:?\s*\d+\s+([A-Za-z]+)/i.exec(String(makes || '').replace(/\*+/g, ''));
-  const word = m && !/^(serv|portion|batch|people|person)/i.test(m[1]) ? m[1].toLowerCase() : null;
+  // the thing, which is the LAST word of its name: "1 baked omelette" is an
+  // omelette, "10 mini tacos (…)" are tacos (29 Dec: the page said "Per baked")
+  const m = /^\s*(?:makes|serves)?\s*:?\s*\d+\s+([A-Za-z][A-Za-z-]*(?:\s+(?!of\b)[A-Za-z][A-Za-z-]*)*)/i.exec(String(makes || '').replace(/\*+/g, ''));
+  const thing = m ? m[1].split(/\s+/).pop() : null;
+  const word = m && !/^(serv|portion|batch|people|person)/i.test(m[1]) ? thing.toLowerCase() : null;
   if (word) return n === 1 ? word.replace(/s$/, '') : word;
   return n === 1 ? 'serving' : 'servings';
 }

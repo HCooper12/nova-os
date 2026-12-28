@@ -285,3 +285,9 @@ test('the page\'s styles sit at the end of index.css, tokens only, with a reduce
   assert.ok(sizes.length > 20);
   assert.deepEqual(sizes.filter((n) => n < 13), []);
 });
+
+// 29 Dec: the omelette's page said "Per baked" and "Makes 1 baked"
+test('the stepper names the thing, not the word before it', () => {
+  const noun = (makes, servings) => run({ liveRecipes: [{ ...BOWLS, makes, servings }, UNSERVED] }).P.scale.noun;
+  for (const [makes, n, want] of [['1 baked omelette', 1, 'omelette'], ['10 mini tacos (macros estimated per taco)', 10, 'tacos'], ['1 large smoothie', 1, 'smoothie'], ['6 meal prep containers', 6, 'containers'], ['Makes 8 big slices', 8, 'slices'], ['2 rice cakes', 2, 'cakes'], ['6 bowls', 6, 'bowls'], ['1 batch of brownies', 1, 'serving'], ['4 servings | Cold meal, no reheating', 4, 'servings'], ['8 rolls (1/8 recipe per serving)', 8, 'rolls'], ['1 loaf, 8 slices', 1, 'loaf']]) assert.equal(noun(makes, n), want, makes);
+});
