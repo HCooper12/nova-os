@@ -1,7 +1,7 @@
 // HIS PRODUCTS IN HIS RECIPES (1 Nov 2026, mockup 109): code does every sum,
 // his product is the truth for its line, a line it cannot work out leaves the
 // recipe as it was, and Undo puts the numbers back. No model, no network.
-import { mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -130,4 +130,73 @@ test('a tweak to 500 g is computed by code from the lines, never a guess', async
   const after = P.computeRecipe(proposed, await P.ensureLines(proposed), []).perServing;
   assert.ok(after.p > before.p && after.kcal > before.kcal);
   assert.match(readFileSync(new URL('../lib/tweakRecipe.js', import.meta.url), 'utf8'), /computedMacros\(recipe, job\.result\.ingredients\)/);
+});
+
+// 28 Dec 2026: numbers saved from the editor's count (his labels in, nothing
+// scaled), then a label for another line. Invented foods and figures.
+const bake = (over = {}) => ({
+  id: 'test-bake', name: 'Test Bake', servings: 4, macros: null,
+  ingredients: [{ qty: '', name: '400 g jasmine rice' }, { qty: '', name: '1 kg turkey mince' }, { qty: '', name: '800 g mixed veg' }], alternates: [], ...over,
+});
+const BAKE_EST = [[/rice/, { p: 7, c: 80, f: 1, kcal: 350 }], [/turkey/, { p: 18, c: 0, f: 15, kcal: 210 }], [/veg/, { p: 3, c: 13, f: 0, kcal: 70 }]];
+function stubBake(recipe) {
+  written = [];
+  fresh();
+  P._setProductDepsForTest({
+    breakdown: async (prompt) => ({ lines: [...String(prompt).split('Lines:\n')[1].split('\n\n')[0].matchAll(/^(\d+)\.\s+(.+)$/gm)].map(([, n, t]) => ({ n: Number(n), grams: 100, food: t, per100: BAKE_EST.find(([re]) => re.test(t))[1] })) }),
+    lookup: async () => null,
+    recipes: { loadRecipeData: async () => ({ recipes: [recipe] }), editMacrosMany: fakeMany([recipe]) },
+  });
+}
+const plainCount = async (recipe) => (await P.countLines('/vault', { recipeId: recipe.id, ingredients: recipe.ingredients.map((i) => i.name) })).perServing;
+
+test('a recipe saved from the editor\'s count, then a label for another line: the card is what its lines come to', async () => {
+  const recipe = bake();
+  stubBake(recipe);
+  const turkey = await P.saveProduct({ name: 'Test Turkey Mince', per100: { p: 21, c: 0, f: 6, kcal: 140 }, source: 'label' });
+  const pouch = await P.saveProduct({ name: 'Test microwave rice pouch', per100: { p: 3, c: 33, f: 1, kcal: 155 }, source: 'label' });
+  await P.linkProduct('/vault', recipe.id, '1 kg turkey mince', turkey.id);
+  recipe.macros = await plainCount(recipe); // the editor filled it, he saved it
+  await P.handleRecipeFood('/vault', { kind: 'edit', id: recipe.id });
+  await P.linkProduct('/vault', recipe.id, '1 kg turkey mince', turkey.id); // the factor is taken here
+  const out = await P.linkProduct('/vault', recipe.id, '400 g jasmine rice', pouch.id);
+  assert.deepEqual(out.macros, await plainCount(recipe));
+});
+
+test('a factor already stored wrong is put right before the next label moves the recipe', async () => {
+  const recipe = bake();
+  stubBake(recipe);
+  const all = await P.listProducts();
+  const turkey = all.find((p) => p.name === 'Test Turkey Mince');
+  await P.linkProduct('/vault', recipe.id, '1 kg turkey mince', turkey.id);
+  recipe.macros = await plainCount(recipe);
+  await P.handleRecipeFood('/vault', { kind: 'edit', id: recipe.id });
+  const file = path.join(process.env.NOVA_DATA_DIR, 'recipe-lines', `${recipe.id}.json`);
+  const store = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...store, calibration: { p: 1.1, c: 1, f: 0.6, kcal: 0.8 }, calibratedKeys: Object.keys(store.counted) }));
+  const veg = await P.saveProduct({ name: 'Test Mixed Veg', per100: { p: 2, c: 8, f: 0, kcal: 45 }, source: 'label' });
+  const out = await P.linkProduct('/vault', recipe.id, '800 g mixed veg', veg.id);
+  assert.deepEqual(out.macros, await plainCount(recipe));
+});
+
+test('numbers that are the recipe\'s own, not a count, keep their factor', async () => {
+  const recipe = bake({ macros: { p: 60, c: 90, f: 30, kcal: 900 } });
+  stubBake(recipe);
+  const before = (await P.ensureReference(recipe)).calibration;
+  assert.notEqual(before.kcal, 1);
+  assert.deepEqual((await P.ensureReference(recipe)).calibration, before);
+});
+
+test('a line weighed dry never takes the every-recipe label of a cooked pouch, unless he says so for this meal', async () => {
+  const recipe = bake({ macros: { p: 66, c: 106, f: 39, kcal: 1015 }, alternates: [{ id: 'dry', label: 'Dry rice', macros: { p: 62, c: 66, f: 38, kcal: 840 }, ingredients: ['200 g jasmine rice (dry weight)', '1 kg turkey mince', '800 g mixed veg'] }] });
+  stubBake(recipe);
+  const pouch = (await P.listProducts()).find((p) => /pouch/.test(p.name));
+  const out = await P.setIngredientProduct('/vault', { recipeId: recipe.id, line: '400 g jasmine rice', productId: pouch.id });
+  assert.equal(out.versions[0].status, 'move');
+  assert.equal(out.versions[1].status, 'skip');
+  assert.match(out.versions[1].why, /weighed dry/);
+  assert.equal(recipe.alternates[0].macros.kcal, 840);
+  assert.deepEqual(Object.keys(await P.lineState(recipe)), [P.lineKey('400 g jasmine rice')]);
+  const own = await P.setIngredientProduct('/vault', { recipeId: recipe.id, line: '400 g jasmine rice', productId: pouch.id, scope: 'meal' });
+  assert.equal(own.versions[1].status, 'move', 'a meal\'s own choice is his');
 });
