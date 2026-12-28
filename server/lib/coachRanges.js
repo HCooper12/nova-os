@@ -338,6 +338,11 @@ export { askVault };
 const isRangesCard = (r) => typeof r?.key === 'string' && r.key.startsWith(RANGES_KEY_PREFIX);
 export const pendingRangesCard = (records = []) => records.find((r) => isRangesCard(r) && r.status === 'pending') || null;
 
+/** Would every range on the card leave his program exactly as it is? Pure. */
+export function sameRanges(rows = [], current = null) {
+  return rows.length > 0 && !!current && rows.every((r) => Array.isArray(current[r.muscle]) && Number(current[r.muscle][0]) === r.low && Number(current[r.muscle][1]) === r.high);
+}
+
 /**
  * One ranges run. Code decides whether it is due (unless `force`), gathers
  * the research, asks the Researcher when the vault is thin, asks the model,
@@ -388,6 +393,9 @@ export async function runRangesLane(vaultPath, deps = {}) {
   const v = validateRanges(text, { sources, goalMuscles });
   await writeState({ lastRunAt: now.toISOString(), seen: sources.map((s) => s.path), lastError: v.ok ? null : v.error, lastCostUsd: answer?.costUsd ?? null });
   if (!v.ok) return { status: 'refused', why: v.error, refused: v.refused, rows: v.rows };
+  // THE SAME ANSWER IS NOT A QUESTION (28 Dec 2026): he approved these ranges,
+  // and nine hours later was asked to approve the same eighteen again
+  if (sameRanges(v.rows, g?.volumeRanges)) return { status: 'unchanged', why: 'the research points to the ranges he already has', rows: v.rows, cost: answer?.costUsd ?? null };
   const record = rangesCardRecord({ rows: v.rows, summary: v.summary, sources, date: today, now });
   const file = deps.file || (async (r) => (await import('./inboxStore.js')).createRecord(r));
   await file(record);

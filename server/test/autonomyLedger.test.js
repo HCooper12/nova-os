@@ -116,7 +116,8 @@ test('a declined autonomy proposal stays quiet for 60 days, then returns only on
 
 
 test('the Weekly Debrief is on the ladder: its real mode config is read, applied, and undone through the agent-mode rail', async () => {
-  const { getDebriefConfig } = await import('../lib/weeklyDebrief.js');
+  const { getDebriefConfig, setDebriefConfig } = await import('../lib/weeklyDebrief.js');
+  await setDebriefConfig({ mode: 'draft' }); // auto is the default since 28 Dec 2026; his own pick still wins
   const t = AUTONOMY_TARGETS['weekly-debrief'];
   assert.ok(t && t.setMode, 'registered and proposable');
   assert.equal(await t.getMode(), (await getDebriefConfig()).mode);

@@ -166,6 +166,10 @@ export async function runTrainingCheck(vaultPath, { now = new Date() } = {}) {
   if (records.some((r) => r.kind === 'training-check' && r.createdAt && todayISO(new Date(r.createdAt)) === t)) {
     return { skipped: 'already asked today' };
   }
+  // 20 asked and none answered (28 Dec 2026). Coach reads a missed day from the
+  // log itself (missMemory), so nothing is lost by not asking.
+  const { askedInVain } = await import('./inboxPolicy.js');
+  if (askedInVain(records, 'training-check', { now: now.getTime() })) return { skipped: 'the last five went unanswered' };
 
   // what Train has scheduled today
   let scheduledRoutine = null;

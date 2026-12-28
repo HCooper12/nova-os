@@ -69,7 +69,11 @@ export function findReadNextGaps(pages = [], { minSources = MIN_SOURCES, stubCha
   const reachedBy = new Map();
   for (const s of sources) {
     // a source linking the same concept twice is still one source
-    for (const raw of new Set(s.links || [])) {
+    for (const whole of new Set(s.links || [])) {
+      // A LINK CAN NAME THE FOLDER TOO: [[Mentors/Jane Speaker]] is the page
+      // "Jane Speaker". Read whole, it matched nothing, and he was told his
+      // sources reach for someone he has no page on. He has the page.
+      const raw = /^raw\//i.test(String(whole).trim()) ? whole : String(whole).split('/').pop();
       const link = norm(raw);
       if (!link) continue;
       // Raw/ holds verbatim originals — never a thing to read about.
@@ -146,7 +150,7 @@ export function readNextEligible(gap, records = [], now = new Date()) {
 // back. Same discipline as the coach findings: raise once, never stack.
 export async function raiseReadNext(vaultPath, deps = {}) {
   const now = deps.now ? new Date(deps.now) : new Date();
-  const { createRecord, listRecords } = deps.store || await import('./inboxStore.js');
+  const { listRecords } = deps.store || await import('./inboxStore.js');
   const pages = deps.pages ? await deps.pages() : await (async () => {
     const { Vault } = await import('./vault.js');
     return new Vault(vaultPath).listPages();
@@ -166,7 +170,10 @@ export async function raiseReadNext(vaultPath, deps = {}) {
   const titleOf = new Map(pages.map((p) => [p.id, p.title]));
   const line = readNextLine(gap, gap.sourceIds.map((id) => titleOf.get(id))) + (pick.history ? ` ${pick.history}` : '');
   const { randomUUID } = await import('node:crypto');
-  const record = await createRecord({
+  // a yes never did anything here, so it is not asked: the gap is kept, and
+  // "Research the books" is still on the row (lib/inboxPolicy.js, 28 Dec 2026)
+  const { createKept } = await import('./inboxPolicy.js');
+  const record = await createKept(vaultPath, {
     id: randomUUID().slice(0, 8),
     kind: 'read-next',
     findingKey: gap.key,
@@ -178,6 +185,6 @@ export async function raiseReadNext(vaultPath, deps = {}) {
     createdAt: now.toISOString(),
     lastRaisedAt: now.toISOString(),
     meta: { concept: gap.concept, sourceCount: gap.sourceCount, state: gap.state },
-  });
+  }, { now, store: deps.store || null });
   return { raised: record, gaps: gaps.length };
 }

@@ -22,8 +22,8 @@ test.after(async () => {
   await rm(vault, { recursive: true, force: true });
 });
 
-test('config: draft/Sunday/17 default, patch + validate', async () => {
-  assert.deepEqual(await getDebriefConfig(), { mode: 'draft', weekday: 0, hour: 17 });
+test('config: auto/Sunday/17 default, patch + validate', async () => {
+  assert.deepEqual(await getDebriefConfig(), { mode: 'auto', weekday: 0, hour: 17 });
   assert.deepEqual(await setDebriefConfig({ mode: 'auto', weekday: 6, hour: 18 }), { mode: 'auto', weekday: 6, hour: 18 });
   const bad = await setDebriefConfig({ mode: 'nonsense', weekday: 9, hour: 99 });
   assert.deepEqual(bad, { mode: 'auto', weekday: 6, hour: 18 }); // invalid patch changes nothing

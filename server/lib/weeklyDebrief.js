@@ -42,7 +42,10 @@ const DEBRIEF_DISALLOWED = [
 // trust ladder cannot see can never earn (or lose) autonomy. A new mode-config
 // lane joins the registry in the same commit.
 export const DEBRIEF_MODES = ['off', 'draft', 'auto'];
-const DEFAULTS = { mode: 'draft', weekday: 0, hour: 17 }; // Sunday, 5pm
+// AUTO since 28 Dec 2026, on his instruction (lib/inboxPolicy.js): a draft that
+// waited for a yes expired unread every week, and with it everything the other
+// agents could have learned from it. A mode he picks himself still wins.
+const DEFAULTS = { mode: 'auto', weekday: 0, hour: 17 }; // Sunday, 5pm
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function todayISO(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -356,7 +359,7 @@ function startDebriefJob(vaultPath, context, mode, recordId, now, { weekStart = 
       };
       if (mode === 'auto') {
         const { destination, undo } = await fileDecision(vaultPath, decision);
-        await updateRecord(recordId, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: true, decision });
+        await updateRecord(recordId, { status: 'filed', destination, undoData: undo, filedAt: new Date().toISOString(), auto: true, kept: 'report', decision });
         import('./telegram.js').then(({ sendTelegramText }) => sendTelegramText(`${title}\n\n${body.replace(/\*\*/g, '')}`)).catch(() => {});
         import('./push.js').then(({ sendPush }) => sendPush({
           title: 'Weekly Debrief — Nova',

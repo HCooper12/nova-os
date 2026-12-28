@@ -2309,8 +2309,11 @@ export async function expireStaleDrafts({ now: nowAt = new Date() } = {}) {
   const records = await listRecords();
   const now = nowAt.getTime();
   let expired = 0;
-  const { expiryFor, expiryPatch } = await import('./inboxPolicy.js');
+  const { expiryFor, expiryPatch, restPatch } = await import('./inboxPolicy.js');
   for (const r of records) {
+    // a brief he asked for is never thrown away: it rests on the record
+    const rest = restPatch(r, { now });
+    if (rest) { await updateRecord(r.id, rest); expired++; continue; }
     const due = expiryFor(r);
     if (due) {
       if (now >= due.at) { await updateRecord(r.id, expiryPatch(due.reason, nowAt)); expired++; }
@@ -2347,6 +2350,13 @@ export async function retireLeaderFollowups({ now = new Date() } = {}) {
 export async function approveRecord(vaultPath, id) {
   const record = await getRecord(id);
   if (!record) throw new Error('inbox record not found');
+  // SAVE TO VAULT (28 Dec 2026): a brief that rested on the record has written
+  // nothing, so his yes still files it; the record then reads as his filing
+  const { canStillFile } = await import('./inboxPolicy.js');
+  if (canStillFile(record)) {
+    const { destination, undo } = await fileDecision(vaultPath, record.decision, { recordId: id });
+    return updateRecord(id, { destination, undoData: undo, filedAt: new Date().toISOString(), auto: false, notice: false, kept: null, autoReason: null, error: null });
+  }
   if (record.status !== 'pending') throw new Error('only pending captures can be approved');
   // A forge job carries no `decision` because it wrote nothing to the vault —
   // its output is a disposable directory, not knowledge. Approving one means

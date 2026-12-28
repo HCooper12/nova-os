@@ -5,7 +5,7 @@ import { loadExerciseLibrary } from './exercises.js';
 import { loadRoutines, WEEKDAYS, ACTIVE_REST } from './workouts.js';
 import { listCarryovers } from './workoutCarryover.js';
 import { loadRecipeData } from './recipes.js';
-import { createRecord, listRecords } from './inboxStore.js';
+import { listRecords } from './inboxStore.js';
 
 // The Commander's Sunday routine: a deterministic draft of the week ahead —
 // training days from the schedule, calendar anchors and load per day,
@@ -159,12 +159,14 @@ export async function runWeekPlan(vaultPath, { force = false } = {}) {
       route: 'plan-note',
       confidence: 'high',
       title: plan.title,
-      reason: `The week ahead, drafted: ${plan.trainingDays} training days${plan.calendarUnreadable ? ' — THE CALENDAR COULD NOT BE READ, so this is the training schedule only' : plan.conflicts.length ? `, ${plan.conflicts.length} conflict${plan.conflicts.length === 1 ? '' : 's'} flagged` : ', no conflicts'}. Approve to save it into Wiki/Plans/ — editable in Obsidian like everything else.`,
+      reason: `The week ahead, drafted: ${plan.trainingDays} training days${plan.calendarUnreadable ? ' — THE CALENDAR COULD NOT BE READ, so this is the training schedule only' : plan.conflicts.length ? `, ${plan.conflicts.length} conflict${plan.conflicts.length === 1 ? '' : 's'} flagged` : ', no conflicts'}.`,
       payload: { relPath: plan.relPath, title: plan.title, text: plan.text },
     },
   };
-  await createRecord(record);
-  return { record };
+  // saved to Wiki/Plans at once: it moves no session and no event, and every
+  // one before 28 Dec 2026 expired unread (lib/inboxPolicy.js)
+  const { createKept } = await import('./inboxPolicy.js');
+  return { record: await createKept(vaultPath, record) };
 }
 
 // Sundays from 16:00 — before the 17:00 weekly review, so the review can be

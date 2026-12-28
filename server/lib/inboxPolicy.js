@@ -21,6 +21,29 @@
 //      nothing to the vault: an unanswered question is never a yes or a no.
 //   5. sweepInbox applies 1-4 to what was already pending, once, on request.
 
+//
+// ROUND TWO (28 Dec 2026): "There's a lot that comes up I feel like is more
+// information for Nova to recognise and use, rather than things that actually
+// need my attention." Measured: he cleared 28 cards in 129 seconds. Of the
+// weekly reports filed since early November, every debrief, audit, notes
+// digest and week plan before that morning had expired unread, and an expired
+// debrief is thrown away, so nothing could use it. 20 training checks and 6 of
+// 7 calendar questions were never answered. One card he said yes to was a
+// calorie pause from seven weeks before; another repeated, number for number,
+// one he had approved nine hours earlier.
+//
+//   6. A report is kept the moment it is written (createKept): filed where his
+//      yes would have put it, with its undo, or recorded as a notice when it
+//      writes nothing. `kept: 'report'` marks it, and the agents read it
+//      (fleetContext keptLines).
+//   7. A brief he asked for waits three days, then rests on the record
+//      (restPatch). Web text still never enters his vault without his yes: it
+//      stays one tap away (canStillFile).
+//   8. A question about today does not outlive the day it is about
+//      (paused-deficit, 48 hours); a program change does not outlive the
+//      numbers it was worked out from (coach-program, 21 days).
+//   9. A question he has let pass five times running is not asked (askedInVain).
+
 import { localDateISO } from './localDate.js';
 
 export const KEPT_REASON = 'Kept in mind automatically. Undo takes it back off What Works For Hayden.';
@@ -30,6 +53,15 @@ export const FOLLOWUP_EXPIRE_HOURS = 48;
 export const FOLLOWUP_EXPIRED_REASON = 'not answered in 48 hours';
 export const TRAINING_CHECK_EXPIRED_REASON = 'not answered by the end of the day after the session';
 export const modelChoiceReason = (keepLabel) => `No longer asked. This runs each week on ${keepLabel || 'its usual model'}, the model set for it in Settings.`;
+
+export const REPORT_REASON = 'Kept for reference, so Nova and its agents can use it. Nothing to decide.';
+export const PAUSE_EXPIRE_HOURS = 48;
+export const PAUSE_EXPIRED_REASON = 'the recovery reading it was about is more than two days old';
+export const PROGRAM_EXPIRE_DAYS = 21;
+export const PROGRAM_EXPIRED_REASON = 'the numbers behind it are more than three weeks old';
+export const REST_DAYS = 3;
+export const RESTED_REASON = 'Nova has read it and kept it here. It is not in your vault; Save to vault puts it there.';
+export const COVERED_REASON = "What it found is in the plan's report, so it is not a card of its own.";
 
 const isLearning = (r) => r?.decision?.route === 'coach-learning';
 
@@ -50,6 +82,13 @@ export function expiryFor(record) {
     const made = Date.parse(record.createdAt);
     if (!Number.isFinite(made)) return null;
     return { at: made + FOLLOWUP_EXPIRE_HOURS * 3600e3, reason: FOLLOWUP_EXPIRED_REASON };
+  }
+  const made = Date.parse(record.createdAt);
+  if (record.kind === 'paused-deficit') return Number.isFinite(made) ? { at: made + PAUSE_EXPIRE_HOURS * 3600e3, reason: PAUSE_EXPIRED_REASON } : null;
+  // a card he put back (reopenRecord) starts its three weeks again
+  if (record.kind === 'coach-program') {
+    const from = Math.max(made || 0, Date.parse(record.reopenedAt || '') || 0);
+    return from ? { at: from + PROGRAM_EXPIRE_DAYS * 86400e3, reason: PROGRAM_EXPIRED_REASON } : null;
   }
   if (record.kind === 'training-check') {
     const day = dayOf(record);
@@ -114,6 +153,83 @@ export async function createKeptLearning(vaultPath, record, { now = new Date(), 
   const { patch } = await keepLearningPatch(vaultPath, record, { now, file });
   return createRecord({ ...record, ...patch });
 }
+
+/* ------------------------------------------------- reports, kept at once -- */
+
+/**
+ * A report with no decision in it, created already kept. With a `decision` it
+ * is filed through fileDecision, exactly where his yes would have put it and
+ * with the same undo; without one it wrote nothing, so it is a notice. A
+ * filing that fails is stored pending with its error, so it is never lost.
+ */
+export async function createKept(vaultPath, record, { now = new Date(), store = null, file = null, reason = REPORT_REASON } = {}) {
+  const { createRecord } = store || await import('./inboxStore.js');
+  const base = { ...record, mode: 'auto', kept: 'report' };
+  const done = { status: 'filed', filedAt: now.toISOString(), auto: true, autoReason: reason, error: null };
+  if (!record.decision) return createRecord({ ...base, ...done, notice: true, destination: null });
+  try {
+    const fileDecision = file || (await import('./inbox.js')).fileDecision;
+    const { destination, undo } = await fileDecision(vaultPath, record.decision, { recordId: record.id });
+    if (!undo) throw new Error('the filing came back without a way to undo it');
+    return createRecord({ ...base, ...done, destination, undoData: undo });
+  } catch (e) {
+    return createRecord({ ...record, status: 'pending', error: `Could not keep this on its own: ${e.message}` });
+  }
+}
+
+const BRIEFS = new Set(['research', 'coach-review', 'plan']);
+
+/** The patch that lets an unanswered brief rest on the record, or null. Pure. */
+export function restPatch(r, { now = Date.now(), reason = RESTED_REASON, days = REST_DAYS } = {}) {
+  if (!r || r.status !== 'pending' || !BRIEFS.has(r.kind)) return null;
+  // a plan that has not run is a question; a plan that has is a report
+  if (r.kind === 'plan' && !r.finishedAt) return null;
+  if (!r.decision?.payload?.body) return null;
+  const since = Date.parse(r.finishedAt || r.createdAt);
+  if (!Number.isFinite(since) || now - since < days * 86400e3) return null;
+  return { status: 'filed', filedAt: new Date(now).toISOString(), auto: true, notice: true, kept: 'report', destination: null, autoReason: reason };
+}
+
+/** A rested brief he may still put in his vault: nothing has been written yet. */
+export const canStillFile = (r) => !!(r && r.status === 'filed' && r.notice && r.kept === 'report' && r.decision?.route && !r.undoData);
+
+/**
+ * When a plan's report is written, the steps that fed it stop being cards: the
+ * Apple Watch question left three (9 Nov 2026), all saying the same thing.
+ */
+export async function restPlanSteps(planId, { now = Date.now(), store = null } = {}) {
+  const s = store || await import('./inboxStore.js');
+  let rested = 0;
+  for (const r of await s.listRecords()) {
+    if (r.parentPlanId !== planId || r.id === planId) continue;
+    const patch = restPatch(r, { now, reason: COVERED_REASON, days: 0 });
+    if (patch) { await s.updateRecord(r.id, patch); rested += 1; }
+  }
+  return rested;
+}
+
+/* ---------------------------------------- a question that gets no answer -- */
+
+export const VAIN_ASKS = 5;
+export const VAIN_WINDOW_DAYS = 60;
+// answered: he said yes, or said no with a reason (each reason has a consumer)
+const answered = (r) => (r.status === 'filed' && !r.auto) || (r.status === 'discarded' && !r.expired && !!r.declineReason);
+
+/**
+ * Has this question gone unanswered five times running? Then Nova stops asking
+ * it. The evidence ages out after sixty days, so it is tried again then. Pure.
+ */
+export function askedInVain(records, kind, { now = Date.now() } = {}) {
+  const since = now - VAIN_WINDOW_DAYS * 86400e3;
+  const last = (records || [])
+    .filter((r) => r.kind === kind && !['pending', 'classifying', 'withdrawn'].includes(r.status) && Date.parse(r.createdAt) >= since)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, VAIN_ASKS);
+  return last.length >= VAIN_ASKS && !last.some(answered);
+}
+
+/** The questions Nova has stopped asking, for the app (its own live ask stands down too). */
+export const quietQuestions = (records, opts) => ['followup', 'training-check'].filter((k) => askedInVain(records, k, opts));
 
 /* ------------------------------------------------------------- the sweep -- */
 

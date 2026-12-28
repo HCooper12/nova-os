@@ -969,6 +969,12 @@ export async function raiseProgramFindings(vaultPath, deps = {}) {
       subjectOf: (r) => subjectOfKey(r.findingKey),
       metricOf: (r) => findingMetric(r.finding),
     });
+    // A card he let run out of time was not a no, and it is not a reason to
+    // raise the same thing the next morning either: it rests 28 days first
+    // (lib/inboxPolicy.js PROGRAM_EXPIRE_DAYS, 28 Dec 2026)
+    const letPass = new Set(records
+      .filter((r) => r.kind === 'coach-program' && r.expiredBy === 'inbox-policy' && now - Date.parse(r.discardedAt || 0) < 28 * 86_400_000)
+      .map((r) => subjectOfKey(r.findingKey)));
     const { randomUUID } = await import('node:crypto');
     // ONE EXERCISE CHANGE A WEEK, at most: a stalled or long-running lift is
     // a conversation worth having, not a stream (his restraint, 25 Sep)
@@ -978,7 +984,7 @@ export async function raiseProgramFindings(vaultPath, deps = {}) {
     // ONE NOTE AT A TIME, after the program's own findings (rankFindings)
     let noteRoom = open.some((r) => NOTE_KINDS.has(r.findingKind)) ? 0 : 1;
     for (const f of findings) {
-      if (seen.has(f.key)) continue;
+      if (seen.has(f.key) || letPass.has(subjectOfKey(f.key))) continue;
       if (checkOn && SUPERSEDED_BY_CHECK.has(f.kind)) continue;
       if (CHANGE.has(f.kind) && changeRoom <= 0) continue;
       if (NOTE_KINDS.has(f.kind) && noteRoom <= 0) continue;

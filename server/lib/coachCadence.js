@@ -218,7 +218,7 @@ export async function raiseFuelFindings(vaultPath, { kept = false } = {}) {
       source: 'coach',
       mode: kept ? 'auto' : 'draft',
       status: kept ? 'filed' : 'pending',
-      ...(kept ? { auto: true, notice: true, destination: null, filedAt: nowIso, autoReason: 'Noted for Chef and Coach. Nothing to decide.' } : {}),
+      ...(kept ? { auto: true, notice: true, kept: 'report', destination: null, filedAt: nowIso, autoReason: 'Noted for Chef and Coach. Nothing to decide.' } : {}),
       createdAt: nowIso,
     }));
     raised[f.key] = nowIso;

@@ -529,7 +529,9 @@ export async function proposeAlertDemotions({ now = Date.now(), listRecords, cre
   const cut = now - 30 * 86400_000;
   const proposed = [];
   for (const c of candidates) {
-    const seen = records.some((r) => r.decision?.route === 'alert-tier' && r.decision?.payload?.kind === c.kind && Date.parse(r.createdAt) >= cut);
+    // …and never while one still waits, however old: he was asked twice about
+    // the same alerts, five weeks apart (28 Dec 2026)
+    const seen = records.some((r) => r.decision?.route === 'alert-tier' && r.decision?.payload?.kind === c.kind && (r.status === 'pending' || Date.parse(r.createdAt) >= cut));
     if (seen) continue;
     const rec = demotionRecord(c, { now: new Date(now) });
     await create(rec);

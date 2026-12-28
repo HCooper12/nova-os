@@ -78,8 +78,12 @@ export async function sweepFollowUps(vaultPath, deps = {}) {
   const evening = h >= 19;
   const morning = h >= 7 && h < 11;
   if (!evening && !morning) return { created: [], skipped: 'outside the windows' };
+  const allRecords = deps.records || await listRecords();
+  // five in a row with no answer: the question is not worth asking (inboxPolicy)
+  const { askedInVain } = await import('./inboxPolicy.js');
+  if (askedInVain(allRecords, 'followup', { now: now.getTime() })) return { created: [], skipped: 'the last five went unanswered' };
   const eventsFor = deps.eventsFor || (async (d) => (await import('./calendar.js')).fetchEventsForDay(d));
-  const records = deps.records || await listRecords();
+  const records = allRecords;
   let openTodos = deps.openTodos;
   if (!openTodos) {
     try { openTodos = (await (await import('./todos.js')).listTodos(vaultPath)).items.filter((t) => !t.checked); } catch { openTodos = []; }

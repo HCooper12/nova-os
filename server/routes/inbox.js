@@ -4,6 +4,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { setSeen, startCapture, approveRecord, discardRecord, undoRecord, redoRecord, reopenRecord, retryRecord, rerouteRecord, addCaptureToRotation, keepAsLink, MODES } from '../lib/inbox.js';
 import { listRecords, getRecord, recentInbox } from '../lib/inboxStore.js';
+import { quietQuestions } from '../lib/inboxPolicy.js';
 import { hearClosure } from '../lib/concernClose.js';
 
 // What the Shortcut says back (mockup 146). Words only for what has really
@@ -222,13 +223,15 @@ export function inboxRouter(vaultPath) {
     try {
       const all = await listRecords();
       const pendingCount = all.filter((r) => r.status === 'pending').length;
+      // the questions Nova stopped asking, read from the whole record
+      const quiet = quietQuestions(all);
       // ?recent=14 — the sync's copy (lib/inboxStore.js recentInbox); none = everything
       const days = Number(req.query.recent);
       if (Number.isFinite(days) && days > 0) {
         const { items, olderCount } = recentInbox(all, { days });
-        return await sendJson(req, res, { items, pendingCount, olderCount });
+        return await sendJson(req, res, { items, pendingCount, olderCount, quiet });
       }
-      await sendJson(req, res, { items: all, pendingCount });
+      await sendJson(req, res, { items: all, pendingCount, quiet });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }

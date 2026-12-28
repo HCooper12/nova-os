@@ -322,7 +322,7 @@ async function dispatchStep(vaultPath, step, priorOutputs, record = null) {
         if (!job) { await updateRecord(created.id, { status: 'error', error: 'the Coach job vanished' }); return; }
         if (job.status === 'ready') {
           const text = String(job.result?.text || '').trim();
-          const title = `Coach review — ${step.what.slice(0, 70)}`;
+          const title = `Coach review — ${wholeWords(step.what, 70)}`;
           await updateRecord(created.id, {
             status: 'pending',
             coachProposal: job.result?.proposal || null,
@@ -735,9 +735,12 @@ RULES
 // written before this) closes that.
 // The title becomes the vault filename, so the goal's URL comes out of it —
 // the first filed report was named after a YouTube address.
+// a title ends on a word. No ellipsis: it is also the note's file name.
+const wholeWords = (s, max) => { const t = String(s).trim(); return t.length <= max ? t : t.slice(0, max + 1).replace(/\s+\S*$/, '').slice(0, max).replace(/[\s,;:—–-]+$/, ''); };
+
 export function reportTitle(goal) {
   const clean = String(goal || '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').replace(/^[\s—–\-:·]+/, '').trim();
-  return `Report: ${(clean || 'plan').slice(0, 70).trim()}`;
+  return `Report: ${wholeWords(clean || 'plan', 70)}`;
 }
 
 export function reportDecision(goal, body) {
@@ -813,6 +816,7 @@ async function writeReport(vaultPath, recordId, goal, plan, progress) {
           decision: reportDecision(goal, String(outer.result || '').trim()),
           finishedAt: new Date().toISOString(),
         });
+        await settleSteps(recordId);
         resolve({ ok: true });
       } catch (e) {
         // The steps ran and their records exist — losing the synthesis must
@@ -827,6 +831,9 @@ async function writeReport(vaultPath, recordId, goal, plan, progress) {
     });
   });
 }
+
+// the briefs behind the report stop being cards of their own (inboxPolicy)
+const settleSteps = (recordId) => import('./inboxPolicy.js').then(({ restPlanSteps }) => restPlanSteps(recordId)).catch((e) => console.error(`plan ${recordId}: its steps could not be settled: ${e.message}`));
 
 // A plan that has stopped is FINISHED, however it stopped. finishedAt is what
 // Home reads to know the work is back and waiting — withholding it because the

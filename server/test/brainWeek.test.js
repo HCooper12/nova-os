@@ -55,11 +55,14 @@ test('brain week: compose links every page, Raw with its folder prefix; empty we
   assert.equal(composeBrainWeek([]), null, 'an empty week files nothing');
 });
 
-test('brain week: files one pending journal draft per week, dedupes, force re-runs', async () => {
+test('brain week: goes straight to the journal once a week with its undo, dedupes, force re-runs', async () => {
   const first = await runBrainWeek(vault);
   assert.ok(first.recordId);
   const rec = await getRecord(first.recordId);
-  assert.equal(rec.status, 'pending');
+  assert.equal(rec.status, 'filed', 'a list of what arrived never waits on him (28 Dec 2026)');
+  assert.equal(rec.auto, true);
+  assert.equal(rec.kept, 'report');
+  assert.ok(rec.undoData, 'and it can be taken back');
   assert.equal(rec.kind, 'brain-week');
   assert.equal(rec.decision.route, 'journal');
   assert.match(rec.decision.payload.text, /\[\[New Pod\]\]/);

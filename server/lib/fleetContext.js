@@ -1,4 +1,7 @@
 import { listRecords } from './inboxStore.js';
+import { tldrFor } from '../../src/tldr.js';
+import { inboxWords } from '../../src/inboxWords.js';
+import { clampWords } from '../../src/textClamp.js';
 
 // The shared brain, deterministic edition: every conversational agent gets a
 // compact picture of what the REST of the fleet did lately, read straight
@@ -100,6 +103,31 @@ function age(iso, now) {
   return `${d}d ago`;
 }
 
+// WHAT WAS KEPT WITHOUT ASKING HIM (28 Dec 2026). The weekly reports used to
+// wait for a yes and expire, so no agent ever read one. They are kept the
+// moment they are written, and this is where the others read them: the newest
+// of each kind from the last seven days, in the words his own Inbox shows.
+// (a Librarian gap only once marked kept: those raised before 28 Dec could name
+// someone he does have a page on, see readNext.js)
+const KEPT_KINDS = new Set(['weekly-debrief', 'coach-audit', 'fuel-cross', 'week-plan', 'brain-week', 'guardian', 'research', 'plan', 'coach-review']);
+const KEPT_DAYS = 7;
+const KEPT_CHARS = 280;
+export function keptLines(records = [], { now = Date.now() } = {}) {
+  const since = now - KEPT_DAYS * 86400e3;
+  const newest = new Map();
+  for (const r of records) {
+    const at = Date.parse(r?.createdAt || '');
+    if (r?.status !== 'filed' || !(r.kept === 'report' || KEPT_KINDS.has(r.kind)) || r.closedFinding || !(at >= since)) continue;
+    if (!newest.has(r.kind) || at > Date.parse(newest.get(r.kind).createdAt)) newest.set(r.kind, r);
+  }
+  return [...newest.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((r) => {
+    const t = tldrFor(r);
+    const title = inboxWords(r)?.title || r.decision?.title || r.text || r.kind;
+    const said = [title, t?.line && t.line !== title ? t.line : '', (t?.items || []).join('; ')].filter(Boolean).join(': ').replace(/\?:/g, '?');
+    return `- ${KIND_AGENT[r.kind] || 'Nova'}, ${age(r.createdAt, now)}: ${clampWords(said, KEPT_CHARS)}`;
+  });
+}
+
 export async function fleetContext({ now = Date.now(), since = null, pending: withPending = true } = {}) {
   let records;
   try { records = await listRecords(); } catch { return null; }
@@ -132,12 +160,16 @@ export async function fleetContext({ now = Date.now(), since = null, pending: wi
     ? `His Inbox holds ${pending.length} pending draft${pending.length === 1 ? '' : 's'} awaiting review${oldestPending >= 2 ? ` (oldest ${oldestPending}d)` : ''}.`
     : null;
 
-  if (!lines.length && !pendingLine) return null;
+  // a return after an hour away is about that hour, not the week
+  const kept = Number.isFinite(since) ? [] : keptLines(records, { now });
+
+  if (!lines.length && !pendingLine && !kept.length) return null;
   return [
     Number.isFinite(since)
       ? 'WHILE HE WAS AWAY (other agents\' receipts since he was last here):'
       : `THE FLEET LATELY (other agents' receipts, last ${HOURS}h — reference naturally when relevant, never re-announce wholesale):`,
     ...lines,
+    ...(kept.length ? ["KEPT THIS WEEK FOR YOUR USE (his agents' reports; he was not asked about them, so use what bears on the question and never call one unread):", ...kept] : []),
     pendingLine,
   ].filter(Boolean).join('\n');
 }

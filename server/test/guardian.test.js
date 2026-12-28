@@ -216,10 +216,11 @@ test('time machine: list snapshots, restore overwrites (after snapshotting curre
   await assert.rejects(() => restoreBackup(vault, 'Wiki/evil.md'), /not a snapshot path/);
 });
 
-test('monthly report drafts once per month onto the inbox rails; force re-drafts', async () => {
+test('monthly report is kept once per month on the inbox rails, with its undo; force writes another', async () => {
   const first = await runGuardianReport(vault);
   assert.equal(first.record.kind, 'guardian');
-  assert.equal(first.record.status, 'pending');
+  assert.equal(first.record.status, 'filed');
+  assert.ok(first.record.undoData);
   assert.equal(first.record.decision.route, 'journal');
   assert.match(first.record.decision.payload.text, /Guardian Report — /);
   assert.match(first.record.decision.payload.text, /\*\*Vault\.\*\*/);
@@ -229,7 +230,7 @@ test('monthly report drafts once per month onto the inbox rails; force re-drafts
   assert.equal(again.skipped, true);
 
   const forced = await runGuardianReport(vault, { force: true });
-  assert.equal(forced.record.status, 'pending');
+  assert.equal(forced.record.status, 'filed');
   const records = await listRecords();
   // the restore receipt is also kind:'guardian' — count actual reports only
   assert.equal(records.filter((r) => r.kind === 'guardian' && r.text.startsWith('Guardian Report')).length, 2);

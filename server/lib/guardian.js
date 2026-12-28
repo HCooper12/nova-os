@@ -4,10 +4,14 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { createRecord, listRecords } from './inboxStore.js';
+import { listRecords } from './inboxStore.js';
 import { beat, readHeartbeats } from './heartbeat.js';
 import { loopCadenceHours } from './ops.js';
 import { loadRecentDays } from './healthData.js';
+
+// receipts whose write, if any, is on another record that holds its undo
+const RECEIPT_KINDS = new Set(['recipe-video', 'fuel-cross', 'pattern']);
+export const wroteWithoutUndo = (r) => !!r.destination && !r.notice && !(RECEIPT_KINDS.has(r.kind) && !r.decision);
 
 // Guardian — the integrity agent. Everything else in Nova writes (filings,
 // briefs, Todoist sync, compost); Guardian is the independent check that the
@@ -168,7 +172,11 @@ async function checkStores() {
   try {
     const items = await listRecords();
     const filed = items.filter((r) => r.status === 'filed');
-    const bare = filed.filter((r) => !r.undoData).length;
+    // ONLY A WRITE NEEDS AN UNDO (28 Dec 2026). A notice or an acknowledgement
+    // wrote nothing (no destination), and a recipe import's receipt points at
+    // the recipe record that holds the undo; counting them raised a monthly
+    // ALERT, 47 strong, about nothing.
+    const bare = filed.filter((r) => !r.undoData && wroteWithoutUndo(r)).length;
     notes.push(`${items.length} inbox records (${filed.length} filed)`);
     if (bare) problems.push(`${bare} filed record${bare === 1 ? '' : 's'} missing undo data`);
   } catch (e) {
@@ -444,8 +452,10 @@ export async function runGuardianReport(vaultPath, { force = false } = {}) {
     createdAt: new Date().toISOString(),
     decision,
   };
-  await createRecord(record);
-  return { record };
+  // a check that got worse already speaks for itself the day it happens; the
+  // month's summary goes to the journal (lib/inboxPolicy.js, 28 Dec 2026)
+  const { createKept } = await import('./inboxPolicy.js');
+  return { record: await createKept(vaultPath, record) };
 }
 
 // Hourly tick: refresh the daily report when it's older than a day, and on

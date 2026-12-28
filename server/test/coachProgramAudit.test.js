@@ -140,7 +140,8 @@ test('the weekly record is addressable: id, timestamps and the rails fields', as
   assert.ok(record.id && typeof record.id === 'string', 'a record with no id can never be discarded');
   assert.ok(record.createdAt, 'and with no createdAt it cannot be sorted or nudged');
   assert.equal(record.kind, 'coach-audit');
-  assert.equal(record.status, 'pending');
+  assert.equal(record.status, 'filed', 'a receipt asks nothing of him (28 Dec 2026)');
+  assert.equal(record.notice, true);
   assert.match(record.text, /^Coach: /);
   assert.ok(record.meta?.weekOf, 'the receipt knows which week it speaks for');
   assert.ok(Array.isArray(record.meta?.checks) && record.meta.checks.length >= 8);

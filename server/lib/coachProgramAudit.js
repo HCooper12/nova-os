@@ -314,12 +314,14 @@ export async function runWeeklyAudit(vaultPath, deps = {}) {
   // ONE record a week, never one per detector — the findings themselves are
   // already raised individually by raiseProgramFindings. This record is the
   // receipt that the sweep happened, which is the thing he could not see.
-  const { createRecord } = deps.store || await import('./inboxStore.js');
+  // …and it is a receipt, so it is kept without asking (28 Dec 2026): approving
+  // one never did anything, and each finding is already its own card.
+  const { createKept } = await import('./inboxPolicy.js');
   const { randomUUID } = await import('node:crypto');
   // createRecord stores the record VERBATIM — it does not mint an id or a
   // timestamp. Omitting them writes an unaddressable record that no route can
   // discard and no list can sort. Caught on the first live run.
-  const record = await createRecord({
+  const record = await createKept(vaultPath, {
     id: randomUUID().slice(0, 8),
     kind: 'coach-audit',
     findingKey: `audit:${audit.weekOf}`,
@@ -335,6 +337,6 @@ export async function runWeeklyAudit(vaultPath, deps = {}) {
       checks: audit.checks,
       fired: audit.checks.filter((c) => c.status === 'fired').map((c) => c.id),
     },
-  });
+  }, { now, store: deps.store || null });
   return { audit, record };
 }

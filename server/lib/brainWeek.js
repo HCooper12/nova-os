@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import matter from 'gray-matter';
-import { createRecord, listRecords } from './inboxStore.js';
+import { listRecords } from './inboxStore.js';
 
 // Brain Week — "what entered my second brain this week", as a Sunday journal
 // draft. Fully deterministic: it walks the vault's knowledge folders, keeps
@@ -108,7 +108,10 @@ export async function runBrainWeek(vaultPath, { force = false, now = new Date() 
   const text = composeBrainWeek(groups);
   if (!text) return { skipped: true, reason: 'nothing entered the second brain this week' };
 
-  const record = await createRecord({
+  // a list of what arrived has no decision in it: it goes straight to the
+  // journal, with its Undo (lib/inboxPolicy.js, 28 Dec 2026)
+  const { createKept } = await import('./inboxPolicy.js');
+  const record = await createKept(vaultPath, {
     id: randomUUID().slice(0, 8),
     kind: 'brain-week',
     weekKey: key,
@@ -121,7 +124,7 @@ export async function runBrainWeek(vaultPath, { force = false, now = new Date() 
       route: 'journal',
       confidence: 'high',
       title: `Second brain — ${key}`,
-      reason: 'The week\'s additions to your knowledge base, listed with links — approve to file it in the journal.',
+      reason: "The week's additions to your notes, listed with links.",
       payload: { text, category: 'system', author: 'nova', label: 'Second-brain week' },
     },
   });

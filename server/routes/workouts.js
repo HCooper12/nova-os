@@ -147,7 +147,7 @@ export function workoutsRouter(vaultPath) {
   router.post('/train/fuel-cross/raise', async (req, res, next) => {
     try {
       const { raiseFuelFindings } = await import('../lib/coachCadence.js');
-      res.json({ raised: await raiseFuelFindings(vaultPath) });
+      res.json({ raised: await raiseFuelFindings(vaultPath, { kept: true }) });
     } catch (err) { next(err); }
   });
 
