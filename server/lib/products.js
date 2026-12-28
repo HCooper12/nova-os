@@ -54,7 +54,7 @@ import { modelFor, effortArgs, laneEnabled, laneOffError } from './modelPrefs.js
 import { parseEnvelope } from './modelSpend.js';
 import { firstBalancedObjectMatch, parseModelJson } from './jsonSalvage.js';
 import { energyOf } from './nutritionFacts.js';
-import { lineKey, leadingCount, ingredientKey } from '../../src/productKey.js';
+import { lineKey, leadingCount, ingredientKey, gramsOnLine, itemCount, unitName } from '../../src/productKey.js';
 import { portionsOf } from '../../src/recipeScale.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -83,14 +83,38 @@ async function writeJson(file, value) {
 
 // ---- quantities ------------------------------------------------------------
 
-/** Grams written on the line itself ("400g", "1.5 kg", "300ml"), else null. Pure. */
-export function gramsOnLine(line) {
-  const m = /(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/i.exec(String(line || ''));
-  if (!m) return null;
-  const n = Number(m[1]);
-  const unit = m[2].toLowerCase();
-  // mL counted as grams: within a few per cent for the liquids recipes use
-  return unit === 'kg' || unit === 'l' ? n * 1000 : n;
+// the weight written on the line itself (shared with the phone)
+export { gramsOnLine };
+
+/**
+ * What ONE of the thing weighs by his label, in grams, and in which unit:
+ * "Serving size 90 g (2 eggs)" is 45 g an egg. null when the label gives no
+ * count. Pure.
+ */
+export function itemGrams(product) {
+  const g = Number(product?.servingGrams);
+  const n = Number(product?.servingItems);
+  return g > 0 && n > 0 ? Math.round((g / n) * 100) / 100 : null;
+}
+
+// A label misread by a whole serving (one egg at 90 g) would double a line and
+// say so nowhere, so the label's weight for one is used only when it is within
+// reason of the breakdown's own.
+const NEAR = (label, guess) => !(guess > 0) || (label / guess >= 0.6 && label / guess <= 1.7);
+
+/**
+ * How many grams a line is, and who says so: the line itself, his label's
+ * weight for one of them, or the breakdown's guess. `each`: the label weight
+ * the numbers being worked out used (null: none). Pure.
+ */
+export function lineWeight(text, stored, product = null, each = itemGrams(product)) {
+  const written = gramsOnLine(text);
+  if (written != null) return { grams: written, from: 'line' };
+  const now = leadingCount(text);
+  const guess = stored?.grams > 0 && stored.count && now ? stored.grams * (now / stored.count) : stored?.grams;
+  const item = product && each > 0 ? itemCount(text) : null;
+  if (item && item.unit === unitName(product.servingUnit) && NEAR(item.n * each, guess)) return { grams: item.n * each, from: 'label' };
+  return { grams: guess, from: 'guess' };
 }
 
 /** A per-100 g block, cleaned; null when any value is missing. Pure. */
@@ -112,8 +136,9 @@ export async function listProducts() {
   return Array.isArray(d.products) ? d.products : [];
 }
 
-/** Save (or update by id) a product. { name, per100, source, servingGrams?, photo? } */
-export async function saveProduct({ id = null, name, per100, source = 'typed', servingGrams = null, photo = undefined, cells = undefined } = {}) {
+/** Save (or update by id) a product. { name, per100, source, servingGrams?, servingItems?, servingUnit?, photo? }
+ * servingItems: how many of the thing one serving is, by its label (2 eggs). */
+export async function saveProduct({ id = null, name, per100, source = 'typed', servingGrams = null, servingItems = null, servingUnit = null, photo = undefined, cells = undefined } = {}) {
   const clean = cleanPer100(per100);
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!n) throw Object.assign(new Error('a product needs a name'), { code: 'product' });
@@ -124,7 +149,10 @@ export async function saveProduct({ id = null, name, per100, source = 'typed', s
   const i = id ? all.findIndex((p) => p.id === id) : -1;
   const keptPhoto = photo !== undefined ? photo : i >= 0 ? all[i].photo || null : null;
   const keptCells = cells !== undefined ? cleanCells(cells) : i >= 0 ? all[i].cells || null : null;
-  const rec = { id: i >= 0 ? all[i].id : randomUUID().slice(0, 8), name: n, per100: clean, source, servingGrams: Number.isFinite(Number(servingGrams)) && Number(servingGrams) > 0 ? Number(servingGrams) : null, at, ...(keptPhoto ? { photo: keptPhoto } : {}), ...(keptCells ? { cells: keptCells } : {}) };
+  const grams = Number(servingGrams) > 0 ? Number(servingGrams) : null;
+  const items = grams && Number(servingItems) > 0 && Number(servingItems) <= 60 ? Number(servingItems) : null;
+  const unit = items ? String(servingUnit || '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+  const rec = { id: i >= 0 ? all[i].id : randomUUID().slice(0, 8), name: n, per100: clean, source, servingGrams: grams, ...(items ? { servingItems: items } : {}), ...(unit ? { servingUnit: unit } : {}), at, ...(keptPhoto ? { photo: keptPhoto } : {}), ...(keptCells ? { cells: keptCells } : {}) };
   if (i >= 0) all[i] = rec; else all.push(rec);
   await writeJson(PANTRY(), { products: all });
   return rec;
@@ -136,14 +164,21 @@ export async function saveProduct({ id = null, name, per100, source = 'typed', s
  * (mockup 135 frame 5) or corrected. The same numbers keep that product, so
  * every recipe pointing at it keeps pointing at it and gains the photo; other
  * numbers are a new product (same: false), which the sheet then uses, so the
- * recipes move by code with a receipt. `photoFrom`: a corrected copy keeps
- * the original's photo. → { product, same }
+ * recipes move by code with a receipt. A label that now says what one weighs
+ * is other numbers too: every line that is only a count moves. `photoFrom`: a
+ * corrected copy keeps the original's photo. → { product, same }
  */
 export async function keepOrSaveProduct(body = {}) {
   const all = await listProducts();
   const old = body.replaces ? all.find((p) => p.id === String(body.replaces)) : null;
   const per100 = cleanPer100(body.per100);
-  if (old && per100 && JSON.stringify(per100) === JSON.stringify(old.per100)) {
+  // his correction of a number, or a photo that shows no count, does not
+  // forget what the label said one weighs (unless the serving is another)
+  if (old && !(Number(body.servingItems) > 0) && (body.servingGrams == null || Number(body.servingGrams) === old.servingGrams)) {
+    body = { ...body, servingGrams: old.servingGrams, servingItems: old.servingItems ?? null, servingUnit: old.servingUnit ?? null };
+  }
+  const weighsTheSame = itemGrams(body) == null || itemGrams(body) === itemGrams(old);
+  if (old && per100 && weighsTheSame && JSON.stringify(per100) === JSON.stringify(old.per100)) {
     let product = old;
     if (body.labelJob) product = (await attachLabelPhoto(old.id, String(body.labelJob))) || product;
     if (body.cells && cleanCells(body.cells)) product = await saveProduct({ ...product, cells: body.cells });
@@ -512,7 +547,7 @@ export async function ensureLines(recipe, { reference = true, texts = null } = {
       // factor blamed his label's difference on every estimate)
       const est = computeRecipe(recipe, store, await listProducts(), { resolve: countedOf(store), calibration: null, calibratedKeys: null });
       if (!est.unresolved.length) {
-        store.calibration = calibrationFrom(recipe, est);
+        store.calibration = isTheCount(recipe.macros, est) ? unscaled() : calibrationFrom(recipe, est);
         store.calibratedKeys = refKeys;
         changed = true;
       }
@@ -542,6 +577,10 @@ function calibrationFrom(recipe, est) {
   return out;
 }
 
+// the recipe's numbers ARE the plain count, rounded: nothing to scale (a factor
+// taken from the rounding would leave the card off its own lines)
+const isTheCount = (macros, c) => !c.unresolved.length && MACROS.every((k) => Math.abs(Number(macros[k]) - c.exact[k]) <= 0.5 + 1e-6);
+const unscaled = () => Object.fromEntries(MACROS.map((k) => [k, 1]));
 // the recipe's numbers, to the rounding a few moves leave behind
 const reproduces = (macros, c) => !c.unresolved.length
   && MACROS.every((k) => Math.abs(Number(macros[k]) - c.exact[k]) <= (k === 'kcal' ? Math.max(4, Number(macros[k]) * 0.01) : 1.5));
@@ -559,9 +598,13 @@ export async function ensureReference(recipe) {
   if (!store.calibration || !recipe.macros) return store;
   const products = await listProducts();
   const resolve = countedOf(store);
-  if (reproduces(recipe.macros, computeRecipe(recipe, store, products, { resolve }))) return store;
-  if (!reproduces(recipe.macros, computeRecipe(recipe, store, products, { resolve, calibration: null, calibratedKeys: null }))) return store;
-  store.calibration = Object.fromEntries(MACROS.map((k) => [k, 1]));
+  const plain = computeRecipe(recipe, store, products, { resolve, calibration: null, calibratedKeys: null });
+  if (MACROS.every((k) => store.calibration[k] === 1)) return store;
+  if (!isTheCount(recipe.macros, plain)) {
+    if (reproduces(recipe.macros, computeRecipe(recipe, store, products, { resolve }))) return store;
+    if (!reproduces(recipe.macros, plain)) return store;
+  }
+  store.calibration = unscaled();
   await writeJson(linesFile(recipe.id), store);
   return store;
 }
@@ -591,14 +634,16 @@ export function computeRecipe(recipe, store, products, { links = {}, resolve = n
   const rows = lines.map((t) => {
     const s = store.lines?.[lineKey(t)] || {};
     const key = ingredientKey(t);
+    const basis = resolve ? basisEntry(resolve(key)) : null;
     const src = resolve
-      ? ((cookedLine(t) || dryLineCookedLabel(t, byId.get(resolve(key)))) && !store.overrides?.[key] ? null : { productId: resolve(key), scope: null })
+      ? ((cookedLine(t) || dryLineCookedLabel(t, byId.get(basis.productId))) && !store.overrides?.[key] ? null : { productId: basis.productId, scope: null })
       : productFor(key, store, links, t, byId);
     const product = src?.productId ? byId.get(src.productId) || null : null;
     const named = product ? { id: product.id, name: product.name } : null;
-    // the weight: on the line itself, else the breakdown's, moved with the count
-    const nowCount = leadingCount(t);
-    const grams = gramsOnLine(t) ?? (s.grams > 0 && s.count && nowCount ? s.grams * (nowCount / s.count) : s.grams);
+    // the weight: on the line itself, else what his label says one weighs,
+    // else the breakdown's guess moved with the count. Numbers taken before
+    // his label's weight counted are worked out with the guess they used.
+    const { grams, from: weighed } = lineWeight(t, s, product, resolve ? basis.each : itemGrams(product));
     const per100 = product ? product.per100 : s.estimate?.per100;
     if (!per100 || !(grams > 0)) { unresolved.push(t); return { text: t, key, product: named, scope: src?.scope || null }; }
     if (product) linked += 1;
@@ -611,7 +656,7 @@ export function computeRecipe(recipe, store, products, { links = {}, resolve = n
       sum[m] += counted;
       share[m] = counted / n;
     }
-    return { text: t, key, grams, product: named, scope: src?.scope || null, per100, from: product ? 'product' : 'estimate', estimate: s.estimate?.source || null, perServing: share };
+    return { text: t, key, grams, weighed, product: named, scope: src?.scope || null, per100, from: product ? 'product' : 'estimate', estimate: s.estimate?.source || null, perServing: share };
   });
   const exact = { p: sum.p / n, c: sum.c / n, f: sum.f / n, kcal: sum.kcal / n };
   const perServing = { p: Math.round(exact.p), c: Math.round(exact.c), f: Math.round(exact.f), kcal: Math.round(exact.kcal) };
@@ -650,15 +695,21 @@ const roundLike = (was, v) => (Number.isInteger(Number(was)) ? Math.round(v) : r
 // it keeps its own record (countedVersions); one without falls back to the
 // recipe's.
 export const basisOf = (store, altId = null) => (altId ? store.countedVersions?.[altId] ?? store.counted ?? {} : store.counted ?? {});
+// An entry is the product, and the label weight for one of it the numbers used
+// ({ productId, each }); a bare id is from before 29 Dec, when every count was
+// weighed by the breakdown.
+function basisEntry(v) { return v && typeof v === 'object' ? { productId: v.productId || null, each: v.each || null } : { productId: v || null, each: null }; }
 const countedOf = (store, altId = null) => { const b = basisOf(store, altId); return (key) => b[key] || null; };
 // the part of a store Undo needs to put back what the numbers count
 const basisSnapshot = (store) => ({ counted: store.counted || {}, countedVersions: store.countedVersions || {} });
 /** His choice now for each ingredient of the recipe (null: the estimate). */
-export function choiceOf(recipe, store, links) {
+export function choiceOf(recipe, store, links, products) {
+  const byId = new Map((products || []).map((p) => [p.id, p]));
+  const entry = (id) => { const each = itemGrams(byId.get(id)); return id && each ? { productId: id, each } : id || null; };
   const out = {};
   for (const t of versionsOf(recipe).flatMap((v) => v.texts)) {
     const key = ingredientKey(t);
-    out[key] = out[key] || productFor(key, store, links, t)?.productId || null;
+    out[key] = out[key] || entry(productFor(key, store, links, t)?.productId);
   }
   return out;
 }
@@ -697,6 +748,10 @@ export function planRecipe(recipe, store, products, links, { full = false, keys 
       const b = computeRecipe(recipe, store, products, { resolve: countedOf(store, v.altId), texts: v.texts });
       if (b.unresolved.length) { out.push({ ...base, status: 'skip', why: `Nova could not work out ${b.unresolved.slice(0, 2).join('; ')}` }); continue; }
       delta = Object.fromEntries(MACROS.map((k) => [k, a.exact[k] - b.exact[k]]));
+      // Numbers that ARE what the lines came to land on what they come to now,
+      // not on a rounded number moved by a rounded step (29 Dec: four labels in
+      // one morning left a card a gram off its own lines).
+      if (MACROS.some((k) => Math.abs(delta[k]) > 1e-6) && reproduces(v.macros, b)) delta = Object.fromEntries(MACROS.map((k) => [k, a.exact[k] - Number(v.macros[k])]));
     }
     const now = Object.fromEntries(MACROS.map((k) => [k, roundLike(v.macros[k], Number(v.macros[k]) + delta[k])]));
     const same = MACROS.every((k) => Number(now[k]) === Number(v.macros[k]));
@@ -753,8 +808,8 @@ export { lineKey, ingredientKey };
 // A recipe written: its numbers now count his choice, but only when the
 // recipe's own numbers moved with it (a recipe Nova could not move still
 // counts what it counted, and is tried again the next time)
-function settle(store, recipe, links, plan) {
-  const now = choiceOf(recipe, store, links);
+function settle(store, recipe, links, plan, products) {
+  const now = choiceOf(recipe, store, links, products);
   let next = store;
   for (const x of plan) {
     if (!['move', 'same'].includes(x.status)) {
@@ -815,7 +870,7 @@ export async function setIngredientProduct(vaultPath, { recipeId, line, productI
   const plan = unsaved ? [] : planRecipe(recipe, chosen, products, links, { keys: [key] });
   const edits = editsOf(recipe.id, plan);
   if (scope === 'all') await writeLinks(links);
-  await writeJson(linesFile(recipe.id), settle(chosen, recipe, links, plan));
+  await writeJson(linesFile(recipe.id), settle(chosen, recipe, links, plan, products));
   const done = await writeVersions(vaultPath, edits);
 
   const mainDone = done.find((e) => !e.altId);
@@ -875,7 +930,7 @@ export async function applyElsewhere(vaultPath, { keys, recipeIds = null, stillW
       if (x.status === 'skip' && v?.texts.some((t) => want.has(ingredientKey(t)))) skipped.push({ id: recipe.id, name: recipe.name, label: x.label, why: x.why });
     }
     const mine = editsOf(recipe.id, plan).map((e) => ({ ...e, name: recipe.name }));
-    const next = settle(store, recipe, links, plan);
+    const next = settle(store, recipe, links, plan, products);
     if (mine.length || next !== store) { edits.push(...mine); settled.push({ id: recipe.id, store: next }); counted[recipe.id] = basisSnapshot(store); }
   }
   if (!(await stillWanted())) return { updated: [], skipped, stopped: true, undo: [] };
@@ -903,7 +958,7 @@ export async function repairVersions(vaultPath, { write = true } = {}) {
     const store = await ensureAll(recipe);
     // the recipe's own numbers must already count his choices: the versions
     // are worked out against the same products
-    const plan = planRecipe(recipe, { ...store, counted: choiceOf(recipe, store, links) }, products, links, { full: true });
+    const plan = planRecipe(recipe, { ...store, counted: choiceOf(recipe, store, links, products) }, products, links, { full: true });
     for (const x of plan) if (x.altId && x.status === 'skip') skipped.push({ id: recipe.id, name: recipe.name, label: x.label, why: x.why });
     const mine = editsOf(recipe.id, plan, { full: true }).filter((e) => e.altId);
     for (const e of mine) { const x = plan.find((y) => y.altId === e.altId); edits.push({ ...e, name: recipe.name, was: x.was, now: x.now }); }
@@ -1015,10 +1070,8 @@ export async function sheetState(recipe, recipes = []) {
     const src = productFor(key, store, links, t, byId);
     const p = src?.productId ? byId.get(src.productId) : null;
     if (!p) continue;
-    const s = store.lines?.[lineKey(t)] || {};
-    const nowCount = leadingCount(t);
-    const grams = gramsOnLine(t) ?? (s.grams > 0 && s.count && nowCount ? s.grams * (nowCount / s.count) : s.grams > 0 ? s.grams : null);
-    lines[lineKey(t)] = { productId: p.id, product: p.name, scope: src.scope, ingredient: key, per100: p.per100, source: p.source, at: p.at || null, photo: !!p.photo, cells: p.cells || null, grams: grams ? Math.round(grams) : null };
+    const { grams, from: weighed } = lineWeight(t, store.lines?.[lineKey(t)], p);
+    lines[lineKey(t)] = { productId: p.id, product: p.name, scope: src.scope, ingredient: key, per100: p.per100, source: p.source, at: p.at || null, photo: !!p.photo, cells: p.cells || null, grams: grams > 0 ? Math.round(grams) : null, weighed: grams > 0 ? weighed : null };
   }
   const ingredients = {};
   const keys = new Set(Object.values(lines).map((l) => l.ingredient));
@@ -1041,7 +1094,7 @@ export async function sheetState(recipe, recipes = []) {
 
 async function markCounted(recipe, altId) {
   const store = await readLines(recipe.id);
-  const now = choiceOf(recipe, store, await readLinks());
+  const now = choiceOf(recipe, store, await readLinks(), await listProducts());
   const next = altId ? { ...store, countedVersions: { ...(store.countedVersions || {}), [altId]: now } } : { ...store, counted: now };
   await writeJson(linesFile(recipe.id), next);
   return next;
@@ -1127,8 +1180,17 @@ export async function undoLink(vaultPath, undo) {
       }
       await writeJson(linesFile(id), s);
     }
+    // numbers nobody has touched since go back to exactly what they were; ones
+    // that have moved again only give back this move
+    const { loadRecipeData } = deps?.recipes || await import('./recipes.js');
+    const { recipes } = await loadRecipeData(vaultPath);
+    const untouched = (e) => {
+      const r = recipes.find((x) => x.id === e.id);
+      const m = r && versionsOf(r).find((v) => (v.altId || null) === (e.altId || null))?.macros;
+      return !!(m && e.was && e.now) && MACROS.every((k) => Number(m[k]) === Number(e.now[k]));
+    };
     const back = (undo.edits || []).filter((e) => e.delta || e.was)
-      .map((e) => (e.delta ? { id: e.id, altId: e.altId, delta: Object.fromEntries(MACROS.map((k) => [k, -Number(e.delta[k] || 0)])) } : { id: e.id, altId: e.altId, macros: e.was }));
+      .map((e) => (e.delta && !untouched(e) ? { id: e.id, altId: e.altId, delta: Object.fromEntries(MACROS.map((k) => [k, -Number(e.delta[k] || 0)])) } : { id: e.id, altId: e.altId, macros: e.was }));
     await writeVersions(vaultPath, back);
     const first = (undo.edits || []).find((e) => !e.altId) || (undo.edits || [])[0];
     return back.length

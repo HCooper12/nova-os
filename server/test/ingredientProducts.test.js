@@ -582,3 +582,109 @@ test('a saved label reads without its pack size, and a database food reads the w
   assert.equal(plainFood('Chicken, broilers or fryers, breast, meat only, raw'), 'chicken, raw');
   assert.equal(plainFood(''), '');
 });
+
+// 29 Dec: a recipe's card came out above what its labels and listed amounts
+// add up to. A bare count ("4 eggs") had been weighed by a guess, when the
+// label itself says what one weighs.
+const guessed = (each) => async (prompt) => {
+  const lines = String(prompt).split('Lines:\n')[1].split('\n\n')[0].split('\n').map((l) => /^(\d+)\.\s+(.+)$/.exec(l)).filter(Boolean);
+  return { lines: lines.map(([, n, t]) => { const e = EST[kindOf(t)]; const count = Number(/^\s*(\d+)/.exec(t)?.[1] || 1); return { n: Number(n), grams: kindOf(t) === 'egg' ? each * count : e.grams, food: e.food, per100: e.per100 }; }) };
+};
+const eggLabel = { name: 'Eggs (carton, edible portion)', per100: { p: 12.2, c: 1.3, f: 9.9, kcal: 143 }, source: 'label', servingGrams: 90 };
+
+test('a count takes its weight from his label, in every recipe, with one receipt and an exact Undo', async () => {
+  const om = { ...omelette(), ingredients: [{ qty: '', name: '4 eggs' }, { qty: '', name: '40g butter' }] };
+  reset([om, fold(), baconEggs()]);
+  P._setProductDepsForTest({ breakdown: guessed(60), lookup: async () => null, recipes: { loadRecipeData: async () => ({ recipes: book }), editMacrosMany: many, editRecipe: async () => {} } });
+  // his label as it was kept until today: a serving in grams, no count
+  const old = await P.saveProduct(eggLabel);
+  const first = await P.setIngredientProduct('/vault', { recipeId: om.id, line: '4 eggs', productId: old.id, scope: 'all' });
+  await P.applyElsewhere('/vault', { keys: ['egg'], recipeIds: first.others });
+  const before = book.map((r) => ({ ...r.macros }));
+  assert.equal((await P.sheetState(om, book)).lines.eggs.grams, 240, 'the guess');
+
+  // the label says 90 g is two eggs: other numbers, so another product
+  const { product, same } = await P.keepOrSaveProduct({ ...eggLabel, replaces: old.id, servingItems: 2, servingUnit: 'egg' });
+  assert.equal(same, false);
+  assert.equal(P.itemGrams(product), 45);
+  const out = await P.setIngredientProduct('/vault', { recipeId: om.id, line: '4 eggs', productId: product.id, scope: 'all' });
+  const rest = await P.applyElsewhere('/vault', { keys: ['egg'], recipeIds: out.others });
+  near(before[0].p - out.macros.p, 60 * 0.122, 'four eggs lose 15 g each of egg: protein');
+  near(before[0].kcal - out.macros.kcal, 60 * 1.43, 'and calories');
+  near(before[1].p - book[1].macros.p, 30 * 0.122, 'the two-egg fold moves by its two eggs');
+  assert.deepEqual(rest.updated.map((u) => u.id), ['bacon-egg-fold'], 'a recipe with the weight on the line does not move');
+  assert.deepEqual(book[2].macros, before[2]);
+  const line = (await P.sheetState(om, book)).lines.eggs;
+  assert.deepEqual([line.grams, line.weighed], [180, 'label']);
+
+  // running it again moves nothing: the numbers now count the label's weight
+  assert.equal((await P.applyElsewhere('/vault', { keys: ['egg'] })).updated.length, 0);
+
+  // one Undo: the numbers, and the product with the old weight
+  await P.undoLink('/vault', { ...out.undo, edits: [...out.undo.edits, ...rest.undo], counted: { ...rest.counted, ...out.undo.counted } });
+  assert.deepEqual(book.map((r) => r.macros), before);
+  assert.equal((await P.sheetState(om, book)).lines.eggs.grams, 240);
+  assert.equal((await P.applyElsewhere('/vault', { keys: ['egg'] })).updated.length, 0, 'and it stays undone');
+});
+
+test('when his label may weigh a line, and when it may not', async () => {
+  const { itemCount, gramsOnLine } = await import('../../src/productKey.js');
+  for (const [t, n, unit] of [['4 eggs', 4, null], ['1 medium egg', 1, null], ['10 large eggs (2 per bowl)', 10, null], ['2 eggs, preferably at room temperature (or flax eggs)', 2, null], ['2 slices sourdough bread', 2, 'slice'], ['6 cheese slices', 6, 'slice'], ['2 tbsp honey', 2, 'tbsp'], ['1 tablespoon honey, drizzled', 1, 'tbsp'], ['1 rash of shortcut bacon', 1, 'rasher']]) assert.deepEqual(itemCount(t), { n, unit }, t);
+  for (const t of ['2 egg (90 g)', '1 1/2 eggs', '2 eggs, 1 egg white', '3 eggs (1 whole, 2 whites)', '2-3 eggs', 'eggs', '1 tbsp honey, 1 tbsp brown sugar']) assert.equal(itemCount(t), null, t);
+  const eggs = { per100: {}, servingGrams: 90, servingItems: 2, servingUnit: 'egg' };
+  const bread = { per100: {}, servingGrams: 62, servingItems: 2, servingUnit: 'slice' };
+  assert.deepEqual(P.lineWeight('4 eggs', { grams: 240, count: 4 }, eggs), { grams: 180, from: 'label' });
+  assert.deepEqual(P.lineWeight('4 eggs (200 g)', { grams: 200 }, eggs), { grams: 200, from: 'line' }, 'a weight he wrote wins');
+  assert.deepEqual(P.lineWeight('3 slices sourdough bread', { grams: 120, count: 3 }, bread), { grams: 93, from: 'label' });
+  assert.deepEqual(P.lineWeight('1 sourdough bread', { grams: 600, count: 1 }, bread), { grams: 600, from: 'guess' }, 'a loaf is not a slice');
+  assert.deepEqual(P.lineWeight('4 eggs', { grams: 200, count: 4 }, { ...eggs, servingItems: 1 }), { grams: 200, from: 'guess' }, 'a label misread by a serving is not believed');
+  assert.deepEqual(P.lineWeight('4 eggs', { grams: 200, count: 4 }, { ...eggs, servingItems: null }), { grams: 200, from: 'guess' }, 'a label with no count weighs nothing');
+  // a pack count multiplies the weight of one
+  assert.equal(gramsOnLine('2 x 448g pouches pre-cooked microwave long grain rice (4 x 112g servings per pouch), heated'), 896);
+  assert.equal(gramsOnLine('1 x 250g microwave rice pouch'), 250);
+  assert.equal(gramsOnLine('2 chicken breasts (150 g each)'), 300);
+  assert.equal(gramsOnLine('140g lean mince (2 x 70g patties)'), 140);
+  assert.equal(gramsOnLine('50 grams spinach'), 50);
+  assert.equal(gramsOnLine('1.5 kilos chicken'), 1500);
+  assert.equal(ingredientKey('50 grams spinach'), 'spinach', 'the same spinach as "50g spinach"');
+  assert.equal(ingredientKey('gram spinach'), 'spinach', 'and a choice stored under the old name is found');
+  assert.equal(gramsOnLine('1kg lean beef patties (about 200g each, cooked, drained)'), 1000);
+});
+
+test('correcting a number keeps what the label said one weighs; a different serving does not', async () => {
+  reset([]);
+  const eggs = await P.saveProduct({ ...eggLabel, servingItems: 2, servingUnit: 'egg' });
+  const fixed = await P.keepOrSaveProduct({ replaces: eggs.id, name: eggs.name, per100: { ...eggs.per100, p: 12.6 }, servingGrams: null, source: 'label' });
+  assert.equal(P.itemGrams(fixed.product), 45);
+  const again = await P.keepOrSaveProduct({ replaces: eggs.id, name: eggs.name, per100: { ...eggs.per100 }, servingGrams: 90, source: 'label' });
+  assert.equal(again.same, true, 'the same label photographed again, its count not in frame');
+  const other = await P.keepOrSaveProduct({ replaces: eggs.id, name: 'Big eggs', per100: { ...eggs.per100, p: 12.5 }, servingGrams: 104, source: 'label' });
+  assert.equal(P.itemGrams(other.product), null, 'another carton with another serving says nothing of the count');
+});
+
+test('a card counted from its lines still equals them after four labels in a row', async () => {
+  const recipe = { id: 'four-labels', name: 'Four labels', servings: 1, macros: { p: 44, c: 33, f: 13, kcal: 431 }, alternates: [],
+    ingredients: ['4 eggs', '62g sourdough bread', '59g bacon', '40g butter'].map((name) => ({ qty: '', name })) };
+  reset([recipe]);
+  // its numbers are the plain count of its lines
+  const plain = P.computeRecipe(recipe, await P.ensureLines(recipe, { reference: false }), [], { calibration: null });
+  recipe.macros = { ...plain.perServing };
+  for (const [line, per100] of [['4 eggs', { p: 12.2, c: 1.3, f: 9.9, kcal: 143 }], ['62g sourdough bread', { p: 10.3, c: 43.9, f: 1.9, kcal: 244 }], ['59g bacon', { p: 16.3, c: 2.3, f: 11.6, kcal: 178 }], ['40g butter', { p: 0.6, c: 0.7, f: 80.6, kcal: 727 }]]) {
+    const p = await P.saveProduct({ name: `My ${line}`, per100, source: 'label' });
+    await P.setIngredientProduct('/vault', { recipeId: recipe.id, line, productId: p.id, scope: 'all' });
+    const c = P.computeRecipe(recipe, await P.readLines(recipe.id), await P.listProducts(), { links: await P.readLinks(), calibration: null });
+    assert.deepEqual(recipe.macros, c.perServing, `after ${line}`);
+  }
+});
+
+test('Undo gives back a decimal the move had rounded away', async () => {
+  const f = { ...fold(), macros: { p: 30.3, c: 20.1, f: 21.4, kcal: 400 } };
+  reset([f]);
+  const { eggs } = await labels();
+  const was = { ...f.macros };
+  const out = await P.setIngredientProduct('/vault', { recipeId: f.id, line: '2 whole eggs', productId: eggs.id, scope: 'all' });
+  // the file writes 20.0 as 20, and a whole number then rounds like one
+  f.macros = { ...f.macros, f: Math.round(f.macros.f) };
+  await P.undoLink('/vault', { ...out.undo, edits: out.undo.edits.map((e) => ({ ...e, now: { ...f.macros } })) });
+  assert.deepEqual(f.macros, was);
+});

@@ -46,12 +46,14 @@ function buildLabelPrompt(mode, imagePaths, note) {
 - name: the product name from the packaging (brand + product), or a reasonable generic description if no packaging is visible
 - per100: {p, c, f, kcal} — protein, carbohydrate (total, not "of which sugars") and fat in grams per 100 g/mL, and energy in kcal per 100 g/mL. If the panel only shows kJ (common on Australian labels), convert: kcal = kJ / 4.184, rounded to the nearest whole number. If there is genuinely no per-100 column, derive it from the per-serving column and the printed serving size in grams.
 - servingGrams: the printed serving size in grams (or mL), as a number, or null if not shown
+- servingItems: how many items that serving is, ONLY when the packaging in the photo says so ("Serving size: 90 g (2 eggs)" is 2; "3 thins (18 g)" is 3; or a printed count of items in the pack divided by the servings per pack). null when it gives only a weight; never work it out from what such a food usually weighs
+- servingUnit: the word for one of those items, singular ("egg", "slice", "thin", "tbsp"), or null
 - cells: where each per-100 value is printed in the photo, so he can see what was read: {p, c, f, kcal}, each [left, top, right, bottom] as fractions of the photo's width and height (0 to 1), boxing just that printed number (for kcal, the energy figure you converted). null if any of the four was derived rather than read
 - confidence: "high" or "low" — low if any of the four per-100 values is blurry, cut off, or had to be derived
 - question: if confidence is low, ONE short question that would fix it (e.g. "can you retake with the whole panel in frame?"). Empty string if high.${notFoodInstruction}
 Image path(s):
 ${imageList}
-Output ONLY a JSON object with exactly these keys: name, per100, servingGrams, cells, confidence, question. No markdown, no code fences, no commentary before or after.`;
+Output ONLY a JSON object with exactly these keys: name, per100, servingGrams, servingItems, servingUnit, cells, confidence, question. No markdown, no code fences, no commentary before or after.`;
   }
   return `Read the nutrition label in the photo(s) at the paths below and extract its macros.
 
@@ -90,6 +92,8 @@ export function normalizeResult(parsed) {
     // label-per100 mode (the recipe editor) — absent on every other scan
     ...(parsed.per100 && typeof parsed.per100 === 'object' ? { per100: { p: Number(parsed.per100.p) || 0, c: Number(parsed.per100.c) || 0, f: Number(parsed.per100.f) || 0, kcal: Number(parsed.per100.kcal) || 0 } } : {}),
     ...(parsed.servingGrams != null && Number.isFinite(Number(parsed.servingGrams)) ? { servingGrams: Number(parsed.servingGrams) } : {}),
+    // how many of the thing that serving is, by its label (2 eggs)
+    ...(Number(parsed.servingItems) > 0 && Number(parsed.servingItems) <= 60 ? { servingItems: Number(parsed.servingItems), servingUnit: parsed.servingUnit ? String(parsed.servingUnit).slice(0, 24) : null } : {}),
     // where each per-100 value sat on the photo (label-per100 only); checked by products.cleanCells
     ...(parsed.cells && typeof parsed.cells === 'object' ? { cells: parsed.cells } : {}),
   };

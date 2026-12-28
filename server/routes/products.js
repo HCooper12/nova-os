@@ -71,7 +71,17 @@ export function productsRouter(vaultPath) {
   // the sheet then uses, so the recipes move by code with a receipt.
   // `photoFrom`: a corrected copy keeps the original's photo.
   router.post('/products', async (req, res) => {
-    try { res.json(await keepOrSaveProduct(req.body || {})); } catch (e) { fail(res, e); }
+    try {
+      const body = { ...(req.body || {}) };
+      // what one weighs is read off the label with the rest; the read is kept
+      // here, so an app that does not send it on loses nothing
+      if (body.labelJob && body.servingItems == null) {
+        const { getFoodScanJob } = await import('../lib/scanFood.js');
+        const r = getFoodScanJob(String(body.labelJob))?.result;
+        if (r?.servingItems && (body.servingGrams == null || Number(body.servingGrams) === r.servingGrams)) Object.assign(body, { servingGrams: r.servingGrams, servingItems: r.servingItems, servingUnit: r.servingUnit });
+      }
+      res.json(await keepOrSaveProduct(body));
+    } catch (e) { fail(res, e); }
   });
 
   // the label photo a product was read from
@@ -108,7 +118,7 @@ export function productsRouter(vaultPath) {
     const job = getFoodScanJob(req.params.jobId);
     if (!job) return res.status(404).json({ error: 'job not found' });
     const r = job.result;
-    res.json({ status: job.status, error: job.error, result: r ? { name: r.name, per100: r.per100 || null, servingGrams: r.servingGrams ?? null, cells: cleanCells(r.cells), confidence: r.confidence, question: r.question } : null });
+    res.json({ status: job.status, error: job.error, result: r ? { name: r.name, per100: r.per100 || null, servingGrams: r.servingGrams ?? null, servingItems: r.servingItems ?? null, servingUnit: r.servingUnit ?? null, cells: cleanCells(r.cells), confidence: r.confidence, question: r.question } : null });
   });
 
   // which lines of a recipe and its versions carry his product, and how

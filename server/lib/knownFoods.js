@@ -37,7 +37,7 @@ export async function loadKnownFoods({ vaultPath, catalogue, products, recipes }
   }
   const labels = products || await import('./products.js').then((m) => m.listProducts()).catch(() => []);
   for (const p of labels || []) {
-    if (p?.per100) rows.push({ kind: 'label', brand: '', name: p.name, serve: p.servingGrams ? `1 serve, ${p.servingGrams} g` : 'per 100 g', grams: p.servingGrams || null, per100: p.per100 });
+    if (p?.per100) rows.push({ kind: 'label', brand: '', name: p.name, serve: p.servingGrams ? `1 serve${p.servingItems ? ` (${p.servingItems} ${p.servingUnit || 'items'})` : ''}, ${p.servingGrams} g` : 'per 100 g', grams: p.servingGrams || null, per100: p.per100 });
   }
   const own = recipes || (vaultPath ? await import('./recipes.js').then((m) => m.loadRecipeData(vaultPath)).then((d) => d.recipes).catch(() => []) : []);
   for (const r of own || []) {
