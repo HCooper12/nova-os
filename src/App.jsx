@@ -8961,6 +8961,7 @@ export default class App extends Component {
   // 2026: the full 426 were half the sync). Once he has asked for the older
   // ones, a sync keeps them rather than snapping the list back.
   inboxFromSync(r) {
+    if (Array.isArray(r?.quiet)) this._inboxQuiet = r.quiet;
     const prev = this.state.liveInbox;
     if (!r?.olderCount || !this.state.inboxShowAll || !prev?.items) return r;
     const have = new Set((r.items || []).map((x) => x.id));

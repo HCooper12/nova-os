@@ -7,6 +7,7 @@ import {
   dayGroups, clockLabel, subjectCards, digestLine, deeperState, agoLabel, reportParts,
   railMarks, sentenceCase,
 } from '../inboxSummaryFacts.js';
+import { readableBody, sentences } from '../inboxWords.js';
 import { briefingGrowKey } from '../motion/growKeys.js';
 
 // THE SUMMARY INBOX'S VIEW MODEL (27 Sep 2026, design/mockups/60-redesign-
@@ -44,6 +45,12 @@ const MODE_HINT = {
 };
 
 // the first letter up, the rest as written (a status line can carry a name)
+// THE READER (28 Dec 2026): any record with more in it than its card can hold
+// opens in the sheet Look deeper's reports already use. The sheet is keyed by
+// a record id; this prefix says "the record's own words", not a report on it.
+const OWN = 'own:';
+const HIS_SOURCES = ['voice', 'text', 'telegram', 'shortcut', 'typed'];
+
 const cap1 = (s) => { const t = String(s || '').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
 
 // A tile: the route's domain hue only where the domain owns one (Train,
@@ -58,6 +65,8 @@ function tileOf(r) {
   if (r.kind === 'video') return { tone: 'vault', glyph: 'play' };
   if (r.kind === 'read-next') return { tone: 'vault', glyph: 'books' };
   if (TRAIN_ROUTES.has(route) || TRAIN_KINDS.has(r.kind)) return { tone: 'train', glyph: 'dumbbell' };
+  if (r.kind === 'alert' || route === 'alert-tier') return { tone: 'vault', glyph: 'bell' };
+  if (r.kind === 'fuel-cross' || r.kind === 'paused-deficit') return { tone: 'vault', glyph: 'fork' };
   if (r.kind === 'followup') return { tone: 'journal', glyph: 'cal' };
   if (route === 'journal' || r.kind === 'review' || r.kind === 'dispatch') return { tone: 'journal', glyph: 'book' };
   if (REPORT_KINDS.has(r.kind)) return { tone: 'vault', glyph: 'doc' };
@@ -74,7 +83,6 @@ function kindLabelOf(r, item) {
   if (PRACTICE_KINDS.has(r.kind)) return sentenceCase(ROUTE_META[r.kind]?.label);
   const route = r.decision?.route;
   if (route && ROUTE_META[route]) return sentenceCase(ROUTE_META[route].label);
-  if (route) return 'A route Nova does not name';
   return sentenceCase(item?.source || '');
 }
 
@@ -113,7 +121,20 @@ function destinationOf(r) {
     case 'profile': return 'About you';
     case 'skill-backlog': return 'Skill ideas';
     case 'distill-apply': case 'ingest-apply': return 'Your vault';
-    default: return route ? 'A route Nova does not name' : '';
+    // 28 Dec 2026: these read "A route Nova does not name" on his phone
+    case 'goal-target': return 'Your training goals';
+    case 'training-block': return 'Your training block';
+    case 'injury-log': return 'Your injury log';
+    case 'exercise-resource': return p.exerciseName ? `${p.exerciseName}, in your exercise library` : 'Your exercise library';
+    case 'coach-learning': return 'What works for you, which Coach reads';
+    case 'paused-deficit': case 'earned-off': case 'intake': return 'Your daily calorie target';
+    case 'taste': case 'profile-section': return 'About you';
+    case 'repertoire': return 'Your Repertoire';
+    case 'preference': return 'Your standing rules, which every agent reads';
+    case 'playbook': return 'Your playbooks';
+    case 'rotation-variant': return 'Your meal rotation';
+    // any other route is named by its label alone; a blank says nothing false
+    default: return '';
   }
 }
 
@@ -123,6 +144,16 @@ function whyHead(title) {
   const fix = (s) => sentenceCase(s).replace(/\bcoach\b/g, 'Coach');
   return { q: fix(q), rest: rest ? `${fix(rest)}.` : '' };
 }
+
+// WHAT THE TICK DOES, ON THE TICK (28 Dec 2026). "File it" under a question
+// about his calories said nothing about what a yes would do.
+const YES_BY_ROUTE = {
+  'paused-deficit': 'Yes, eat more', 'earned-off': 'Yes, turn it off', intake: 'Yes, change it', 'alert-tier': 'Quieter',
+  taste: 'Add them', repertoire: 'Add them', 'distill-apply': 'Link them', shopping: 'Add to list', todo: 'Add to list',
+  calendar: 'Add it', reminder: 'Remind me', preference: 'Yes, always', playbook: 'Keep it', 'agent-mode': 'Yes, change it', 'skill-backlog': 'Add it',
+};
+
+const yesFor = (r) => (r.decision?.route === 'calendar' && ['move', 'delete'].includes(r.decision.payload?.action) ? 'Yes, change it' : YES_BY_ROUTE[r.decision?.route]);
 
 // the Coach deck's verb on the tick: "Yes, swap it"
 function yesLabel(headline) {
@@ -223,7 +254,7 @@ export function valsInboxSummary(app, ctx, v) {
     const stale = routinesLoaded ? (sug?.stale || null) : null;
     const tile = tileOf(r);
     const kindLabel = kindLabelOf(r, item);
-    const sentence = sug?.headline || item.tldr?.line || item.title || '';
+    const sentence = sug?.headline || (item.tldr?.line ? sentences(item.tldr.line, { max: 170 }) : '') || item.title || '';
     const who = sentenceCase(item.source);
     const whoPhrase = r.kind === 'code-ship' ? "Nova's Builder, from your request" : who === 'Typed' ? 'You typed it' : who === 'Voice' ? 'You said it' : who ? `From ${who === 'Coach' || who === 'Nova' ? who : `the ${who.toLowerCase()}`}` : '';
     const where = sug?.routine
@@ -300,12 +331,16 @@ export function valsInboxSummary(app, ctx, v) {
       low: item.confidence === 'low',
       tldr: item.tldr?.items?.length ? { items: item.tldr.items.slice(0, 3), more: (item.tldr.more || 0) + Math.max(0, item.tldr.items.length - 3) } : null,
       change,
-      captured: item.captured && item.captured !== sentence ? item.captured : '',
+      // an agent's own summary line is already the card; it is not repeated here
+      captured: item.captured && item.captured !== sentence && (item.source === 'TYPED' || item.source === 'VOICE' || !(item.readable || item.hasWords)) ? item.captured : '',
       // WHAT THIS MEANS (1 Nov 2026): code's plain sentence, opened in place
       meaning: item.meaning || '',
       // his words where they are his; an agent's product says what started it
-      capturedLabel: !r.source || ['voice', 'text', 'telegram', 'shortcut', 'typed'].includes(r.source) ? 'You captured' : 'What started it',
-      will: { label: item.isModelChoice ? 'What it runs' : REPORT_KINDS.has(r.kind) ? 'Will be kept' : 'Will be filed', lines: willLines, full: willFull },
+      capturedLabel: !r.source || HIS_SOURCES.includes(r.source) ? 'You captured' : 'What started it',
+      read: item.readable ? { label: 'Read it in full', run: () => app.openDeeperReport(OWN + item.id) } : null,
+      // where a yes puts it. The words themselves are one tap away in the
+      // reader, so a readable card names the place and does not print them twice
+      will: { label: item.isModelChoice ? 'What it runs' : item.readable ? 'Where it goes' : REPORT_KINDS.has(r.kind) ? 'Will be kept' : 'Will be filed', lines: item.readable ? willLines.slice(0, dest ? 1 : 0) : willLines, full: item.readable ? '' : willFull },
       // the reason, else (a Coach card) where the change came from
       reason: sug?.why || item.reason || sug?.source || '',
       stale,
@@ -328,7 +363,7 @@ export function valsInboxSummary(app, ctx, v) {
         yes: waiting ? { label: `Waiting on ${waiting.name}`, aria: `Waiting on ${waiting.name}: that card has to be filed first`, disabled: true, run: () => {} }
           : stale ? null : item.isModelChoice
           ? { label: `Keep ${item.keepLabel || 'the usual model'}`, aria: `Keep ${item.keepLabel || 'the usual model'} for ${sentence}`, run: keepRun }
-          : { label: item.ship ? 'Ship it' : sug ? yesLabel(sentence) : REPORT_KINDS.has(r.kind) ? 'Keep it' : 'File it', aria: `${item.approveLabel}: ${sentence}`, run: approveRun },
+          : { label: item.ship ? 'Ship it' : sug ? yesLabel(sentence) : REPORT_KINDS.has(r.kind) ? 'Keep it' : yesFor(r) || 'File it', aria: `${item.approveLabel}: ${sentence}`, run: approveRun },
         // a pending plan with a failed step reruns just that step (valsInbox planCanRetry)
         retry: item.canRetry && item.retry ? { label: 'Retry', aria: `Retry: ${sentence}`, run: item.retry } : null,
         talk,
@@ -422,12 +457,14 @@ export function valsInboxSummary(app, ctx, v) {
   const rowsShown = historyAll.slice(0, limit);
   const older = historyAll.length - rowsShown.length;
   const filedAll = historyAll.filter((h) => h.status === 'filed');
-  const noUndo = filedAll.filter((h) => !h.canUndo).length;
+  // a record that wrote nothing has nothing to undo, and its row says Kept
+  const noUndo = filedAll.filter((h) => !h.canUndo && !h.notice).length;
   const STATUS_WORD = { discarded: 'Discarded', undone: 'Undone', withdrawn: 'Taken back', classifying: 'Routing…' };
   const filedRow = (h) => {
     const r = byId.get(h.id) || { id: h.id, status: h.status };
     const onRecord = h.status === 'filed';
-    const detailLine = h.status === 'filed' ? (h.destination ? `${h.auto ? 'Filed by Nova' : 'You approved it'} → ${h.destination}` : (h.auto ? 'Filed by Nova' : 'You approved it'))
+    const detailLine = h.status === 'filed' && h.notice ? (h.autoReason || 'Kept for reference. Nothing was written.')
+      : h.status === 'filed' ? (h.destination ? `${h.auto ? 'Filed by Nova' : 'You approved it'} → ${h.destination}` : (h.auto ? 'Filed by Nova' : 'You approved it'))
       : h.status === 'undone' ? (h.undoSummary || 'Reverted')
         : h.status === 'error' ? (h.error || 'It could not be routed')
           : h.status === 'classifying' ? 'Nova is routing this…'
@@ -443,13 +480,21 @@ export function valsInboxSummary(app, ctx, v) {
       library: h.libraryFlag || null,
       action: h.canUndo ? { label: 'Undo', run: h.undo, busy: !!h.busy }
         : h.canRetry ? { label: 'Retry', run: h.retry, busy: !!h.busy } : null,
-      state: h.canUndo || h.canRetry ? '' : h.status === 'filed' ? 'no undo' : (STATUS_WORD[h.status] || (h.status === 'error' ? 'Error' : '')),
+      state: h.canUndo || h.canRetry ? '' : h.status === 'filed' ? (h.notice ? 'Kept' : 'no undo') : (STATUS_WORD[h.status] || (h.status === 'error' ? 'Error' : '')),
       expanded: !!h.expanded,
       toggle: h.toggleExpand,
       detail: {
         line: detailLine,
-        captured: h.captured || '',
-        full: h.full || '',
+        // what an agent wrote is not something he captured
+        captured: !h.readable || h.source === 'TYPED' || h.source === 'VOICE' ? h.captured || '' : '',
+        capturedLabel: !r.source || HIS_SOURCES.includes(r.source) || r.source === 'capture' ? 'You captured' : 'In short',
+        // long enough to read: the points here, the whole of it in the sheet
+        line2: h.readable && h.tldr?.line && h.tldr.line !== h.title ? h.tldr.line : '',
+        items: h.readable ? (h.tldr?.items || []).slice(0, 3) : [],
+        more: h.readable ? (h.tldr?.more || 0) + Math.max(0, (h.tldr?.items?.length || 0) - 3) : 0,
+        read: h.readable ? { run: () => app.openDeeperReport(OWN + h.id) } : null,
+        save: h.canSave ? { run: () => app.inboxAction(h.id, 'approve'), busy: !!h.busy } : null,
+        full: h.readable ? '' : h.full || '',
         fullLabel: h.status === 'filed' ? 'What was filed' : 'The filing',
         dismiss: h.canDiscard ? { run: h.discard, busy: !!h.busy } : null,
         weave: h.deepAnalyse && h.status === 'filed' ? { run: h.deepAnalyse, busy: !!h.busy } : null,
@@ -462,7 +507,7 @@ export function valsInboxSummary(app, ctx, v) {
     count: historyAll.length,
     sub: older > 0 ? `the ${rowsShown.length} newest shown · ${older} older` : historyAll.length ? `all ${historyAll.length} shown` : '',
     honest: !filedAll.length ? '' : noUndo === 0
-      ? 'Undo shows on every filing here: Nova kept what each one changed.'
+      ? (filedAll.some((h) => h.notice) ? 'Undo shows on everything that was written. A row marked Kept wrote nothing.' : 'Undo shows on every filing here: Nova kept what each one changed.')
       : `Undo shows where Nova kept what it changed. ${noUndo} filing${noUndo === 1 ? '' : 's'} kept nothing to undo; ${noUndo === 1 ? 'its row says' : 'their rows say'} no undo.`,
     groups: dayGroups(rowsShown.map(filedRow), new Date(now)),
     older,
@@ -474,7 +519,28 @@ export function valsInboxSummary(app, ctx, v) {
 
   // --------------------------------------------------------- the report --
   const reportFor = st.inboxDeeperReport || null;
-  const report = onInbox && reportFor ? (() => {
+  const ownReport = (id) => {
+    const r = byId.get(id);
+    const it = itemById.get(id);
+    if (!r || !it) return null;
+    const parts = reportParts(readableBody(r));
+    const waiting = it.status === 'pending' ? buildCard(it) : null;
+    // the first paragraph leads only where it comes first; a list that opens
+    // under its own heading keeps its order
+    const leads = parts.blocks[0]?.type === 'p';
+    return {
+      open: true, ready: true, title: it.title,
+      meta: [waiting ? waiting.kindLabel : kindLabelOf(r, it), agoLabel(r.createdAt, now)].filter(Boolean).join(' · '),
+      onCard: '',
+      lead: leads ? parts.blocks[0].text : '',
+      blocks: leads ? parts.blocks.slice(1) : parts.blocks,
+      sources: parts.sources.map((s) => ({ ...s, open: s.url ? () => { try { window.open(s.url, '_blank', 'noopener'); } catch { /* no window */ } } : null })),
+      verbs: waiting ? waiting.verbs : null,
+      answered: waiting ? '' : it.notice ? (it.autoReason || 'Kept for reference.') : it.destination ? `${it.auto ? 'Filed by Nova' : 'You approved it'}: ${it.destination}` : '',
+      close: (then) => app.closeDeeperReport(then),
+    };
+  };
+  const report = !onInbox || !reportFor ? null : reportFor.startsWith(OWN) ? ownReport(reportFor.slice(OWN.length)) : (() => {
     const parent = itemById.get(reportFor);
     const ds = deeperState(kids.get(reportFor) || [], now);
     const child = ds.state === 'ready' ? byId.get(ds.id) : null;
@@ -494,7 +560,7 @@ export function valsInboxSummary(app, ctx, v) {
       answered: parent && parent.status !== 'pending' ? 'You have answered this card.' : '',
       close: (then) => app.closeDeeperReport(then),
     };
-  })() : null;
+  })();
 
   // ------------------------------------------ Agents & Operations, on top --
   const dr = v.dailyReview || {};

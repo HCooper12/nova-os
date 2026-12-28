@@ -13,6 +13,8 @@
 // Shared by the client (valsInbox) and pinned by server/test/tldr.test.js,
 // the same way planCard.js is.
 
+import { inboxWords, newsOf } from './inboxWords.js';
+
 const MAX_ITEMS = 5;
 const ITEM_CHARS = 120;
 const LINE_CHARS = 220;
@@ -21,6 +23,9 @@ const LINE_CHARS = 220;
 export function plain(s) {
   return String(s || '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // [[Page]] is his page's name; a citation's [3] belongs to the report
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1')
+    .replace(/\s*(?:\[\d+\])+/g, '')
     .replace(/[*_`]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -49,14 +54,21 @@ export function opening(text, { sentences = 2, max = LINE_CHARS } = {}) {
   return joined.length > max ? `${joined.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : joined;
 }
 
-// The first paragraph of a body that is not a heading, a table or a rule.
+// The first paragraph of a body that is not a heading, a table, a list or a
+// rule. A heading written straight above its paragraph ("## Summary\nThe
+// newest…") is one block; it used to be skipped whole, so a brief led with
+// whichever bullet came next (28 Dec 2026). A list is read only when the body
+// holds nothing else.
 export function firstParagraph(body) {
+  let list = '';
   for (const block of String(body || '').split(/\n\s*\n/)) {
-    const t = block.trim();
-    if (!t || /^#/.test(t) || /^\|/.test(t) || /^-{3,}$/.test(t) || /^>/.test(t)) continue;
-    return t;
+    const t = block.split('\n').filter((l) => !/^\s*#{1,6}\s/.test(l)).join('\n').trim();
+    if (!t || /^\|/.test(t) || /^-{3,}$/.test(t) || /^>/.test(t)) continue;
+    if (/^(?:[-*•]|\d+[.)])\s/.test(t)) { list = list || t.split('\n')[0].replace(/^(?:[-*•]|\d+[.)])\s+/, ''); continue; }
+    // "**The week.** You trained…": the label names the paragraph, not the news
+    return t.replace(/^\*\*[^*\n]{1,32}[.:]\*\*\s+(?=\S)/, '');
   }
-  return '';
+  return list;
 }
 
 // A numbered list under a heading such as "## What I would change" or
@@ -92,9 +104,16 @@ function explicit(body) {
 export function tldrFor(record) {
   const kind = record?.kind || '';
   const d = record?.decision || {};
-  const body = String(d.payload?.body || d.body || '');
+  const body = newsOf(d.payload?.body || d.body || d.payload?.text || '', d.title);
   const title = String(d.title || '');
   const text = String(record?.text || '');
+
+  // the kinds whose record holds a list or a finding say it in their own words
+  const own = inboxWords(record);
+  if (own) {
+    const items = (own.items || []).slice(0, MAX_ITEMS).map((t) => opening(t, { sentences: 1, max: 200 }));
+    return own.line || items.length ? { line: own.line || own.title, items, more: Math.max(0, (own.items || []).length - items.length) } : null;
+  }
 
   // reports and reviews: the opening verdict plus the numbered changes
   if ((kind === 'plan' && record?.finishedAt) || kind === 'coach-review' || kind === 'research' || kind === 'briefing') {

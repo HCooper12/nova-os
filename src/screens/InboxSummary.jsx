@@ -421,7 +421,7 @@ function DeckCard({ card, ghosts, position }) {
             {card.tldr && (
               <ol className="nv-sum-ib-tldr">
                 {card.tldr.items.map((t, i) => <li key={i}>{t}</li>)}
-                {card.tldr.more > 0 && <li className="more">and {card.tldr.more} more in the report</li>}
+                {card.tldr.more > 0 && <li className="more">and {card.tldr.more} more</li>}
               </ol>
             )}
             <ChangeDrawn change={card.change} />
@@ -448,6 +448,12 @@ function DeckCard({ card, ghosts, position }) {
               </ul>
             )}
             <DeeperSlot d={d} />
+            {/* the whole of it, one tap away (28 Dec 2026, "I can't open it further") */}
+            {card.read && (
+              <Interactive as="button" className="nv-sum-ib-readr own" onClick={card.read.run} haptic="tick" base={{ cursor: 'pointer' }}>
+                {card.read.label}<Ico name="right" />
+              </Interactive>
+            )}
             <div className="nv-sum-ib-srcrow">
               <p className="nv-sum-ib-src">{card.reason}</p>
               {d && (
@@ -560,11 +566,20 @@ function FiledRow({ row }) {
       <Disclose open={!!row.expanded}>
         <div className="nv-sum-ib-fdetail">
           {row.detail.line && <span className="dl">{row.detail.line}</span>}
-          {row.detail.captured && <div><span className="k">You captured</span><span className="v">{row.detail.captured}</span></div>}
+          {row.detail.captured && <div><span className="k">{row.detail.capturedLabel}</span><span className="v">{row.detail.captured}</span></div>}
+          {row.detail.line2 && <span className="v">{row.detail.line2}</span>}
+          {row.detail.items.length > 0 && (
+            <ol className="nv-sum-ib-tldr">
+              {row.detail.items.map((t, i) => <li key={i}>{t}</li>)}
+              {row.detail.more > 0 && <li className="more">and {row.detail.more} more</li>}
+            </ol>
+          )}
           {row.detail.full && <div><span className="k">{row.detail.fullLabel}</span><span className="v">{row.detail.full}</span></div>}
           <CodeShipDetail ship={row.detail.ship} />
-          {(row.detail.dismiss || row.detail.weave || row.detail.tellMe) && (
+          {(row.detail.dismiss || row.detail.weave || row.detail.tellMe || row.detail.read || row.detail.save) && (
             <div className="acts">
+              {row.detail.read && <TextAction onClick={row.detail.read.run}>Read it in full</TextAction>}
+              {row.detail.save && <TextAction onClick={row.detail.save.busy ? undefined : row.detail.save.run} disabled={row.detail.save.busy}>{row.detail.save.busy ? '…' : 'Save to vault'}</TextAction>}
               {row.detail.tellMe && <TextAction onClick={row.detail.tellMe}>Tell me</TextAction>}
               {row.detail.weave && <TextAction onClick={row.detail.weave.run} disabled={row.detail.weave.busy}>Deep weave</TextAction>}
               {row.detail.dismiss && <TextAction tone="warn" onClick={row.detail.dismiss.run} disabled={row.detail.dismiss.busy}>{row.detail.dismiss.busy ? '…' : 'Dismiss'}</TextAction>}

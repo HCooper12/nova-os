@@ -434,7 +434,7 @@ function InboxClassic({ v }) {
                     {item.tldr.items.length > 0 && (
                       <ol style={css(`margin:6px 0 0;padding-left:18px;font:500 13px/1.5 ${R};color:var(--nv-ink)`)}>
                         {item.tldr.items.map((t, i) => <li key={i} style={{ minWidth: 0 }}>{t}</li>)}
-                        {item.tldr.more > 0 && <li style={{ listStyle: 'none', marginLeft: '-18px' }}><Meta tone="faint">and {item.tldr.more} more in the report</Meta></li>}
+                        {item.tldr.more > 0 && <li style={{ listStyle: 'none', marginLeft: '-18px' }}><Meta tone="faint">and {item.tldr.more} more</Meta></li>}
                       </ol>
                     )}
                   </div>

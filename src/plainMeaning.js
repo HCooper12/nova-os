@@ -13,6 +13,9 @@
 //
 // Pure: a record in, a string out. Shared by both idioms (valsInbox mkItem).
 
+import { plain } from './tldr.js';
+import { inboxWords, sentences, withoutLeadIn, blockLine, ALERT_NAMES } from './inboxWords.js';
+
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const cap = (s) => { const t = String(s || '').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
 // lower-case a sentence's first letter to follow "Why:", but never a day,
@@ -106,10 +109,10 @@ const ALERT_REACH = {
   later: 'quietly, in your Inbox only',
 };
 function alertTier(p, r) {
-  const what = words(p.kind) || 'these';
+  const what = ALERT_NAMES[p.kind] || words(p.kind) || 'these';
   const to = ALERT_REACH[p.to];
   const from = ALERT_REACH[p.from];
-  const evidence = clean(r.decision?.reason || r.text || '').replace(/\s*\(\d+%\)/g, '').replace(new RegExp(String(p.kind || '\\0').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), what);
+  const evidence = inboxWords(r)?.reason || clean(r.decision?.reason || r.text || '');
   const main = to
     ? `Your "${what}" alerts will reach you ${to}${from ? `, not ${from}` : ''}.`
     : `Changes how your "${what}" alerts reach you.`;
@@ -140,9 +143,12 @@ function listOf(items) {
 
 function filing(route, p, r) {
   const t = clean(p.text || p.body || '');
-  const short = t.length > 160 ? `${t.slice(0, 157).replace(/\s+\S*$/, '')}…` : t;
+  const short = sentences(plain(t), { max: 200 });
   switch (route) {
-    case 'shopping': { const l = listOf(p.items); return l ? `Adds ${l} to your shopping list.` : 'Adds this to your shopping list.'; }
+    case 'shopping': {
+      const all = Array.isArray(p.items) ? p.items : [];
+      if (all.length > 6) return `Adds ${all.length} things to your shopping list, starting with ${listOf(all.slice(0, 3))}. The whole list is in the full card, and you can undo it.`;
+      const l = listOf(p.items); return l ? `Adds ${l} to your shopping list.` : 'Adds this to your shopping list.'; }
     case 'todo': { const l = listOf(p.items) || short; return l ? `Puts "${l}" on your to-do list.` : 'Puts this on your to-do list.'; }
     case 'journal':
       if (r.kind === 'leader-followup') {
@@ -162,6 +168,59 @@ function filing(route, p, r) {
   }
 }
 
+// A PROGRAM CARD, FROM THE FIX IT CARRIES (28 Dec 2026). It used to repeat the
+// headline and stop at the 160th character, mid-word. What a yes does is in
+// `fix`; a card with no fix changes nothing, and says so.
+function programFix(r) {
+  const f = r.finding || {};
+  const fix = r.fix || {};
+  const said = sentences(withoutLeadIn(r.originalText || r.text), { max: 420 });
+  const where = f.routineName ? ` out of your ${clean(f.routineName)} day` : ' out of that day';
+  switch (fix.action) {
+    case 'drop': return `Takes ${clean(f.name) || 'this lift'}${where}. Why: ${said} You can undo it.`;
+    case 'remap': return `Counts ${clean(f.name) || 'this lift'} as ${clean(fix.muscleGroup)}, for past sets too. Why: ${said} You can undo it.`;
+    case 'tune': return `Keeps ${clean(fix.exerciseName) || 'this lift'} and changes how you do it: ${stop(fix.focus)} Why: ${said} You can undo it.`;
+    case 'ops': case 'swap': case 'weighted-variant': {
+      const change = clean(f.title);
+      return `${change ? `Makes this change to your program: ${stop(change)}` : 'Changes your program.'}${f.why ? ` Why: ${stop(low1(clean(f.why)))}` : ` Why: ${said}`} You can undo it.`;
+    }
+    default: return `${said} A yes only says you have seen it. Nothing in your program changes.`;
+  }
+}
+
+// what a yes does, for the routes that were falling through to a repeated title
+function otherRoute(route, p, r) {
+  switch (route) {
+    case 'goal-target': {
+      const rows = Object.entries(p.settings?.volumeRanges || {});
+      if (!rows.length) return '';
+      const goal = (r.rangesProposal?.rows || []).filter((x) => x.goal).length;
+      const others = goal ? rows.length - goal : 0;
+      return `Coach will judge each week of training against these numbers.${others > 0 ? ` Your ${goal} goal muscles come first; the other ${others} get lower numbers, which are in the full card.` : ''} No session changes today, and you can undo it.`;
+    }
+    case 'training-block': return `Starts ${blockLine(p)}.${p.deloadLastWeek && p.lengthWeeks ? ` Week ${p.lengthWeeks} is a lighter week.` : ''} You can undo it.`;
+    case 'paused-deficit': return `Adds ${Number(p.deficitKcal) || 'your usual deficit in'} kcal to your daily target until your recovery reads steady, for at most ${p.maxDays || 7} days. It ends by itself.`;
+    case 'earned-off': return 'Turns off the extra calories you earn from activity. Your base target stays the same.';
+    case 'intake': return p.plan?.targetKcal ? `Changes your daily target to ${p.plan.targetKcal} kcal and ${p.plan.proteinG} g protein, from today on. Past days keep the target they had.` : '';
+    case 'taste': return 'Adds these lines to the Taste section of About you. Every agent that picks or makes something for you reads it.';
+    case 'repertoire': return `Adds ${(p.techniques || r.repertoireTechniques || []).length || 'these'} techniques to your Repertoire, and keeps the report as a note.`;
+    case 'distill-apply': return `Changes ${(p.paths || []).length || 'some'} pages in your vault by adding links between them. A copy of each page is kept, so Undo puts them all back.`;
+    case 'plan-note': return `Saves this as a page in your vault${p.relPath ? `, ${clean(p.relPath).replace(/\.md$/, '')}` : ''}. It changes no session and no event.`;
+    case 'preference': return p.rule ? `Every agent will follow this from now on: "${clean(p.rule)}"` : '';
+    case 'skill-backlog': return `Puts this on the list of things to build into Nova: "${clean(p.text)}"`;
+    case 'agent-mode': return `Changes how this agent works, from ${clean(p.from)} to ${clean(p.to)}.${why(r.decision?.reason)}`;
+    case 'coach-learning': return p.insight ? `Coach keeps this in mind from now on: "${clean(p.insight)}"` : '';
+    default: return '';
+  }
+}
+
+const RECEIPT = {
+  guardian: "Nova's own check of itself, once a month: your files, its backups and its scheduled work. It goes in your journal.",
+  'brain-week': 'A list of what was added to your notes this week. It goes in your journal.',
+  'coach-audit': 'A record that Coach checked your program. Nothing here needs an answer; anything worth changing arrives as its own card.',
+  'fuel-cross': 'Something Chef and Coach noticed in your food and training logs. They both use it. Nothing here needs an answer.',
+};
+
 export function plainMeaning(r) {
   if (!r) return '';
   const d = r.decision || {};
@@ -169,13 +228,16 @@ export function plainMeaning(r) {
   const route = d.route;
   const reason = p.reason || d.reason || '';
   let s = '';
+  if (RECEIPT[r.kind]) return RECEIPT[r.kind];
+  if (r.kind === 'coach-program') return programFix(r);
   if (r.kind === 'read-next') {
-    const c = clean(r.meta?.concept);
+    const c = clean(r.meta?.concept).split('/').pop();
     const n = Number(r.meta?.sourceCount) || 0;
     s = c
       ? `${c} keeps coming up in ${n ? `${n} of your sources` : 'your sources'}, and you have no page on it yet. A yes notes this as a reading gap; nothing is bought or written. "Research the books" asks the Researcher for the best book on it.`
       : '';
-  } else if (route === 'routine-edit') s = routineEdit(p, reason);
+  } else if (otherRoute(route, p, r)) s = otherRoute(route, p, r);
+  else if (route === 'routine-edit') s = routineEdit(p, reason);
   else if (route === 'schedule-edit') s = scheduleEdit(p, reason);
   else if (route === 'meal-plan') {
     const bits = (p.changes || []).map((c) => { const when = c.days && c.days !== 'every' ? ` on ${c.days} days` : ''; return c.op === 'skip' ? `leaves out ${c.slotLabel}${when}` : `makes ${c.slotLabel} ${clean(c.name)}${when}${c.was ? ` instead of ${clean(c.was)}` : ''}`; });
@@ -185,7 +247,7 @@ export function plainMeaning(r) {
   else if (route) s = filing(route, p, r);
   if (s) return s;
   // never blank: the card's own title and reason, in its words
-  const title = unprefix(d.title || r.title || '') || clean(r.text).slice(0, 160);
+  const title = unprefix(d.title || r.title || '') || sentences(withoutLeadIn(r.text));
   if (title) return `${stop(cap(toHim(title)))}${reason && clean(reason) !== title ? why(reason) : ''}`;
   return 'Nova has something here waiting for your yes or no.';
 }

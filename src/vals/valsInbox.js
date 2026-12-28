@@ -1,5 +1,6 @@
 import { tldrFor } from '../tldr.js';
 import { plainMeaning } from '../plainMeaning.js';
+import { inboxWords, readableBody, canRead, unmark } from '../inboxWords.js';
 import { rebuildGroups, applyOrder, groupSummary, waitingOn, filedDayNames, memberTitle, groupRunLine } from '../inboxGroups.js';
 import { runInboxGroup } from '../inboxGroupRun.js';
 import { quickCaptureModel } from './quickCapture.js';
@@ -113,6 +114,27 @@ export const ROUTE_META = {
   // an iCloud write must never wear a NOTE badge — name what approving does
   calendar: { label: 'CALENDAR', hue: '89,230,255' },
   'plan-note': { label: 'WEEK PLAN', hue: '224,178,106' },
+  // 28 Dec 2026: every route a yes can take has a name. These wore "A route
+  // Nova does not name" on his phone, on cards that changed his calories, his
+  // training block and his taste (server/test/inboxWords.test.js holds the list
+  // against fileDecision, so a new route cannot ship without one).
+  'goal-target': { label: 'YOUR GOALS', hue: '224,178,106' },
+  'training-block': { label: 'TRAINING BLOCK', hue: '89,230,255' },
+  'injury-log': { label: 'INJURY LOG', hue: '255,122,122' },
+  'exercise-resource': { label: 'FORM GUIDE', hue: '89,230,255' },
+  'coach-learning': { label: 'COACH NOTE', hue: '224,178,106' },
+  'paused-deficit': { label: 'CALORIE TARGET', hue: '255,122,217' },
+  'earned-off': { label: 'CALORIE TARGET', hue: '255,122,217' },
+  intake: { label: 'DAILY TARGETS', hue: '255,122,217' },
+  taste: { label: 'YOUR TASTE', hue: '143,123,255' },
+  repertoire: { label: 'REPERTOIRE', hue: '143,123,255' },
+  preference: { label: 'STANDING RULE', hue: '89,230,255' },
+  playbook: { label: 'PLAYBOOK', hue: '224,178,106' },
+  'rotation-variant': { label: 'MEAL ROTATION', hue: '95,232,168' },
+  'browse-commit': { label: 'ON A WEBSITE', hue: '89,230,255' },
+  form: { label: 'FORM CHECK', hue: '89,230,255' },
+  'profile-section': { label: 'ABOUT YOU', hue: '143,123,255' },
+  act: { label: 'DO IT FOR YOU', hue: '89,230,255' },
   recipe: { label: 'RECIPE BANK', hue: '95,232,168' },
   stash: { label: 'STASH', hue: '224,178,106' },
   'routine-edit': { label: 'TRAIN EDIT', hue: '89,230,255' },
@@ -230,7 +252,7 @@ function payloadPreview(decision) {
     const m = p.macros;
     return `${p.name} — ${m.p}P · ${m.c}C · ${m.f}F · ${m.kcal} kcal → ${p.category || 'recipe bank'}`;
   }
-  return `${p.title || ''} — ${p.body || ''}`;
+  return [p.title, p.body].filter(Boolean).join(' — ');
 }
 
 // The FULL filing, for the tap-to-expand view — what approving will actually
@@ -242,6 +264,7 @@ function fullPayload(decision) {
   const p = decision.payload || {};
   const route = decision.route;
   if (route === 'journal') return [p.text, p.label && `— filed under ${p.category || 'personal'} · ${p.label}`].filter(Boolean).join('\n');
+  if (route === 'plan-note') return p.text || '';
   if (route === 'note' || route === 'watch-note') return [p.title, p.body].filter(Boolean).join('\n\n');
   if (route === 'idea-outline') return p.text || '';
   if (route === 'idea') return [p.title, p.hook, p.format ? `format: ${p.format}` : null].filter(Boolean).join('\n');
@@ -251,6 +274,19 @@ function fullPayload(decision) {
   if (route === 'taste') return [p.text, p.url].filter(Boolean).join('\n');
   if (route === 'stash') return [p.name, p.url, p.category && `→ ${p.category}`, p.note].filter(Boolean).join('\n');
   return payloadPreview(decision);
+}
+
+// WHO SAYS IT (28 Dec 2026): "You typed it" is only for what he typed. A
+// record with no kind label used to fall through to TYPED whoever wrote it.
+const HIS_OWN = new Set(['text', 'typed', 'capture', 'shortcut', 'telegram', 'share']);
+const MADE_BY = { scout: 'SCOUT', 'fuel-paused': 'CHEF', 'fuel-review': 'CHEF', chef: 'CHEF', 'chef-and-coach': 'CHEF AND COACH', guardian: 'GUARDIAN', librarian: 'LIBRARIAN', reminders: 'REMINDERS', wishlist: 'WISHLIST' };
+function sourceOf(r) {
+  if (r.kind === 'taste' && Array.isArray(r.evidence)) return 'NOVA';
+  if (SOURCE_LABEL[r.kind]) return SOURCE_LABEL[r.kind];
+  if (r.source === 'coach') return 'COACH';
+  if (r.source === 'voice') return 'VOICE';
+  if (!r.source || HIS_OWN.has(r.source)) return 'TYPED';
+  return MADE_BY[r.source] || 'NOVA';
 }
 
 const PREVIEW_CLAMP = 220;
@@ -373,7 +409,9 @@ function computeProposals(app, st, items, dispatch, compost) {
   // (Hayden: "I don't always follow my calendar exactly"). Done files a
   // journal receipt; Move to To-Do carries it forward; Skip lets it go.
   const TASK_HINTS = ['meal prep', 'prep', 'cook', 'clean', 'laundry', 'groceries', 'grocery', 'shopping', 'errand', 'organise', 'organize', 'admin', 'wash', 'tidy', 'pick up', 'drop off', 'book ', 'call ', 'pay ', 'renew', 'study', 'review notes'];
-  if (now.getHours() >= 18 && Array.isArray(st.liveCalendar)) {
+  // five unanswered in a row and Nova stops asking, here as on the server
+  // (server/lib/inboxPolicy.js quietQuestions, handed over with the Inbox)
+  if (now.getHours() >= 18 && Array.isArray(st.liveCalendar) && !(app._inboxQuiet || []).includes('followup')) {
     // a follow-up record for the event — answered, dismissed, or the server's
     // own pending question (lib/followUps.js) — means the live proposal
     // stands down: the record on the Inbox list is the one question
@@ -488,7 +526,9 @@ export function valsInbox(app, ctx) {
   const practiceShelf = st.livePractice?.skills || [];
 
   const mkItem = (r) => {
-    const full = fullPayload(r.decision);
+    const words = inboxWords(r);
+    // a kind with its own words opens to them; a filing opens to its payload
+    const full = unmark(words?.body || fullPayload(r.decision) || readableBody(r));
     const preview = payloadPreview(r.decision);
     const expanded = !!(st.inboxExpanded || {})[r.id];
     // WHAT APPROVE DOES, FIRST AND IN HIS COLOUR. His report, 21 Sep: "I
@@ -534,7 +574,7 @@ export function valsInbox(app, ctx) {
     toggleExpand: () => app.toggleInboxExpand(r.id),
     // a Coach card carries no kind of its own, only source 'coach'; it used to
     // fall through to TYPED and read "You typed it" on his phone (1 Nov 2026)
-    source: SOURCE_LABEL[r.kind] || (r.source === 'coach' ? 'COACH' : r.source === 'voice' ? 'VOICE' : 'TYPED'),
+    source: sourceOf(r),
     // HONESTY: a record a lane ran on this Mac says so, in the meta line. The
     // server stamps provider 'local' (and fallback when Claude was out of usage).
     // Since 27 Oct (local first), a record Claude sorted because this Mac could
@@ -547,7 +587,7 @@ export function valsInbox(app, ctx) {
     // the two halves of what used to be one `reason` line: the promise about
     // approving leads the card, anything else stays where it was
     approveLine: saysWhat ? rawReason : '',
-    reason: saysWhat ? '' : rawReason,
+    reason: words?.reason || (saysWhat ? '' : rawReason),
     // THE TL;DR — derived by code from the shape the record already has
     // (src/tldr.js): the verdict line and the numbered changes for a report
     // or a brief, the one line a Coach flag already is, nothing for a bare
@@ -587,10 +627,18 @@ export function valsInbox(app, ctx) {
       : null,
     // a bare slice(0, 60) cut mid-word and left no ellipsis, so a clipped
     // title read as a rendering fault rather than a clamp (his report, 4 Sep)
-    title: r.decision?.title || clampWords(r.text, 60),
+    title: words?.title || r.decision?.title || clampWords(r.text, 60),
+    // there is more to it than the card holds: the reader sheet opens on it
+    readable: canRead(r),
+    hasWords: !!words,
     preview: payloadPreview(r.decision),
     destination: r.destination || null,
     auto: !!r.auto,
+    // kept on the record and written nowhere, so there is nothing to undo; a
+    // brief that rested can still go into his vault (server canStillFile)
+    notice: !!r.notice,
+    autoReason: r.auto ? (r.autoReason || '') : '',
+    canSave: r.status === 'filed' && !!r.notice && r.kept === 'report' && !!r.decision?.route && !r.undoData,
     error: r.error || null,
     undoSummary: r.undoSummary || null,
     busy: !!st.inboxActionBusy[r.id],

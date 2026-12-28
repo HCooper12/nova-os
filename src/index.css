@@ -3449,7 +3449,8 @@ button.nv-ts-cd[disabled] { cursor: default; }
 .nv-sum-ib-frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 52px; padding: 0 8px 0 0; }
 .nv-sum-ib-frow > .main { display: grid; grid-template-columns: 40px 30px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 52px; padding: 0 6px 0 14px; min-width: 0; }
 .nv-sum-ib-frow .t { font: 400 13px var(--nv-font-ui); color: var(--ib-ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nv-sum-ib-frow .ti { display: block; min-width: 0; font: 400 15px var(--nv-font-ui); color: var(--nv-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* two lines (28 Dec 2026): one line cut "Coach's weekly check of y…" before it said anything */
+.nv-sum-ib-frow .ti { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; margin: 8px 0; font: 400 15px/1.3 var(--nv-font-ui); color: var(--nv-ink); overflow: hidden; }
 .nv-sum-ib-frow .st { padding: 0 6px; font: 400 13px var(--nv-font-ui); color: var(--ib-ink3); white-space: nowrap; }
 .nv-sum-ib-fitem.dim .ti { color: var(--ib-ink3); }
 .nv-sum-ib-fitem.dim .nv-sum-ib-tile { opacity: .55; }
