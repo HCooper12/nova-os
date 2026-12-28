@@ -9593,8 +9593,8 @@ export default class App extends Component {
     this.setState({ mealPrepBusy: true });
     api.mealPrepRun(conn, true).then((res) => {
       this.setState({ mealPrepBusy: false });
-      if (res.record) { this.toastMsg('Meal-prep proposal drafted — waiting in the Inbox'); this.refreshInbox(); }
-      else this.toastMsg(res.reason === 'rotation empty' ? 'The rotation has no meals set — pick recipes first' : 'This week’s meal-prep proposal already exists');
+      if (res.record) { this.toastMsg('Meal plan kept in the Inbox, under Filed'); this.refreshInbox(); }
+      else this.toastMsg(res.reason === 'rotation empty' ? 'The rotation has no meals set — pick recipes first' : 'This week’s meal plan is already there, under Filed');
     }).catch((e) => {
       this.setState({ mealPrepBusy: false });
       this.toastMsg('Meal prep failed: ' + e.message);

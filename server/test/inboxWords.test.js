@@ -190,6 +190,24 @@ test('a report that writes nothing is a notice; a filing that fails waits with i
   assert.equal(failed.kept, undefined);
 });
 
+test('meal prep is kept and never touches the shopping list until he taps Add to list', async () => {
+  const src = readFileSync(new URL('../lib/mealPrep.js', import.meta.url), 'utf8');
+  assert.match(src, /createKept\(vaultPath, record, \{ hold: true/);
+  const rec = { id: 'prep', kind: 'meal-prep', source: 'nova', text: 'Meal prep, week of 4 January', createdAt: daysAgo(0),
+    decision: { route: 'shopping', confidence: 'high', title: 'Meal prep, week of 4 January', reason: 'Cook one batch.', payload: { items: [{ name: 'Rice', amount: '1 kg' }, { name: 'Eggs' }] } } };
+  const kept = await P.createKept(vault, rec, { hold: true, file: async () => { throw new Error('must not file'); } });
+  assert.equal(kept.status, 'filed');
+  assert.equal(kept.notice, true);
+  assert.equal(kept.undoData, undefined);
+  assert.equal(P.canStillFile(kept), true);
+  const row = cardOf(kept, { inboxSumTab: 'filed' }).S.filed.groups[0].rows[0];
+  assert.equal(row.title, 'Meal prep, week of 4 January: 2 things to buy');
+  assert.equal(row.detail.save.label, 'Add to list');
+  const added = await approveRecord(vault, 'prep');
+  assert.ok(added.undoData, 'his tap adds it, with Undo');
+  assert.match(added.destination, /shopping/i);
+});
+
 test('a brief waits three days, then rests unfiled; Save to vault files it, and it can be undone', async () => {
   await createRecord({ ...cards.research, id: 'brief', status: 'pending', createdAt: daysAgo(4) });
   await createRecord({ ...cards.research, id: 'fresh', status: 'pending', createdAt: daysAgo(1) });

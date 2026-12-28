@@ -161,12 +161,14 @@ export async function createKeptLearning(vaultPath, record, { now = new Date(), 
  * is filed through fileDecision, exactly where his yes would have put it and
  * with the same undo; without one it wrote nothing, so it is a notice. A
  * filing that fails is stored pending with its error, so it is never lost.
+ * `hold`: keep it and write nothing, though it could be filed; his tap still
+ * can (canStillFile).
  */
-export async function createKept(vaultPath, record, { now = new Date(), store = null, file = null, reason = REPORT_REASON } = {}) {
+export async function createKept(vaultPath, record, { now = new Date(), store = null, file = null, reason = REPORT_REASON, hold = false } = {}) {
   const { createRecord } = store || await import('./inboxStore.js');
   const base = { ...record, mode: 'auto', kept: 'report' };
   const done = { status: 'filed', filedAt: now.toISOString(), auto: true, autoReason: reason, error: null };
-  if (!record.decision) return createRecord({ ...base, ...done, notice: true, destination: null });
+  if (!record.decision || hold) return createRecord({ ...base, ...done, notice: true, destination: null });
   try {
     const fileDecision = file || (await import('./inbox.js')).fileDecision;
     const { destination, undo } = await fileDecision(vaultPath, record.decision, { recordId: record.id });

@@ -5,7 +5,7 @@ import { mondayOf } from './cadence.js';
 import { loadRecipeData } from './recipes.js';
 import { scaleLine } from '../../src/recipeScale.js';
 import { changeWords } from './onePlan.js';
-import { createRecord, listRecords } from './inboxStore.js';
+import { listRecords } from './inboxStore.js';
 import { profileContext } from './profile.js';
 import { refusedFoods, refusedIn } from './profileFacts.js';
 import { weeklyWindowOpen } from './cadence.js';
@@ -293,6 +293,8 @@ async function recordExistsThisWeek() {
   return items.some((r) => r.kind === 'meal-prep' && r.createdAt && todayISO(new Date(r.createdAt)) >= since);
 }
 
+export const MEAL_PREP_KEPT = 'Kept for when you want it. Nothing is on your shopping list; Add to list puts it there.';
+
 export async function runMealPrep(vaultPath, { force = false } = {}) {
   if (laneSkipped('meal-prep', 'the weekly prep list')) return { skipped: true, reason: 'lane switched off in Settings' };
   if (!force && (await recordExistsThisWeek())) return { skipped: true };
@@ -317,8 +319,11 @@ export async function runMealPrep(vaultPath, { force = false } = {}) {
       payload: { items },
     },
   };
-  await createRecord(record);
-  return { record };
+  // KEPT, NEVER ASKED (his answer, 28 Dec 2026: "Stop asking as I'll do it
+  // myself as needed"). Nothing reaches his shopping list from here; the row in
+  // Filed holds the plan and its own Add to list.
+  const { createKept } = await import('./inboxPolicy.js');
+  return { record: await createKept(vaultPath, record, { hold: true, reason: MEAL_PREP_KEPT }) };
 }
 
 // Thursdays from 17:00 — early enough to shop before the week turns over.

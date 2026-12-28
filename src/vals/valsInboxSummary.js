@@ -493,7 +493,7 @@ export function valsInboxSummary(app, ctx, v) {
         items: h.readable ? (h.tldr?.items || []).slice(0, 3) : [],
         more: h.readable ? (h.tldr?.more || 0) + Math.max(0, (h.tldr?.items?.length || 0) - 3) : 0,
         read: h.readable ? { run: () => app.openDeeperReport(OWN + h.id) } : null,
-        save: h.canSave ? { run: () => app.inboxAction(h.id, 'approve'), busy: !!h.busy } : null,
+        save: h.canSave ? { label: r.decision?.route === 'shopping' ? 'Add to list' : 'Save to vault', run: () => app.inboxAction(h.id, 'approve'), busy: !!h.busy } : null,
         full: h.readable ? '' : h.full || '',
         fullLabel: h.status === 'filed' ? 'What was filed' : 'The filing',
         dismiss: h.canDiscard ? { run: h.discard, busy: !!h.busy } : null,

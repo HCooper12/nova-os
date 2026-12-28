@@ -579,7 +579,7 @@ function FiledRow({ row }) {
           {(row.detail.dismiss || row.detail.weave || row.detail.tellMe || row.detail.read || row.detail.save) && (
             <div className="acts">
               {row.detail.read && <TextAction onClick={row.detail.read.run}>Read it in full</TextAction>}
-              {row.detail.save && <TextAction onClick={row.detail.save.busy ? undefined : row.detail.save.run} disabled={row.detail.save.busy}>{row.detail.save.busy ? '…' : 'Save to vault'}</TextAction>}
+              {row.detail.save && <TextAction onClick={row.detail.save.busy ? undefined : row.detail.save.run} disabled={row.detail.save.busy}>{row.detail.save.busy ? '…' : row.detail.save.label}</TextAction>}
               {row.detail.tellMe && <TextAction onClick={row.detail.tellMe}>Tell me</TextAction>}
               {row.detail.weave && <TextAction onClick={row.detail.weave.run} disabled={row.detail.weave.busy}>Deep weave</TextAction>}
               {row.detail.dismiss && <TextAction tone="warn" onClick={row.detail.dismiss.run} disabled={row.detail.dismiss.busy}>{row.detail.dismiss.busy ? '…' : 'Dismiss'}</TextAction>}

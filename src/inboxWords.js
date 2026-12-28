@@ -127,7 +127,7 @@ function shoppingList(r) {
   if (r.kind !== 'meal-prep' || !items.length) return null;
   const say = (i) => `${i.amount ? `${i.amount} ` : ''}${i.name}`;
   return {
-    title: `${clean(r.decision?.title) || 'Meal prep'}: put ${n_(items.length, 'thing')} on your shopping list`,
+    title: `${clean(r.decision?.title) || 'Meal prep'}: ${r.notice ? `${n_(items.length, 'thing')} to buy` : `put ${n_(items.length, 'thing')} on your shopping list`}`,
     line: '', items: [],
     body: [clean(r.decision?.reason), `## What goes on the list\n${items.map((i) => `- ${say(i)}`).join('\n')}`].filter(Boolean).join('\n\n'),
   };
