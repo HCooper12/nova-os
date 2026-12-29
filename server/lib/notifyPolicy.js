@@ -68,6 +68,8 @@ const ASKED_KINDS = {
   // mockup 146 (22 Dec 2026): a recipe he shared from another app is really
   // saved; the share sheet answered at once, this says what it became
   'recipe-saved': 'a recipe he shared, saved',
+  // 29 Dec 2026: the weekly reinstall he asked for, done, or what it needs
+  'nova-resign': 'the weekly reinstall he asked for',
 };
 
 /** Should a direct push of this kind go out? { push, why }. */
