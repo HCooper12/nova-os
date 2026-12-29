@@ -57,6 +57,8 @@ struct LiftSet: Codable, Hashable, Sendable {
     var reps: Int
     var done: Bool
     var drop: Bool?
+    var left: Double? = nil          // reps he had left, 0 to 6; nil is "he did not say"
+    var effort: Double? = nil        // 1 to 10
 }
 
 struct LastSet: Codable, Hashable, Sendable {
@@ -80,6 +82,9 @@ struct Lift: Codable, Hashable, Sendable, Identifiable {
     var up: String?
     var from: String?
     var skipped: Bool?
+    var muscle: String? = nil
+    var helps: [String]? = nil
+    var figure: String? = nil        // the picture of this movement (src/watchFigures.js), when there is a right one
 
     var id: String { "\(exerciseId)#\(turn)" }
     var isSkipped: Bool { skipped ?? false }
@@ -100,6 +105,7 @@ struct LiveSession: Codable, Equatable, Sendable {
     var total: Int { lifts.filter { !$0.isSkipped }.reduce(0) { $0 + $1.sets.count } }
 
     func trained(at now: Date) -> Int {
+        if paused == true, let minutes { return Int(minutes) }
         if let minutes, let readAt { return Int(minutes + max(0, now.timeIntervalSince(readAt)) / 60) }
         return max(0, Int((now.timeIntervalSince1970 * 1000 - startedAt) / 60_000))
     }
@@ -163,7 +169,7 @@ struct FinishResult: Codable, Equatable, Sendable {
 
 /// Where he is in the session, and what the crown is changing.
 struct Cursor: Codable, Equatable, Sendable {
-    enum Field: String, Codable, Sendable { case weight, reps }
+    enum Field: String, Codable, Sendable { case weight, reps, effort }
     var lift: Int
     var set: Int
     var weight: Double
@@ -188,6 +194,7 @@ struct Cursor: Codable, Equatable, Sendable {
         switch field {
         case .weight: c.weight = max(0, ((weight + Double(clicks) * step) * 10).rounded() / 10)
         case .reps: c.reps = max(0, reps + clicks)
+        case .effort: break // it belongs to the set before this one
         }
         return c
     }
@@ -201,7 +208,34 @@ extension LiveSession {
         s.lifts[i].sets[k].weight = weight
         s.lifts[i].sets[k].reps = reps
         s.lifts[i].sets[k].done = done
+        if !done { s.lifts[i].sets[k].left = nil; s.lifts[i].sets[k].effort = nil }
         return s
+    }
+
+    /// How a set felt, said while he rests.
+    func feeling(_ i: Int, _ k: Int, left: Double?, effort: Double?) -> LiveSession {
+        guard lifts.indices.contains(i), lifts[i].sets.indices.contains(k), lifts[i].sets[k].done else { return self }
+        var s = self
+        s.lifts[i].sets[k].left = left
+        s.lifts[i].sets[k].effort = effort
+        return s
+    }
+
+    /// The last set logged: this lift's, or the nearest one before it, or any.
+    func lastDone(near i: Int) -> (lift: Int, set: Int)? {
+        let order = Array(lifts.indices.filter { $0 <= i }.reversed()) + lifts.indices.filter { $0 > i }.reversed()
+        for l in order { if let k = lifts[l].sets.lastIndex(where: \.done) { return (l, k) } }
+        return nil
+    }
+
+    /// How brightly a muscle burns on the body: its own lifts by the sets done, and half
+    /// as much from the lifts it only helps with.
+    func light(_ muscle: String) -> Double {
+        func share(_ on: (Lift) -> Bool) -> Double {
+            let x = lifts.filter { !$0.isSkipped && on($0) }, all = x.reduce(0) { $0 + $1.sets.count }
+            return all == 0 ? 0 : Double(x.reduce(0) { $0 + $1.doneCount }) / Double(all)
+        }
+        return max(share { $0.muscle == muscle }, 0.5 * share { $0.helps?.contains(muscle) == true })
     }
 }
 

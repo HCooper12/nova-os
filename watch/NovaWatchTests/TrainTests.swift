@@ -35,6 +35,34 @@ struct TrainTests {
         #expect(r.turned(by: 1, step: 2.5).weight == 31.5)
     }
 
+    @Test func `how a set felt stays with that set, and goes when it is taken back`() {
+        let s = session([lift("a", [true, false])])
+        let felt = s.feeling(0, 0, left: 0, effort: 9.5)
+        #expect(felt.lifts[0].sets[0].left == 0 && felt.lifts[0].sets[0].effort == 9.5)
+        #expect(s.feeling(0, 1, left: 2, effort: 8) == s)
+        #expect(felt.setting(0, 0, weight: 20, reps: 8, done: false).lifts[0].sets[0].left == nil)
+    }
+
+    @Test func `the set taken back is this lift's last, then one before it, then any`() {
+        let s = session([lift("a", [true, true]), lift("b", [false]), lift("c", [true])])
+        #expect(s.lastDone(near: 1)! == (0, 1))
+        #expect(s.lastDone(near: 2)! == (2, 0))
+        #expect(session([lift("a", [false])]).lastDone(near: 0) == nil)
+    }
+
+    @Test func `a muscle burns with its own sets, and half as much when it only helps`() {
+        var a = lift("a", [true, false]), b = lift("b", [true])
+        a.muscle = "Lats"; a.helps = ["Biceps"]; b.muscle = "Traps"
+        let s = session([a, b])
+        #expect(s.light("Lats") == 0.5 && s.light("Biceps") == 0.25 && s.light("Traps") == 1 && s.light("Chest") == 0)
+    }
+
+    @Test func `a paused workout's minutes stand still`() {
+        var s = session([])
+        s.minutes = 30; s.readAt = Date(timeIntervalSince1970: 1_000); s.paused = true
+        #expect(s.trained(at: Date(timeIntervalSince1970: 9_000)) == 30)
+    }
+
     @Test func `sets are written the way he reads them`() {
         #expect(GymFmt.sets([LastSet(weight: 20, reps: 8), LastSet(weight: 20, reps: 7)]) == "20 × 8, 7")
         #expect(GymFmt.sets([LastSet(weight: 60, reps: 12), LastSet(weight: 62.5, reps: 9)]) == "60 × 12, 62.5 × 9")
@@ -70,6 +98,11 @@ struct TrainQueueTests {
     let q = OfflineQueue(url: FileManager.default.temporaryDirectory.appending(path: "tq-\(UUID().uuidString).json"))
     private func set(_ n: Int, at: Double = 5) -> PendingWrite {
         PendingWrite(idempotencyKey: "set-\(n)-000000", kind: .set(startedAt: at, exerciseId: "a", turn: 0, set: n, weight: 20, reps: 8, done: true, at: 1), name: "a", macros: nil, keptAt: .now)
+    }
+
+    @Test func `a set kept by the version before this one still sends`() throws {
+        let old = Data(#"{"set":{"startedAt":5,"exerciseId":"a","turn":0,"set":1,"weight":20,"reps":8,"done":true,"at":1}}"#.utf8)
+        #expect(try JSONDecoder().decode(PendingWrite.Kind.self, from: old) == .set(startedAt: 5, exerciseId: "a", turn: 0, set: 1, weight: 20, reps: 8, done: true, at: 1))
     }
 
     @Test func `the Mac having trouble is not a refusal: the set waits`() async {

@@ -114,6 +114,7 @@ import { PROFILE_SECTIONS, normaliseSections, knowsOf, sectionTitle, isProfileTa
 import { profileCoverage } from '../server/lib/profileCoverage.js';
 import { plainCause } from '../server/lib/plainCause.js';
 import { buildSession, buildCarryoverSession, finishOf } from './sessionBuild.js';
+import { beganHere, openWatch } from './watchStart.js';
 import { mergeWatch, tickedCount } from './sessionMerge.js';
 import { readVideoLink, readLink } from './videoDrop.js';
 import { isLongForm } from './captureTag.js';
@@ -2551,6 +2552,9 @@ export default class App extends Component {
     }
     // mirror the in-progress workout to device storage on every change —
     // this is what survives Chrome reclaiming the tab mid-treadmill
+    if (beganHere(prevState.workoutSession, this.state.workoutSession, { editing: this.state.editingSessionId })) {
+      openWatch().then((r) => { if (r?.opened === false) notify({ id: 'watch-open', tone: 'warn', title: 'Your watch did not open', message: 'Open Nova on it to record your heart rate.' }); });
+    }
     if (prevState.workoutSession !== this.state.workoutSession || prevState.editingSessionId !== this.state.editingSessionId) {
       try {
         if (this.state.workoutSession) {

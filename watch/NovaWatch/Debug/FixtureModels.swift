@@ -72,17 +72,8 @@ extension Fixture {
         case "w4":
             m.train = Train(state: "planned", plan: TrainPlan(routineId: "r", name: "Pull A", line: "8 lifts, 16 sets, 75 min", lifts: Mock149.lifts(done: 0)))
             m.page = 2
-        case "w5", "w6", "w7", "w8", "w9":
-            m.today = Mock149.today
-            m.page = 2
-            let done = name == "w8" ? 16 : name == "w7" ? 2 : name == "w9" ? 5 : name == "w6" ? 1 : 0
-            let s = LiveSession(startedAt: 0, name: "Pull A", lifts: Mock149.lifts(done: done))
-            m.live = s
-            m.cursor = s.nextLift(after: 0).flatMap { Cursor.at(s, lift: $0) } ?? Cursor.at(s, lift: 7)
-            m.gym = name == "w5" ? .set : name == "w6" ? .rest : name == "w7" ? .list : .finish
-            if name == "w6" { FixtureText.restLeft = 72; m.restTotal = 90 * 326.7 / (326.7 - 110) * 72 / 90 / 1.0; m.restEnds = .now + 72; m.undoable = m.cursor }
-            FixtureText.trained = 71
-            m.path = [.live]
+        case let n where n.hasPrefix("g-"):
+            Mock153.pose(m, String(n.dropFirst(2)))
         case "w10", "w11":
             m.page = 2
             m.train = name == "w10" ? Train(state: "rest", next: NextSession(name: "Push B", when: "Tomorrow"))
@@ -108,6 +99,69 @@ extension Fixture {
             break
         }
         return m
+    }
+}
+
+/// Mockup 153's workout, one frame at a time.
+@MainActor
+enum Mock153 {
+    static func lifts(_ done: [Int]) -> [Lift] {
+        let rows: [(String, String, String, [String], Double, Int)] = [
+            ("Lat Pulldown", "Lats", "pulldown_lats", ["Biceps"], 60, 3), ("Barbell Row", "Upper Back", "", ["Lats"], 50, 3),
+            ("Incline Curl", "Biceps", "curl_biceps", ["Forearms"], 12, 3), ("Hammer Curl", "Biceps", "curl_biceps", ["Forearms"], 14, 2)]
+        return rows.enumerated().map { i, r in
+            let n = i < done.count ? done[i] : 0
+            return Lift(exerciseId: "g\(i)", turn: 0, name: r.0, title: r.0, short: r.0,
+                        sets: (0..<r.5).map { LiftSet(weight: r.4, reps: 10, done: $0 < n, left: $0 < n ? 2 : nil, effort: $0 < n ? 8 : nil) },
+                        target: "\(r.5) × 8–12", last: [LastSet(weight: r.4, reps: 10)], rest: 90, step: 2.5, muscle: r.1, helps: r.3, figure: r.2.isEmpty ? nil : r.2)
+        }
+    }
+    static var trace: HeartTrace {
+        var t = HeartTrace()
+        let v: [Double] = [96, 99, 104, 112, 124, 131, 127, 118, 110, 106, 103, 109, 121, 133, 137, 130, 119, 111, 107, 105, 113, 126, 138, 141, 134, 122, 114, 109, 108, 117, 129, 139, 142, 133, 124]
+        let from = Date.now.addingTimeInterval(-590)
+        for (i, b) in v.enumerated() { t.add(b, at: from.addingTimeInterval(Double(i) * 590 / 34)) }
+        for (i, m) in [(5, "Lats"), (14, "Upper Back"), (23, "Upper Back"), (32, "Biceps")] { t.logged(at: from.addingTimeInterval(Double(i) * 590 / 34), muscle: m) }
+        return t
+    }
+    static func pose(_ m: AppModel, _ n: String) {
+        let done = ["heart", "body", "lifts", "controls", "idle"].contains(n) ? [3, 3, 1] : n == "finish" ? [3, 3, 3, 2] : ["open", "ask"].contains(n) ? [] : [1]
+        var s = LiveSession(startedAt: 0, name: "Pull A", lifts: lifts(done))
+        if n.hasPrefix("rest"), n == "rest" { s.lifts[0].sets[0].left = nil; s.lifts[0].sets[0].effort = nil }
+        m.page = 2
+        m.live = s
+        m.cursor = s.nextLift(after: 0).flatMap { Cursor.at(s, lift: $0) } ?? Cursor.at(s, lift: 3)
+        m.path = [.live]
+        if n != "off" { m.workout.pose(.recording, trace: trace, kcal: 146) }
+        FixtureText.trained = n == "finish" ? 48 : 22
+        switch n {
+        case "field": m.turning = .weight
+        case "rest", "rest-said", "down":
+            FixtureText.restLeft = n == "rest" ? 74 : 61
+            m.restTotal = 90; m.restEnds = .now + 74; m.gym = .rest
+            m.undoable = Cursor(lift: 0, set: 0, weight: 60, reps: 10, field: .weight)
+        case "heart": m.gymPage = 1
+        case "body": m.gymPage = 2
+        case "lifts": m.gymPage = 3
+        case "controls": FixtureText.across = 0
+        case "finish": m.gym = .finish
+        case "open": m.greeting = true
+        case "ask": m.asking = true
+        case "taken": m.workout.pose(.takenOver, trace: trace)
+        case "idle": m.idle = true
+        case "saved":
+            m.finishedLifts = s.lifts; m.live = nil; m.path = []
+            m.finished = FinishResult(name: "Pull A", sets: 11, minutes: 48, prs: [Best(name: "Lat Pulldown", weight: 65, reps: 8, was: 62.5)])
+            m.train = Train(state: "done", next: NextSession(name: "Push A", when: "Tomorrow"), done: DoneSession(name: "Pull A", sets: 11))
+            m.workout.pose(.saved(.init(average: 118, kcal: 402)))
+        // `g-fig-squat_quads`: any figure by its picture's name, to film it
+        case _ where n.hasPrefix("fig-"):
+            let f = String(n.dropFirst(4))
+            s.lifts[0].figure = f; s.lifts[0].short = f.replacingOccurrences(of: "_", with: " ")
+            s.lifts[0].muscle = f.split(separator: "_").last.map { $0.split(separator: "-").map(\.capitalized).joined(separator: " ") }
+            m.live = s
+        default: break
+        }
     }
 }
 

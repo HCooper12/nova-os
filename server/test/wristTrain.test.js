@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 // A WORKOUT FROM THE WRIST (mockup 149). The stakes: this app has lost his sets
 // before, and now two devices write one workout. Nothing either of them logged may
 // be put back, dropped or filed twice.
@@ -12,8 +13,11 @@ const vault = await mkdtemp(path.join(tmpdir(), 'nova-wt-'));
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RECIPE_FILE } from './fixtures.js';
-import { mergeWatch, applySetOp } from '../../src/sessionMerge.js';
+import { mergeWatch, applySetOp, applyPauseOp } from '../../src/sessionMerge.js';
 import { liftTitle, liftTitles } from '../../src/liftTitle.js';
+import { MUSCLE_HEX } from '../../src/muscleHue.js';
+import { figureFor, FIGURES } from '../../src/watchFigures.js';
+import { PATTERNS } from '../../src/exercise3d.js';
 
 await mkdir(path.join(vault, 'Wiki/Health'), { recursive: true });
 await writeFile(path.join(vault, 'Wiki/Health/Meal Prep Recipe Collection.md'), RECIPE_FILE);
@@ -21,7 +25,7 @@ const { addCustomExercise, loadExerciseLibrary } = await import('../lib/exercise
 const { createRoutine, setScheduleDay } = await import('../lib/workouts.js');
 const { completeSession, loadSessions } = await import('../lib/workoutSessions.js');
 const { saveSessionDraft, getSessionDraft, clearSessionDraft, lastFinish, getDiscardedDraft } = await import('../lib/sessionDraft.js');
-const { buildWristTrain, beginOnWrist, setOnWrist, finishOnWrist, dayFor } = await import('../lib/wristTrain.js');
+const { buildWristTrain, beginOnWrist, setOnWrist, finishOnWrist, pauseOnWrist, dayFor } = await import('../lib/wristTrain.js');
 const { addCarryover, listCarryovers } = await import('../lib/workoutCarryover.js');
 
 test.after(async () => { await rm(vault, { recursive: true, force: true }); await rm(process.env.NOVA_DATA_DIR, { recursive: true, force: true }); });
@@ -142,4 +146,62 @@ test('the merge: an older edit never undoes a newer one, and the same lift twice
 test('short names keep the words that make it another lift', () => {
   assert.deepEqual(['Alternate Incline Dumbbell Curl', 'Single-Arm Lat Pulldown', 'Triceps Pushdown - Straight Bar Attachment', 'Cable Hammer Curls'].map((n) => liftTitle(n)), ['Incline Curl', 'Single-Arm Lat Pulldown', 'Triceps Pushdown', 'Hammer Curls']);
   assert.deepEqual(liftTitles(['Seated Calf Raise', 'Standing Calf Raise']), ['Seated Calf Raise', 'Standing Calf Raise']);
+});
+
+test('how a set felt: said after it is logged, it joins that set, and a blank stays blank', async () => {
+  await clearSessionDraft({ reason: 'discarded', by: 'test' }).catch(() => {});
+  const at = Date.now();
+  await beginOnWrist(vault, { routineId: pull.id, startedAt: at });
+  await setOnWrist(vault, { startedAt: at, exerciseId: row.id, set: 0, weight: 60, reps: 12 });
+  const r = await setOnWrist(vault, { startedAt: at, exerciseId: row.id, set: 0, weight: 60, reps: 12, left: 0, effort: 9.5 });
+  assert.deepEqual([r.live.lifts[0].sets[0].left, r.live.lifts[0].sets[0].effort], [0, 9.5], 'none left is an answer, not a blank');
+  const two = await setOnWrist(vault, { startedAt: at, exerciseId: row.id, set: 1, weight: 60, reps: 10 });
+  assert.ok(!('left' in two.live.lifts[0].sets[1]) && !('effort' in two.live.lifts[0].sets[1]), 'nothing is guessed');
+  const kept = (await getSessionDraft()).workoutSession.exercises[0].sets[0];
+  assert.deepEqual([kept.rir, kept.rpe], [0, 9.5], 'under the names the phone uses');
+  for (const bad of [{ left: 7 }, { left: -1 }, { effort: 0 }, { effort: 11 }, { left: 'x' }]) await assert.rejects(setOnWrist(vault, { startedAt: at, exerciseId: row.id, set: 1, ...bad }), /do not make sense/);
+  await finishOnWrist(vault, { startedAt: at }, { deps });
+  const saved = async () => (await loadSessions(vault)).find((s) => s.clientKey?.endsWith(`-${at}`)).exercises[0].sets;
+  assert.deepEqual([(await saved())[0].rir, (await saved())[0].rpe, (await saved())[1].rir], [0, 9.5, undefined]);
+  // kept on the watch with no signal, and sent after the phone finished it
+  assert.equal((await setOnWrist(vault, { startedAt: at, exerciseId: row.id, set: 1, weight: 60, reps: 10, left: 2, effort: 8 })).late, true);
+  assert.deepEqual([(await saved())[1].rir, (await saved())[1].rpe, (await saved()).length], [2, 8, 2]);
+  await setOnWrist(vault, { startedAt: at, exerciseId: row.id, set: 0, weight: 60, reps: 12, left: 4, effort: 6 });
+  assert.deepEqual([(await saved())[0].rir, (await saved())[0].rpe], [0, 9.5], 'what the record already says is not written over');
+});
+
+test('a lift gets the picture of its own movement, or none', () => {
+  assert.equal(figureFor('Wide-Grip Lat Pulldown', 'Lats'), 'pulldown_lats');
+  assert.equal(figureFor('EZ-Bar Reverse Curl', 'Forearms'), 'curl_forearms');
+  assert.equal(figureFor('Cat-Cow', 'Mobility'), null);
+  assert.equal(figureFor('Nordic Hamstring Curl', 'Hamstrings')?.startsWith('curl') ?? false, false, 'never an arm curl for a leg lift');
+  for (const p of Object.keys(FIGURES)) assert.ok(PATTERNS[p], p);
+});
+
+test('a pause on the wrist pauses the phone, and the phone\'s next upload does not undo it', async () => {
+  const s = { startedAt: 1, exercises: [{ exerciseId: 'a', sets: [{ weight: 1, reps: 1, done: true }, { weight: 1, reps: 1, done: false }] }] };
+  const p = applyPauseOp(s, { paused: true, at: 1000 });
+  assert.equal(mergeWatch(s, p).pausedAt, 1000, 'the phone has not seen it, so it takes it');
+  const on = applyPauseOp(p, { paused: false, at: 4000 });
+  assert.deepEqual([on.pausedAt, on.pausedMs], [undefined, 3000]);
+  assert.equal(mergeWatch(p, on).pausedAt, undefined);
+  const phoneOn = { ...p, pausedAt: undefined, pausedMs: 500 };
+  assert.equal(mergeWatch(phoneOn, p), phoneOn, 'the phone saw the pause and carried on: its later word stands');
+  assert.equal(applyPauseOp(on, { paused: true, at: 2000 }), on, 'an older tap arriving late changes nothing');
+  assert.equal(applySetOp(p, { exerciseId: 'a', set: 0, rir: 2, at: 2000 }).pausedAt, 1000, 'saying how a set felt does not start the clock');
+  assert.equal(applySetOp(p, { exerciseId: 'a', set: 1, at: 2000 }).pausedAt, undefined, 'a new set does');
+  await clearSessionDraft({ reason: 'discarded', by: 'test' }).catch(() => {});
+  const at = Date.now() - 60_000;
+  await beginOnWrist(vault, { routineId: pull.id, startedAt: at });
+  assert.equal((await pauseOnWrist(vault, { startedAt: at, paused: true })).live.paused, true);
+  assert.equal((await pauseOnWrist(vault, { startedAt: at, paused: false })).live.paused, undefined);
+  await assert.rejects(pauseOnWrist(vault, { startedAt: 5, paused: true }), /open now/);
+  await assert.rejects(pauseOnWrist(vault, { startedAt: at }), /Pause, or carry on/);
+  await clearSessionDraft({ reason: 'discarded', by: 'test' });
+});
+
+test('the watch colours each muscle as Train does', async () => {
+  const swift = await readFile(new URL('../../watch/Shared/Muscles.swift', import.meta.url), 'utf8');
+  const there = Object.fromEntries([...swift.matchAll(/"([^"]+)": RGB\(0x([0-9a-f]{6})\)/g)].map((m) => [m[1], `#${m[2]}`]));
+  assert.deepEqual(there, MUSCLE_HEX);
 });

@@ -2,7 +2,7 @@ import SwiftUI
 import WatchKit
 
 /// Which of the session's screens is up.
-enum GymScreen: Equatable { case set, rest, list, finish }
+enum GymScreen: Equatable { case set, rest, finish }
 
 /// Today's meals and today's workout. One principle: what he taps happens on the watch
 /// first and is sent second, through the queue on disk, so no signal in the gym, a dead
@@ -60,6 +60,8 @@ extension AppModel {
         restTotal = s.restTotal ?? 90
         if live != nil {
             gym = restEnds.map { $0 > .now } == true ? .rest : .set
+            // put away between Done and the rest: go on to the set after it
+            if let c = cursor, let s = live, s.lifts.indices.contains(c.lift), s.lifts[c.lift].sets.indices.contains(c.set), s.lifts[c.lift].sets[c.set].done { moveOn(from: c.lift) }
             if gym == .set { restEnds = nil }
             page = 2
             path = [.live]
@@ -89,7 +91,7 @@ extension AppModel {
             handle(error)
             if train == nil, error != .revoked { trainSay = error.sentence }
         }
-        if live != nil { alarm.hold() }
+        if live != nil { stayUp() }
     }
 
     /// The Mac's copy of the session: the phone's sets come with it.
@@ -97,17 +99,26 @@ extension AppModel {
         guard let s else {
             guard live != nil else { return }
             // finished or put down on another device
-            live = nil; cursor = nil; restEnds = nil; carried = [:]
+            let ended = train?.ended?.startedAt == live?.startedAt
+            stopRecording(Recording.end(finished: ended, ticked: live?.ticked ?? 0, now: .now))
+            closeSession()
             alarm.release()
             path.removeAll { $0 == .live }
             return
         }
         let new = live?.startedAt != s.startedAt
+        // he is turning the crown on how the last set felt: that goes first
+        if !new, turning == .effort { return }
         live = s
+        if new { active = .now; record(s) } else if workout.state == .off { record(s) } else { workout.setPaused(s.paused ?? false) }
+        if flaring { return } // the muscle is still lit from Done; what comes next follows it
         // he may be turning the crown on this set: it stays his unless it is gone or done
         if !new, let c = cursor, s.lifts.indices.contains(c.lift), s.lifts[c.lift].sets.indices.contains(c.set), !s.lifts[c.lift].sets[c.set].done { return }
-        if gym != .list { moveOn(from: new ? -1 : cursor?.lift ?? -1) }
+        moveOn(from: new ? -1 : cursor?.lift ?? -1)
         if new {
+            finished = nil
+            gymPage = 0
+            greet()
             gym = s.nextLift(after: -1) == nil ? .finish : .set
             page = 2
             if path.isEmpty { path = [.live] }
@@ -123,12 +134,15 @@ extension AppModel {
         finished = nil
         carried = [:]
         restEnds = nil
+        gymPage = 0
         let s = LiveSession(startedAt: at, name: p.name, lifts: p.lifts)
         live = s
         gym = .set
         cursor = s.nextLift(after: -1).flatMap { Cursor.at(s, lift: $0) }
         path = [.live]
-        alarm.hold()
+        active = .now
+        record(s)
+        stayUp()
         remember()
         put(.begin(routineId: p.routineId, carryoverId: p.carryoverId, startedAt: at), name: p.name)
     }
@@ -139,40 +153,120 @@ extension AppModel {
     }
 
     func turn(by clicks: Int) {
-        guard clicks != 0, let l = lift, let c = cursor else { return }
+        guard clicks != 0, let field = turning else { return }
+        hold(field)
+        if field == .effort {
+            guard let s = live, let c = undoable, let was = lastSet else { return }
+            live = s.feeling(c.lift, c.set, left: was.left, effort: min(10, max(1, (was.effort ?? 8) + Double(clicks))))
+            return
+        }
+        guard let l = lift, var c = cursor else { return }
+        c.field = field
         cursor = c.turned(by: clicks, step: l.step)
     }
 
+    /// Tapped: the crown turns this number instead of the page, for three seconds after
+    /// the last click. Tapped again, it lets go.
+    func pick(_ f: Cursor.Field) {
+        if turning == f { letGo() } else { letGo(); hold(f) }
+    }
+
+    private func hold(_ f: Cursor.Field) {
+        turning = f
+        turnTask?.cancel()
+        guard !isFixture else { return }
+        turnTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { letGo() }
+        }
+    }
+
+    func letGo() {
+        turnTask?.cancel()
+        guard let was = turning else { return }
+        turning = nil
+        if was == .effort { sendFeeling() }
+        remember()
+    }
+
+    /// The set he has just done, as it stands in the session.
+    var lastSet: LiftSet? {
+        guard let s = live, let c = undoable, s.lifts.indices.contains(c.lift), s.lifts[c.lift].sets.indices.contains(c.set) else { return nil }
+        return s.lifts[c.lift].sets[c.set]
+    }
+
+    /// Reps left in him. Effort fills in as ten less that, and stays his to change.
+    func say(left: Int) {
+        guard let s = live, let c = undoable else { return }
+        if !isFixture { WKInterfaceDevice.current().play(.click) }
+        turning = nil
+        live = s.feeling(c.lift, c.set, left: Double(left), effort: Double(10 - left))
+        active = .now
+        sendFeeling()
+        remember()
+    }
+
+    private func sendFeeling() {
+        guard let s = live, let c = undoable, let x = lastSet, x.done, s.lifts.indices.contains(c.lift) else { return }
+        let l = s.lifts[c.lift]
+        put(.set(startedAt: s.startedAt, exerciseId: l.exerciseId, turn: l.turn, set: c.set, weight: c.weight, reps: c.reps, done: true,
+                 at: (Date().timeIntervalSince1970 * 1000).rounded(), left: x.left, effort: x.effort), name: "\(l.short), set \(c.set + 1)")
+    }
+
     func done() {
-        guard let s = live, let c = cursor, let l = lift else { return }
+        guard !flaring, let s = live, let c = cursor, let l = lift else { return }
         if !isFixture { WKInterfaceDevice.current().play(.success) }
-        alarm.hold()
+        letGo()
+        active = .now
+        workout.logged(l.muscle)
+        stayUp()
         if l.bodyweight != true, c.weight != l.sets[c.set].weight, l.sets[c.set].drop != true { carried[l.id] = c.weight }
         let next = s.setting(c.lift, c.set, weight: c.weight, reps: c.reps, done: true)
         live = next
         log(l, c, done: true)
+        undoable = c
+        remember()
+        // the muscle flares first, then the rest, counted from the tap
+        guard !isFixture else { return }
+        let tapped = Date()
+        flaring = true
+        advance = Task {
+            if !WKAccessibilityIsReduceMotionEnabled() { try? await Task.sleep(for: .milliseconds(850)) }
+            if !Task.isCancelled { flaring = false; goOn(from: c, tapped: tapped) }
+        }
+    }
+
+    private func goOn(from c: Cursor, tapped: Date) {
+        guard let next = live, next.lifts.indices.contains(c.lift) else { return }
         guard let j = next.nextLift(after: c.lift) else {
             withAnimation(.smooth) { gym = .finish; restEnds = nil }
             remember()
             return
         }
-        undoable = c
         cursor = Cursor.at(next, lift: j, carried: carried)
         // a drop set follows the one before it at once
         let drop = j == c.lift && (cursor.map { next.lifts[j].sets[$0.set].drop == true } ?? false)
-        if drop { withAnimation(.smooth) { gym = .set } } else { startRest(l.rest) }
+        if drop { withAnimation(.smooth) { gym = .set } } else { startRest(next.lifts[c.lift].rest, from: tapped) }
         remember()
     }
 
     /// The set just logged, taken back: a tap too many should cost one tap.
     func undoSet() {
-        guard let s = live, let c = undoable, s.lifts.indices.contains(c.lift), s.lifts[c.lift].sets.indices.contains(c.set) else { return }
+        guard let s = live, let at = undoable.map({ (lift: $0.lift, set: $0.set) }) ?? s.lastDone(near: cursor?.lift ?? 0),
+              s.lifts.indices.contains(at.lift), s.lifts[at.lift].sets.indices.contains(at.set), s.lifts[at.lift].sets[at.set].done else { return }
+        let x = s.lifts[at.lift].sets[at.set]
+        let c = Cursor(lift: at.lift, set: at.set, weight: x.weight, reps: x.reps, field: .weight)
+        advance?.cancel()
+        flaring = false
+        turning = nil
         if !isFixture { WKInterfaceDevice.current().play(.click) }
         live = s.setting(c.lift, c.set, weight: c.weight, reps: c.reps, done: false)
         log(s.lifts[c.lift], c, done: false)
+        workout.unlogged()
         cursor = c
         undoable = nil
         endRest(tap: false)
+        withAnimation(.smooth) { gym = .set; gymPage = 0 }
     }
 
     private func log(_ l: Lift, _ c: Cursor, done: Bool) {
@@ -181,9 +275,9 @@ extension AppModel {
                  at: (Date().timeIntervalSince1970 * 1000).rounded()), name: "\(l.short), set \(c.set + 1)")
     }
 
-    func startRest(_ seconds: Double) {
+    func startRest(_ seconds: Double, from: Date = .now) {
         restTotal = max(15, seconds)
-        restEnds = Date().addingTimeInterval(restTotal)
+        restEnds = from.addingTimeInterval(restTotal)
         if !isFixture { watchRest() }
         withAnimation(.smooth) { gym = .rest }
     }
@@ -214,6 +308,7 @@ extension AppModel {
     }
 
     func endRest(tap: Bool) {
+        letGo()
         restTask?.cancel()
         restTask = nil
         alarm.cancel()
@@ -230,11 +325,11 @@ extension AppModel {
     }
 
     func go(to i: Int) {
-        guard let s = live else { return }
+        guard let s = live, !flaring else { return }
         cursor = Cursor.at(s, lift: i, carried: carried)
-        undoable = nil
         endRest(tap: false)
-        withAnimation(.smooth) { gym = .set }
+        undoable = nil
+        withAnimation(.smooth) { gym = .set; gymPage = 0 }
         remember()
     }
 
@@ -244,14 +339,37 @@ extension AppModel {
         if cursor == nil { cursor = Cursor.at(s, lift: 0) }
     }
 
+    /// Paused here, paused on the phone, and paused in what is being recorded.
+    func pause() {
+        guard var s = live else { return }
+        let on = !(s.paused ?? false), now = Date()
+        s.minutes = Double(s.trained(at: now))
+        s.readAt = now
+        s.paused = on ? true : nil
+        if !isFixture { WKInterfaceDevice.current().play(on ? .stop : .start) }
+        withAnimation(.snappy) { live = s }
+        active = now
+        workout.setPaused(on)
+        remember()
+        put(.pause(startedAt: s.startedAt, paused: on, at: (now.timeIntervalSince1970 * 1000).rounded()), name: s.name)
+    }
+
+    private func closeSession() {
+        advance?.cancel()
+        flaring = false; turning = nil; undoable = nil; idle = false; greeting = false
+        live = nil; cursor = nil; restEnds = nil; carried = [:]
+    }
+
     func finish() {
         guard let s = live, s.ticked > 0, !saving, !isFixture else { return }
         WKInterfaceDevice.current().play(.stop)
         let end = Date()
+        stopRecording(.keep(until: end))
         let here = FinishResult(saved: nil, already: nil, name: s.name, sets: s.ticked, minutes: s.trained(at: end), prs: [])
         withAnimation(.smooth) {
             finished = here
-            live = nil; cursor = nil; restEnds = nil; carried = [:]
+            finishedLifts = s.lifts
+            closeSession()
             train?.live = nil
             train?.state = "done"
             train?.plan = nil
@@ -262,6 +380,116 @@ extension AppModel {
         alarm.release()
         remember()
         put(.finish(startedAt: s.startedAt, endedAt: (end.timeIntervalSince1970 * 1000).rounded()), name: s.name)
+    }
+
+    // MARK: recording it for Apple Health
+
+    /// The phone began a workout and opened the watch. Recording starts at once; the sets
+    /// follow a moment later, and if they never come nothing is kept.
+    func openedByPhone() {
+        guard !isFixture, paired, live == nil else { return }
+        page = 2
+        Task {
+            if workout.access == .allowed { await workout.start(at: .now) }
+            for _ in 0..<20 {
+                await refreshTrain()
+                if live != nil { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            stopRecording(.drop)
+        }
+    }
+
+    /// "Let's go.", for the two seconds after the phone opened it.
+    private func greet() {
+        guard !isFixture, let s = live, s.ticked == 0, Date().timeIntervalSince1970 * 1000 - s.startedAt < 60_000 else { return }
+        greeting = true
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.smooth) { greeting = false }
+        }
+    }
+
+    /// Nova's own question, once ever, so Apple's sheet is not a surprise.
+    func answerHealth(_ yes: Bool) {
+        UserDefaults.standard.set(true, forKey: Self.askedHealth)
+        withAnimation(.smooth) { asking = false }
+        if yes { askApple() }
+    }
+    static let askedHealth = "novaHealthAsked"
+
+    /// Also from "Not in Apple Health", for a no that has become a yes.
+    func askApple() {
+        guard !isFixture else { return }
+        Task {
+            guard await workout.ask() == .allowed else { return }
+            alarm.release()
+            if let s = live { record(s) }
+        }
+    }
+
+    func recordAgain() {
+        withAnimation(.smooth) { tookOverSeen = true }
+        guard !isFixture else { return }
+        Task { await workout.start(at: .now) }
+    }
+
+    private func record(_ s: LiveSession) {
+        guard !isFixture else { return }
+        tookOverSeen = false
+        if workout.access == .unknown, !UserDefaults.standard.bool(forKey: Self.askedHealth) { asking = true }
+        Task {
+            // one left running by a crash is this same workout: a second would end it
+            await workout.recover()
+            await workout.start(at: Recording.start(named: s.startedAt, now: .now))
+        }
+    }
+
+    private func stopRecording(_ how: Recording.End) {
+        guard !isFixture else { return }
+        pulse?.cancel()
+        pulse = nil
+        Task { await workout.end(how) }
+    }
+
+    /// A recorded workout keeps the app up by itself. Without one, the extended session does,
+    /// an hour at a time. Either way the Mac is asked for the phone's sets while it is open.
+    func stayUp() {
+        if workout.access != .allowed { alarm.hold() }
+        guard pulse == nil, !isFixture else { return }
+        pulse = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, let self, self.live != nil else { return }
+                await self.refreshTrain()
+                self.lookAtIdle()
+            }
+        }
+    }
+
+    private func lookAtIdle() {
+        guard let s = live, workout.isRunning else { idle = false; return }
+        switch Recording.idle(active: active, now: .now, paused: s.paused ?? false) {
+        case .training: idle = false
+        case .ask:
+            if !idle { WKInterfaceDevice.current().play(.notification) }
+            idle = true
+        case let .stop(at):
+            // the sets stay open in Nova; only the recording ends, where he stopped
+            idle = false
+            Task { await workout.end(s.ticked > 0 ? .keep(until: at) : .drop) }
+        }
+    }
+
+    /// Nothing logged means nothing to save: only the recording is let go.
+    func idleFinish() {
+        idle = false
+        if live?.ticked ?? 0 > 0 { withAnimation(.smooth) { gym = .finish } } else { stopRecording(.drop) }
+    }
+
+    func stillGoing() {
+        active = .now
+        idle = false
     }
 
     // MARK: sending

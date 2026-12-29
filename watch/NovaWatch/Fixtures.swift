@@ -14,6 +14,7 @@ enum FixtureText {
     static var restLeft: Double? = nil
     static var trained: Int? = nil
     static var scrollTo: String? = nil
+    static var across: Int? = nil
 }
 
 /// Proof fixtures. The values are only ever set by the Debug-only code in

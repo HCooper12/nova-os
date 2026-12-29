@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { buildWristSteps, buildWristToday, logUsual, undoUsual } from '../lib/wristToday.js';
 import { eatOnWrist, wristMeals, nextToEat } from '../lib/wristMeals.js';
-import { buildWristTrain, beginOnWrist, setOnWrist, finishOnWrist } from '../lib/wristTrain.js';
+import { buildWristTrain, beginOnWrist, setOnWrist, pauseOnWrist, finishOnWrist } from '../lib/wristTrain.js';
 
 // The Apple Watch's calls: the day, his planned meals and their ticks, a one-tap
 // food log with its undo, and today's workout from begin to finish (mockup 149).
@@ -71,6 +71,9 @@ export function wristRouter(vaultPath) {
   });
   router.post('/wrist/train/set', async (req, res) => {
     try { res.json(await setOnWrist(vaultPath, req.body || {})); tell('session', ['sessionDraft']); } catch (err) { say(res, err); }
+  });
+  router.post('/wrist/train/pause', async (req, res) => {
+    try { res.json(await pauseOnWrist(vaultPath, req.body || {})); tell('session', ['sessionDraft']); } catch (err) { say(res, err); }
   });
   router.post('/wrist/train/finish', async (req, res) => {
     try {

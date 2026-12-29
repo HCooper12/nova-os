@@ -10,6 +10,7 @@ class NovaBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(NovaLiveActivityPlugin())
         bridge?.registerPluginInstance(NovaHealthPlugin())
+        bridge?.registerPluginInstance(NovaWatchPlugin())
         bridge?.registerPluginInstance(NovaWidgetsPlugin())
         bridge?.registerPluginInstance(NovaDurablePlugin())
         // runs before any of the page's own scripts, on every load

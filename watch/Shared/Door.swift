@@ -167,9 +167,16 @@ struct DoorClient: Sendable {
     }
 
     func set(startedAt: Double, exerciseId: String, turn: Int, set: Int, weight: Double, reps: Int, done: Bool, at: Double,
-             idempotencyKey: String) async throws(DoorError) -> LiveReply {
-        try await send("wrist/train/set", json: ["startedAt": startedAt, "exerciseId": exerciseId, "turn": turn, "set": set,
-                                                 "weight": weight, "reps": reps, "done": done, "at": at], idempotencyKey: idempotencyKey)
+             left: Double? = nil, effort: Double? = nil, idempotencyKey: String) async throws(DoorError) -> LiveReply {
+        var body: [String: Any] = ["startedAt": startedAt, "exerciseId": exerciseId, "turn": turn, "set": set,
+                                   "weight": weight, "reps": reps, "done": done, "at": at]
+        if let left { body["left"] = left }
+        if let effort { body["effort"] = effort }
+        return try await send("wrist/train/set", json: body, idempotencyKey: idempotencyKey)
+    }
+
+    func pause(startedAt: Double, paused: Bool, at: Double, idempotencyKey: String) async throws(DoorError) -> LiveReply {
+        try await send("wrist/train/pause", json: ["startedAt": startedAt, "paused": paused, "at": at], idempotencyKey: idempotencyKey)
     }
 
     func finish(startedAt: Double, endedAt: Double, idempotencyKey: String) async throws(DoorError) -> FinishResult {

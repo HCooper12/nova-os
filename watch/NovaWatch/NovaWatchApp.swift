@@ -1,13 +1,25 @@
+import HealthKit
 import SwiftUI
+import WatchKit
 
-@main
-struct NovaWatchApp: App {
-    @State private var model: AppModel = {
+/// watchOS's own calls: the phone began a workout, or a recording outlived a crash.
+@MainActor
+final class NovaWatchDelegate: NSObject, WKApplicationDelegate {
+    let model: AppModel = {
         #if DEBUG
         if let name = UserDefaults.standard.string(forKey: "novaFixture") { return Fixture.model(named: name) }
         #endif
         return AppModel()
     }()
+
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) { model.openedByPhone() }
+    func handleActiveWorkoutRecovery() { Task { await model.workout.recover() } }
+}
+
+@main
+struct NovaWatchApp: App {
+    @WKApplicationDelegateAdaptor(NovaWatchDelegate.self) private var delegate
+    private var model: AppModel { delegate.model }
 
     var body: some Scene {
         WindowGroup {
@@ -62,7 +74,13 @@ struct RootView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Route.self) { r in
                     switch r {
-                    case .live: LiveView()
+                    case .live:
+                        #if DEBUG
+                        // `g-down`: the wrist-down drawing, which the simulator cannot be asked for
+                        if UserDefaults.standard.string(forKey: "novaFixture")?.hasPrefix("g-down") == true { LiveView().environment(\.isLuminanceReduced, true) } else { LiveView() }
+                        #else
+                        LiveView()
+                        #endif
                     case .steps: StepsView()
                     case let .meal(m): MealView(meal: m)
                     case .estimate: EstimateView()

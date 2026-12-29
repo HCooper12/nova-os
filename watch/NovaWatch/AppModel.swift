@@ -93,6 +93,24 @@ final class AppModel {
     var undoable: Cursor?
     @ObservationIgnored var restTask: Task<Void, Never>?
     @ObservationIgnored let alarm = RestAlarm()
+    /// the number the crown turns; nil while it turns the pages
+    var turning: Cursor.Field?
+    /// the moment after Done, while the muscle burns
+    var flaring = false
+    /// which page of the workout is up: the set, the heart, the body, the lifts
+    var gymPage = 0
+    var greeting = false
+    var asking = false
+    var tookOverSeen = false
+    var finishedLifts: [Lift] = []
+    @ObservationIgnored var turnTask: Task<Void, Never>?
+    @ObservationIgnored var advance: Task<Void, Never>?
+    let workout = WorkoutRecorder()
+    /// asking whether he is still training
+    var idle = false
+    /// the last thing he did in the workout
+    @ObservationIgnored var active = Date.now
+    @ObservationIgnored var pulse: Task<Void, Never>?
     @ObservationIgnored var draining = false
     @ObservationIgnored var drainAgain = false
 
@@ -474,10 +492,18 @@ final class AppModel {
             case "undo": undoSet()
             case "skip": endRest(tap: false)
             case "up": turn(by: 1)
-            case "reps": cursor?.field = .reps
-            case "list": gym = .list
+            case "kg": pick(.weight)
+            case "reps": pick(.reps)
+            case "effort": pick(.effort)
+            case let s where s.hasPrefix("left"): say(left: Int(s.dropFirst(4)) ?? 2)
+            case let s where s.hasPrefix("page"): withAnimation { gymPage = Int(s.dropFirst(4)) ?? 0 }
+            case "pause": pause()
+            case "yes": answerHealth(true)
             case "finish": gym = .finish
             case "save": finish()
+            case "health": _ = await workout.ask()
+            case "phone": openedByPhone()
+            case "say": print("WALK \(workout.state) access=\(workout.access) hr=\(workout.trace.now(.now) ?? 0) beats=\(workout.trace.beats.count) sets=\(workout.trace.sets.count) kcal=\(workout.kcal ?? 0) live=\(live != nil)")
             case "meal": if let m = today?.meals?.first(where: { !$0.isOpen }) { page = 1; tapMeal(m) }
             default: if let n = Double(s) { try? await Task.sleep(for: .seconds(n)); continue }
             }

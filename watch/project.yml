@@ -86,7 +86,31 @@ targets:
     dependencies:
       - target: NovaWatch
 
+  NovaWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - path: NovaWatchUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.haydencooper.novaos.watch.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: NovaWatch
+        TARGETED_DEVICE_FAMILY: "4"
+    dependencies:
+      - target: NovaWatch
+
 schemes:
+  # taps, swipes and the crown, on a simulated watch; slow, so apart from the rest
+  NovaWatchTouch:
+    build:
+      targets:
+        NovaWatch: [test]
+        NovaWatchUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - NovaWatchUITests
   NovaWatch:
     build:
       targets:

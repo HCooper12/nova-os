@@ -54,10 +54,17 @@
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>physical-therapy</string>
+		<string>workout-processing</string>
 	</array>
 	<key>WKApplication</key>
 	<true/>
-	<key>WKWatchOnly</key>
+	<key>WKCompanionAppBundleIdentifier</key>
+	<string>com.haydencooper.novaos</string>
+	<key>WKRunsIndependentlyOfCompanionApp</key>
 	<true/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Nova shows your heart rate and calories while you train.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Nova saves the workouts you do with him to Apple Health.</string>
 </dict>
 </plist>

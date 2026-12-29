@@ -46,14 +46,16 @@ struct PendingWrite: Codable, Equatable, Sendable, Identifiable {
         case estimate(id: String, drop: [Int])
         case meal(slot: String, recipeId: String, eaten: Bool, times: Double)
         case begin(routineId: String?, carryoverId: String?, startedAt: Double)
-        case set(startedAt: Double, exerciseId: String, turn: Int, set: Int, weight: Double, reps: Int, done: Bool, at: Double)
+        case set(startedAt: Double, exerciseId: String, turn: Int, set: Int, weight: Double, reps: Int, done: Bool, at: Double, left: Double? = nil, effort: Double? = nil)
+        case pause(startedAt: Double, paused: Bool, at: Double)
         case finish(startedAt: Double, endedAt: Double)
     }
     /// The workout this write belongs to, if it is one of a workout's.
     var session: Double? {
         switch kind {
         case let .begin(_, _, at), let .finish(at, _): at
-        case let .set(at, _, _, _, _, _, _, _): at
+        case let .set(at, _, _, _, _, _, _, _, _, _): at
+        case let .pause(at, _, _): at
         default: nil
         }
     }
@@ -171,8 +173,9 @@ extension DoorClient {
         case let .estimate(id, drop): return .food(try await logEstimate(id: id, drop: drop, idempotencyKey: k))
         case let .meal(slot, recipeId, eaten, times): return .meal(try await meal(slot: slot, recipeId: recipeId, eaten: eaten, times: times, idempotencyKey: k))
         case let .begin(routineId, carryoverId, at): return .live(try await begin(routineId: routineId, carryoverId: carryoverId, startedAt: at, idempotencyKey: k))
-        case let .set(at, ex, turn, index, weight, reps, done, when):
-            return .live(try await set(startedAt: at, exerciseId: ex, turn: turn, set: index, weight: weight, reps: reps, done: done, at: when, idempotencyKey: k))
+        case let .pause(at, paused, when): return .live(try await pause(startedAt: at, paused: paused, at: when, idempotencyKey: k))
+        case let .set(at, ex, turn, index, weight, reps, done, when, left, effort):
+            return .live(try await set(startedAt: at, exerciseId: ex, turn: turn, set: index, weight: weight, reps: reps, done: done, at: when, left: left, effort: effort, idempotencyKey: k))
         case let .finish(at, end): return .finish(try await finish(startedAt: at, endedAt: end, idempotencyKey: k))
         }
     }

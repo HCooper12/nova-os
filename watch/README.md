@@ -57,12 +57,17 @@ Two more Debug-only arguments drive a live walk against the scratch server:
 `-novaDoorURL <url>` (a dead port, to show the Mac out of reach) and
 `-novaAction log-first|fuel`.
 
-`w1` to `w8` are mockup 149's frames in order; `w9` an early finish, `w10` a rest
-day, `w11` a finished day with a best.
+`w1` to `w4` are mockup 149's meal frames, `w10` a rest day, `w11` a finished day
+with a best; the `g-` names are mockup 153's
+workout, one per screen (`Debug/FixtureModels.swift`).
 
 `-novaAction gym:<steps>` walks a workout by itself against the scratch server
-(`begin,done,undo,skip,up,reps,list,finish,save,meal` and numbers for seconds to
-wait), which is how it is filmed: `xcrun simctl io <udid> recordVideo`.
+(steps are listed in `AppModel.walk`; a number waits that many seconds), which is
+how it is filmed: `xcrun simctl io <udid> recordVideo`.
+
+`NovaWatchTouch` is the scheme with the touch tests. `LiveWalk` in it does a whole
+workout by hand, Apple's Health sheets included, and is skipped unless
+`TEST_RUNNER_NOVA_LIVE=1`: it logs real sets, so only ever against a scratch server.
 
 ## Meals and the workout: written here first, sent second
 
@@ -72,6 +77,27 @@ costs nothing. The workout is one session shared with the phone; how the two are
 kept from undoing each other is `src/sessionMerge.js`. The extended session
 (`physical-therapy`) keeps the app up with the wrist down for an hour at a time,
 and a local notice taps the wrist if watchOS puts the app away in a rest.
+
+## Recording to Apple Health (mockup 153)
+
+`NovaWatch/WorkoutRecorder.swift` runs one HealthKit strength session beside Nova's
+own sets, for heart rate, energy and the saved workout. Nova's sets never wait on it:
+with Health off, or the session taken, the workout goes on and says so.
+
+- watchOS allows one workout session at a time. Starting Apple's Workout app ends
+  ours, and ours ends Apple's.
+- The phone asks iOS to open the watch app when a workout begins there
+  (`ios/App/App/NovaHealthPlugin.swift`). If the watch never answers, the phone says so.
+- The free signing team can carry the HealthKit entitlement.
+
+**The figures** (`NovaWatch/Figures/`) are pictures of Train's own 3D body, drawn by
+`tools/wrist/render.mjs` and played at 30 a second. They are HEIC because watchOS
+cannot open a WebP. A lift with no reel shows the still body with its muscle lit:
+presses, leg machines, pull-ups and a few others move wrongly in the 3D figure
+itself, so they are left out until that is fixed.
+
+**The crown** is read in one place (`Crown` in `Screens/WorkoutView.swift`): watchOS
+will not hand it to a scroll view inside another.
 
 ## The face
 

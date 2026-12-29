@@ -12,6 +12,8 @@
 // Nothing is ever dropped by a merge: a set his wrist logged that the other copy
 // never had is kept. Pure, and used by the server and the phone alike.
 
+import { pauseSession, resumeSession } from './sessionClock.js';
+
 const seen = (s) => Number(s?.w) || 0;
 
 // match lifts by identity and by turn (the same lift can be in a session twice)
@@ -27,6 +29,11 @@ export function mergeWatch(mine, theirs) {
   if (!mine || !theirs || mine.startedAt !== theirs.startedAt) return mine;
   const to = pairs(theirs.exercises, mine.exercises);
   let out = null;
+  // paused or carried on from the wrist: the clock follows the same rule as a set
+  if ((Number(theirs.pw) || 0) > (Number(mine.pw) || 0)) {
+    const { pausedAt, ...rest } = mine;
+    out = { ...rest, exercises: mine.exercises.slice(), pw: theirs.pw, pausedMs: Number(theirs.pausedMs) || 0, ...(Number.isFinite(theirs.pausedAt) ? { pausedAt: theirs.pausedAt } : {}) };
+  }
   (theirs.exercises || []).forEach((e, i) => {
     const j = to[i];
     if (j < 0) return;
@@ -45,7 +52,7 @@ export function mergeWatch(mine, theirs) {
 }
 
 /** One set from the wrist, onto the session. Throws in words when it has nowhere to go. */
-export function applySetOp(session, { exerciseId, turn = 0, set, weight, reps, done = true, at = Date.now() }) {
+export function applySetOp(session, { exerciseId, turn = 0, set, weight, reps, rir, rpe, done = true, at = Date.now() }) {
   let n = -1;
   const i = (session?.exercises || []).findIndex((e) => e.exerciseId === exerciseId && (n += 1) === turn);
   if (i < 0) throw Object.assign(new Error('That lift is not in this workout any more.'), { code: 'no_lift' });
@@ -55,12 +62,19 @@ export function applySetOp(session, { exerciseId, turn = 0, set, weight, reps, d
   const cur = e.sets[k] || { ...(e.sets[e.sets.length - 1] || { weight: 0, reps: 0 }), done: false };
   // an older edit arriving late (kept on the watch with no signal) never undoes a newer one
   if (seen(cur) > at) return session;
-  const next = { ...cur, ...(weight != null ? { weight } : {}), ...(reps != null ? { reps } : {}), done: !!done, w: at };
+  const next = { ...cur, ...(weight != null ? { weight } : {}), ...(reps != null ? { reps } : {}), ...(rir != null ? { rir } : {}), ...(rpe != null ? { rpe } : {}), done: !!done, w: at };
   const sets = e.sets.slice(); sets[k] = next;
   const exercises = session.exercises.slice(); exercises[i] = { ...e, sets, ...(done && e.skipped ? { skipped: false } : {}) };
-  // ticking a set is training: a paused clock starts again on its own
-  const { pausedAt, ...rest } = session;
-  return { ...(done && Number.isFinite(pausedAt) ? { ...rest, pausedMs: (Number(session.pausedMs) || 0) + Math.max(0, at - pausedAt) } : session), exercises };
+  // ticking a set is training: a paused clock starts again on its own. Saying how an
+  // already ticked one felt is not.
+  return { ...(done && !cur.done ? applyPauseOp(session, { paused: false, at }) : session), exercises };
+}
+
+/** Paused, or carried on, from the wrist. `pw` is when, and the proof of having seen it. */
+export function applyPauseOp(session, { paused, at = Date.now() }) {
+  if ((Number(session?.pw) || 0) > at) return session; // an older tap, arriving late
+  const next = paused ? pauseSession(session, at) : resumeSession(session, at);
+  return next === session ? session : { ...next, pw: at };
 }
 
 /** Ticked sets in `mine` that a saved workout does not have: how much a copy knows that the record does not. */

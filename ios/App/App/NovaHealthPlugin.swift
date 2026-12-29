@@ -71,6 +71,26 @@ public class NovaHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+/// Opens Nova on the watch when he begins a workout on the phone, so the watch can
+/// record it (mockup 153). JavaScript side: src/watchStart.js.
+///   NovaWatch.open() resolves once watchOS has taken it, and rejects with the reason.
+@objc(NovaWatchPlugin)
+public class NovaWatchPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NovaWatchPlugin"
+    public let jsName = "NovaWatch"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+
+    @objc func open(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else { return call.reject("Health is not available on this device") }
+        let c = HKWorkoutConfiguration()
+        c.activityType = .traditionalStrengthTraining
+        c.locationType = .indoor
+        NovaHealthReader.shared.store.startWatchApp(with: c) { ok, error in
+            if ok { call.resolve() } else { call.reject(error?.localizedDescription ?? "The watch did not open") }
+        }
+    }
+}
+
 /// One reader of Apple Health for every caller: the page on screen
 /// (NovaHealth.readDay) and the background wake (NovaHealthBackground), so the
 /// two can never disagree about a day.

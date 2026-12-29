@@ -7,11 +7,12 @@
 
 import { localDateISO } from './localDate.js';
 import { buildSession, buildCarryoverSession, finishOf } from '../../src/sessionBuild.js';
-import { applySetOp, tickedCount } from '../../src/sessionMerge.js';
+import { applySetOp, applyPauseOp, tickedCount } from '../../src/sessionMerge.js';
 import { sessionElapsedMs, isPaused } from '../../src/sessionClock.js';
 import { todayPlanFor } from '../../src/trainToday.js';
 import { makeupsToday } from '../../src/makeupJoin.js';
 import { liftTitles } from '../../src/liftTitle.js';
+import { figureFor } from '../../src/watchFigures.js';
 import { liftIncrement, liftRestSeconds, isTimeLift, isBodyweightLift, shownKg, REST_DEFAULT } from '../../src/sessionSummaryFacts.js';
 import { parseRestText } from '../../src/restText.js';
 import { dayKinds } from './onePlan.js';
@@ -19,6 +20,11 @@ import { estMinutes } from './trainProgram.js';
 
 const fail = (message, code, status = 409) => Object.assign(new Error(message), { code, status });
 const DAY_MS = 86400_000;
+
+// What he said a set felt like: reps left (0 to 6) and effort (1 to 10), as the phone
+// stores them. A blank stays off the wire, because a guess would read as his word.
+const inRange = (v, lo, hi) => { const n = v == null || String(v).trim() === '' ? NaN : Number(v); return n >= lo && n <= hi ? Math.round(n * 2) / 2 : null; };
+const felt = (s) => { const left = inRange(s.rir, 0, 6), effort = inRange(s.rpe, 1, 10); return { ...(left != null ? { left } : {}), ...(effort != null ? { effort } : {}) }; };
 
 /** A session's lifts as the watch draws them. Pure. */
 export function liftsForWrist(session, library = []) {
@@ -31,7 +37,7 @@ export function liftsForWrist(session, library = []) {
     const lo = e.targetRepsLow, hi = e.targetRepsHigh;
     return {
       exerciseId: e.exerciseId, turn, name: e.name, title: titles[i], short: shorts[i],
-      sets: (e.sets || []).map((s) => ({ weight: shownKg(s.weight), reps: Math.round(Number(s.reps) || 0), done: !!s.done, ...(s.setType === 'drop' ? { drop: true } : {}) })),
+      sets: (e.sets || []).map((s) => ({ weight: shownKg(s.weight), reps: Math.round(Number(s.reps) || 0), done: !!s.done, ...(s.setType === 'drop' ? { drop: true } : {}), ...felt(s) })),
       target: lo ? `${(e.sets || []).length} × ${lo}${hi && hi !== lo ? `–${hi}` : ''}` : `${(e.sets || []).length} sets`,
       last: e.last?.sets?.length ? e.last.sets.map((s) => ({ weight: shownKg(s.weight), reps: Math.round(Number(s.reps) || 0) })) : [],
       // his own rest for the lift, then what Coach wrote, then the house default
@@ -41,6 +47,8 @@ export function liftsForWrist(session, library = []) {
       ...(e.coach?.kind === 'weight' && e.coach.delta > 0 ? { up: `Up ${shownKg(e.coach.delta)} kg from last time` } : e.coach?.kind === 'reps' && e.coach.delta > 0 ? { up: `Up ${e.coach.delta} rep${e.coach.delta === 1 ? '' : 's'} from last time` } : {}),
       ...(e.joinedFrom?.routineName ? { from: e.joinedFrom.routineName } : {}),
       ...(e.skipped ? { skipped: true } : {}),
+      // whose picture the watch shows, and the muscles that light on it
+      ...(lib?.muscleGroup ? { muscle: lib.muscleGroup, helps: lib.secondary || [], figure: figureFor(e.name, lib.muscleGroup) } : {}),
     };
   });
 }
@@ -153,7 +161,7 @@ export async function beginOnWrist(vaultPath, { routineId = null, carryoverId = 
 // SETS THAT ARRIVE AFTER THE FINISH. He lifted with no signal on the watch and tapped
 // Finish on the phone: those sets are work he did, so they join the saved workout.
 // Only a set the record does not already have; nothing in it is changed.
-async function lateSet(vaultPath, { startedAt, exerciseId, set, weight, reps, done }) {
+async function lateSet(vaultPath, { startedAt, exerciseId, set, weight, reps, done, rir, rpe }) {
   const { loadSessions, updateSession } = await import('./workoutSessions.js');
   const saved = (await loadSessions(vaultPath, { limit: 12 })).find((s) => String(s.clientKey || '').endsWith(`-${startedAt}`));
   if (!saved) return null;
@@ -161,32 +169,54 @@ async function lateSet(vaultPath, { startedAt, exerciseId, set, weight, reps, do
   const have = at < 0 ? 0 : saved.exercises[at].sets.length;
   if (done && weight != null && reps != null && have <= set) {
     const { exercises: library } = await (await import('./exercises.js')).loadExerciseLibrary(vaultPath);
-    const row = { weight, reps, done: true };
+    const row = { weight, reps, done: true, ...(rir != null ? { rir } : {}), ...(rpe != null ? { rpe } : {}) };
     const exercises = at < 0 ? [...saved.exercises, { exerciseId, name: library.find((x) => x.id === exerciseId)?.name || exerciseId, sets: [row] }] : saved.exercises.map((e, i) => (i === at ? { ...e, sets: [...e.sets, row] } : e));
     await updateSession(vaultPath, saved.id, { exercises });
+  } else if (done && have > set && (rir != null || rpe != null)) {
+    // how it felt, said after the set had already joined: only where the record is blank
+    const was = saved.exercises[at].sets[set];
+    const add = { ...(rir != null && was.rir == null ? { rir } : {}), ...(rpe != null && !was.rpe ? { rpe } : {}) };
+    if (Object.keys(add).length) await updateSession(vaultPath, saved.id, { exercises: saved.exercises.map((e, i) => (i === at ? { ...e, sets: e.sets.map((s, k) => (k === set ? { ...s, ...add } : s)) } : e)) });
   }
   return { live: null, late: true };
 }
 
 /** One set, done or taken back. */
-export async function setOnWrist(vaultPath, { startedAt, exerciseId, turn = 0, set, weight, reps, done = true, at }, { now = new Date() } = {}) {
+export async function setOnWrist(vaultPath, { startedAt, exerciseId, turn = 0, set, weight, reps, left = null, effort = null, done = true, at }, { now = new Date() } = {}) {
   if (typeof exerciseId !== 'string' || !exerciseId) throw fail('Which lift?', 'bad', 400);
   const w = weight == null ? null : Number(weight), r = reps == null ? null : Number(reps);
   if ((w != null && !(w >= 0 && w <= 1000)) || (r != null && !(Number.isInteger(r) && r >= 0 && r <= 3600))) throw fail('Those numbers do not make sense.', 'bad', 400);
+  const rir = inRange(left, 0, 6), rpe = inRange(effort, 1, 10);
+  if ((left != null && rir == null) || (effort != null && rpe == null)) throw fail('Those numbers do not make sense.', 'bad', 400);
   const when = Math.min(Number(at) || now.getTime(), now.getTime());
   const { editSessionDraft, lastFinish } = await import('./sessionDraft.js');
   const { loadExerciseLibrary } = await import('./exercises.js');
   let other = null;
   const out = await editSessionDraft((ws) => {
     if (ws.startedAt !== Number(startedAt)) { other = ws.routineName; return ws; }
-    return applySetOp(ws, { exerciseId, turn: Number(turn) || 0, set, weight: w, reps: r, done, at: when });
+    return applySetOp(ws, { exerciseId, turn: Number(turn) || 0, set, weight: w, reps: r, rir, rpe, done, at: when });
   });
   if (!out || other) {
     const end = await lastFinish();
-    const late = await lateSet(vaultPath, { startedAt: Number(startedAt), exerciseId, set: Number(set), weight: w, reps: r, done });
+    const late = await lateSet(vaultPath, { startedAt: Number(startedAt), exerciseId, set: Number(set), weight: w, reps: r, done, rir, rpe });
     if (late) return late;
     throw fail(other ? `${other} is the workout that is open now.` : end?.startedAt === Number(startedAt) ? 'That workout is already saved.' : 'That workout is not open any more.', 'ended');
   }
+  const { exercises } = await loadExerciseLibrary(vaultPath);
+  return { live: liveView(out.workoutSession, exercises, now) };
+}
+
+/** Paused or carried on from the wrist. The phone's clock follows it (mergeWatch). */
+export async function pauseOnWrist(vaultPath, { startedAt, paused, at }, { now = new Date() } = {}) {
+  if (typeof paused !== 'boolean') throw fail('Pause, or carry on?', 'bad', 400);
+  const { editSessionDraft } = await import('./sessionDraft.js');
+  const { loadExerciseLibrary } = await import('./exercises.js');
+  let other = null;
+  const out = await editSessionDraft((ws) => {
+    if (ws.startedAt !== Number(startedAt)) { other = ws.routineName; return ws; }
+    return applyPauseOp(ws, { paused, at: Math.min(Number(at) || now.getTime(), now.getTime()) });
+  });
+  if (!out || other) throw fail(other ? `${other} is the workout that is open now.` : 'That workout is not open any more.', 'ended');
   const { exercises } = await loadExerciseLibrary(vaultPath);
   return { live: liveView(out.workoutSession, exercises, now) };
 }
