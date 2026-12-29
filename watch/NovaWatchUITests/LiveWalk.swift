@@ -41,7 +41,11 @@ final class LiveWalk: XCTestCase {
         }
         XCTAssert(a.buttons["Done"].waitForExistence(timeout: 10))
         sleep(4); shot("d-set")
+        // NOVA_BEST=1: heavier than ever, so both personal-best moments are played
+        let best = ProcessInfo.processInfo.environment["NOVA_BEST"] == "1"
+        if best { a.buttons["kg"].tap(); for _ in 0..<4 { XCUIDevice.shared.rotateDigitalCrown(delta: 1.5) }; sleep(4); shot("d2-heavier") }
         a.buttons["Done"].tap(); usleep(350_000); shot("e-flare")
+        if best { usleep(1_300_000); shot("e1-pace") }
         XCTAssert(a.buttons["2 reps left"].waitForExistence(timeout: 6))
         sleep(1); shot("e2-rest")
         a.buttons["2 reps left"].tap(); sleep(1); shot("f-rest")
@@ -49,6 +53,8 @@ final class LiveWalk: XCTestCase {
         a.swipeRight(); sleep(1); a.buttons["Pause"].tap(); sleep(8); shot("h-paused"); a.buttons["Carry on"].tap(); sleep(1)
         a.swipeLeft(); sleep(1); a.swipeUp(); sleep(12); shot("i-heart")
         a.swipeRight(); sleep(1); a.buttons["Finish"].tap(); sleep(1); shot("j-finish")
-        a.buttons["Save"].tap(); sleep(6); shot("k-saved"); sleep(4); shot("l-saved")
+        a.buttons["Save"].tap()
+        if best { let on = a.buttons["Nice"]; XCTAssert(on.waitForExistence(timeout: 15)); sleep(2); shot("k0-record"); on.tap(); XCTAssert(on.waitForNonExistence(timeout: 4)) }
+        sleep(6); shot("k-saved"); sleep(4); shot("l-saved")
     }
 }

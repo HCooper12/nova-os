@@ -100,6 +100,7 @@ extension AppModel {
             guard live != nil else { return }
             // finished or put down on another device
             let ended = train?.ended?.startedAt == live?.startedAt
+            if ended { celebrate(train?.ended?.records) }
             stopRecording(Recording.end(finished: ended, ticked: live?.ticked ?? 0, now: .now))
             closeSession()
             alarm.release()
@@ -109,9 +110,11 @@ extension AppModel {
         let new = live?.startedAt != s.startedAt
         // he is turning the crown on how the last set felt: that goes first
         if !new, turning == .effort { return }
+        let beat = new || flaring || pace != nil ? nil : live.flatMap { s.newPace(since: $0) }
         live = s
+        if let beat { show(beat) }
         if new { active = .now; record(s) } else if workout.state == .off { record(s) } else { workout.setPaused(s.paused ?? false) }
-        if flaring { return } // the muscle is still lit from Done; what comes next follows it
+        if flaring || paceThen != nil { return } // the muscle is still lit from Done; what comes next follows it
         // he may be turning the crown on this set: it stays his unless it is gone or done
         if !new, let c = cursor, s.lifts.indices.contains(c.lift), s.lifts[c.lift].sets.indices.contains(c.set), !s.lifts[c.lift].sets[c.set].done { return }
         moveOn(from: new ? -1 : cursor?.lift ?? -1)
@@ -214,7 +217,7 @@ extension AppModel {
     }
 
     func done() {
-        guard !flaring, let s = live, let c = cursor, let l = lift else { return }
+        guard !flaring, pace == nil, let s = live, let c = cursor, let l = lift else { return }
         if !isFixture { WKInterfaceDevice.current().play(.success) }
         letGo()
         active = .now
@@ -232,8 +235,45 @@ extension AppModel {
         flaring = true
         advance = Task {
             if !WKAccessibilityIsReduceMotionEnabled() { try? await Task.sleep(for: .milliseconds(850)) }
-            if !Task.isCancelled { flaring = false; goOn(from: c, tapped: tapped) }
+            guard !Task.isCancelled else { return }
+            flaring = false
+            if let p = next.pace(c.lift, c.set) { show(p) { self.goOn(from: c, tapped: tapped) } } else { goOn(from: c, tapped: tapped) }
         }
+    }
+
+    /// "New best pace", long enough to read, then on to the rest he has already begun.
+    private func show(_ p: Pace, then: (() -> Void)? = nil) {
+        paceThen = then
+        withAnimation(.smooth(duration: 0.25)) { pace = p }
+        guard !isFixture else { return }
+        advance?.cancel()
+        advance = Task {
+            try? await Task.sleep(for: .milliseconds(750))
+            if Task.isCancelled { return }
+            WKInterfaceDevice.current().play(.success)
+            try? await Task.sleep(for: .milliseconds(2650))
+            if !Task.isCancelled { paceSeen() }
+        }
+    }
+
+    func paceSeen() {
+        guard pace != nil, !isFixture else { return }
+        advance?.cancel()
+        let then = paceThen
+        paceThen = nil
+        then?()
+        withAnimation(.smooth(duration: 0.3)) { pace = nil }
+    }
+
+    /// The Mac's own check: only now is it a record. It plays when he next looks.
+    private func celebrate(_ r: [Record]?) {
+        guard let r, !r.isEmpty else { return }
+        withAnimation(.smooth) { records = r }
+    }
+
+    func recordsSeen() {
+        guard !isFixture else { return }
+        withAnimation(.smooth) { records = [] }
     }
 
     private func goOn(from c: Cursor, tapped: Date) {
@@ -257,7 +297,7 @@ extension AppModel {
         let x = s.lifts[at.lift].sets[at.set]
         let c = Cursor(lift: at.lift, set: at.set, weight: x.weight, reps: x.reps, field: .weight)
         advance?.cancel()
-        flaring = false
+        flaring = false; pace = nil; paceThen = nil
         turning = nil
         if !isFixture { WKInterfaceDevice.current().play(.click) }
         live = s.setting(c.lift, c.set, weight: c.weight, reps: c.reps, done: false)
@@ -356,7 +396,7 @@ extension AppModel {
 
     private func closeSession() {
         advance?.cancel()
-        flaring = false; turning = nil; undoable = nil; idle = false; greeting = false
+        flaring = false; pace = nil; paceThen = nil; turning = nil; undoable = nil; idle = false; greeting = false
         live = nil; cursor = nil; restEnds = nil; carried = [:]
     }
 
@@ -524,6 +564,7 @@ extension AppModel {
         case let .finish(f):
             trainSay = nil
             withAnimation(.smooth) { finished = f }
+            celebrate(f.records)
             Task { await refresh() }
         }
     }

@@ -132,6 +132,7 @@ enum Mock153 {
         m.live = s
         m.cursor = s.nextLift(after: 0).flatMap { Cursor.at(s, lift: $0) } ?? Cursor.at(s, lift: 3)
         m.path = [.live]
+        FixtureText.at = UserDefaults.standard.object(forKey: "novaAt") == nil ? nil : UserDefaults.standard.double(forKey: "novaAt")
         if n != "off" { m.workout.pose(.recording, trace: trace, kcal: 146) }
         FixtureText.trained = n == "finish" ? 48 : 22
         switch n {
@@ -154,6 +155,19 @@ enum Mock153 {
             m.finished = FinishResult(name: "Pull A", sets: 11, minutes: 48, prs: [Best(name: "Lat Pulldown", weight: 65, reps: 8, was: 62.5)])
             m.train = Train(state: "done", next: NextSession(name: "Push A", when: "Tomorrow"), done: DoneSession(name: "Pull A", sets: 11))
             m.workout.pose(.saved(.init(average: 118, kcal: 402)))
+        // the personal bests: `g-pace`, `g-pace-heavy`, `g-rec-stack` and so on; `-novaAt 0.6` holds one at that second
+        case "pace", "pace-heavy":
+            s.lifts[0].best = LiftBest(weight: n == "pace" ? 60 : 57.5, e1rm: 77.3, history: [70, 72, 71.3, 74.7, 74, 77.3])
+            s.lifts[0].sets[0].done = false; s.lifts[0].sets[1] = LiftSet(weight: 60, reps: 10, done: true)
+            m.live = s
+            m.pace = s.pace(0, 1)
+        case _ where n.hasPrefix("rec-"):
+            m.finishedLifts = s.lifts; m.live = nil; m.path = []
+            m.finished = FinishResult(name: "Pull A", sets: 11, minutes: 48, prs: [])
+            let stack = Record(name: "Lat Pulldown", kind: "weight", value: 65, previous: 60, weight: 65, reps: 8, moment: "stack", drop: 2, plates: ["55", "57.5", "60", "62.5", "65", "67.5", "70", "72.5"])
+            let bar = Record(name: "Barbell Bench Press", kind: "weight", value: 82.5, previous: 80, weight: 82.5, reps: 5, moment: "barbell", old: [25, 5], side: 1.25, sideLabel: "+1.25")
+            let cup = Record(name: "Incline Dumbbell Curl", kind: "e1rm", value: 19.6, previous: 18.7, weight: 15, reps: 9, moment: "trophy")
+            m.records = n == "rec-all" ? [stack, bar, cup] : n == "rec-stack" ? [stack] : n == "rec-bar" ? [bar] : n == "rec-first" ? [Record(name: "Seated Calf Raise", kind: "weight", value: 40, weight: 40, reps: 12, moment: "trophy")] : [cup]
         // `g-fig-squat_quads`: any figure by its picture's name, to film it
         case _ where n.hasPrefix("fig-"):
             let f = String(n.dropFirst(4))

@@ -97,6 +97,11 @@ final class AppModel {
     var turning: Cursor.Field?
     /// the moment after Done, while the muscle burns
     var flaring = false
+    /// a set that has just beaten his best, while it says so
+    var pace: Pace?
+    @ObservationIgnored var paceThen: (() -> Void)?
+    /// records the Mac has confirmed, waiting to be seen
+    var records: [Record] = []
     /// which page of the workout is up: the set, the heart, the body, the lifts
     var gymPage = 0
     var greeting = false

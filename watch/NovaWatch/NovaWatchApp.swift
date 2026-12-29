@@ -51,6 +51,10 @@ struct RootView: View {
         @Bindable var model = model
         if !model.paired {
             PairingView(fixtureCode: Fixture.pairCode)
+        } else if !model.records.isEmpty, model.live == nil {
+            // a record waits for him to see it, but never over a workout. In place of the pages,
+            // because their dots and the crown would sit on top of it
+            RecordsView(all: model.records).transition(.opacity)
         } else {
             NavigationStack(path: $model.path) {
                 // Talk, Fuel, Train, a swipe apart (mockup 149)

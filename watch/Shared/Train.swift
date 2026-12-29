@@ -84,6 +84,7 @@ struct Lift: Codable, Hashable, Sendable, Identifiable {
     var skipped: Bool?
     var muscle: String? = nil
     var helps: [String]? = nil
+    var best: LiftBest? = nil        // the numbers to beat (Records.swift)
     var figure: String? = nil        // the picture of this movement (src/watchFigures.js), when there is a right one
 
     var id: String { "\(exerciseId)#\(turn)" }
@@ -130,7 +131,7 @@ struct TrainPlan: Codable, Equatable, Sendable {
 
 struct NextSession: Codable, Equatable, Sendable { var name: String; var when: String }
 struct DoneSession: Codable, Equatable, Sendable { var name: String; var sets: Int }
-struct EndedSession: Codable, Equatable, Sendable { var startedAt: Double; var by: String?; var ticked: Int? }
+struct EndedSession: Codable, Equatable, Sendable { var startedAt: Double; var by: String?; var ticked: Int?; var records: [Record]? }
 
 /// GET /wrist/train
 struct Train: Codable, Equatable, Sendable {
@@ -165,6 +166,7 @@ struct FinishResult: Codable, Equatable, Sendable {
     var sets: Int?
     var minutes: Int?
     var prs: [Best]?
+    var records: [Record]? = nil
 }
 
 /// Where he is in the session, and what the crown is changing.

@@ -15,6 +15,8 @@ enum FixtureText {
     static var trained: Int? = nil
     static var scrollTo: String? = nil
     static var across: Int? = nil
+    /// a personal-best moment held at this second
+    static var at: Double? = nil
 }
 
 /// Proof fixtures. The values are only ever set by the Debug-only code in

@@ -25,7 +25,7 @@ const { addCustomExercise, loadExerciseLibrary } = await import('../lib/exercise
 const { createRoutine, setScheduleDay } = await import('../lib/workouts.js');
 const { completeSession, loadSessions } = await import('../lib/workoutSessions.js');
 const { saveSessionDraft, getSessionDraft, clearSessionDraft, lastFinish, getDiscardedDraft } = await import('../lib/sessionDraft.js');
-const { buildWristTrain, beginOnWrist, setOnWrist, finishOnWrist, pauseOnWrist, dayFor } = await import('../lib/wristTrain.js');
+const { buildWristTrain, beginOnWrist, setOnWrist, finishOnWrist, pauseOnWrist, dayFor, recordsForWrist } = await import('../lib/wristTrain.js');
 const { addCarryover, listCarryovers } = await import('../lib/workoutCarryover.js');
 
 test.after(async () => { await rm(vault, { recursive: true, force: true }); await rm(process.env.NOVA_DATA_DIR, { recursive: true, force: true }); });
@@ -204,4 +204,32 @@ test('the watch colours each muscle as Train does', async () => {
   const swift = await readFile(new URL('../../watch/Shared/Muscles.swift', import.meta.url), 'utf8');
   const there = Object.fromEntries([...swift.matchAll(/"([^"]+)": RGB\(0x([0-9a-f]{6})\)/g)].map((m) => [m[1], `#${m[2]}`]));
   assert.deepEqual(there, MUSCLE_HEX);
+});
+
+test('a personal best reaches the wrist: the number to beat, then the moment the phone would play', async () => {
+  const press = await addCustomExercise(vault, 'Cable Pulldown Test', 'Back', 'weight_reps');
+  const lib = (await loadExerciseLibrary(vault)).exercises;
+  const best = await createRoutine(vault, lib, 'Bests', [{ exerciseId: press.id, targetSets: 1, targetRepsLow: 6, targetRepsHigh: 12 }]);
+  const old = Date.now() - 9 * 86400_000;
+  await completeSession(vault, { routineId: best.id, routineName: 'Bests', startedAt: old, finishedAt: old + 60_000, date: iso(new Date(old)), exercises: [{ exerciseId: press.id, name: 'Cable Pulldown Test', sets: [{ weight: 50, reps: 8, done: true }] }] });
+  const { prsInSession } = await import('../lib/trainingAnalytics.js');
+  const real = async (v, body) => { const session = await completeSession(v, body); const all = await loadSessions(v); return { session, prs: prsInSession(all, all.find((s) => s.id === session.id)) }; };
+  const at = Date.now() + 1;
+  const b = await beginOnWrist(vault, { routineId: best.id, startedAt: at });
+  assert.deepEqual(b.live.lifts[0].best, { weight: 50, e1rm: 63.3, history: [63.3] });
+  // the answer to a set carries it too, or the watch would forget the number after one set
+  assert.equal((await setOnWrist(vault, { startedAt: at, exerciseId: press.id, set: 0, weight: 55, reps: 8 })).live.lifts[0].best.weight, 50);
+  const f = await finishOnWrist(vault, { startedAt: at }, { deps: { finish: real } });
+  const [r] = f.records;
+  assert.deepEqual([f.records.length, r.kind, r.value, r.previous, r.reps, r.moment], [1, 'weight', 55, 50, 8, 'stack']);
+  assert.equal(r.plates[4], '55'); assert.equal(r.plates[4 - r.drop], '50');
+  // finished on the phone instead: the watch learns the same records from how it ended
+  assert.deepEqual((await buildWristTrain(vault)).ended.records.map((x) => [x.value, x.moment]), [[55, 'stack']]);
+});
+
+test('a first time has nothing to climb from, and the same number shown is no record', () => {
+  const pr = (o) => ({ exerciseId: 'x', name: 'Barbell Bench Press', kind: 'weight', value: 60, reps: 5, previous: null, ...o });
+  assert.deepEqual(recordsForWrist([pr({})]).map((r) => [r.moment, r.previous, r.old]), [['trophy', null, undefined]]);
+  assert.deepEqual(recordsForWrist([pr({ previous: 57.5 })]).map((r) => [r.moment, r.side, r.sideLabel]), [['barbell', 1.25, '+1.25']]);
+  assert.deepEqual(recordsForWrist([pr({ previous: 60 })]), []);
 });

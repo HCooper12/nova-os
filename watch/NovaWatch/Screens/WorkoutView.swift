@@ -5,7 +5,7 @@ import WatchKit
 // (the set, the heart, the body, the lifts); the controls are one swipe right, where
 // Apple's Workout app keeps them. Numbers are the mockup's own, on its 198 x 242 screen.
 
-private extension View {
+extension View {
     /// A place on the mockup's screen, from its top left.
     func at(_ x: CGFloat, _ y: CGFloat) -> some View { offset(x: x, y: y * Screen.k) }
     /// CSS `line-height: 1`: the text's box is exactly this tall.
@@ -30,7 +30,7 @@ private struct WideButton: View {
     }
 }
 
-private enum Tone {
+enum Tone {
     /// `--t2` and `--t3` of this mockup.
     static func t2(_ c: RGB) -> Color { c.mix(0.38, RGB(0xeef1f8)).color }
     static func t3(_ c: RGB) -> Color { c.mix(0.26, RGB(0xa3a9b8)).color }
@@ -40,7 +40,7 @@ private enum Tone {
 }
 
 /// `.tint`: the screen's colour, falling from the top right.
-private struct SlantTint: View {
+struct SlantTint: View {
     var c: RGB
     var body: some View {
         ZStack {
@@ -70,7 +70,7 @@ struct LiveView: View {
             SlantTint(c: tint).opacity(down ? 0 : 1).background(.black).animation(.smooth(duration: 0.6), value: tint)
             if let s = model.live {
                 // the pages stay as they are underneath, so he comes back to where he was
-                pages(s).opacity(covered ? 0 : 1).allowsHitTesting(!covered).accessibilityHidden(covered)
+                pages(s).opacity(covered ? 0 : 1).allowsHitTesting(!covered && model.pace == nil).accessibilityHidden(covered || model.pace != nil)
                 if model.gym == .finish {
                     FinishView(s: s).transition(.opacity)
                 } else if model.greeting {
@@ -82,6 +82,7 @@ struct LiveView: View {
                 } else if takenOver {
                     TakenOverView().transition(.opacity)
                 }
+                if let p = model.pace, !covered { PaceView(p: p).background { SlantTint(c: Muscle.hue(p.lift.muscle)) }.transition(.opacity) }
                 HeartBadge().opacity(showsBadge ? 1 : 0)
             }
         }
@@ -110,7 +111,7 @@ struct LiveView: View {
         .ignoresSafeArea()
         .scrollDisabled(model.turning != nil)
         .frame(width: size.width, height: size.height)
-        .modifier(Crown(model: model, pages: PagesUp.ids(s, heart: model.workout.isRunning), on: !covered))
+        .modifier(Crown(model: model, pages: PagesUp.ids(s, heart: model.workout.isRunning), on: !covered && model.pace == nil))
     }
 
     private var wanted: [String?] { [model.lift?.figure, following?.figure] }
@@ -137,7 +138,7 @@ struct LiveView: View {
     }
 
     private var showsBadge: Bool {
-        guard model.workout.isRunning, !model.greeting, !model.asking else { return false }
+        guard model.workout.isRunning, !model.greeting, !model.asking, model.pace == nil else { return false }
         return !(model.gymPage == 1 && across == 1 && model.gym != .finish && !model.idle)
     }
 }
@@ -203,7 +204,7 @@ private struct PagesUp: View {
 
 // MARK: the figure's place
 
-private struct Hero: View {
+struct Hero: View {
     @Environment(\.wristDown) private var down
     var lift: Lift
     var level: Double

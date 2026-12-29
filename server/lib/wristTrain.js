@@ -14,6 +14,7 @@ import { makeupsToday } from '../../src/makeupJoin.js';
 import { liftTitles } from '../../src/liftTitle.js';
 import { figureFor } from '../../src/watchFigures.js';
 import { liftIncrement, liftRestSeconds, isTimeLift, isBodyweightLift, shownKg, REST_DEFAULT } from '../../src/sessionSummaryFacts.js';
+import { confirmedRecords, stackPlan, barPlan } from '../../src/recordKit.js';
 import { parseRestText } from '../../src/restText.js';
 import { dayKinds } from './onePlan.js';
 import { estMinutes } from './trainProgram.js';
@@ -26,8 +27,40 @@ const DAY_MS = 86400_000;
 const inRange = (v, lo, hi) => { const n = v == null || String(v).trim() === '' ? NaN : Number(v); return n >= lo && n <= hi ? Math.round(n * 2) / 2 : null; };
 const felt = (s) => { const left = inRange(s.rir, 0, 6), effort = inRange(s.rpe, 1, 10); return { ...(left != null ? { left } : {}), ...(effort != null ? { effort } : {}) }; };
 
+// THE NUMBERS TO BEAT (29 Dec 2026, his ask: "a fun animation on my watch" for a personal
+// best). Read off the same sixty sessions the phone's banner and the save itself read, so
+// a set the watch calls a best is one the save will confirm.
+async function bestsOf(sessions, exercises) {
+  const { exerciseBests } = await import('./trainingAnalytics.js');
+  return exerciseBests(sessions.slice(0, 60), (exercises || []).map((e) => e.exerciseId));
+}
+
+/** The server's records as the watch plays them: src/recordKit.js picks the moment and draws the plates, as it does for the phone. Pure. */
+export function recordsForWrist(prs, exercises = []) {
+  const recs = confirmedRecords(prs, exercises);
+  const shorts = liftTitles(recs.map((r) => r.name), 22);
+  return recs.map((r, i) => {
+    // a first time has no old load to move up from, so nothing is drawn moving
+    const moment = r.previous == null ? 'trophy' : r.moment;
+    const stack = moment === 'stack' ? stackPlan(r) : null, bar = moment === 'barbell' ? barPlan(r) : null;
+    return {
+      name: shorts[i], kind: r.kind, value: r.value, previous: r.previous, weight: r.weight, reps: r.reps, moment,
+      ...(stack ? { drop: stack.drop, plates: stack.plates.map((p) => p.label || '') } : {}),
+      ...(bar ? { old: bar.old, side: bar.perSide, sideLabel: bar.perSideLabel } : {}),
+    };
+  });
+}
+
+/** What a workout already saved had in it, for the device that did not save it. */
+async function recordsOf(sessions, startedAt) {
+  const s = sessions.find((x) => String(x.clientKey || '').endsWith(`-${startedAt}`));
+  if (!s) return [];
+  const { prsInSession } = await import('./trainingAnalytics.js');
+  return recordsForWrist(prsInSession(sessions.slice(0, 60), s).slice(0, 3), s.exercises);
+}
+
 /** A session's lifts as the watch draws them. Pure. */
-export function liftsForWrist(session, library = []) {
+export function liftsForWrist(session, library = [], bests = {}) {
   const live = session?.exercises || [];
   const titles = liftTitles(live.map((e) => e.name), 22), shorts = liftTitles(live.map((e) => e.name), 14);
   const turns = new Map();
@@ -47,6 +80,7 @@ export function liftsForWrist(session, library = []) {
       ...(e.coach?.kind === 'weight' && e.coach.delta > 0 ? { up: `Up ${shownKg(e.coach.delta)} kg from last time` } : e.coach?.kind === 'reps' && e.coach.delta > 0 ? { up: `Up ${e.coach.delta} rep${e.coach.delta === 1 ? '' : 's'} from last time` } : {}),
       ...(e.joinedFrom?.routineName ? { from: e.joinedFrom.routineName } : {}),
       ...(e.skipped ? { skipped: true } : {}),
+      ...(bests[e.exerciseId]?.weight > 0 && !isTimeLift(e.trackingType) && !isBodyweightLift(e.trackingType) ? { best: { weight: shownKg(bests[e.exerciseId].weight), ...(bests[e.exerciseId].e1rm != null ? { e1rm: bests[e.exerciseId].e1rm, history: bests[e.exerciseId].history.map((h) => h.e1rm) } : {}) } } : {}),
       // whose picture the watch shows, and the muscles that light on it
       ...(lib?.muscleGroup ? { muscle: lib.muscleGroup, helps: lib.secondary || [], figure: figureFor(e.name, lib.muscleGroup) } : {}),
     };
@@ -115,8 +149,8 @@ function buildFor(d, { routineId = null, carryoverId = null }, startedAt, now) {
   return buildSession({ routine, progressions: d.progressions, today: todayPlanFor(d.oneDay, routine.id, now), joins, ...ctx, startedAt });
 }
 
-const liveView = (ws, library, now) => ({
-  startedAt: ws.startedAt, name: ws.routineName, lifts: liftsForWrist(ws, library),
+const liveView = async (ws, library, now, sessions) => ({
+  startedAt: ws.startedAt, name: ws.routineName, lifts: liftsForWrist(ws, library, await bestsOf(sessions, ws.exercises)),
   minutes: Math.floor((sessionElapsedMs(ws, now.getTime()) || 0) / 60_000), ...(isPaused(ws) ? { paused: true } : {}),
 });
 
@@ -128,12 +162,12 @@ export async function buildWristTrain(vaultPath, { now = new Date(), deps = {} }
   if (day.state === 'planned') {
     const want = day.makeup ? { carryoverId: day.makeup.id } : { routineId: day.routine.id };
     const s = buildFor(d, want, 0, now);
-    const lifts = liftsForWrist(s, d.library);
+    const lifts = liftsForWrist(s, d.library, await bestsOf(d.sessions, s.exercises));
     plan = { ...want, name: day.makeup ? `${day.makeup.sourceRoutineName} make-up` : day.routine.name, line: planLine(lifts), lifts };
   }
   // an edit of a past workout is the phone's, not a workout in progress
   const ws = draft && !draft.editingSessionId ? draft.workoutSession : null;
-  return { at: now.toISOString(), date: d.today, state: day.state, live: ws ? liveView(ws, d.library, now) : null, plan, next: day.next, done: day.done, ...(ended ? { ended: { startedAt: ended.startedAt, by: ended.by, ticked: ended.ticked } } : {}) };
+  return { at: now.toISOString(), date: d.today, state: day.state, live: ws ? await liveView(ws, d.library, now, d.sessions) : null, plan, next: day.next, done: day.done, ...(ended ? { ended: { startedAt: ended.startedAt, by: ended.by, ticked: ended.ticked, records: await recordsOf(d.sessions, ended.startedAt) } } : {}) };
 }
 
 /** Begin from the wrist. The watch names the start time, so a begin kept with no signal is the same workout when it lands. */
@@ -147,7 +181,7 @@ export async function beginOnWrist(vaultPath, { routineId = null, carryoverId = 
   if (ws) {
     // the one he is asking for is already open (begun here, or on the phone)
     const same = carryoverId ? ws.carryoverId === carryoverId : ws.routineId === routineId;
-    if (!cur.editingSessionId && (ws.startedAt === at || same)) return { live: liveView(ws, d.library, now), resumed: true };
+    if (!cur.editingSessionId && (ws.startedAt === at || same)) return { live: await liveView(ws, d.library, now, d.sessions), resumed: true };
     if (cur.editingSessionId || tickedCount(ws) > 0) throw fail(`${ws.routineName} is still open with ${plural(tickedCount(ws), 'set')} logged. Finish it first.`, 'open', 423); // the watch keeps its own copy and asks again
   }
   const end = await lastFinish();
@@ -155,7 +189,7 @@ export async function beginOnWrist(vaultPath, { routineId = null, carryoverId = 
   const session = { ...buildFor(d, { routineId, carryoverId }, at, now), from: 'watch' };
   const r = await saveSessionDraft({ workoutSession: session, capturedAt: now.getTime() });
   if (!r.saved) throw fail('That workout is already saved.', 'ended');
-  return { live: liveView(session, d.library, now) };
+  return { live: await liveView(session, d.library, now, d.sessions) };
 }
 
 // SETS THAT ARRIVE AFTER THE FINISH. He lifted with no signal on the watch and tapped
@@ -203,7 +237,7 @@ export async function setOnWrist(vaultPath, { startedAt, exerciseId, turn = 0, s
     throw fail(other ? `${other} is the workout that is open now.` : end?.startedAt === Number(startedAt) ? 'That workout is already saved.' : 'That workout is not open any more.', 'ended');
   }
   const { exercises } = await loadExerciseLibrary(vaultPath);
-  return { live: liveView(out.workoutSession, exercises, now) };
+  return { live: await liveView(out.workoutSession, exercises, now, await (await import('./workoutSessions.js')).loadSessions(vaultPath, { limit: 60 })) };
 }
 
 /** Paused or carried on from the wrist. The phone's clock follows it (mergeWatch). */
@@ -218,7 +252,7 @@ export async function pauseOnWrist(vaultPath, { startedAt, paused, at }, { now =
   });
   if (!out || other) throw fail(other ? `${other} is the workout that is open now.` : 'That workout is not open any more.', 'ended');
   const { exercises } = await loadExerciseLibrary(vaultPath);
-  return { live: liveView(out.workoutSession, exercises, now) };
+  return { live: await liveView(out.workoutSession, exercises, now, await (await import('./workoutSessions.js')).loadSessions(vaultPath, { limit: 60 })) };
 }
 
 /** Finish from the wrist: the same save, records and debrief as the phone's, once per workout whoever taps. */
@@ -229,7 +263,10 @@ export async function finishOnWrist(vaultPath, { startedAt, endedAt = null }, { 
   const ws = draft?.workoutSession;
   if (!ws || ws.startedAt !== Number(startedAt)) {
     const end = await lastFinish();
-    if (end?.startedAt === Number(startedAt)) return { saved: true, already: true, name: end.routineName, sets: end.ticked, prs: [] };
+    if (end?.startedAt === Number(startedAt)) {
+      const { loadSessions } = await import('./workoutSessions.js');
+      return { saved: true, already: true, name: end.routineName, sets: end.ticked, prs: [], records: await recordsOf(await loadSessions(vaultPath, { limit: 60 }), end.startedAt) };
+    }
     throw fail('That workout is not open any more.', 'ended');
   }
   const { payload, missed, joinedClear, carryoverId, ticked } = finishOf(ws);
@@ -244,5 +281,5 @@ export async function finishOnWrist(vaultPath, { startedAt, endedAt = null }, { 
     if (j.left.length) await co.addCarryover({ forDate: j.forDate, sourceRoutineName: j.sourceRoutineName, exercises: j.left, ...(j.sourceRoutineId ? { sourceRoutineId: j.sourceRoutineId } : {}) }).catch(() => {});
   }
   await clearSessionDraft({ reason: 'finished', by: 'watch', sessionId: session.id, missed });
-  return { saved: true, name: ws.routineName, sets: ticked, minutes: Math.floor((sessionElapsedMs(ws, end) || 0) / 60_000), prs: (prs || []).filter((p) => p.kind === 'weight').map((p) => ({ name: liftTitles([p.name], 14)[0], weight: shownKg(p.value), reps: p.reps, was: p.previous == null ? null : shownKg(p.previous) })), missed: missed.length };
+  return { saved: true, name: ws.routineName, sets: ticked, minutes: Math.floor((sessionElapsedMs(ws, end) || 0) / 60_000), prs: (prs || []).filter((p) => p.kind === 'weight').map((p) => ({ name: liftTitles([p.name], 14)[0], weight: shownKg(p.value), reps: p.reps, was: p.previous == null ? null : shownKg(p.previous) })), records: recordsForWrist(prs, ws.exercises), missed: missed.length };
 }
