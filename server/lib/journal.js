@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
@@ -165,6 +165,15 @@ function headingLine(s) {
 }
 export const journalHeadingLine = headingLine;
 
+// HIS OWN HEADINGS (31 Dec 2026). A day page is split into entries at every
+// line that starts "## ", so a "## " he typed inside a long entry cut it in
+// two: the second half lost his name, dropped into Nova's log and never
+// reached Notion. A heading of his is written one step lower ("### "), which
+// Obsidian and Notion both still show as a heading. Only "# " and "## " move.
+export function safeWords(words) {
+  return String(words || '').replace(/\r\n?/g, '\n').replace(/^#{1,2}(?=\s|$)/gm, '###').trim();
+}
+
 // The body of one of his prompted entries: the prompt he answered as a quote,
 // then his words. Unprompted entries are his words alone, as before.
 export function sectionBody({ prompt, words }) {
@@ -223,7 +232,9 @@ function parseSections(body) {
     const parsed = parseJournalHeading(chunk.trim().match(/^##[^\n]*/)[0]);
     const text = chunk.replace(/^##[^\n]*\n/, '').trim();
     if (parsed.author !== 'hayden') return { ...parsed, text };
-    const { prompt, words } = splitBody(text);
+    // an entry he began with a quote of his own is not an answer to a prompt:
+    // an Own entry has one only when its label says which kind he answered
+    const { prompt, words } = parsed.tag === 'own' && !parsed.promptFrom ? { prompt: null, words: text } : splitBody(text);
     // an unmarked entry of his is off the cuff unless it answered a prompt
     return { ...parsed, tag: parsed.tag || (prompt ? 'life' : 'own'), prompt, words, text };
   });
@@ -287,10 +298,11 @@ export function removeSectionRaw(raw, idx) {
 }
 
 export async function addEntry(vaultPath, entry) {
-  const text = (entry.text || '').trim();
+  let text = (entry.text || '').trim();
   if (!text) throw new Error('entry text is required');
   const category = JOURNAL_CATEGORIES.includes(entry.category) ? entry.category : 'personal';
   const author = resolveEntryAuthor(entry);
+  if (author === 'hayden') text = safeWords(text);
 
   return withWriteLock(async () => {
     const { date, time } = todayParts(entry.at ? new Date(entry.at) : new Date());
@@ -299,8 +311,9 @@ export async function addEntry(vaultPath, entry) {
     const full = path.join(dir, `${date}.md`);
 
     const his = author === 'hayden' && !entry.linkedTitle;
-    const tag = his ? (JOURNAL_TAGS.includes(entry.tag) ? entry.tag : (entry.promptFrom === 'deep' ? 'deep' : entry.promptFrom ? 'life' : 'own')) : null;
+    let tag = his ? (JOURNAL_TAGS.includes(entry.tag) ? entry.tag : (entry.promptFrom === 'deep' ? 'deep' : entry.promptFrom ? 'life' : 'own')) : null;
     const prompt = his && entry.prompt ? String(entry.prompt) : null;
+    if (prompt && tag === 'own' && !PROMPT_FROM[entry.promptFrom]) tag = 'life'; // an answer to a prompt is never Own
     const newSection = {
       time,
       category,
@@ -367,7 +380,7 @@ export async function removeEntry(vaultPath, { date, time, text }) {
     if (!existsSync(full)) return false;
     const raw = await readFile(full, 'utf8');
     const sections = parseSections(matter(raw).content);
-    const idx = sections.findIndex((s) => s.time === time && s.text.trim() === text.trim());
+    const idx = sections.findIndex((s) => s.time === time && (s.text.trim() === text.trim() || s.text.trim() === safeWords(text)));
     if (idx === -1) return false;
     await backupFile(full);
     sections.splice(idx, 1);
@@ -397,21 +410,35 @@ export async function removeEntry(vaultPath, { date, time, text }) {
   });
 }
 
+// One day page, parsed once per version of its file (as lib/vault.js does for
+// the wiki): the Journal, its Notion status and the sync all list every day
+// he has, and only today's page ever changes. The stamp is taken before the
+// read, so a write between the two costs a re-read, never an old answer.
+const dayCache = new Map(); // full path -> { stamp, day }
+async function readDay(full, date) {
+  const st = await stat(full);
+  const stamp = `${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+  const kept = dayCache.get(full);
+  if (kept?.stamp === stamp) return kept.day;
+  const { data, content } = matter(await readFile(full, 'utf8'), {});
+  const seen = {};
+  const sections = parseSections(content).map((sec) => {
+    const n = seen[sec.time] = (seen[sec.time] ?? -1) + 1;
+    return { ...sec, novaId: novaIdFor(date, sec.time, n) };
+  });
+  const day = { date, sections, updated: data.updated || date };
+  dayCache.set(full, { stamp, day });
+  return day;
+}
+
 export async function listEntries(vaultPath, { limit } = {}) {
   const dir = path.join(vaultPath, JOURNAL_DIR_REL);
   if (!existsSync(dir)) return [];
   const files = (await readdir(dir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.md$/.test(f));
   const days = [];
   for (const f of files) {
-    const raw = await readFile(path.join(dir, f), 'utf8');
-    const { data, content } = matter(raw);
-    const date = f.replace(/\.md$/, '');
-    const seen = {};
-    const sections = parseSections(content).map((sec) => {
-      const n = seen[sec.time] = (seen[sec.time] ?? -1) + 1;
-      return { ...sec, novaId: novaIdFor(date, sec.time, n) };
-    });
-    days.push({ date, sections, updated: data.updated || date });
+    const { date, sections, updated } = await readDay(path.join(dir, f), f.replace(/\.md$/, ''));
+    days.push({ date, updated, sections: sections.map((x) => ({ ...x })) });
   }
   days.sort((a, b) => (a.date < b.date ? 1 : -1));
   return limit ? days.slice(0, limit) : days;
@@ -480,7 +507,7 @@ export async function updateEntry(vaultPath, novaId, { words, tag, prompt } = {}
     if (at.section.author !== 'hayden') throw new Error('only your own entries can be changed here');
     if (tag != null && !JOURNAL_TAGS.includes(tag)) throw new Error('unknown tag');
     const s = at.section;
-    const nextWords = words != null ? String(words).trim() : s.words;
+    const nextWords = words != null ? safeWords(words) : s.words;
     if (!nextWords) throw new Error('entry text is required');
     const nextPrompt = prompt !== undefined ? prompt : s.prompt;
     const next = { ...s, tag: tag || s.tag, text: nextPrompt ? sectionBody({ prompt: nextPrompt, words: nextWords }) : nextWords };

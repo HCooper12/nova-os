@@ -77,6 +77,7 @@ export function buildJournal(app, ctx) {
     if (per === 'from') return { kind: 'from', words: 'Written in Notion' };
     if (per === 'ok') return { kind: 'ok' };
     if (per === 'vault-only') return { kind: 'wait', words: 'Deleted in Notion · vault only' };
+    if (per === 'unseen') return { kind: 'wait', words: 'Nova can\'t see it in Notion · safe in your vault' };
     if (per === 'error') return { kind: 'error', words: 'Notion refused this entry' };
     if (per === 'wait') return { kind: 'wait', words: 'In your vault · to Notion' };
     if (notionState === 'error') return { kind: 'error', words: 'Not in Notion yet' };

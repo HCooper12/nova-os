@@ -6,6 +6,7 @@ import { getNotionToken } from './notionAuth.js';
 import {
   listEntries, addEntry, updateEntry, deleteEntry, restoreDay, getEntry, novaIdFor, isHisOwnEntry,
 } from './journal.js';
+import { wordsToBlocks, blocksToWords, settled, bareLine, NOVA_WRITES } from './notionBlocks.js';
 
 // HIS JOURNAL, BACKED UP TO NOTION (11 Oct 2026, mockup 95, his calls).
 //
@@ -69,24 +70,13 @@ export function entryHash({ words, tag, prompt }) {
 
 // THE TITLE IS HIS FIRST LINE (his call): the database reads as his words.
 export function firstLine(words) {
-  const line = String(words || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  const line = String(words || '').split('\n').map(bareLine).find((l) => l && !/^-{3,}$/.test(l)) || '';
   return line.length > 120 ? line.slice(0, 117) + '...' : line;
 }
 
 const rt = (text) => [{ type: 'text', text: { content: String(text).slice(0, 2000) } }];
 const plain = (arr) => (arr || []).map((t) => t.plain_text ?? t.text?.content ?? '').join('');
-
-// Notion's rich text holds 2000 characters a block: long words split on
-// paragraph lines, and a long paragraph in pieces
-export function paragraphs(words) {
-  const out = [];
-  for (const para of String(words || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)) {
-    for (let i = 0; i < para.length; i += 2000) {
-      out.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(para.slice(i, i + 2000)) } });
-    }
-  }
-  return out;
-}
+const bodyHash = (words) => createHash('sha1').update(settled(words)).digest('hex').slice(0, 16);
 
 // One vault entry of his into the database's eight fields (Created is
 // Notion's own).
@@ -168,20 +158,41 @@ async function queryAll(api) {
   return pages;
 }
 
-async function pageWords(api, pageId) {
-  const r = await api.call('GET', `/blocks/${pageId}/children?page_size=100`);
-  return (r.results || [])
-    .map((b) => (b[b.type]?.rich_text ? plain(b[b.type].rich_text) : ''))
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .join('\n\n');
+// Every block of a page, however many (Notion hands them over a hundred at a
+// time), with what sits inside each one.
+async function allBlocks(api, id, depth = 0) {
+  const out = [];
+  let cursor;
+  do {
+    const r = await api.call('GET', `/blocks/${id}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`);
+    out.push(...(r.results || []));
+    cursor = r.has_more ? r.next_cursor : null;
+  } while (cursor);
+  if (depth < 3) for (const b of out) if (b.has_children && b.type !== 'child_page' && b.type !== 'child_database') b.children = await allBlocks(api, b.id, depth + 1);
+  return out;
 }
 
+const pageWords = async (api, pageId) => blocksToWords(await allBlocks(api, pageId));
+
+// Notion takes at most a hundred blocks a request
+const BATCH = 100;
+async function appendAll(api, pageId, kids) {
+  for (let i = 0; i < kids.length; i += BATCH) await api.call('PATCH', `/blocks/${pageId}/children`, { children: kids.slice(i, i + BATCH) });
+}
+
+// The new words go on first and the old ones come off after, so a pass that
+// is cut short leaves too much on the page and never an empty one (the next
+// pass finishes it). A photo or a table he put there himself stays.
 async function replaceBody(api, pageId, words) {
-  const r = await api.call('GET', `/blocks/${pageId}/children?page_size=100`);
-  for (const b of r.results || []) await api.call('DELETE', `/blocks/${b.id}`);
-  const kids = paragraphs(words);
-  if (kids.length) await api.call('PATCH', `/blocks/${pageId}/children`, { children: kids });
+  const old = [];
+  let cursor;
+  do {
+    const r = await api.call('GET', `/blocks/${pageId}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`);
+    old.push(...(r.results || []));
+    cursor = r.has_more ? r.next_cursor : null;
+  } while (cursor);
+  await appendAll(api, pageId, wordsToBlocks(words));
+  for (const b of old) if (NOVA_WRITES.has(b.type)) await api.call('DELETE', `/blocks/${b.id}`);
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -205,6 +216,7 @@ export async function syncStatus(vaultPath, { getToken = getNotionToken } = {}) 
       if (!isHisOwnEntry(s)) continue;
       const known = st.entries[s.novaId];
       if (st.deletedInNotion[s.novaId]) entries[s.novaId] = 'vault-only';
+      else if (known?.unseen) entries[s.novaId] = 'unseen';
       else if (known?.error) entries[s.novaId] = 'error';
       else if (!known || known.hash !== entryHash(s)) entries[s.novaId] = 'wait';
       else entries[s.novaId] = s.writtenIn === 'notion' ? 'from' : 'ok';
@@ -280,33 +292,54 @@ async function runSync(vaultPath, { fetchImpl = globalThis.fetch, getToken = get
         continue;
       }
       if (known.pageId !== pg.pageId) continue; // a duplicate page; the first stays the copy
-      if (!pg.edited || pg.edited === known.edited) continue;
+      delete known.unseen;
+      known.titleNow = pg.title;
+      // Nova's own last write did not finish: the page is not his edit, and
+      // the vault is written over it below
+      if (!known.hash) continue;
+      // Notion stamps an edit by the MINUTE, so a page read in the same minute
+      // it was last touched is looked at once more after that minute is over
+      const at = now().toISOString();
+      const settledRead = known.readAt && Date.parse(known.readAt) - Date.parse(pg.edited || 0) > 120_000;
+      if (!pg.edited || (pg.edited === known.edited && settledRead)) continue;
       const vaultCopy = await getEntry(vaultPath, pg.novaId);
       if (!vaultCopy) continue;
-      if (known.hash && entryHash(vaultCopy) !== known.hash) {
+      if (entryHash(vaultCopy) !== known.hash) {
         // both changed: the vault is the source of truth, push wins below
         known.edited = pg.edited;
         continue;
       }
       const words = (await pageWords(api, pg.pageId)) || pg.title;
-      const next = { words, tag: pg.tag, prompt: vaultCopy.prompt };
-      if (words && entryHash(next) !== entryHash(vaultCopy)) {
-        await updateEntry(vaultPath, pg.novaId, { words, tag: pg.tag });
-        out.edited += 1;
-      }
-      known.hash = entryHash(next);
+      known.readAt = at;
       known.edited = pg.edited;
+      // compared with what the vault's words look like AFTER the trip, so the
+      // trip's own differences are never taken for his edit
+      const newWords = words && words !== settled(vaultCopy.words);
+      const newTag = pg.tag !== (vaultCopy.tag || 'own');
+      if (newWords || newTag) {
+        const r = await updateEntry(vaultPath, pg.novaId, { ...(newWords ? { words } : {}), tag: pg.tag });
+        if (r.changed) out.edited += 1;
+        const after = await getEntry(vaultPath, pg.novaId);
+        known.hash = entryHash(after);
+        known.body = bodyHash(after.words);
+      }
     }
 
     // ---- deletes made in Notion: a known page that left the database
     for (const [novaId, known] of Object.entries(st.entries)) {
-      if (seen.has(known.pageId)) continue;
+      if (!known.pageId || seen.has(known.pageId)) continue;
       let gone = false;
       try {
         const pg = await api.call('GET', `/pages/${known.pageId}`);
         gone = !!(pg.archived || pg.in_trash);
       } catch (e) {
-        if (e.status === 404) gone = true; else throw e;
+        // OUT OF SIGHT IS NOT DELETED (31 Dec 2026). Notion answers "not
+        // found" for a page he moved somewhere Nova cannot look, exactly as
+        // for one that is gone. Taking that for a delete removed the entry
+        // from his vault, so tidying his own Notion could cost him his words.
+        // Only a page Notion says is in its trash is a delete.
+        if (e.status !== 404) throw e;
+        known.unseen = true;
       }
       if (!gone) continue;
       const removed = await deleteEntry(vaultPath, novaId);
@@ -327,20 +360,34 @@ async function runSync(vaultPath, { fetchImpl = globalThis.fetch, getToken = get
         const entry = { ...s, date: d.date };
         const hash = entryHash(entry);
         const known = st.entries[s.novaId];
+        if (known?.unseen) continue; // nowhere Nova can write; safe in the vault
         try {
-          if (!known) {
+          if (!known?.pageId) {
+            const kids = wordsToBlocks(entry.words);
             const pg = await api.call('POST', '/pages', {
               parent: { database_id: DATABASE_ID },
               properties: pageProperties(entry, { writtenIn: s.writtenIn === 'notion' ? 'Notion' : 'Nova' }),
-              children: paragraphs(entry.words),
+              children: kids.slice(0, BATCH),
             });
-            st.entries[s.novaId] = { pageId: pg.id, hash, edited: pg.last_edited_time || null, writtenIn: s.writtenIn === 'notion' ? 'notion' : 'nova' };
+            // the page is known from here, with no agreement on its words until
+            // the last batch is on: a pass cut short is finished, not repeated
+            const made = { pageId: pg.id, hash: null, edited: pg.last_edited_time || null, title: firstLine(entry.words), writtenIn: s.writtenIn === 'notion' ? 'notion' : 'nova' };
+            st.entries[s.novaId] = made;
+            await writeSyncState(st);
+            await appendAll(api, pg.id, kids.slice(BATCH));
+            Object.assign(made, { hash, body: bodyHash(entry.words) });
             out.pushed += 1;
           } else if (known.hash !== hash) {
-            const pg = await api.call('PATCH', `/pages/${known.pageId}`, { properties: pageProperties(entry, { writtenIn: known.writtenIn === 'notion' ? 'Notion' : 'Nova' }) });
-            await replaceBody(api, known.pageId, entry.words);
-            known.hash = hash;
-            known.edited = pg.last_edited_time || known.edited;
+            const properties = pageProperties(entry, { writtenIn: known.writtenIn === 'notion' ? 'Notion' : 'Nova' });
+            // a title he gave the page himself in Notion is his, and stays
+            if (known.title && known.titleNow && known.titleNow !== known.title) delete properties.Entry;
+            else known.title = firstLine(entry.words);
+            const body = bodyHash(entry.words);
+            // a retag leaves the words alone
+            if (!known.hash || known.body !== body) { known.hash = null; await replaceBody(api, known.pageId, entry.words); }
+            const pg = await api.call('PATCH', `/pages/${known.pageId}`, { properties });
+            Object.assign(known, { hash, body, edited: pg.last_edited_time || known.edited });
+            delete known.readAt;
             delete known.error;
             out.updated += 1;
           }
@@ -348,7 +395,8 @@ async function runSync(vaultPath, { fetchImpl = globalThis.fetch, getToken = get
           if (e.status === 400 || e.status === 409) {
             // Notion refused this one entry: it stays safe in the vault and
             // says so; the rest carry on
-            if (known) known.error = e.message;
+            const at = st.entries[s.novaId];
+            if (at) at.error = e.message;
             else st.entries[s.novaId] = { pageId: null, hash: null, error: e.message };
             continue;
           }
@@ -356,8 +404,8 @@ async function runSync(vaultPath, { fetchImpl = globalThis.fetch, getToken = get
         }
       }
     }
-    // an entry that failed with no page yet is retried on the next pass
-    for (const [k, v] of Object.entries(st.entries)) if (!v.pageId) delete st.entries[k];
+    // an entry Notion refused keeps its reason (the page says so) and is tried
+    // again on the next pass
     st.error = null;
     st.lastOkAt = now().toISOString();
     await writeSyncState(st);
