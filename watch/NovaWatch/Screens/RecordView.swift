@@ -58,7 +58,7 @@ private struct Rise: View {
     var body: some View {
         Text("+\(GymFmt.kg(by)) kg").font(.ui(13, .bold)).monospacedDigit().foregroundStyle(.white).lineLimit(1).fixedSize()
             .padding(.horizontal, 8).frame(height: 21)
-            .background(Capsule().fill(c.color.opacity(0.22))).overlay(Capsule().strokeBorder(c.color.opacity(0.55), lineWidth: 1))
+            .background(Capsule().fill(Ink.glass)).overlay(Capsule().strokeBorder(c.color.opacity(0.55), lineWidth: 1))
     }
 }
 
@@ -71,7 +71,7 @@ struct PaceView: View {
     static let length = 0.75 + MomentClock.sparks   // until the last spark is down
 
     var body: some View {
-        let hue = Muscle.hue(p.lift.muscle)
+        let hue = Muscle.field(p.lift.muscle).lit
         Clocked(length: Self.length) { t in
             let roll = K.out(t, 0.12, 0.75), land = K.span(t, 0.75, 0.9)
             ZStack(alignment: .topLeading) {
@@ -82,26 +82,26 @@ struct PaceView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Image(systemName: "star.fill").font(.system(size: 19)).foregroundStyle(hue.color)
                         .scaleEffect(K.keys(t, [(0, 0.5), (0.22, 1.2), (0.4, 1)])).rotationEffect(.degrees(K.keys(t, [(0, -60), (0.4, 0)]))).opacity(K.span(t, 0, 0.12))
-                    Text("New best pace").font(.ui(18, .bold)).tracking(-0.36).lineHeight(.exact(points: 19)).lineLimit(2)
+                    Text("New best pace").font(Type.title).tracking(-0.4).lineHeight(.exact(points: 21)).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true).frame(width: 86, alignment: .leading)
-                        .shadow(color: .black.opacity(0.7), radius: 4, y: 1)
+                        
                 }
                 .at(14, 34)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(GymFmt.kg(p.previous + (p.value - p.previous) * roll)).font(.ui(46, .bold)).tracking(-1.6).monospacedDigit()
+                    Text(GymFmt.kg(p.previous + (p.value - p.previous) * roll)).font(.ui(46, .heavy)).tracking(-1.6).monospacedDigit()
                         .scaleEffect(1 + 0.1 * sin(.pi * land), anchor: .bottomLeading)
-                    Text("kg").font(.ui(15, .semibold)).foregroundStyle(Tone.t2(hue))
+                    Text("kg").font(Type.label)
                 }
-                .lineLimit(1).fixedSize().frame(height: 46).shadow(color: .black.opacity(0.75), radius: 7, y: 2).at(14, 106)
-                Text(p.heaviest ? "Heaviest yet" : "Est. 1-rep max").font(.ui(13, .semibold)).foregroundStyle(Tone.t2(hue)).line(16).at(15, 152)
+                .lineLimit(1).fixedSize().frame(height: 46).at(14, 106)
+                Text(p.heaviest ? "Heaviest yet" : "Est. 1-rep max").font(Type.small).line(16).at(15, 152)
                 Rise(by: p.rise, c: hue).scaleEffect(K.keys(t, [(0.85, 0.6), (1.02, 1.12), (1.15, 1)]), anchor: .trailing).opacity(K.span(t, 0.85, 0.95))
                     .frame(width: 184, alignment: .trailing).at(0, 149)
                 if p.history.isEmpty {
-                    Text("Was \(GymFmt.kg(p.previous)) kg").font(.ui(13, .medium)).foregroundStyle(Tone.t3(hue)).line(16).at(15, 178)
+                    Text("Was \(GymFmt.kg(p.previous)) kg").font(Type.small).line(16).at(15, 178)
                 } else {
                     BestLine(points: p.history + [p.value], t: K.out(t, 0.8, 1.3), c: hue).frame(width: 168, height: 26).at(15, 177)
                 }
-                Text("Counts once you save").font(.ui(12, .medium)).foregroundStyle(Tone.t3(hue)).line(14).frame(maxWidth: .infinity).at(0, 214)
+                Text("Counts once you save").font(Type.small).line(14).frame(maxWidth: .infinity).at(0, 214)
             }
         }
         .contentShape(Rectangle())
@@ -144,12 +144,12 @@ struct RecordsView: View {
     var all: [Record]
     @State private var i = 0
     @State private var take = 0
-    private let gold = Nova.gold
+    private let gold = Field.record.lit
 
     var body: some View {
         let r = all[min(i, all.count - 1)], c = MomentClock.of(r.moment)
         ZStack(alignment: .topLeading) {
-            SlantTint(c: gold)
+            FieldView(f: .record)
             Clocked(length: c.peak + K.sparks, take: take) { t in Moment(r: r, t: t, peak: c.peak) }
                 .id(i)
                 .contentShape(Rectangle())
@@ -157,9 +157,9 @@ struct RecordsView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(r.head). \(r.line).\(r.previous.map { " Your old best was \(GymFmt.kg($0)) kilograms." } ?? "")")
                 .accessibilityHint("Tap to play it again")
-            if all.count > 1 { Text("\(min(i + 1, all.count)) of \(all.count)").font(.ui(13, .semibold)).foregroundStyle(Tone.t2(gold)).line(16).at(20, 13) }
+            if all.count > 1 { Text("\(min(i + 1, all.count)) of \(all.count)").font(Type.small).line(16).at(20, 13) }
             Button { if i + 1 < all.count { withAnimation(.smooth(duration: 0.3)) { i += 1; take = 0 } } else { model.recordsSeen() } } label: {
-                Text(i + 1 < all.count ? "Next" : "Nice").font(.ui(16, .semibold)).foregroundStyle(gold.mix(0.18, RGB(0x05070d)).color)
+                Text(i + 1 < all.count ? "Next" : "Nice").font(.ui(18, .bold)).foregroundStyle(gold.mix(0.18, RGB(0x05070d)).color)
                     .frame(maxWidth: .infinity).frame(height: 38).background(Capsule().fill(gold.color)).contentShape(Capsule())
             }
             .buttonStyle(PressScale()).padding(10).frame(maxHeight: .infinity, alignment: .bottom)
@@ -184,7 +184,7 @@ private struct Moment: View {
     var r: Record
     var t: Double
     var peak: Double
-    private let gold = Nova.gold
+    private let gold = Field.record.lit
     private let plate = RGB(0x2f3036), plateEdge = RGB(0x4a4b52), metal = RGB(0x6a6d76), metal2 = RGB(0x8e919b)
 
     var body: some View {
@@ -201,9 +201,9 @@ private struct Moment: View {
             }
             if r.moment == "barbell" { across.at(0, 98) } else { beside.at(r.moment == "stack" ? 113 : 106, 40) }
             VStack(spacing: 2) {
-                Text(r.head).font(.ui(17, .bold)).tracking(-0.3).foregroundStyle(gold.color)
+                Text(r.head).font(Type.title).tracking(-0.4).foregroundStyle(gold.color)
                     .scaleEffect(K.keys(t, [(peak, 1.14), (peak + 0.17, 0.99), (peak + 0.28, 1)])).opacity(K.span(t, peak, peak + 0.15))
-                Text(r.line).font(.ui(12.5, .semibold)).monospacedDigit().minimumScaleFactor(0.75)
+                Text(r.line).font(Type.small).monospacedDigit().minimumScaleFactor(0.75)
             }
             .lineLimit(1).frame(width: 178).at(10, 151)
         }
@@ -221,12 +221,12 @@ private struct Moment: View {
             }
             Text(GymFmt.kg(shown)).scaleEffect(counts ? bump : stamp, anchor: a == .center ? .center : .leading).opacity(counts ? 1 : K.span(t, peak, peak + 0.12))
         }
-        .font(.ui(size, .bold)).tracking(size * -0.035).monospacedDigit().lineLimit(1).fixedSize().frame(height: size)
+        .font(.ui(size, .heavy)).tracking(size * -0.035).monospacedDigit().lineLimit(1).fixedSize().frame(height: size)
     }
     private func size(_ short: Double) -> Double { GymFmt.kg(r.value).count > 4 ? short * 0.74 : GymFmt.kg(r.value).count > 3 ? short * 0.88 : short }
     private var unit: String { r.estimated ? "est. 1-rep max" : r.reps.map { "kg × \($0)" } ?? "kg" }
     @ViewBuilder private var was: some View {
-        if let p = r.previous { Text("was \(GymFmt.kg(p))").font(.ui(12.5, .medium)).foregroundStyle(Tone.t2(gold)).monospacedDigit() }
+        if let p = r.previous { Text("was \(GymFmt.kg(p))").font(Type.small).monospacedDigit() }
     }
     @ViewBuilder private var rise: some View {
         if let d = r.rise, d > 0 { Rise(by: d, c: gold).opacity(K.span(t, peak + 0.12, peak + 0.3)).offset(y: 6 * (1 - K.out(t, peak + 0.12, peak + 0.38))) }
@@ -235,7 +235,7 @@ private struct Moment: View {
         VStack(alignment: .leading, spacing: 3) {
             was
             number(size(42), .leading)
-            Text(unit).font(.ui(r.estimated ? 11.5 : 14, .semibold)).foregroundStyle(Tone.t2(gold)).lineLimit(1).fixedSize()
+            Text(unit).font(.ui(r.estimated ? 13 : 15.5, .bold)).lineLimit(1).fixedSize()
             rise.padding(.top, 3)
         }
         .frame(width: 88, height: 104, alignment: .leading)
@@ -244,7 +244,7 @@ private struct Moment: View {
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 number(34, .center)
-                Text(unit).font(.ui(14, .semibold)).foregroundStyle(Tone.t2(gold))
+                Text(unit).font(Type.label)
             }
             .frame(height: 30)
             HStack(spacing: 7) { was; rise }.frame(height: 20)

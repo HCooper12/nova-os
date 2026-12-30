@@ -111,6 +111,7 @@ extension AppModel {
         // he is turning the crown on how the last set felt: that goes first
         if !new, turning == .effort { return }
         let beat = new || flaring || pace != nil ? nil : live.flatMap { s.newPace(since: $0) }
+        if !new, let was = live, turning == nil { cursor = cursor?.following(was, s) }
         live = s
         if let beat { show(beat) }
         if new { active = .now; record(s) } else if workout.state == .off { record(s) } else { workout.setPaused(s.paused ?? false) }
@@ -168,10 +169,12 @@ extension AppModel {
         cursor = c.turned(by: clicks, step: l.step)
     }
 
-    /// Tapped: the crown turns this number instead of the page, for three seconds after
-    /// the last click. Tapped again, it lets go.
+    /// Tapped: this number opens, big, to be changed. It closes on OK, or by itself when
+    /// he has put his arm down and left it.
     func pick(_ f: Cursor.Field) {
-        if turning == f { letGo() } else { letGo(); hold(f) }
+        if f != .effort, cursor == nil || flaring { return }
+        if turning == .effort, f != .effort { sendFeeling() }
+        hold(f)
     }
 
     private func hold(_ f: Cursor.Field) {
@@ -179,7 +182,7 @@ extension AppModel {
         turnTask?.cancel()
         guard !isFixture else { return }
         turnTask = Task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(30))
             if !Task.isCancelled { letGo() }
         }
     }
@@ -348,7 +351,7 @@ extension AppModel {
     }
 
     func endRest(tap: Bool) {
-        letGo()
+        // a number he has open stays open: the rest ends behind it
         restTask?.cancel()
         restTask = nil
         alarm.cancel()
@@ -366,6 +369,7 @@ extension AppModel {
 
     func go(to i: Int) {
         guard let s = live, !flaring else { return }
+        letGo()
         cursor = Cursor.at(s, lift: i, carried: carried)
         endRest(tap: false)
         undoable = nil

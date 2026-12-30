@@ -59,7 +59,8 @@ Two more Debug-only arguments drive a live walk against the scratch server:
 
 `w1` to `w4` are mockup 149's meal frames, `w10` a rest day, `w11` a finished day
 with a best; the `g-` names are mockup 153's
-workout, one per screen (`Debug/FixtureModels.swift`).
+workout, one per screen (`Debug/FixtureModels.swift`). `g-pace` and `g-rec-stack|bar|cup|first|all`
+are the personal bests; `-novaAt 0.6` holds one at that second.
 
 `-novaAction gym:<steps>` walks a workout by itself against the scratch server
 (steps are listed in `AppModel.walk`; a number waits that many seconds), which is
@@ -96,8 +97,20 @@ cannot open a WebP. A lift with no reel shows the still body with its muscle lit
 presses, leg machines, pull-ups and a few others move wrongly in the 3D figure
 itself, so they are left out until that is fixed.
 
-**The crown** is read in one place (`Crown` in `Screens/WorkoutView.swift`): watchOS
-will not hand it to a scroll view inside another.
+**The crown** turns the pages by itself: they are watchOS's own vertical pager, inside
+the sideways one that holds the controls. A number is changed on a screen of its own
+(`EditView`, a full-screen cover), with minus, plus and the crown, so the pager has no
+claim on it. A weight or reps changed on the phone before the set is done is followed
+(`Cursor.following`).
+
+**The colour** is `NovaWatch/Field.swift`: every screen is filled edge to edge, a muscle
+at full strength in its own part of the wheel. `FieldTests` keeps white readable on all of
+them. `containerBackground(for: .tabView)` does nothing for a pager inside another, and
+page positions read with `onGeometryChange` stick, so each page carries its own field and
+`PageFields` lies under them. Its `Type` is the only type on these screens: one rounded
+face, six sizes, nothing under 13.5. What is pressed stands on a solid tile of the field
+(`Ink.tile`), and the figure goes behind it. A figure is an overlay on nothing (`Hero`):
+given a size of its own it pushed the whole screen off the right edge.
 
 ## The face
 

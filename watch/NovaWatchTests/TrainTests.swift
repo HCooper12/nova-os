@@ -26,6 +26,19 @@ struct TrainTests {
         #expect(Cursor.at(s, lift: 9) == nil)
     }
 
+    @Test func `a set the phone changes is changed here, and what he turned here holds until it does`() {
+        let was = session([lift("a", [true, false])])
+        var now = was
+        let mine = Cursor(lift: 0, set: 1, weight: 25, reps: 6, field: .weight)
+        #expect(mine.following(was, now) == mine)
+        now.lifts[0].sets[1].weight = 30
+        #expect(mine.following(was, now).weight == 30)
+        #expect(mine.following(was, now).reps == 6)
+        now.lifts[0].sets[1].done = true
+        #expect(mine.following(was, now) == mine)
+        #expect(mine.following(was, session([lift("b", [false])])) == mine)
+    }
+
     @Test func `the crown moves the outlined number by the lift's own step, never below nothing`() {
         let c = Cursor(lift: 0, set: 0, weight: 31.5, reps: 8, field: .weight)
         #expect(c.turned(by: 2, step: 2.5).weight == 36.5)

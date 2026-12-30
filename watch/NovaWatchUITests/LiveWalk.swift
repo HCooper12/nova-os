@@ -43,7 +43,7 @@ final class LiveWalk: XCTestCase {
         sleep(4); shot("d-set")
         // NOVA_BEST=1: heavier than ever, so both personal-best moments are played
         let best = ProcessInfo.processInfo.environment["NOVA_BEST"] == "1"
-        if best { a.buttons["kg"].tap(); for _ in 0..<4 { XCUIDevice.shared.rotateDigitalCrown(delta: 1.5) }; sleep(4); shot("d2-heavier") }
+        if best { a.buttons["kg"].tap(); sleep(1); for _ in 0..<10 { a.buttons["More"].tap() }; shot("d2-heavier"); a.buttons["OK"].tap(); sleep(1) }
         a.buttons["Done"].tap(); usleep(350_000); shot("e-flare")
         if best { usleep(1_300_000); shot("e1-pace") }
         XCTAssert(a.buttons["2 reps left"].waitForExistence(timeout: 6))

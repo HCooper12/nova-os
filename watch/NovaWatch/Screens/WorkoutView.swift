@@ -1,9 +1,10 @@
 import SwiftUI
 import WatchKit
 
-// The workout on his wrist, as mockup 153 draws it. Pages turn with the crown or a swipe
-// (the set, the heart, the body, the lifts); the controls are one swipe right, where
-// Apple's Workout app keeps them. Numbers are the mockup's own, on its 198 x 242 screen.
+// The workout on his wrist: mockup 153's pages, in full colour (Field.swift). They turn
+// with the crown or a swipe (the set, the heart, the body, the lifts), on watchOS's own
+// pager so they follow the finger and the crown as Apple's do; the controls are one swipe
+// right. Places are on a 198 x 242 screen.
 
 extension View {
     /// A place on the mockup's screen, from its top left.
@@ -12,18 +13,21 @@ extension View {
     func line(_ h: CGFloat) -> some View { lineLimit(1).fixedSize().frame(height: h) }
 }
 
-/// `.bt` as 153 has it: 38 tall, dark glass, or jade for the one that moves him on.
-private struct WideButton: View {
+/// 38 tall: white, with the field's colour for its words, for the one that moves him on.
+struct WideButton: View {
+    @Environment(\.field) private var field
+    @Environment(\.wristDown) private var down
     var title: String
     var go = false
     var height: CGFloat = 38
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.ui(height < 38 ? 15 : 16, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(go ? RGB(0x03170e).color : .white)
+            Text(title).font(height < 38 ? Type.label : .ui(18, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 8)
+                .foregroundStyle(go && !down ? field.z.mix(0.82, RGB(0)).color : .white)
                 .frame(maxWidth: .infinity).frame(height: height)
-                .background(Capsule().fill(go ? Nova.say.color : RGB(0x7882a0).color.opacity(0.24)))
+                .background(Capsule().fill(go && !down ? Color.white : down ? .white.opacity(0.12) : Ink.tile(field)))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScale())
@@ -31,31 +35,33 @@ private struct WideButton: View {
 }
 
 enum Tone {
-    /// `--t2` and `--t3` of this mockup.
-    static func t2(_ c: RGB) -> Color { c.mix(0.38, RGB(0xeef1f8)).color }
-    static func t3(_ c: RGB) -> Color { c.mix(0.26, RGB(0xa3a9b8)).color }
-    static let heart = RGB(0xa493ff)
-    static let beads = [RGB(0xff9a5c), RGB(0xffc46b), RGB(0xe8e07a), RGB(0x8fe0a0), RGB(0x5fd0d8)]
+    /// None left to plenty left, as sweets.
+    static let beads = [RGB(0xff4d4d), RGB(0xff9425), RGB(0xffd02e), RGB(0x5fe36a), RGB(0x3fe0f0)]
     static func effort(_ e: Double) -> RGB { beads[max(0, min(4, Int(10 - e.rounded(.down))))] }
 }
 
-/// `.tint`: the screen's colour, falling from the top right.
-struct SlantTint: View {
-    var c: RGB
+/// The pages' own colours, laid one over the next in the order the pages come: turning down
+/// lays the next one on, turning up lifts it off, so there is never a dark gap between two.
+/// Each page carries its colour too: turned fast, the pager says which page it is on late.
+/// (`containerBackground` is watchOS's own way, but not for a pager inside another one.)
+private struct PageFields: View {
+    var page: Int
+    var set: Field
     var body: some View {
         ZStack {
-            Color.black
-            Rectangle().fill(c.color.opacity(0.3)).mask(LinearGradient(stops: [
-                .init(color: .black, location: 0), .init(color: .black.opacity(0.28), location: 0.44), .init(color: .clear, location: 0.74),
-            ], startPoint: UnitPoint(x: 0.755, y: -0.073), endPoint: UnitPoint(x: 0.245, y: 1.073)))
+            FieldView(f: set).id(set.a.color).transition(.opacity).animation(.smooth(duration: 0.4), value: set)
+            FieldView(f: .heart).opacity(page >= 1 ? 1 : 0)
+            FieldView(f: .bodies).opacity(page >= 2 ? 1 : 0)
+            Color.black.ignoresSafeArea().opacity(page >= 3 ? 1 : 0)
         }
-        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.28), value: page)
     }
 }
 
-extension EnvironmentValues {
-    /// The wrist is down. Read once at the top: inside a pager watchOS answers for itself.
-    @Entry fileprivate var wristDown = false
+private extension View {
+    func filled(_ f: Field, _ down: Bool) -> some View {
+        background { FieldView(f: f).id(f.a.color).transition(.opacity).opacity(down ? 0 : 1).animation(.smooth(duration: 0.4), value: f) }
+    }
 }
 
 /// The workout, over Nova's own pages.
@@ -67,7 +73,10 @@ struct LiveView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            SlantTint(c: tint).opacity(down ? 0 : 1).background(.black).animation(.smooth(duration: 0.6), value: tint)
+            // the pages' colours, then one of its own for whatever covers them
+            PageFields(page: model.gymPage, set: model.gym == .rest ? .rest : Muscle.field(model.lift?.muscle))
+                .opacity(down || across == 0 ? 0 : 1).background(.black).animation(.smooth(duration: 0.3), value: across)
+            if covered, let tone { FieldView(f: tone).id(tone.a.color).transition(.opacity).opacity(down ? 0 : 1) }
             if let s = model.live {
                 // the pages stay as they are underneath, so he comes back to where he was
                 pages(s).opacity(covered ? 0 : 1).allowsHitTesting(!covered && model.pace == nil).accessibilityHidden(covered || model.pace != nil)
@@ -82,13 +91,16 @@ struct LiveView: View {
                 } else if takenOver {
                     TakenOverView().transition(.opacity)
                 }
-                if let p = model.pace, !covered { PaceView(p: p).background { SlantTint(c: Muscle.hue(p.lift.muscle)) }.transition(.opacity) }
+                if let p = model.pace, !covered { PaceView(p: p).background { FieldView(f: Muscle.field(p.lift.muscle)) }.transition(.opacity) }
                 HeartBadge().opacity(showsBadge ? 1 : 0)
             }
         }
         .environment(\.wristDown, down)
+        .environment(\.field, field)
+        .fullScreenCover(isPresented: Binding { model.turning != nil } set: { if !$0 { model.letGo() } }) { EditView() }
         .foregroundStyle(down ? RGB(0xb4b9c6).color : .white)
         .screenFrame()
+        .animation(.smooth(duration: 0.3), value: covered)
         .toolbar(.hidden, for: .navigationBar)
         .userActivity("com.haydencooper.novaos.train", isActive: true) { a in a.title = "Workout"; a.isEligibleForHandoff = true }
         .onChange(of: wanted, initial: true) { _, w in Figures.shared.want(w) }
@@ -103,16 +115,23 @@ struct LiveView: View {
     private var covered: Bool { model.gym == .finish || model.greeting || model.asking || model.idle || takenOver }
 
     private func pages(_ s: LiveSession) -> some View {
-        TabView(selection: $across) {
-            ControlsPage(s: s) { withAnimation(.smooth) { across = 1 } }.frame(width: size.width, height: size.height).ignoresSafeArea().tag(0)
-            PagesUp(s: s, size: size).frame(width: size.width, height: size.height).ignoresSafeArea().tag(1)
+        @Bindable var model = model
+        return TabView(selection: $across) {
+            ControlsPage(s: s) { withAnimation(.smooth) { across = 1 } }.tag(0)
+            TabView(selection: $model.gymPage) {
+                Group { if model.gym == .rest { RestPage(s: s).transition(.opacity) } else { SetPage(here: here).transition(.opacity) } }.screenFrame().filled(model.gym == .rest ? .rest : Muscle.field(model.lift?.muscle), down).tag(0)
+                if model.workout.isRunning { HeartPage(s: s).screenFrame().filled(.heart, down).tag(1) }
+                BodyPage(s: s).screenFrame().filled(.bodies, down).tag(2)
+                LiftsPage(s: s).background(Color.black.ignoresSafeArea()).tag(3)
+            }
+            .tabViewStyle(.verticalPage)
+            .tag(1)
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .ignoresSafeArea()
-        .scrollDisabled(model.turning != nil)
-        .frame(width: size.width, height: size.height)
-        .modifier(Crown(model: model, pages: PagesUp.ids(s, heart: model.workout.isRunning), on: !covered && model.pace == nil))
     }
+    /// The figure moves only while its page is the one he sees.
+    private var here: Bool { across == 1 && model.gymPage == 0 && !covered && model.turning == nil }
 
     private var wanted: [String?] { [model.lift?.figure, following?.figure] }
     private var following: Lift? {
@@ -121,84 +140,27 @@ struct LiveView: View {
         return after.map { s.lifts[$0] }
     }
 
-    private var tint: RGB {
-        guard model.live != nil else { return Nova.nova }
-        if model.gym == .finish { return Nova.say }
-        if model.greeting { return Muscle.hue(model.live?.lifts.first?.muscle) }
-        if model.asking { return Tone.heart }
-        if model.idle { return Nova.gold }
-        if takenOver { return Nova.or }
-        if across == 0 { return Nova.nova }
+    /// What the screen is filled with. Nil is black: colour is on the tiles there.
+    private var tone: Field? {
+        guard model.live != nil else { return .rest }
+        if model.gym == .finish { return .finish }
+        if model.greeting { return Muscle.field(model.live?.lifts.first?.muscle) }
+        if model.asking { return .heart }
+        if model.idle { return .amber }
+        if takenOver { return .orange }
+        if across == 0 { return nil }
         switch model.gymPage {
-        case 0: return model.gym == .rest ? Nova.cy : Muscle.hue(model.lift?.muscle)
-        case 1 where model.workout.isRunning: return Tone.heart
-        case 1, 2: return Muscle.hue("Lats")
-        default: return Nova.nova
+        case 0: return model.gym == .rest ? .rest : Muscle.field(model.lift?.muscle)
+        case 1 where model.workout.isRunning: return .heart
+        case 1, 2: return .bodies
+        default: return nil
         }
     }
+    private var field: Field { tone ?? .rest }
 
     private var showsBadge: Bool {
         guard model.workout.isRunning, !model.greeting, !model.asking, model.pace == nil else { return false }
-        return !(model.gymPage == 1 && across == 1 && model.gym != .finish && !model.idle)
-    }
-}
-
-/// The four pages, one above the other.
-private struct PagesUp: View {
-    @Environment(AppModel.self) private var model
-    var s: LiveSession
-    var size: CGSize
-    @State private var up: Int? = 0
-
-    private var chunks: [[Int]] { Self.chunks(s) }
-    private var ids: [Int] { Self.ids(s, heart: model.workout.isRunning) }
-
-    /// The lifts, four to a page.
-    static func chunks(_ s: LiveSession) -> [[Int]] {
-        let all = Array(s.lifts.indices), n = Screen.small ? 3 : 4
-        return stride(from: 0, to: all.count, by: n).map { Array(all[$0..<min($0 + n, all.count)]) }
-    }
-    static func ids(_ s: LiveSession, heart: Bool) -> [Int] { [0] + (heart ? [1] : []) + [2] + chunks(s).indices.map { 3 + $0 } }
-
-    var body: some View {
-        ScrollView(.vertical) {
-            VStack(spacing: 0) {
-                ForEach(ids, id: \.self) { i in page(i).frame(width: size.width, height: size.height, alignment: .topLeading).clipped().id(i) }
-            }
-            .scrollTargetLayout()
-        }
-        .ignoresSafeArea() // the pager hands the clock's margin back to what it holds
-        .scrollTargetBehavior(.paging)
-        .scrollIndicators(.hidden)
-        .scrollPosition(id: $up)
-        .scrollDisabled(model.turning != nil)
-        .overlay(alignment: .trailing) { pips }
-        .onChange(of: up) { _, i in if let i, i != model.gymPage { model.gymPage = i } }
-        .onChange(of: model.gymPage, initial: true) { _, i in if up != i { withAnimation(.smooth) { up = i } } }
-    }
-
-    @ViewBuilder private func page(_ i: Int) -> some View {
-        switch i {
-        case 0: if model.gym == .rest { RestPage(s: s).transition(.opacity) } else { SetPage().transition(.opacity) }
-        case 1: HeartPage(s: s)
-        case 2: BodyPage(s: s)
-        default: LiftsPage(s: s, rows: chunks.indices.contains(i - 3) ? chunks[i - 3] : [])
-        }
-    }
-
-    private var pips: some View {
-        let hidden = model.turning != nil || (model.gymPage == 0 && model.gym == .rest)
-        return VStack(spacing: 4) {
-            ForEach(ids, id: \.self) { i in
-                Capsule().fill(.white.opacity(i == model.gymPage ? 1 : 0.34)).frame(width: 4.5, height: i == model.gymPage ? 13 : 4.5)
-            }
-        }
-        .animation(.smooth(duration: 0.4), value: model.gymPage)
-        .padding(.trailing, 4)
-        .opacity(hidden ? 0 : 1)
-        .animation(.easeInOut(duration: 0.3), value: hidden)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        return !([1, 3].contains(model.gymPage) && across == 1 && model.gym != .finish && !model.idle)
     }
 }
 
@@ -214,43 +176,49 @@ struct Hero: View {
 
     var body: some View {
         let p = place
+        // laid over nothing, so however big it is drawn it never moves what is beside it
+        Color.clear.overlay(alignment: .topTrailing) {
         FigureView(lift: lift, level: level, moving: moving && !down, flare: flare)
             .frame(width: p.w * Screen.k, height: p.w * Screen.k)
-            .mask(LinearGradient(stops: [.init(color: legs ? .clear : .black, location: 0), .init(color: .black, location: legs ? 0.3 : 0), .init(color: .black, location: 0.6), .init(color: .black.opacity(0.2), location: 0.82), .init(color: .clear, location: 0.96)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: legs || tall ? .clear : .black, location: tall ? 0.05 : 0), .init(color: .black, location: legs ? 0.3 : tall ? 0.16 : 0), .init(color: .black, location: 0.6), .init(color: .black.opacity(0.2), location: 0.82), .init(color: .clear, location: 0.96)], startPoint: .top, endPoint: .bottom))
             .saturation(down ? 0.7 : 1)
             .opacity(down ? 0.28 : small ? 0.9 : 1)
-            .frame(maxWidth: .infinity, alignment: .trailing)
             .offset(x: p.r, y: p.y * Screen.k)
+        }
             .allowsHitTesting(false)
     }
     /// drawn from the hips down, so its top edge fades as well
     private var legs: Bool { lift.figure?.hasPrefix("calf-raise") == true }
+    /// its cable or frame runs up behind the clock: it fades out below it
+    private var tall: Bool { ["pulldown_", "pec-deck_"].contains { lift.figure?.hasPrefix($0) == true } }
     private var place: (w: CGFloat, r: CGFloat, y: CGFloat) {
         if small { return (104, -10, 22) }
         switch lift.figure?.split(separator: "_").first {
         case "pulldown": return (146, 6, 18)
+        case "pec-deck": return (150, 20, 20)
         case "curl": return (176, 36, 26)
         case "row": return (166, 20, 22)
         case "calf-raise": return (134, 8, 28)
         // the still body: close on the half that is working
-        case .none: return ["Quads", "Hamstrings", "Glutes", "Adductors", "Abductors", "Calves"].contains(lift.muscle ?? "") ? (170, 40, 22) : (236, 74, 14)
+        case .none: return ["Quads", "Hamstrings", "Glutes", "Adductors", "Abductors", "Calves"].contains(lift.muscle ?? "") ? (170, 40, 22) : (236, 74, 26)
         default: return (158, 12, 20)
         }
     }
 }
 
-private func glow(_ l: Lift) -> Double { 0.58 + 0.42 * Double(l.doneCount) / Double(max(1, l.sets.count)) }
+func glow(_ l: Lift) -> Double { 0.58 + 0.42 * Double(l.doneCount) / Double(max(1, l.sets.count)) }
 
-/// `.segs`: a bar for every set, the muscle's hue when done, white for this one.
+/// A bar for every set: filled when done, outlined for this one.
 private struct Bars: View {
     var lift: Lift
     var at: Int?
     var w: CGFloat = 15
-    var h: CGFloat = 5
+    var h: CGFloat = 6
     var body: some View {
         HStack(spacing: 3) {
             ForEach(Array(lift.sets.enumerated()), id: \.offset) { i, x in
-                Capsule().fill(x.done ? Muscle.hue(lift.muscle).color : i == at ? .white : RGB(0xc8d6ff).color.opacity(0.2))
+                Capsule().fill(.white.opacity(x.done ? 1 : 0.28))
+                    .overlay { if i == at { Capsule().strokeBorder(.white, lineWidth: 1.5) } }
                     .frame(width: lift.sets.count > 5 ? w * 0.6 : w, height: h)
             }
         }
@@ -264,21 +232,29 @@ private struct Bars: View {
 
 private struct SetPage: View {
     @Environment(AppModel.self) private var model
+    var here: Bool
     var body: some View {
         if let l = model.lift, let c = model.cursor {
-            let hue = Muscle.hue(l.muscle)
             ZStack(alignment: .topLeading) {
-                Hero(lift: l, level: glow(l), moving: model.live?.paused != true, flare: model.flaring)
+                Hero(lift: l, level: glow(l), moving: here && model.live?.paused != true, flare: model.flaring)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(l.short).font(.ui(18, .bold)).tracking(-0.36).lineHeight(.exact(points: 19)).lineLimit(3).minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true).frame(width: 86, alignment: .leading)
-                        .shadow(color: .black.opacity(0.7), radius: 4, y: 1)
-                    Bars(lift: l, at: model.flaring ? nil : c.set)
+                    Text(l.short).font(Type.title).tracking(-0.4).lineHeight(.exact(points: 21)).lineLimit(3).minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true).frame(width: 90, alignment: .leading)
+                    Bars(lift: l, at: model.flaring ? nil : c.set, w: 20, h: 7)
                 }
                 .at(14, 36)
-                numbers(l, c, hue).at(14, 126)
-                under(l, c).font(.ui(12.5, .medium)).foregroundStyle(l.up != nil && l.doneCount == 0 ? Nova.gold.color : Tone.t2(hue))
-                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: 169, height: 16, alignment: .leading).at(15, 172)
+                HStack(spacing: 6) {
+                    if l.bodyweight != true { NumberTile(f: .weight, value: c.weight, unit: "kg") }
+                    NumberTile(f: .reps, value: Double(c.reps), unit: l.timed == true ? "sec" : "reps").frame(maxWidth: l.bodyweight == true ? .infinity : 82)
+                }
+                .disabled(model.flaring)
+                .padding(.horizontal, 10).at(0, 118)
+                HStack(spacing: 6) {
+                    Text("Set \(c.set + 1) of \(l.sets.count)").fixedSize()
+                    Spacer(minLength: 0)
+                    Text(before(l)).minimumScaleFactor(0.8)
+                }
+                .font(Type.small).monospacedDigit().lineLimit(1).frame(height: 16).padding(.horizontal, 15).at(0, 171)
                 WideButton(title: "Done", go: true) { model.done() }
                     .disabled(model.flaring)
                     .padding(10).frame(maxHeight: .infinity, alignment: .bottom)
@@ -286,96 +262,148 @@ private struct SetPage: View {
         }
     }
 
-    private func numbers(_ l: Lift, _ c: Cursor, _ hue: RGB) -> some View {
-        // 60, 62.5, 136.4: the wider the weight, the smaller the line, clear of the page dots
-        let size: Double = l.bodyweight == true ? 46 : [4: 38, 5: 32][GymFmt.kg(c.weight).count] ?? (GymFmt.kg(c.weight).count > 5 ? 28 : 46)
-        return HStack(alignment: .firstTextBaseline, spacing: size < 46 ? 6 : 9) {
-            if l.bodyweight != true {
-                number(GymFmt.kg(c.weight), "kg", c.weight, .weight, size, hue)
-                Text("×").font(.ui(24, .medium)).foregroundStyle(Tone.t3(hue))
-            }
-            number("\(c.reps)", l.timed == true ? "s" : l.bodyweight == true ? "reps" : nil, Double(c.reps), .reps, size, hue)
-        }
-        .lineLimit(1).fixedSize()
-        .frame(height: 46)
-        .shadow(color: .black.opacity(0.75), radius: 7, y: 2)
-    }
-
-    private func number(_ t: String, _ unit: String?, _ v: Double, _ f: Cursor.Field, _ size: Double, _ hue: RGB) -> some View {
-        let on = model.turning == f
-        return HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(t).font(.ui(size, .bold)).tracking(size * -0.035).monospacedDigit().contentTransition(.numericText(value: v))
-            if let unit { Text(unit).font(.ui(15, .semibold)).foregroundStyle(Tone.t2(hue)) }
-        }
-        .background { RoundedRectangle(cornerRadius: 15).stroke(Nova.say.color, lineWidth: 2).padding(.horizontal, -6).padding(.vertical, size < 46 ? -1 : 3).opacity(on ? 1 : 0) }
-        .contentShape(Rectangle().inset(by: -5))
-        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { model.pick(f) } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Tap, then turn the crown")
-        .accessibilityIdentifier(f == .weight ? "kg" : "reps")
-    }
-
-    /// The set before this one, else Coach's step, else last time, else what the program asks.
-    private func under(_ l: Lift, _ c: Cursor) -> Text {
-        let unit = l.timed == true ? "s" : "reps"
-        func b(_ s: String) -> Text { Text(s).font(.ui(12.5, .semibold)).foregroundStyle(.white) }
-        if let k = l.sets.lastIndex(where: \.done) {
-            let p = l.sets[k]
-            let left = p.left.map { Text(", \(b("\(GymFmt.kg($0)) left"))") } ?? Text("")
-            return Text("Set \(k + 1): \(b("\(p.reps) \(unit)"))\(left)")
-        }
-        if let up = l.up { return Text(up) }
-        if let x = l.last.first {
-            return Text("Last time \(b(l.bodyweight == true ? "\(x.reps) \(unit)" : "\(GymFmt.kg(x.weight)) × \(x.reps)"))")
-        }
-        return Text("First time. Aim for \(b(l.target.components(separatedBy: "× ").last ?? l.target))")
+    /// What to measure this set by: the one before it, else Coach's step, else last time,
+    /// else what the program asks.
+    private func before(_ l: Lift) -> String {
+        if let k = l.sets.lastIndex(where: \.done) { return "Last: \(GymFmt.one(l.sets[k].weight, l.sets[k].reps, l))" }
+        if let up = l.up { return up.replacingOccurrences(of: " from last time", with: "") }
+        if let x = l.last.first { return "Before: \(GymFmt.one(x.weight, x.reps, l))" }
+        return "Aim \(l.target.components(separatedBy: "× ").last ?? l.target)"
     }
 }
 
-/// The crown, in one place for the whole workout: it changes the number he has picked,
-/// and turns the pages the rest of the time. watchOS does not hand the crown to a scroll
-/// view inside another one, so the pages are turned here.
-private struct Crown: ViewModifier {
-    var model: AppModel
-    var pages: [Int]
-    var on: Bool
+/// A number he can change, and it looks it: a tile to press, with the arrows of a dial.
+private struct NumberTile: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.field) private var field
+    @Environment(\.wristDown) private var down
+    var f: Cursor.Field
+    var value: Double
+    var unit: String
+    var body: some View {
+        Button { model.pick(f) } label: {
+            // the number may give way to a long weight, its unit never does
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(GymFmt.kg(value)).font(Type.number).tracking(-1.4).monospacedDigit().contentTransition(.numericText(value: value)).minimumScaleFactor(0.6)
+                Text(unit).font(Type.small).fixedSize()
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .frame(height: 48)
+            .background { RoundedRectangle(cornerRadius: 16).fill(down ? Color.white.opacity(0.1) : Ink.tile(field)) }
+            .overlay(alignment: .top) { Dial(up: true) }.overlay(alignment: .bottom) { Dial(up: false) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .animation(.snappy(duration: 0.2), value: value)
+        .accessibilityLabel("\(GymFmt.kg(value)) \(unit)")
+        .accessibilityHint("Opens it to change")
+        .accessibilityIdentifier(f == .weight ? "kg" : "reps")
+    }
+}
+
+/// The small arrows above and below a number that turns.
+private struct Dial: View {
+    var up: Bool
+    var body: some View {
+        Image(systemName: up ? "chevron.compact.up" : "chevron.compact.down").font(.system(size: 11, weight: .heavy)).padding(.vertical, 1).accessibilityHidden(true)
+    }
+}
+
+/// One number, as big as the screen allows: minus, plus and the crown all turn it. It is a
+/// screen of its own, so the pager underneath has no claim on the crown.
+struct EditView: View {
+    @Environment(AppModel.self) private var model
     @State private var crown = 0.0
     @State private var clicked = 0
-    @State private var toward = 0
-    @State private var last = Date.distantPast
     @FocusState private var held: Bool
-    func body(content: Content) -> some View {
-        content
-            .focusable()
-            .focused($held)
-            .focusEffectDisabled()
-            .digitalCrownRotation($crown, from: -100_000, through: 100_000, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
-            .digitalCrownAccessory(.hidden)
-            .onChange(of: crown) { _, v in
-                let n = Int(v.rounded()), by = n - clicked
-                guard by != 0 else { return }
-                clicked = n
-                guard on else { return }
-                if model.turning != nil { withAnimation(.snappy(duration: 0.18)) { model.turn(by: by) } } else { turnPage(by) }
+
+    var body: some View {
+        let f = model.turning ?? shown, l = lift(f), field = f == .effort ? Field.rest : Muscle.field(l?.muscle)
+        ZStack(alignment: .topLeading) {
+            FieldView(f: field).animation(.smooth, value: field)
+            Text(l?.short ?? "").font(Type.label).lineLimit(1).minimumScaleFactor(0.75).frame(width: 106, height: 20, alignment: .leading).at(20, Screen.clock - 10)
+            Group {
+                if f == .effort || l?.bodyweight == true {
+                    Text(f == .effort ? "Effort, out of 10" : l?.timed == true ? "Seconds" : "Reps").font(Type.label)
+                } else {
+                    HStack(spacing: 4) { side("Weight", .weight, f, field); side(l?.timed == true ? "Seconds" : "Reps", .reps, f, field) }
+                        .padding(3).background(Capsule().fill(Ink.tile(field))).padding(.horizontal, 12)
+                }
             }
-            .onAppear { held = true }
-            // asked for while the screen is still arriving, watchOS leaves the last screen's page
-            // dots on the crown: ask again once it has landed
-            .task { try? await Task.sleep(for: .seconds(0.8)); held = false }
-            .onChange(of: held) { _, h in if !h { held = true } }
+            .frame(maxWidth: .infinity).frame(height: 34).at(0, 36)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(GymFmt.kg(value(f))).font(Type.giant).tracking(-2.2).monospacedDigit().contentTransition(.numericText(value: value(f)))
+                if f == .weight { Text("kg").font(Type.title) }
+            }
+            .lineLimit(1).fixedSize().frame(maxWidth: .infinity).frame(height: 60).at(0, 73)
+            .accessibilityElement(children: .combine).accessibilityIdentifier("value")
+            HStack(spacing: 8) {
+                step("minus", -1, "Less"); step("plus", 1, "More")
+            }
+            .padding(.horizontal, 12).at(0, 138)
+            WideButton(title: "OK", go: true) { model.letGo() }.padding(10).frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .environment(\.field, field)
+        .foregroundStyle(.white)
+        .screenFrame()
+        .toolbar(.hidden, for: .navigationBar)
+        .focusable()
+        .focused($held)
+        .focusEffectDisabled()
+        .digitalCrownRotation($crown, from: -100_000, through: 100_000, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+        .digitalCrownAccessory(.hidden)
+        .onChange(of: crown) { _, v in
+            let n = Int(v.rounded()), by = n - clicked
+            guard by != 0 else { return }
+            clicked = n
+            withAnimation(.snappy(duration: 0.18)) { model.turn(by: by) }
+        }
+        .onAppear { held = true; if let f = model.turning { shown = f } }
+        .onChange(of: model.turning) { _, f in if let f { shown = f } }
+        .onChange(of: held) { _, h in if !h { held = true } }
     }
 
-    /// Two clicks to a page, so brushing the crown does not leave the set.
-    private func turnPage(_ by: Int) {
-        if Date.now.timeIntervalSince(last) > 0.7 || toward.signum() != by.signum() { toward = 0 }
-        last = .now
-        toward += by
-        guard abs(toward) >= 2, let i = pages.firstIndex(of: model.gymPage) else { return }
-        // the crown turned towards his hand goes down the pages, as it does everywhere on the watch
-        let to = min(pages.count - 1, max(0, i + toward.signum()))
-        toward = 0
-        if to != i { model.gymPage = pages[to] }
+    /// what it last showed, so it slides away still holding its number
+    @State private var shown = Cursor.Field.weight
+
+    private func lift(_ f: Cursor.Field) -> Lift? {
+        guard f == .effort else { return model.lift }
+        return model.undoable.flatMap { c in model.live?.lifts.indices.contains(c.lift) == true ? model.live?.lifts[c.lift] : nil }
+    }
+    private func value(_ f: Cursor.Field) -> Double {
+        switch f {
+        case .weight: model.cursor?.weight ?? 0
+        case .reps: Double(model.cursor?.reps ?? 0)
+        case .effort: model.lastSet?.effort ?? 8
+        }
+    }
+    private func side(_ t: String, _ me: Cursor.Field, _ f: Cursor.Field, _ c: Field) -> some View {
+        Button { withAnimation(.snappy(duration: 0.22)) { model.pick(me) } } label: {
+            Text(t).font(Type.label).foregroundStyle(f == me ? c.z.mix(0.82, RGB(0)).color : .white)
+                .frame(maxWidth: .infinity).frame(height: 28)
+                .background { if f == me { Capsule().fill(.white).matchedGeometryEffect(id: "side", in: sides) } }
+                .contentShape(Rectangle().inset(by: -4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(f == me ? .isSelected : [])
+    }
+    @Namespace private var sides
+
+    private func step(_ i: String, _ by: Int, _ say: String) -> some View {
+        Button {
+            if !model.isFixture { WKInterfaceDevice.current().play(.click) }
+            withAnimation(.snappy(duration: 0.18)) { model.turn(by: by) }
+        } label: {
+            Image(systemName: i).font(.system(size: 22, weight: .heavy))
+                .frame(maxWidth: .infinity).frame(height: 48)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Ink.press))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(say)
     }
 }
 
@@ -409,25 +437,36 @@ private struct RestPage: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let l = model.lift { Hero(lift: l, level: glow(l), small: true) }
+            if let l = model.lift { Hero(lift: l, level: glow(l), moving: model.gymPage == 0 && model.turning == nil, small: true) }
             TimelineView(.periodic(from: .now, by: down ? 1 : 0.25)) { t in
                 let left = FixtureText.restLeft ?? max(0, (model.restEnds ?? ends ?? t.date).timeIntervalSince(t.date))
                 ZStack(alignment: .topLeading) {
                     Group {
-                    Edge().stroke(Nova.cy.color.opacity(0.16), lineWidth: 5)
-                    Edge().trim(from: 0, to: left / max(1, model.restTotal)).stroke(Nova.cy.color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    Edge().stroke(Color.white.opacity(0.26), lineWidth: 6)
+                    Edge().trim(from: 0, to: left / max(1, model.restTotal)).stroke(.white, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .animation(.linear(duration: 0.25), value: left)
                     }
                     // watchOS puts the time where the ring turns: the ring breaks around it
                     .mask { ZStack(alignment: .topTrailing) { Rectangle(); Capsule().frame(width: 44, height: 21).offset(x: -8, y: 12.5).blendMode(.destinationOut) }.compositingGroup() }
                     .opacity(down ? 0.5 : 1)
-                    Text(GymFmt.clock(left)).font(.ui(47, .bold)).tracking(-2.1).monospacedDigit().line(47).at(17, 35)
+                    Text(GymFmt.clock(left)).font(Type.clock).tracking(-2.1).monospacedDigit().line(47).at(17, 35)
                 }
             }
             .allowsHitTesting(false)
-            Text(next).font(.ui(12.5, .medium)).foregroundStyle(Tone.t2(Nova.cy)).lineLimit(1).minimumScaleFactor(0.7).frame(width: 84, height: 16, alignment: .leading).at(19, 85)
+            // what comes after, open to change while there is time to load it
+            if model.cursor != nil {
+                Button { model.pick(model.lift?.bodyweight == true ? .reps : .weight) } label: {
+                    HStack(spacing: 4) {
+                        Text(next).font(Type.small).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .heavy))
+                    }
+                    .padding(.horizontal, 9).frame(height: 24).background(Capsule().fill(down ? .white.opacity(0.1) : Ink.tile(.rest))).contentShape(Rectangle().inset(by: -5))
+                }
+                .buttonStyle(PressScale()).frame(maxWidth: 140, alignment: .leading).at(15, 82)
+                .accessibilityIdentifier("next")
+            }
             if let x = model.lastSet, x.done {
-                Text("Reps left in you?").font(.ui(14, .semibold)).line(17).at(18, 111)
+                Text("Reps left in you?").font(Type.label).line(18).at(18, 110)
                 beads(x).frame(maxWidth: .infinity).padding(.horizontal, 14).at(0, 132)
                 effort(x).padding(.horizontal, 13).at(0, 169)
             }
@@ -445,7 +484,8 @@ private struct RestPage: View {
 
     private var next: String {
         guard let l = model.lift, let c = model.cursor else { return "" }
-        return model.undoable?.lift == c.lift ? "then set \(c.set + 1)" : "then \(l.short.split(separator: " ").last.map(String.init) ?? l.short)"
+        let what = GymFmt.one(c.weight, c.reps, l)
+        return model.undoable?.lift == c.lift ? "Next \(what)" : "\(l.short.split(separator: " ").last.map(String.init) ?? l.short) \(what)"
     }
 
     private func beads(_ x: LiftSet) -> some View {
@@ -453,11 +493,11 @@ private struct RestPage: View {
             ForEach(0..<5, id: \.self) { i in
                 let k = Tone.beads[i], on = x.left.map { Int($0) == i } ?? false
                 Button { withAnimation(.bouncy(duration: 0.5)) { model.say(left: i) } } label: {
-                    Text("\(i)").font(.ui(16, .bold)).foregroundStyle(on ? RGB(0x0a0d14).color : k.mix(0.72, RGB(0xffffff)).color)
+                    Text("\(i)").font(.ui(17, .heavy)).foregroundStyle(RGB(0x1a1038).color)
                         .frame(width: 31, height: 31)
-                        .background(Circle().fill(on ? k.color : k.mix(0.26, RGB(0x0b0d14)).color))
-                        .scaleEffect(on ? 1.14 : 1)
-                        .opacity(x.left == nil || on ? 1 : 0.5)
+                        .background(Circle().fill(k.color)).overlay { if on { Circle().strokeBorder(.white, lineWidth: 2.5) } }
+                        .scaleEffect(on ? 1.16 : x.left == nil ? 1 : 0.88)
+                        .opacity(x.left == nil || on ? 1 : 0.62)
                         .contentShape(Rectangle().inset(by: -5))
                 }
                 .buttonStyle(PressScale())
@@ -469,23 +509,23 @@ private struct RestPage: View {
     }
 
     private func tick(_ i: Int, _ e: Double?) -> Color {
-        guard let e, Double(i) <= e else { return RGB(0xc8d6ff).color.opacity(0.16) }
+        guard let e, Double(i) <= e else { return .white.opacity(0.26) }
         return Tone.effort(e).color
     }
 
     private func effort(_ x: LiftSet) -> some View {
         Button { withAnimation(.snappy(duration: 0.2)) { model.pick(.effort) } } label: {
             HStack(spacing: 8) {
-                Text("Effort").font(.ui(12.5, .semibold))
+                Text("Effort").font(Type.small)
                 HStack(spacing: 2.5) {
                     ForEach(1...10, id: \.self) { i in
                         RoundedRectangle(cornerRadius: 2).fill(tick(i, x.effort)).frame(height: 7)
                     }
                 }
-                Text(x.effort.map(GymFmt.kg) ?? "").font(.ui(15, .bold)).monospacedDigit().frame(minWidth: 20, alignment: .trailing).contentTransition(.numericText(value: x.effort ?? 0))
+                Text(x.effort.map(GymFmt.kg) ?? "").font(Type.label).monospacedDigit().frame(minWidth: 18, alignment: .trailing).contentTransition(.numericText(value: x.effort ?? 0))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .heavy))
             }
             .padding(.horizontal, 5).frame(height: 22)
-            .background { RoundedRectangle(cornerRadius: 11).stroke(Nova.say.color, lineWidth: 2).opacity(model.turning == .effort ? 1 : 0) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -493,7 +533,7 @@ private struct RestPage: View {
         .offset(y: x.effort == nil ? -5 : 0)
         .disabled(x.effort == nil)
         .accessibilityLabel("Effort \(x.effort.map(GymFmt.kg) ?? "not set") of 10")
-        .accessibilityHint("Tap, then turn the crown")
+        .accessibilityHint("Opens it to change")
     }
 }
 
@@ -525,7 +565,7 @@ private struct Beating: View {
             let period = 60 / Double(max(30, bpm ?? 60))
             let f = bpm == nil || down || reduceMotion ? 1 : t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
             let up = f < 0.22 ? f / 0.22 : f < 0.55 ? 1 - (f - 0.22) / 0.33 : 0
-            HeartShape().fill(Tone.heart.color).frame(width: size, height: size).scaleEffect(1 + 0.2 * up * up * (3 - 2 * up), anchor: UnitPoint(x: 0.5, y: 0.6))
+            HeartShape().fill(.white).frame(width: size, height: size).scaleEffect(1 + 0.2 * up * up * (3 - 2 * up), anchor: UnitPoint(x: 0.5, y: 0.6))
         }
         .accessibilityHidden(true)
     }
@@ -539,14 +579,13 @@ private struct HeartBadge: View {
             let hr = model.workout.trace.now(t.date)
             HStack(spacing: 5) {
                 Beating(bpm: hr, size: 14)
-                Text(hr.map(String.init) ?? "--").font(.ui(15, .semibold)).monospacedDigit().contentTransition(.numericText(value: Double(hr ?? 0)))
+                Text(hr.map(String.init) ?? "--").font(Type.label).monospacedDigit().contentTransition(.numericText(value: Double(hr ?? 0)))
             }
-            .foregroundStyle(Tone.heart.color)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(hr.map { "Heart rate \($0)" } ?? "Heart rate, waiting")
         }
         .frame(height: 20)
-        .offset(x: 24, y: 10)
+        .offset(x: 20, y: Screen.clock - 10)
         .allowsHitTesting(false)
     }
 }
@@ -559,14 +598,14 @@ private struct HeartPage: View {
             let w = model.workout, hr = w.trace.now(t.date)
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 8) {
-                    Beating(bpm: hr, size: 38).shadow(color: Tone.heart.color.opacity(0.6), radius: 5)
-                    Text(hr.map(String.init) ?? "--").font(.ui(62, .bold)).tracking(-2.8).monospacedDigit().contentTransition(.numericText(value: Double(hr ?? 0))).line(62)
+                    Beating(bpm: hr, size: 38)
+                    Text(hr.map(String.init) ?? "--").font(Type.giant).tracking(-2.8).monospacedDigit().contentTransition(.numericText(value: Double(hr ?? 0))).line(62)
                 }
                 .at(16, 35)
                 HStack(alignment: .top, spacing: 22) {
                     let m = FixtureText.trained ?? s.trained(at: t.date)
                     fact("\(m) min", s.paused == true ? "paused" : "training", .white)
-                    if let k = w.kcal { fact(Fmt.int(k), "active kcal", Nova.kcal.color) }
+                    if let k = w.kcal { fact(Fmt.int(k), "active kcal", .white) }
                 }
                 .at(18, 103)
                 Trace(trace: w.trace, now: t.date).frame(height: 100 * Screen.k).frame(maxHeight: .infinity, alignment: .bottom)
@@ -575,8 +614,8 @@ private struct HeartPage: View {
     }
     private func fact(_ a: String, _ b: String, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(a).font(.ui(19, .bold)).tracking(-0.38).monospacedDigit().foregroundStyle(c).line(21)
-            Text(b).font(.ui(11.5, .medium)).foregroundStyle(Tone.t3(Tone.heart)).line(25)
+            Text(a).font(Type.title).tracking(-0.4).monospacedDigit().foregroundStyle(c).line(21)
+            Text(b).font(Type.small).line(20)
         }
         .accessibilityElement(children: .combine)
     }
@@ -598,13 +637,13 @@ private struct Trace: View {
             }
             var fill = line
             fill.addLine(to: CGPoint(x: size.width, y: size.height)); fill.addLine(to: CGPoint(x: 0, y: size.height)); fill.closeSubpath()
-            ctx.fill(fill, with: .linearGradient(Gradient(colors: [Tone.heart.color.opacity(0.62), Tone.heart.color.opacity(0.03)]), startPoint: CGPoint(x: 0, y: line.boundingRect.minY), endPoint: CGPoint(x: 0, y: size.height)))
-            ctx.stroke(line, with: .color(RGB(0xc3b8ff).color), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            ctx.fill(fill, with: .linearGradient(Gradient(colors: [.white.opacity(0.55), .white.opacity(0.04)]), startPoint: CGPoint(x: 0, y: line.boundingRect.minY), endPoint: CGPoint(x: 0, y: size.height)))
+            ctx.stroke(line, with: .color(.white), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
             for m in trace.sets {
                 guard let p = on(m.at, pts, size) else { continue }
                 let dot = Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10))
-                ctx.fill(dot, with: .color(Muscle.hue(m.muscle).color))
-                ctx.stroke(dot, with: .color(RGB(0x0b0a16).color), lineWidth: 2)
+                ctx.fill(dot, with: .color(Muscle.field(m.muscle).a.color))
+                ctx.stroke(dot, with: .color(.white), lineWidth: 2.5)
             }
         }
         .accessibilityElement()
@@ -653,33 +692,35 @@ private struct Bodies: View {
             BodySide(side: "back", session: s).frame(width: w, height: w).at(finish ? -26 : -40, finish ? 28 : 29)
             BodySide(side: "front", session: s).frame(width: w, height: w).frame(maxWidth: .infinity, alignment: .trailing).at(finish ? 26 : 34, finish ? 28 : 29)
         }
+        .screenFrame()
+        .drawingGroup() // a dozen pictures, flattened to one, so the page slides as one
     }
 }
 
-private func shade(_ h: CGFloat) -> some View {
-    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.56)], startPoint: .top, endPoint: .bottom)
+/// The field rises over the feet, so the words below them read.
+private func shade(_ h: CGFloat, _ f: Field) -> some View {
+    LinearGradient(stops: [.init(color: f.z.color.opacity(0), location: 0), .init(color: f.z.color, location: 0.56)], startPoint: .top, endPoint: .bottom)
         .frame(height: h).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
 }
 
 private struct BodyPage: View {
     var s: LiveSession
-    private let c = Muscle.hue("Lats")
     var body: some View {
         let on = s.lifts.filter { !$0.isSkipped }
         ZStack(alignment: .topLeading) {
             Bodies(s: s)
-            shade(96)
+            shade(96, .bodies)
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(s.ticked)").font(.ui(25, .bold)).tracking(-0.75).monospacedDigit()
-                    Text("of \(s.total) sets").font(.ui(13, .semibold)).foregroundStyle(Tone.t3(c))
+                    Text("\(s.ticked)").font(Type.head).tracking(-0.8).monospacedDigit()
+                    Text("of \(s.total) sets").font(Type.label)
                 }
                 .line(25)
                 HStack(spacing: on.count > 5 ? 4 : 6) {
                     ForEach(on) { l in
                         HStack(spacing: on.count > 5 ? 1.5 : 2) {
                             ForEach(Array(l.sets.enumerated()), id: \.offset) { _, x in
-                                Capsule().fill(x.done ? Muscle.hue(l.muscle).color : RGB(0xc8d6ff).color.opacity(0.18)).frame(height: 6)
+                                Capsule().fill(x.done ? Muscle.hue(l.muscle).color : .white.opacity(0.28)).frame(height: 6)
                             }
                         }
                     }
@@ -698,36 +739,42 @@ private struct BodyPage: View {
 private struct LiftsPage: View {
     @Environment(AppModel.self) private var model
     var s: LiveSession
-    var rows: [Int]
     var body: some View {
-        VStack(spacing: 5) { ForEach(rows, id: \.self) { row($0, s.lifts[$0]) } }
-            .padding(.leading, 8).padding(.trailing, 12)
-            .at(0, 36)
+        // one list, however many: the crown runs down it, then off its end to the page before
+        ScrollView {
+            VStack(spacing: 5) { ForEach(Array(s.lifts.enumerated()), id: \.offset) { i, l in row(i, l) } }
+                .padding(.leading, 8).padding(.trailing, 12).padding(.top, 36 * Screen.k).padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        // it fades out under the clock
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0.03), .init(color: .black, location: 0.15)], startPoint: .top, endPoint: .bottom))
+        .ignoresSafeArea()
     }
 
     private func row(_ i: Int, _ l: Lift) -> some View {
-        let here = model.cursor?.lift == i, hue = Muscle.hue(l.muscle)
+        let here = model.cursor?.lift == i, f = Muscle.field(l.muscle)
         return Button { model.go(to: i) } label: {
             HStack(spacing: 0) {
-                thumb(l).frame(width: 52, height: 52).padding(.trailing, 2)
+                thumb(l).frame(width: 54, height: 54).padding(.trailing, 2)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(l.short).font(.ui(14.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white)
-                    Bars(lift: l, at: here ? model.cursor?.set : nil, w: 12, h: 4)
+                    Text(l.short).font(Type.label).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white)
+                    Bars(lift: l, at: here ? model.cursor?.set : nil, w: 12, h: 5)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.trailing, 10)
-            .frame(height: 45)
-            .background(here ? hue.mix(0.26, RGB(0x0e1016)).color : RGB(0x14161e).color)
-            .clipShape(RoundedRectangle(cornerRadius: 17))
-            .opacity(l.isSkipped ? 0.5 : 1)
+            .frame(height: 48)
+            .background(LinearGradient(colors: [f.a.color, f.z.color], startPoint: .leading, endPoint: .trailing))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay { if here { RoundedRectangle(cornerRadius: 18).strokeBorder(.white, lineWidth: 2.5) } }
+            .opacity(l.isSkipped ? 0.45 : 1)
         }
         .buttonStyle(PressScale())
     }
 
     @ViewBuilder private func thumb(_ l: Lift) -> some View {
         if let id = l.figure, let b = Figures.shared.still("\(id)-still-base"), let g = Figures.shared.still("\(id)-still-glow") {
-            ZStack { Image(decorative: b, scale: 1).resizable(); Glow(image: g, hue: Muscle.hue(l.muscle), level: glow(l)) }
+            ZStack { Image(decorative: b, scale: 1).resizable(); Glow(image: g, hue: Muscle.field(l.muscle).lit, level: glow(l)) }
         } else { StillBody(muscle: l.muscle, level: glow(l)) }
     }
 }
@@ -742,24 +789,25 @@ private struct ControlsPage: View {
         let p = s.paused == true, none = s.ticked == 0
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                tile(p ? "Carry on" : "Pause", p ? .play : .pause, Nova.gold) { model.pause() }
-                tile("Finish", .flag, Nova.contest) { withAnimation(.smooth) { model.gym = .finish } }.disabled(none).opacity(none ? 0.45 : 1)
+                tile(p ? "Carry on" : "Pause", p ? .play : .pause, .amber) { model.pause() }
+                tile("Finish", .flag, .red) { withAnimation(.smooth) { model.gym = .finish } }.disabled(none).opacity(none ? 0.45 : 1)
             }
-            tile("Take the last set back", .undo, Nova.nova) { model.undoSet(); back() }.disabled(none).opacity(none ? 0.45 : 1)
+            tile("Take the last set back", .undo, .blue) { model.undoSet(); back() }.disabled(none).opacity(none ? 0.45 : 1)
         }
         .padding(.horizontal, 12)
         .padding(.top, 36 * Screen.k)
         .frame(maxHeight: .infinity, alignment: .top)
+        .screenFrame()
     }
-    private func tile(_ t: String, _ g: Glyph, _ k: RGB, _ act: @escaping () -> Void) -> some View {
+    private func tile(_ t: String, _ g: Glyph, _ k: Field, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             VStack(spacing: 8) {
                 GlyphView(glyph: g, size: 30, lineWidth: 2.6)
-                Text(t).font(.ui(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(t).font(Type.label).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(k.mix(0.7, RGB(0xffffff)).color)
+            .foregroundStyle(.white)
             .frame(maxWidth: .infinity).frame(height: 86 * Screen.k)
-            .background(RoundedRectangle(cornerRadius: 26).fill(k.mix(0.24, RGB(0x0d0f15)).color))
+            .background(RoundedRectangle(cornerRadius: 26).fill(LinearGradient(colors: [k.a.color, k.z.color], startPoint: .topLeading, endPoint: .bottomTrailing)))
         }
         .buttonStyle(PressScale())
     }
@@ -773,10 +821,10 @@ private struct GreetView: View {
         let n = s.lifts.filter { !$0.isSkipped }.count
         ZStack(alignment: .topLeading) {
             if let l = s.lifts.first { Hero(lift: l, level: 0.28) }
-            Text(s.name).font(.ui(27, .bold)).tracking(-0.54).lineLimit(2).minimumScaleFactor(0.7).frame(width: 120, alignment: .leading).at(14, 42)
+            Text(s.name).font(Type.head).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.7).frame(width: 120, alignment: .leading).at(14, 42)
             VStack(alignment: .leading, spacing: 5) {
-                Text("Let’s go.").font(.serif(21))
-                Text("\(n) lift\(n == 1 ? "" : "s"), from your phone").font(.ui(12.5, .medium)).foregroundStyle(Tone.t2(Muscle.hue(s.lifts.first?.muscle)))
+                Text("Let’s go.").font(Type.title)
+                Text("\(n) lift\(n == 1 ? "" : "s"), from your phone").font(Type.small)
             }
             .padding(.horizontal, 16).padding(.bottom, 16)
             .frame(maxHeight: .infinity, alignment: .bottom)
@@ -788,10 +836,10 @@ private struct HealthAskView: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         ZStack(alignment: .topLeading) {
-            HeartShape().fill(Tone.heart.color).frame(width: 41, height: 41).at(14, 40)
-            Balanced { Text("Record your heart, and save to Apple Health?").font(.serif(19)).lineHeight(.exact(points: 21.7)) }
+            HeartShape().fill(.white).frame(width: 41, height: 41).at(14, 40)
+            Balanced { Text("Record your heart, and save to Apple Health?").font(Type.title).tracking(-0.3).lineHeight(.exact(points: 22)) }
                 .frame(width: 169, alignment: .leading).at(15, 92)
-            Text("Apple asks you next.").font(.ui(12.5, .medium)).foregroundStyle(Tone.t2(Tone.heart)).line(16).at(15, 166)
+            Text("Apple asks you next.").font(Type.small).line(16).at(15, 166)
             HStack(spacing: 6) {
                 WideButton(title: "Not now") { model.answerHealth(false) }
                 WideButton(title: "Yes", go: true) { model.answerHealth(true) }
@@ -810,15 +858,15 @@ private struct FinishView: View {
         let left = s.total - s.ticked
         ZStack(alignment: .topLeading) {
             Bodies(s: s, finish: true)
-            shade(134)
+            shade(160, .finish)
             VStack(alignment: .leading, spacing: 7) {
-                Text(left > 0 ? "\(s.name), so far." : "\(s.name) is done.").font(.serif(21)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(left > 0 ? "\(s.name), so far." : "\(s.name) is done.").font(Type.title).tracking(-0.3).lineLimit(1).minimumScaleFactor(0.7)
                 TimelineView(.everyMinute) { t in
                     let m = FixtureText.trained ?? s.trained(at: t.date)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(s.ticked)").font(.ui(34, .bold)).tracking(-1.2)
+                        Text("\(s.ticked)").font(Type.number).tracking(-1.4)
                         Text(left > 0 ? "of \(s.total) sets in \(m) minute\(m == 1 ? "" : "s")" : "set\(s.ticked == 1 ? "" : "s") in \(m) minute\(m == 1 ? "" : "s")")
-                            .font(.ui(12.5, .medium)).foregroundStyle(Tone.t2(Nova.say))
+                            .font(Type.small)
                     }
                     .line(34)
                 }
@@ -834,14 +882,14 @@ private struct FinishView: View {
     }
 }
 
-/// `.pl`: a plate in its own colour.
+/// A solid tile on the field.
 private struct Plate<C: View>: View {
-    var c: RGB
+    @Environment(\.field) private var field
     @ViewBuilder var content: C
     var body: some View {
         HStack(spacing: 9) { content; Spacer(minLength: 0) }
             .padding(.vertical, 8).padding(.horizontal, 12)
-            .background(RoundedRectangle(cornerRadius: 17).fill(c.mix(0.18, RGB(0x0c0e14)).color))
+            .background(RoundedRectangle(cornerRadius: 17).fill(Ink.tile(field)))
     }
 }
 
@@ -855,31 +903,32 @@ struct SavedView: View {
     var body: some View {
         let best = f.prs?.first
         let lift = best.flatMap { b in model.finishedLifts.first { $0.short == b.name || $0.name == b.name } } ?? model.finishedLifts.first
-        let c = best == nil ? Nova.say : Nova.gold
+        let f1 = best == nil ? Field.finish : .record
         ZStack(alignment: .topLeading) {
-            SlantTint(c: c)
+            FieldView(f: f1)
             if let lift { Hero(lift: lift, level: 1) }
-            Text(best == nil ? "\(f.name ?? "Workout") saved" : "Heaviest yet").font(.ui(18, .bold)).tracking(-0.36).foregroundStyle(c.color)
+            Text(best == nil ? "\(f.name ?? "Workout") saved" : "Heaviest yet").font(Type.title).tracking(-0.4).lineHeight(.exact(points: 21)).foregroundStyle(f1.lit.color)
                 .lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).frame(width: 86, alignment: .leading)
-                .shadow(color: .black.opacity(0.7), radius: 4, y: 1).at(14, 36)
-            Text(best.map { "\(GymFmt.kg($0.weight))\($0.reps.map { r in " × \(r)" } ?? " kg")" } ?? "\(f.sets ?? 0) set\(f.sets == 1 ? "" : "s")").font(.ui(25, .bold)).tracking(-0.87).monospacedDigit()
-                .shadow(color: .black.opacity(0.7), radius: 4, y: 1).line(25).at(14, 82)
+                .at(14, 36)
+            Text(best.map { "\(GymFmt.kg($0.weight))\($0.reps.map { r in " × \(r)" } ?? " kg")" } ?? "\(f.sets ?? 0) set\(f.sets == 1 ? "" : "s")").font(Type.head).tracking(-0.9).monospacedDigit()
+                .line(27).at(14, 84)
             VStack(spacing: 6) {
                 if model.kept.contains(where: { $0.session != nil }) {
-                    Plate(c: Nova.or) { two("Kept on your watch", "It goes to your Mac when it answers") }
+                    Plate { two("Kept on your watch", "It goes to your Mac when it answers") }
                 }
                 health
                 if let n = next {
-                    Plate(c: Muscle.hue("Lats")) {
+                    Plate {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Next").font(.ui(11.5, .medium)).foregroundStyle(Tone.t3(Muscle.hue("Lats")))
-                            Text("\(n.name), \(n.when == "Tomorrow" ? "tomorrow" : n.when)").font(.ui(14.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text("Next").font(Type.small)
+                            Text("\(n.name), \(n.when == "Tomorrow" ? "tomorrow" : n.when)").font(Type.label).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
                 }
             }
             .padding(10).frame(maxHeight: .infinity, alignment: .bottom)
         }
+        .environment(\.field, f1)
         .foregroundStyle(.white)
         .screenFrame()
         .onAppear { Figures.shared.want([lift?.figure]) }
@@ -889,25 +938,25 @@ struct SavedView: View {
     @ViewBuilder private var health: some View {
         switch model.workout.state {
         case let .saved(x):
-            Plate(c: Tone.heart) {
-                GlyphView(glyph: .tick, size: 15, lineWidth: 3.2).foregroundStyle(RGB(0x03170e).color)
-                    .frame(width: 25, height: 25).background(Circle().fill(Nova.say.color))
+            Plate {
+                GlyphView(glyph: .tick, size: 15, lineWidth: 3.2).foregroundStyle(RGB(0x0f7a45).color)
+                    .frame(width: 25, height: 25).background(Circle().fill(.white))
                     .scaleEffect(landed ? 1 : 0.5).opacity(landed ? 1 : 0)
                     .onAppear { withAnimation(.bouncy(duration: 0.6).delay(0.35)) { landed = true } }
                 two("In Apple Health", [x.average.map { "\($0) average" }, x.kcal.map { "\($0) kcal" }].compactMap { $0 }.joined(separator: ", "))
             }
-        case .saving: Plate(c: Tone.heart) { two("Saving to Apple Health", "") }
-        case .takenOver: Plate(c: Nova.or) { two("Part is in Apple Health", "Another app recorded the rest") }
-        case let .failed(why): Plate(c: Nova.or) { two("Not in Apple Health", why) }
+        case .saving: Plate { two("Saving to Apple Health", "") }
+        case .takenOver: Plate { two("Part is in Apple Health", "Another app recorded the rest") }
+        case let .failed(why): Plate { two("Not in Apple Health", why) }
         default:
-            Button { model.askApple() } label: { Plate(c: Nova.grey) { two("Not in Apple Health", model.workout.access == .unknown ? "Tap to turn it on" : "Nova has no access to it") } }.buttonStyle(PressScale())
+            Button { model.askApple() } label: { Plate { two("Not in Apple Health", model.workout.access == .unknown ? "Tap to turn it on" : "Nova has no access to it") } }.buttonStyle(PressScale())
         }
     }
 
     private func two(_ a: String, _ b: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(a).font(.ui(14.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            if !b.isEmpty { Text(b).font(.ui(11.5, .medium)).foregroundStyle(Tone.t3(Tone.heart)).lineLimit(1).minimumScaleFactor(0.75) }
+            Text(a).font(Type.label).lineLimit(1).minimumScaleFactor(0.8)
+            if !b.isEmpty { Text(b).font(Type.small).lineLimit(1).minimumScaleFactor(0.75) }
         }
     }
 }
@@ -919,10 +968,10 @@ private struct TakenOverView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let l = model.lift { Hero(lift: l, level: 0.2, moving: false).opacity(0.5) }
-            shade(200)
+            shade(200, .orange)
             VStack(alignment: .leading, spacing: 7) {
-                Balanced { Text("Another app is recording now.").font(.serif(19)).lineHeight(.exact(points: 21.7)) }
-                Text("Your sets are safe here.").font(.ui(12.5, .medium)).foregroundStyle(Tone.t2(Nova.or))
+                Balanced { Text("Another app is recording now.").font(Type.title).tracking(-0.3).lineHeight(.exact(points: 22)) }
+                Text("Your sets are safe here.").font(Type.small)
             }
             .frame(width: 169, alignment: .leading).at(15, 78)
             WideButton(title: "Record here again", go: true) { model.recordAgain() }
@@ -940,15 +989,15 @@ private struct StillTrainingView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let l = model.lift { Hero(lift: l, level: 0.4, moving: false).opacity(0.5) }
-            shade(200)
+            shade(200, .amber)
             VStack(alignment: .leading, spacing: 7) {
-                Text("Still training?").font(.serif(21))
-                Text("No set for 30 minutes. In another 30 I stop, back at your last set.").font(.ui(12.5, .medium)).lineHeight(.exact(points: 16.3)).foregroundStyle(Tone.t2(Nova.gold)).fixedSize(horizontal: false, vertical: true)
+                Text("Still training?").font(Type.title).tracking(-0.3)
+                Text("No set for 30 minutes. In another 30 I stop, back at your last set.").font(Type.small).lineHeight(.exact(points: 17)).fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 169, alignment: .leading).at(15, 62)
             HStack(spacing: 6) {
-                WideButton(title: "Finish") { model.idleFinish() }
-                WideButton(title: "Still going", go: true) { model.stillGoing() }
+                WideButton(title: "Finish", height: 37) { model.idleFinish() }
+                WideButton(title: "Still going", go: true, height: 37) { model.stillGoing() }
             }
             .padding(10).frame(maxHeight: .infinity, alignment: .bottom)
         }

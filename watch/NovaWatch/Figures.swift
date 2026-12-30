@@ -89,7 +89,7 @@ struct FigureView: View {
     var flare = false
     @State private var began = Date.now
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var hue: RGB { Muscle.hue(lift.muscle) }
+    private var hue: RGB { Muscle.field(lift.muscle).lit }
 
     var body: some View {
         Group {
@@ -151,7 +151,7 @@ struct StillBody: View {
         ZStack {
             if let b = Figures.shared.still("body-\(side)") { Image(decorative: b, scale: 1).resizable() }
             if Figures.shared.has("body-\(side)_\(slug)"), let g = Figures.shared.still("body-\(side)_\(slug)") {
-                Glow(image: g, hue: Muscle.hue(muscle), level: level, flare: flare)
+                Glow(image: g, hue: Muscle.field(muscle).lit, level: level, flare: flare)
             }
         }
     }
@@ -166,7 +166,7 @@ struct BodySide: View {
             if let b = Figures.shared.still("body-\(side)") { Image(decorative: b, scale: 1).resizable() }
             ForEach(Muscle.hue.keys.sorted(), id: \.self) { m in
                 let id = "body-\(side)_\(Muscle.slug(m))", v = session.light(m)
-                if v > 0, Figures.shared.has(id), let g = Figures.shared.still(id) { Glow(image: g, hue: Muscle.hue(m), level: v) }
+                if v > 0, Figures.shared.has(id), let g = Figures.shared.still(id) { Glow(image: g, hue: Muscle.hue(m), level: 0.5 + 0.5 * min(1, v)) }
             }
         }
         .aspectRatio(1, contentMode: .fit)

@@ -137,6 +137,13 @@ enum Mock153 {
         FixtureText.trained = n == "finish" ? 48 : 22
         switch n {
         case "field": m.turning = .weight
+        // the longest things he has: `g-long`, `g-long-edit`, and a lift with no weight
+        case "long", "long-edit", "free":
+            s.lifts[0].short = n == "free" ? "Hanging Leg Raise" : "Overhead Triceps Extension"; s.lifts[0].muscle = n == "free" ? "Abs" : "Triceps"; s.lifts[0].figure = nil
+            s.lifts[0].bodyweight = n == "free" ? true : nil
+            for k in s.lifts[0].sets.indices { s.lifts[0].sets[k].weight = n == "free" ? 0 : 188.8; s.lifts[0].sets[k].reps = 12 }
+            m.live = s; m.cursor = Cursor.at(s, lift: 0)
+            if n == "long-edit" { m.turning = .weight }
         case "rest", "rest-said", "down":
             FixtureText.restLeft = n == "rest" ? 74 : 61
             m.restTotal = 90; m.restEnds = .now + 74; m.gym = .rest
@@ -205,7 +212,7 @@ enum Mock149 {
                 defer { n -= 1 }
                 return LiftSet(weight: r.2.first?.weight ?? 40, reps: r.2.isEmpty ? 10 : r.2[k].reps, done: n > 0)
             }
-            return Lift(exerciseId: "e\(i)", turn: 0, name: r.0, title: r.0, short: r.1, sets: sets, target: "2 × 6–12", last: r.2, rest: 90, step: 2.5)
+            return Lift(exerciseId: "e\(i)", turn: 0, name: r.0, title: r.0, short: r.1, sets: sets, target: "2 × 6–12", last: r.2, rest: 90, step: 2.5, muscle: ["Biceps", "Lats"][i % 2], figure: ["curl_biceps", "pulldown_lats"][i % 2])
         }
     }
 }

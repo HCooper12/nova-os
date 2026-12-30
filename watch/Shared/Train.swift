@@ -190,6 +190,17 @@ struct Cursor: Codable, Equatable, Sendable {
         return Cursor(lift: i, set: k, weight: moved ?? set.weight, reps: set.reps, field: l.bodyweight == true ? .reps : .weight)
     }
 
+    /// The phone changed this set's weight or reps while it was still to do: the watch
+    /// follows. What he has turned here stays his until the phone says something new.
+    func following(_ was: LiveSession, _ now: LiveSession) -> Cursor {
+        func at(_ s: LiveSession) -> LiftSet? { s.lifts.indices.contains(lift) && s.lifts[lift].sets.indices.contains(set) ? s.lifts[lift].sets[set] : nil }
+        guard let a = at(was), let b = at(now), was.lifts[lift].id == now.lifts[lift].id, !b.done else { return self }
+        var c = self
+        if a.weight != b.weight { c.weight = b.weight }
+        if a.reps != b.reps { c.reps = b.reps }
+        return c
+    }
+
     /// One click of the crown.
     func turned(by clicks: Int, step: Double) -> Cursor {
         var c = self

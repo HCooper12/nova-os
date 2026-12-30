@@ -9,6 +9,8 @@ enum Screen {
     static var height: CGFloat { WKInterfaceDevice.current().screenBounds.height }
     static var k: CGFloat { min(1, height / 242) }
     static var small: Bool { height < 230 }
+    /// The middle of watchOS's own time, for what stands level with it.
+    static var clock: CGFloat { height > 245 ? 25.5 : height > 240 ? 23.3 : 20 }
 }
 
 extension View {
