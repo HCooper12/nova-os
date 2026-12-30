@@ -67,9 +67,9 @@
 .nv-jr-qx .nv-jr-ic { width: 16px; height: 16px; }
 .nv-jr-qtext { margin: 6px 0 0; font: italic 400 18px/1.32 var(--nv-font-serif); color: var(--nv-ink); overflow-wrap: anywhere; }
 .nv-jr-field { display: block; width: 100%; box-sizing: border-box; min-height: 64px; height: 88px; margin-top: 8px; padding: 10px 12px; border-radius: 16px; border: 0; resize: vertical; outline: none; background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 .5px var(--nv-jr-sep); color: var(--nv-ink); font: 400 17px/1.45 var(--nv-font-ui); caret-color: var(--nv-jr-own); }
-/* the box grows with what he writes, to a little over half the screen: a long
-   entry was a four-line window (31 Dec 2026). At rest it is as it was. */
-@supports (field-sizing: content) { .nv-jr-field { field-sizing: content; height: auto; min-height: 88px; max-height: 54dvh; } }
+/* the box grows with what he writes, as far as leaves
+   Save clear of the tab bar: a long entry was a four-line window (31 Dec 2026). At rest it is as it was. */
+@supports (field-sizing: content) { .nv-jr-field { field-sizing: content; height: auto; min-height: 88px; max-height: max(88px, calc(100dvh - 500px)); } }
 .nv-jr-field::placeholder { color: var(--nv-jr-ink3); }
 .nv-jr-field:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nv-jr-own) 60%, transparent); }
 .nv-jr-err { margin: 8px 2px 0; font-size: 13px; color: var(--nv-warn); }
@@ -108,6 +108,8 @@ span.nv-jr-tag { cursor: default; }
 .nv-jr-sync.busy .nv-jr-ic { animation: nvJrSpin .9s linear infinite; }
 .nv-jr-eq { margin: 4px 0 0; font: italic 400 14px/1.35 var(--nv-font-serif); color: var(--nv-jr-ink3); overflow-wrap: anywhere; }
 .nv-jr-etx { margin: 4px 0 0; font: 400 17px/1.4 var(--nv-font-serif); color: var(--nv-ink); text-wrap: pretty; overflow-wrap: anywhere; white-space: pre-line; }
+.nv-jr-eh { display: block; font: 600 17px/1.35 var(--nv-font-serif); margin: 14px 0 2px; }
+.nv-jr-etx:first-child .nv-jr-eh:first-child { margin-top: 0; }
 .nv-jr-ring1 { position: absolute; left: 8px; top: 12px; width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--c); opacity: 0; pointer-events: none; animation: nvJrRing 700ms ease-out 200ms both; }
 
 /* day rows */

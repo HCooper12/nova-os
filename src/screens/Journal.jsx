@@ -66,6 +66,12 @@ function Sync({ s }) {
   return <span className="nv-jr-sync wait"><JrIcon name="clock" />{s.words}</span>;
 }
 
+// a heading he wrote ("### ...") reads as one here too, never as its marks
+function Words({ text }) {
+  if (!/^#{1,6} /m.test(text || '')) return text;
+  return text.split(/^(#{1,6} .+)$/m).map((part, i) => (i % 2 ? <strong key={i} className="nv-jr-eh">{part.replace(/^#+ /, '')}</strong> : part.replace(/^\n+|\n+$/g, '')));
+}
+
 function Entry({ e, j }) {
   return (
     <div className={`nv-jr-ent${e.isNew ? ' new' : ''}`} style={{ '--c': e.tagMeta.hue }}>
@@ -75,7 +81,7 @@ function Entry({ e, j }) {
         <Sync s={e.sync} />
       </div>
       {e.prompt && <p className="nv-jr-eq">{e.prompt}</p>}
-      <p className="nv-jr-etx">{e.words}</p>
+      <p className="nv-jr-etx"><Words text={e.words} /></p>
       {e.isNew && !j.reduced && <span className="nv-jr-ring1" aria-hidden="true" />}
     </div>
   );
