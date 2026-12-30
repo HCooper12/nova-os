@@ -2,6 +2,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { inJournal, journalPrivate, walledOff } from './journalWall.js';
 import matter from 'gray-matter';
 
 const SKIP_DIRS = new Set(['.obsidian', '.claude', 'assets']);
@@ -91,11 +92,11 @@ export class Vault {
   // Paths returned/accepted everywhere below are relative to the vault root
   // (e.g. "Wiki/Concepts/X.md", "Raw/Y.md"), not to Wiki/ specifically —
   // this lets Raw/ transcripts show up as viewable "notes" too.
-  async listRelativePaths() {
+  async listRelativePaths({ his = false } = {}) {
     const out = [];
     if (existsSync(this.wikiDir)) out.push(...(await walk(this.wikiDir, this.vaultPath)));
     if (existsSync(this.rawDir)) out.push(...(await walk(this.rawDir, this.vaultPath)));
-    return out;
+    return his || !journalPrivate() ? out : out.filter((p) => !inJournal(p));
   }
 
   idFor(relPath) {
@@ -170,12 +171,14 @@ export class Vault {
     };
   }
 
-  async listPages() {
-    const relPaths = await this.listRelativePaths();
+  // `his` = a list for his own eyes (Notes, the graph). Everything else feeds
+  // an agent or a search, so his private journal is not in it (journalWall.js).
+  async listPages({ his = false } = {}) {
+    const relPaths = await this.listRelativePaths({ his });
     const pages = await Promise.all(relPaths.map((p) => this.readPage(p)));
     // a page deleted or renamed in Obsidian leaves the cache with its file
     const root = this.vaultPath + path.sep;
-    if (pageCache.size > relPaths.length) {
+    if (his && pageCache.size > relPaths.length) {
       const live = new Set(relPaths.map((p) => path.join(this.vaultPath, p)));
       for (const k of pageCache.keys()) if (k.startsWith(root) && !live.has(k)) pageCache.delete(k);
     }
@@ -188,8 +191,9 @@ export class Vault {
     return pages;
   }
 
-  async getPage(id) {
+  async getPage(id, { his = false } = {}) {
     const relPath = `${id}.md`;
+    if (!his && walledOff(relPath)) throw Object.assign(new Error('that page is in his private journal'), { code: 'ENOENT' });
     return this.readPage(relPath);
   }
 

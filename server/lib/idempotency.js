@@ -84,7 +84,8 @@ export function idempotency() {
     const json = res.json.bind(res);
     res.json = (body) => {
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        known.set(scope, { scope, status: res.statusCode, body, at: Date.now() });
+        // a route whose answer carries private words keeps a shorter copy
+        known.set(scope, { scope, status: res.statusCode, body: res.locals?.toKeep ? res.locals.toKeep(body) : body, at: Date.now() });
         save();
       }
       return json(body);

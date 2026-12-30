@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRecentDays } from './healthData.js';
 import { loadSessions } from './workoutSessions.js';
-import { listEntries as listJournalEntries, isHisOwnEntry, journalAuthorName } from './journal.js';
+import { journalForAgents, isHisOwnEntry, journalAuthorName } from './journal.js';
 import { loadRecipeData } from './recipes.js';
 import { loadRotation, uncountedNote } from './rotation.js';
 import { fetchEventsForDay } from './calendar.js';
@@ -35,7 +35,8 @@ function today() {
 // can use Nova's notes as context without quoting them as his mood or words.
 export function journalInsightLines(journalDays) {
   const lines = ['\n## Recent journal entries, most recent first (only lines marked HIS OWN WORDS are his; the rest are what Nova or an agent filed)'];
-  if (!journalDays?.length) return [...lines, '- No journal entries yet.'];
+  if (journalDays?.hidden) lines.push('- His own entries are private from you; do not mention them.');
+  if (!journalDays?.length) return journalDays?.hidden ? lines : [...lines, '- No journal entries yet.'];
   for (const d of journalDays) {
     for (const s of d.sections) {
       const preview = s.text.replace(/\s+/g, ' ').slice(0, 140);
@@ -204,7 +205,7 @@ export async function buildContexts(vaultPath, slot) {
   }
 
   try {
-    lines.push(...journalInsightLines(await listJournalEntries(vaultPath, { limit: 3 })));
+    lines.push(...journalInsightLines(await journalForAgents(vaultPath, { limit: 3 })));
   } catch {
     lines.push('\n## Recent journal entries\n- Unavailable.');
   }

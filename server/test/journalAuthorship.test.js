@@ -168,6 +168,8 @@ test('a vault page with a mix of entries round-trips byte for byte', async () =>
 test('the agents that read Wiki/Journal themselves are told who wrote what', async () => {
   for (const label of Object.keys(LABEL_AUTHORS)) assert.ok(JOURNAL_AUTHORSHIP_RULE.includes(`"${label}"`), `the rule names "${label}"`);
   assert.match(JOURNAL_AUTHORSHIP_RULE, /Never tell him "you said", "you wrote" or "you promised"/);
+  const { setJournalPrivate } = await import('../lib/journalWall.js');
+  await setJournalPrivate(false); // the rule for when he has opened it
   const { buildAskPrompt, buildCoachPrompt } = await import('../lib/claudeCode.js');
   const { buildReviewPrompt } = await import('../lib/dailyReview.js');
   const { buildPlanPrompt } = await import('../lib/planToday.js');
@@ -179,6 +181,10 @@ test('the agents that read Wiki/Journal themselves are told who wrote what', asy
     ['Plan today', buildPlanPrompt('c')],
     ['Weekly debrief', buildDebriefPrompt('c')],
   ]) assert.ok(p.includes(JOURNAL_AUTHORSHIP_RULE), `${name} carries the rule`);
+  await setJournalPrivate(true);
+  for (const p of [buildAskPrompt({ question: 'q', context: 'c' }), buildCoachPrompt({ question: 'q', context: 'c' }), buildReviewPrompt('c'), buildPlanPrompt('c'), buildDebriefPrompt('c')]) {
+    assert.match(p, /HIS JOURNAL IS PRIVATE/); assert.ok(!p.includes(JOURNAL_AUTHORSHIP_RULE));
+  }
   const { NOVA_LENS } = await import('../lib/lens.js');
   assert.match(NOVA_LENS, /the journal entries he wrote/);
 });

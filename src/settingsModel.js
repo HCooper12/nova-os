@@ -29,6 +29,7 @@ export const PAGES = {
   train: 'Train',
   beliefs: 'What Nova believes',
   touches: "Nova's own touches",
+  journal: 'Journal privacy',
 };
 
 export function isPage(id) {
@@ -222,6 +223,7 @@ export const SEARCH_INDEX = [
   ['Easing off on days you mark', 'touches', 'ease', 'easy rest day off reminders push holiday own touches', "Nova's own touches"],
   ['Dressing the app', 'touches', 'dress', 'decorations lights christmas birthday occasion own touches take down', "Nova's own touches"],
   ['Take everything off now', 'touches', 'takeall', 'decorations card take off down', "Nova's own touches"],
+  ['Keep my journal private', 'journal', 'private', 'journal privacy private agents read access diary secret', 'Journal privacy'],
 ].map(([label, page, lit, words, where]) => ({ label, page, lit, words, where }));
 
 // every word he typed must appear in the setting's name, its words or its page

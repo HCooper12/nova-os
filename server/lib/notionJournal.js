@@ -3,10 +3,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { getNotionToken } from './notionAuth.js';
+import { journalPrivate } from './journalWall.js';
 import {
-  listEntries, addEntry, updateEntry, deleteEntry, restoreDay, getEntry, novaIdFor, isHisOwnEntry,
+  listEntries, addEntry, updateEntry, deleteEntry, restoreDay, getEntry, novaIdFor, isHisOwnEntry, keepRemovedDay, removedDay,
 } from './journal.js';
-import { wordsToBlocks, blocksToWords, settled, bareLine, NOVA_WRITES } from './notionBlocks.js';
+import { inBatches, wordsToBlocks, blocksToWords, settled, bareLine, NOVA_WRITES } from './notionBlocks.js';
 
 // HIS JOURNAL, BACKED UP TO NOTION (11 Oct 2026, mockup 95, his calls).
 //
@@ -174,10 +175,8 @@ async function allBlocks(api, id, depth = 0) {
 
 const pageWords = async (api, pageId) => blocksToWords(await allBlocks(api, pageId));
 
-// Notion takes at most a hundred blocks a request
-const BATCH = 100;
 async function appendAll(api, pageId, kids) {
-  for (let i = 0; i < kids.length; i += BATCH) await api.call('PATCH', `/blocks/${pageId}/children`, { children: kids.slice(i, i + BATCH) });
+  for (const part of inBatches(kids)) await api.call('PATCH', `/blocks/${pageId}/children`, { children: part });
 }
 
 // The new words go on first and the old ones come off after, so a pass that
@@ -344,7 +343,7 @@ async function runSync(vaultPath, { fetchImpl = globalThis.fetch, getToken = get
       if (!gone) continue;
       const removed = await deleteEntry(vaultPath, novaId);
       if (removed) {
-        await fileDelete({ novaId, pageId: known.pageId, removed, now: now() });
+        await fileDelete({ vaultPath, novaId, pageId: known.pageId, removed, now: now() });
         out.deleted += 1;
       }
       delete st.entries[novaId];
@@ -364,17 +363,18 @@ async function runSync(vaultPath, { fetchImpl = globalThis.fetch, getToken = get
         try {
           if (!known?.pageId) {
             const kids = wordsToBlocks(entry.words);
+            const first = inBatches(kids)[0] || [];
             const pg = await api.call('POST', '/pages', {
               parent: { database_id: DATABASE_ID },
               properties: pageProperties(entry, { writtenIn: s.writtenIn === 'notion' ? 'Notion' : 'Nova' }),
-              children: kids.slice(0, BATCH),
+              children: first,
             });
             // the page is known from here, with no agreement on its words until
             // the last batch is on: a pass cut short is finished, not repeated
             const made = { pageId: pg.id, hash: null, edited: pg.last_edited_time || null, title: firstLine(entry.words), writtenIn: s.writtenIn === 'notion' ? 'notion' : 'nova' };
             st.entries[s.novaId] = made;
             await writeSyncState(st);
-            await appendAll(api, pg.id, kids.slice(BATCH));
+            await appendAll(api, pg.id, kids.slice(first.length));
             Object.assign(made, { hash, body: bodyHash(entry.words) });
             out.pushed += 1;
           } else if (known.hash !== hash) {
@@ -421,27 +421,29 @@ export function lastSyncResult() { return lastResult; }
 
 // ---------------------------------------------------------------- the rails
 // A delete that came from Notion, filed so he sees it and can take it back.
-export async function fileNotionDelete({ novaId, pageId, removed, now = new Date() }) {
+export async function fileNotionDelete({ vaultPath = process.env.VAULT_PATH, novaId, pageId, removed, now = new Date() }) {
   const { createRecord } = await import('./inboxStore.js');
   const words = removed.section?.words || removed.section?.text || '';
   return createRecord({
     id: randomUUID().slice(0, 8),
     kind: 'journal-notion',
-    text: `Deleted in Notion: ${firstLine(words) || novaId}`,
+    text: journalPrivate() ? `Deleted in Notion: your entry of ${removed.date}` : `Deleted in Notion: ${firstLine(words) || novaId}`,
     source: 'notion',
     status: 'filed',
     auto: true,
     destination: `Removed from your journal, ${removed.date}`,
     createdAt: now.toISOString(),
     filedAt: now.toISOString(),
-    undoData: { kind: 'journal-notion-delete', novaId, pageId, date: removed.date, before: removed.before, after: removed.after },
+    // the page itself is kept beside the journal, behind its wall: inbox
+    // records are read by the agents
+    undoData: { kind: 'journal-notion-delete', novaId, pageId, date: removed.date, ...(await keepRemovedDay(vaultPath, removed)) },
   });
 }
 
 // Undo: the vault day back byte for byte. Notion is left as he left it (see
 // the head of this file); the entry reads "in your vault only".
 export async function undoNotionDelete(vaultPath, undo) {
-  const how = await restoreDay(vaultPath, undo);
+  const how = await restoreDay(vaultPath, await removedDay(vaultPath, undo));
   return how === 'exact'
     ? 'put the entry back in your journal exactly as it was; Notion keeps it deleted'
     : how === 'appended'

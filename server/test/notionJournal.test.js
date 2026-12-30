@@ -269,7 +269,8 @@ test('a delete in Notion deletes the vault entry on the Inbox rails, and Undo re
   assert.ok(rec, 'filed on the rails');
   assert.equal(rec.status, 'filed');
   assert.equal(rec.undoData.kind, 'journal-notion-delete');
-  assert.match(rec.text, /A walk at lunch/);
+  assert.doesNotMatch(JSON.stringify(rec), /A walk at lunch/, 'his journal is private: agents read inbox records');
+  assert.match(rec.text, /Deleted in Notion: your entry of/);
 
   const undone = await undoRecord(vault, rec.id);
   assert.equal(undone.status, 'undone');

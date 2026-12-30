@@ -891,3 +891,25 @@ export function TouchesPage({ P }) {
     </>
   );
 }
+
+// WHO MAY READ HIS JOURNAL (his words, 31 Dec 2026: "Keep private for now and
+// make a note of it somewhere"). The note is this page and the line under the
+// Journal's box; server/lib/journalWall.js is what keeps it.
+export function JournalPrivacyPage({ P }) {
+  const J = P.journal;
+  useEffect(() => { J.load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <HeaderCard tile={<Tile lg icon="lock" />} title="Journal privacy" text={J.on ? "Your journal is private, which is how you asked for it. Open it here if you ever want Nova's agents to learn from it." : "Nova's agents can read your journal. Switch this on to close it to them."} />
+      {!J.connected ? (
+        <p className="nv-set-empty">{J.offline ? 'The Mac is offline, so this cannot change right now.' : 'This lives on the Mac. Connect it to set it.'}</p>
+      ) : (
+        <Group i={1} foot="Off lets Coach, the reviews, the day plan and Ask Nova read your entries to know you better. Anything they read while it is off may stay in their conversations. What you tell Nova yourself is never covered by this.">
+          {J.known
+            ? <SwitchRow k="private" tile={<Tile icon="lock" />} label="Keep my journal private" sub={J.on ? "Nova's agents can't open it" : "Nova's agents can read it"} on={J.on} disabled={J.busy} onToggle={() => J.set(!J.on)} />
+            : <ActRow label="Keep my journal private" sub=""><span className="nv-set-sk" role="img" aria-label="Loading" /></ActRow>}
+        </Group>
+      )}
+    </>
+  );
+}

@@ -6,7 +6,7 @@ export function notesRouter(vault) {
 
   router.get('/notes', async (req, res, next) => {
     try {
-      const pages = await vault.listPages();
+      const pages = await vault.listPages({ his: true });
       const backlinks = await vault.backlinkCounts(pages);
       const summaries = pages
         .map((p) => ({
@@ -28,7 +28,7 @@ export function notesRouter(vault) {
     try {
       const { id } = req.query;
       if (!id) return res.status(400).json({ error: 'missing id' });
-      const [page, allPages] = await Promise.all([vault.getPage(id), vault.listPages()]);
+      const [page, allPages] = await Promise.all([vault.getPage(id, { his: true }), vault.listPages({ his: true })]);
       const byTitle = new Map(allPages.map((p) => [p.title.toLowerCase(), p]));
       const backlinks = await vault.backlinkCounts(allPages);
       const links = page.links
@@ -107,7 +107,7 @@ export function notesRouter(vault) {
 
   router.get('/graph', async (req, res, next) => {
     try {
-      const pages = await vault.listPages();
+      const pages = await vault.listPages({ his: true });
       const byTitle = new Map(pages.map((p) => [p.title.toLowerCase(), p]));
       const indexById = new Map(pages.map((p, i) => [p.id, i]));
       const nodes = pages.map((p) => ({ id: p.id, title: p.title, type: p.type, date: p.date }));

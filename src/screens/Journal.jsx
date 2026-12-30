@@ -27,6 +27,8 @@ const P = {
   spin: <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" />,
   arrive: <><path d="M12 3.5v10M7.5 9 12 13.5 16.5 9" /><path d="M4 14.5V19h16v-4.5" /></>,
   offline: <path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a9.5 9.5 0 0 1 4-2.3M19 13a9.5 9.5 0 0 0-2.6-1.8M12 20h.01" />,
+  lock: <><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.6" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>,
+  eye: <><path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6Z" /><circle cx="12" cy="12" r="2.6" /></>,
   warn: <><path d="M12 4 21 19.5H3Z" /><path d="M12 10v4M12 17h.01" /></>,
   cal: <><rect x="4" y="5.5" width="16" height="14.5" rx="3" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></>,
   train: <path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 10v4M6.5 12h11" />,
@@ -336,6 +338,11 @@ function Mine({ j }) {
       {j.offline && <span className="nv-jr-offl"><JrIcon name="offline" />Offline · entries wait on this phone</span>}
       <p className="nv-jr-news">{j.news.lead} {j.news.bold && <b>{j.news.bold}</b>}</p>
       <Composer j={j} />
+      {j.privacy.known && (
+        <Press className="nv-jr-priv" onClick={j.privacy.open} label={`${j.privacy.text} Change it in Settings`}>
+          <JrIcon name={j.privacy.on ? 'lock' : 'eye'} />{j.privacy.text}
+        </Press>
+      )}
       <Ribbon r={j.ribbon} glass={j.glass} />
       {j.filter.active && (
         <div className="nv-jr-fnote">Showing {j.filter.label}. <Press className="nv-jr-link" onClick={j.filter.showAll}>Show all</Press></div>

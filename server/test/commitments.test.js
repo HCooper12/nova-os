@@ -14,6 +14,10 @@ process.env.NOVA_DATA_DIR = dataDir;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+// his journal is private unless he opens it (lib/journalWall.js); this is how
+// the lanes read it once he has
+await writeFile(path.join(dataDir, 'journal-privacy.json'), '{"private":false}');
+
 const DAY = 86_400_000;
 const {
   runCommitments, acceptCommitment, dismissCommitment, commitmentsIn,

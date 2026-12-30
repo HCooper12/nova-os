@@ -65,6 +65,12 @@ async function buildIndex(vaultPath) {
 // has never been built, every line below no-ops and recall answers exactly as
 // it did before. Nothing here can make an answer worse, only wider.
 
+/** Drop what is held in memory, after a change to what may be searched. */
+export function forgetIndex() {
+  cache = { ...cache, at: 0, pages: null };
+  vecCache = { at: 0, vaultPath: null, index: null };
+}
+
 const VEC_TTL_MS = 5 * 60_000;
 let vecCache = { at: 0, vaultPath: null, index: null };
 let refreshing = false;

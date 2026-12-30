@@ -117,6 +117,7 @@ export function runBookResearch({ title, author, notes, model: modelOverride }, 
       '-p', prompt,
       '--permission-mode', 'bypassPermissions',
       '--disallowedTools', RESEARCH_DISALLOWED,
+      '--strict-mcp-config', // no account connector (Notion holds a copy of his journal)
       '--output-format', 'json',
       '--model', model, // ALWAYS pinned — the ambient default is not a choice
       ...effortArgs('librarian'),

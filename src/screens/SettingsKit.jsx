@@ -36,6 +36,7 @@ const MARKS = {
   notion: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /><path d="M9.5 10.5h5M9.5 14.5h5M9.5 18h3" /></>,
   talk: <path d="M5 6h14v10H10l-4 3v-3H5z" />,
   pause: <><rect x="6.5" y="5.5" width="3.5" height="13" rx="1.2" /><rect x="14" y="5.5" width="3.5" height="13" rx="1.2" /></>,
+  lock: <><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.6" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>,
   bulb: <path d="M12 3v3M8 9a4 4 0 1 1 8 0c0 2.5-2 3.5-2 6h-4c0-2.5-2-3.5-2-6zM10 18h4M10.5 21h3" />,
 };
 

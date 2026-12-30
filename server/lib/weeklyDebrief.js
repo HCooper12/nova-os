@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { NOVA_LENS } from './lens.js';
-import { isHisOwnEntry, journalAuthorName, JOURNAL_AUTHORSHIP_RULE } from './journal.js';
+import { isHisOwnEntry, journalAuthorName, journalRule } from './journal.js';
 import { profileContext } from './profile.js';
 import { loadSessions } from './workoutSessions.js';
 import { loadRecentDays, weightTrendLine } from './healthData.js';
@@ -102,9 +102,10 @@ export function journalWeekContext(days, weekStart) {
       else noted.push(line(d, s).replace(/^- /, `- by ${journalAuthorName(s.author)}, `));
     }
   }
-  if (!his.length && !noted.length) return null;
+  if (!his.length && !noted.length && !days?.hidden) return null;
   const out = [
-    his.length
+    days?.hidden ? 'HIS OWN JOURNAL IS PRIVATE FROM YOU, by his choice. Whether he wrote this week is not known to you: do not mention it.'
+    : his.length
       ? `HIS OWN WORDS IN THE JOURNAL THIS WEEK (entries he wrote; these outrank any metric):\n${his.slice(0, 10).join('\n')}`
       : 'HIS OWN WORDS IN THE JOURNAL THIS WEEK: none. He wrote no journal entry this week, so nothing below is something he said.',
   ];
@@ -218,7 +219,7 @@ export async function buildDebriefContext(vaultPath, now = new Date(), { weekSta
   });
   add('journal-week', async () => {
     const journal = await import('./journal.js');
-    return journalWeekContext(await journal.listEntries(vaultPath, { limit: 10 }), weekStart);
+    return journalWeekContext(await journal.journalForAgents(vaultPath, { limit: 10 }), weekStart);
   });
   add('last-debrief', async () => {
     const records = await listRecords();
@@ -238,7 +239,7 @@ export function buildDebriefPrompt(context, now = new Date()) {
 
 You are Nova's Coach closing out Hayden's training week — the WEEKLY DEBRIEF for the week ending ${dateLong}. This is the sit-down a serious coach does with a serious client: step back from the day-to-day, hold the week against the plan and the goals, and be honest about both wins and drift. You may read his vault (sessions, journal, goals) for depth.
 
-${JOURNAL_AUTHORSHIP_RULE}
+${journalRule()}
 
 What to produce:
 - READ (2-4 sentences): the true shape of the week — training done vs planned, strength direction, recovery, fuel — connected to what he's working toward. If last week's debrief set changes, say plainly whether they happened. If Nova drafted a week plan, hold the week against it: training days planned vs done, conflicts flagged vs what actually collided, carry-overs placed vs cleared.

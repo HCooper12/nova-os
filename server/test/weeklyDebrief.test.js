@@ -167,6 +167,8 @@ test('the journal block gives only his own entries the weight of his words; the 
   ].join('\n'), 'utf8');
   const { listEntries } = await import('../lib/journal.js');
   const { journalWeekContext } = await import('../lib/weeklyDebrief.js');
+  const { setJournalPrivate } = await import('../lib/journalWall.js');
+  await setJournalPrivate(false); // the block as it reads once he has opened his journal
   const ctx = journalWeekContext(await listEntries(vault), '2026-10-05');
   const [his, noted] = ctx.split('FILED TO THE JOURNAL BY NOVA AND THE AGENTS');
   assert.match(his, /HIS OWN WORDS IN THE JOURNAL THIS WEEK \(entries he wrote/);

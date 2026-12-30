@@ -23,6 +23,7 @@
 import { readFile, readdir, stat, writeFile, mkdir, rename, realpath, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { PHOTO_FOLDER } from './photoWall.js';
+import { walledOff } from './journalWall.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url'; // never URL.pathname: the repo path has a space
 import { randomUUID } from 'node:crypto';
@@ -291,17 +292,19 @@ async function insideVault(vault, rel) {
   const relOf = (p) => path.relative(root, p);
   const lexical = relOf(target);
   if (lexical.startsWith('..') || path.isAbsolute(lexical)) return null;
-  if (lexical.split(path.sep).some((seg) => SKIP_DIRS.has(seg))) return null;
+  if (lexical.split(path.sep).some((seg) => SKIP_DIRS.has(seg)) || walledOff(lexical)) return null;
   if (existsSync(target)) {
     const real = await realpath(target);
     const r = relOf(real);
-    if (r.startsWith('..') || path.isAbsolute(r)) return null;
+    if (r.startsWith('..') || path.isAbsolute(r) || walledOff(r)) return null;
     return real;
   }
   return target;
 }
 
 async function* walkMd(dir, budget) {
+  if (budget.root === undefined) budget.root = dir;
+  if (walledOff(path.relative(budget.root, dir))) return;
   let entries = [];
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
   entries.sort((a, b) => a.name.localeCompare(b.name));

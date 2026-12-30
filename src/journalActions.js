@@ -50,6 +50,19 @@ export const journalActions = {
     clearTimeout(this.notionPollT);
     this.notionPollT = setTimeout(() => this.refreshNotionJournal(), 6000);
   },
+  openJournalPrivacy() {
+    this.navigate('settings');
+    setTimeout(() => this.openSettingsPage('journal'), 60);
+  },
+  // the switch waits for the Mac: it must never read private before it is
+  setJournalPrivate(on) {
+    const conn = getConnection();
+    if (!conn || this.state.journalPrivacyBusy) return;
+    this.setState({ journalPrivacyBusy: true });
+    api.setJournalPrivate(conn, on)
+      .then((r) => this.setState((s) => ({ journalPrivacyBusy: false, liveNotionJournal: { ...(s.liveNotionJournal || {}), private: r.private } })))
+      .catch((e) => { this.setState({ journalPrivacyBusy: false }); this.toastMsg(`Not changed: ${e.message}`); });
+  },
   connectNotion() {
     // the key lives in Settings (notionAuth.js); the page only points there
     this.navigate('settings');

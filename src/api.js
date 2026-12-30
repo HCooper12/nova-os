@@ -578,6 +578,7 @@ export const api = {
   journalPrompts: (conn, kind, opts = {}) => post(conn, '/api/journal/prompts', { kind, ...opts }),
   retagJournalEntry: (conn, novaId, tag) => patch(conn, `/api/journal/entries/${encodeURIComponent(novaId)}`, { tag }),
   unsaveJournalEntry: (conn, novaId) => del(conn, `/api/journal/entries/${encodeURIComponent(novaId)}`),
+  setJournalPrivate: (conn, on) => put(conn, '/api/journal/privacy', { private: on }),
   journalNotion: (conn) => call(conn, '/api/journal/notion'),
   syncJournalNotion: (conn) => post(conn, '/api/journal/notion/sync'),
   startClaudeCodeMessage: (conn, text, sessionId, model, workspace) => post(conn, '/api/claude-code/message', { text, sessionId, model, workspace }),

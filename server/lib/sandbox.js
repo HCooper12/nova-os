@@ -80,7 +80,8 @@ export function writablePaths(projectDir) {
 
 // His progress photos (lib/photoWall.js): a build cannot be started inside the
 // walled CLI's sandbox, so the same rule rides here.
-const photoRule = () => (process.env.NOVA_PHOTO_WALL ? `(deny file-read* (subpath ${q(process.env.NOVA_PHOTO_WALL)}))\n` : '');
+// His journal too, while he keeps it private (lib/journalWall.js).
+const photoRule = () => [process.env.NOVA_PHOTO_WALL, process.env.NOVA_JOURNAL_WALL].filter(Boolean).map((p) => `(deny file-read* (subpath ${q(p)}))\n`).join('');
 
 export function profileFor(projectDir) {
   const allow = writablePaths(projectDir).map((p) => `    (subpath ${q(p)})`).join('\n');

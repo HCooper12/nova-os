@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { addEntry, listEntries, updateEntry, getEntry, JOURNAL_TAGS } from '../lib/journal.js';
+import { addEntry, listEntries, updateEntry, getEntry, quietIndex, JOURNAL_TAGS } from '../lib/journal.js';
+import { journalPrivate, setJournalPrivate } from '../lib/journalWall.js';
 import { startPromptJob, getPromptJob, PROMPT_KINDS, readLifeSources, pickLifeSource, reviewConcept, LIFE_SOURCES, himForPrompt } from '../lib/journalPrompt.js';
 import { syncStatus, syncOnce, kickSync, unsaveEntry } from '../lib/notionJournal.js';
 
@@ -39,6 +40,8 @@ export function journalRouter(vault, vaultPath, deps = {}) {
       const tag = JOURNAL_TAGS.includes(req.body?.tag) ? req.body.tag : undefined;
       const prompt = req.body?.prompt ? String(req.body.prompt).slice(0, 600) : undefined;
       const promptFrom = PROMPT_KINDS.includes(req.body?.promptFrom) ? req.body.promptFrom : undefined;
+      // the replay file is not his journal: it keeps which entry, never the words
+      res.locals.toKeep = (b) => ({ entry: { ...b.entry, text: undefined, prompt: undefined } });
       const entry = await addEntry(vaultPath, { text, author, linkedTitle, category, label, tag, prompt, promptFrom });
       // his words go to Notion soon after he writes (Nova's log never does)
       if (entry.author === 'hayden') kick(vaultPath);
@@ -121,14 +124,28 @@ export function journalRouter(vault, vaultPath, deps = {}) {
     res.json({ status: job.status, result: job.result, error: job.error });
   });
 
+  // WHO MAY READ IT (31 Dec 2026): private unless he opens it (lib/journalWall.js)
+  router.get('/journal/privacy', (req, res) => res.json({ private: journalPrivate() }));
+  router.put('/journal/privacy', async (req, res) => {
+    try {
+      const out = await setJournalPrivate(req.body?.private);
+      if (out.private) await quietIndex(vaultPath).catch(() => {});
+      (deps.retireWarm || (await import('../lib/claudeCode.js')).retireWarm)();
+      (await import('../lib/recall.js')).forgetIndex();
+      res.json(out);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   // NOTION: the page's honest status, and a pass on demand (Retry)
   router.get('/journal/notion', async (req, res, next) => {
-    try { res.json(await syncStatus(vaultPath)); } catch (err) { next(err); }
+    try { res.json({ ...(await syncStatus(vaultPath)), private: journalPrivate() }); } catch (err) { next(err); }
   });
   router.post('/journal/notion/sync', async (req, res, next) => {
     try {
       syncOnce(vaultPath).catch(() => {});
-      res.json(await syncStatus(vaultPath));
+      res.json({ ...(await syncStatus(vaultPath)), private: journalPrivate() });
     } catch (err) { next(err); }
   });
 

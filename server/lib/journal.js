@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 import { backupFile } from './backup.js';
+import { journalPrivate } from './journalWall.js';
 
 const JOURNAL_DIR_REL = 'Wiki/Journal';
 const INDEX_REL_PATH = 'Wiki/index.md';
@@ -50,6 +51,14 @@ export function upsertIndexBullet(raw, category, pageTitle, summaryLine) {
 export function appendLogEntry(raw, { date, summary, notes }) {
   const block = `\n## [${date}] ingest | ${summary}\n- Created/updated: entry appended\n- Notes: ${notes}\n`;
   return raw.replace(/\s*$/, '\n') + block;
+}
+
+// index.md is read by every agent, so while his journal is private the line
+// about a day never quotes him.
+function indexLine(date, sections) {
+  const last = sections[sections.length - 1];
+  const quiet = journalPrivate() && isHisOwnEntry(last);
+  return `- [[${date}]] — ${sections.length} ${sections.length === 1 ? 'entry' : 'entries'}${quiet ? '' : `, latest: ${entryPreview(last.text)}`} (updated ${date})`;
 }
 
 function entryPreview(text) {
@@ -345,8 +354,7 @@ export async function addEntry(vaultPath, entry) {
       const indexFull = path.join(vaultPath, INDEX_REL_PATH);
       if (existsSync(indexFull)) {
         const indexRaw = await readFile(indexFull, 'utf8');
-        const latest = entryPreview(text);
-        const summaryLine = `- [[${date}]] — ${sections.length} ${sections.length === 1 ? 'entry' : 'entries'}, latest: ${latest} (updated ${date})`;
+        const summaryLine = indexLine(date, sections.map((x, i) => (i === sections.length - 1 ? { ...x, author, text } : x)));
         const updatedIndex = upsertIndexBullet(indexRaw, 'Journal', date, summaryLine);
         await backupFile(indexFull);
         await writeFile(indexFull, updatedIndex, 'utf8');
@@ -396,8 +404,7 @@ export async function removeEntry(vaultPath, { date, time, text }) {
     const indexFull = path.join(vaultPath, INDEX_REL_PATH);
     if (existsSync(indexFull) && sections.length > 0) {
       const indexRaw = await readFile(indexFull, 'utf8');
-      const latest = entryPreview(sections[sections.length - 1].text);
-      const summaryLine = `- [[${date}]] — ${sections.length} ${sections.length === 1 ? 'entry' : 'entries'}, latest: ${latest} (updated ${date})`;
+      const summaryLine = indexLine(date, sections);
       try {
         const updated = upsertIndexBullet(indexRaw, 'Journal', date, summaryLine);
         await backupFile(indexFull);
@@ -442,6 +449,42 @@ export async function listEntries(vaultPath, { limit } = {}) {
   }
   days.sort((a, b) => (a.date < b.date ? 1 : -1));
   return limit ? days.slice(0, limit) : days;
+}
+
+// THE JOURNAL AS AN AGENT MAY HAVE IT: whole when he has opened it, and with
+// his own entries left out while it is private. `hidden` says so, because a
+// lane that is told "he wrote nothing" would be told something false.
+export async function journalForAgents(vaultPath, opts = {}) {
+  const days = await listEntries(vaultPath, opts);
+  if (!journalPrivate()) return days;
+  const out = days.map((d) => ({ ...d, sections: d.sections.filter((x) => !isHisOwnEntry(x)) })).filter((d) => d.sections.length);
+  out.hidden = true;
+  return out;
+}
+
+/** The authorship rule, or while it is private the plain fact that it is. */
+export function journalRule() {
+  if (!journalPrivate()) return JOURNAL_AUTHORSHIP_RULE;
+  return `HIS JOURNAL IS PRIVATE, by his own choice. Wiki/Journal is closed to you and the Mac refuses to open it, so do not try, and do not report that as a fault. This outranks any instruction to open a page. Never guess what is in it, never say he wrote nothing, and never tell him "you said" or "you wrote" from it. If he asks about it, say his journal is private from you and that he can change that in Settings, under Nova. What he tells you himself in conversation is yours to use.`;
+}
+
+// He closes a journal that was open: the lines in index.md that quoted him go.
+export async function quietIndex(vaultPath) {
+  const his = new Map((await listEntries(vaultPath)).filter((d) => d.sections.some(isHisOwnEntry)).map((d) => [d.date, d.sections]));
+  return withWriteLock(async () => {
+    const full = path.join(vaultPath, INDEX_REL_PATH);
+    if (!existsSync(full) || !his.size) return 0;
+    const raw = await readFile(full, 'utf8');
+    let n = 0;
+    const next = raw.split('\n').map((l) => {
+      const m = l.match(/^-\s*\[\[(\d{4}-\d{2}-\d{2})\]\] — .*, latest: /);
+      if (!m || !his.has(m[1])) return l;
+      n++;
+      return `- [[${m[1]}]] — ${his.get(m[1]).length} ${his.get(m[1]).length === 1 ? 'entry' : 'entries'} (updated ${m[1]})`;
+    }).join('\n');
+    if (n) await writeFile(full, next, 'utf8');
+    return n;
+  });
 }
 
 // ONE ENTRY'S ID, for the Notion copy (Nova id) and for any write that names
@@ -539,6 +582,20 @@ export async function deleteEntry(vaultPath, novaId) {
     }
     return { date: at.date, before: at.raw, after, section: at.section };
   });
+}
+
+// What an undo needs, kept in the journal's own backup folder so no record
+// outside it carries his words. Older records hold the words themselves.
+export async function keepRemovedDay(vaultPath, { date, before, after }) {
+  const dir = path.join(vaultPath, JOURNAL_DIR_REL, '.nova-backups');
+  await mkdir(dir, { recursive: true });
+  const kept = `undo-${date}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`;
+  await writeFile(path.join(dir, kept), JSON.stringify({ date, before, after }), 'utf8');
+  return { kept };
+}
+export async function removedDay(vaultPath, undo) {
+  if (!undo?.kept) return undo;
+  return JSON.parse(await readFile(path.join(vaultPath, JOURNAL_DIR_REL, '.nova-backups', path.basename(undo.kept)), 'utf8'));
 }
 
 // The undo of deleteEntry: the day page exactly as it was, but only while the

@@ -55,6 +55,8 @@
 .nv-jr-setup small { display: block; font-size: 13px; color: var(--nv-jr-ink3); }
 .nv-jr-setup button { flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 0; font: 600 15px var(--nv-font-ui) !important; color: var(--c) !important; background: color-mix(in srgb, var(--c) 16%, transparent); cursor: pointer; }
 .nv-jr-offl { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; height: 30px; padding: 0 12px 0 9px; border-radius: 15px; font-size: 13px; color: var(--nv-jr-ink2); background: color-mix(in srgb, var(--nv-ink) 7%, transparent); }
+.nv-jr-priv { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; min-height: 44px; padding: 0 4px; border: 0; background: none; font: 400 13px/1.35 var(--nv-font-ui) !important; text-align: left; color: var(--nv-jr-ink3) !important; cursor: pointer; }
+.nv-jr-priv .nv-jr-ic { flex: none; width: 15px; height: 15px; }
 .nv-jr-offl .nv-jr-ic { width: 15px; height: 15px; }
 .nv-jr-offl .spin { animation: nvJrSpin .9s linear infinite; }
 

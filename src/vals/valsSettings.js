@@ -639,6 +639,19 @@ export function valsSettings(app, ctx, v) {
     takeAll: () => app.takeEverythingOff(),
   };
 
+  // WHO MAY READ HIS JOURNAL (server/lib/journalWall.js)
+  const jp = demo ? true : st.liveNotionJournal?.private;
+  const journal = {
+    connected: demo || connected,
+    offline: st.connectionStatus === 'offline',
+    known: typeof jp === 'boolean',
+    on: jp !== false,
+    value: typeof jp !== 'boolean' ? '' : jp ? 'Private' : 'Agents can read it',
+    busy: !!st.journalPrivacyBusy,
+    load: () => app.refreshNotionJournal(),
+    set: (on) => (demo ? app.toastMsg('Demo: this is kept on the Mac once it is connected') : app.setJournalPrivate(on)),
+  };
+
   // WHAT NOVA BELIEVES: the server's read of what the agents act on (lib/beliefs.js).
   // A short list per group, then "Show all N". A row keeps its place while it
   // plays its tick or cross (beliefsRows), so a change is acted out, not stated.
@@ -708,7 +721,7 @@ export function valsSettings(app, ctx, v) {
       summary: style === 'summary',
       coreStyle: st.coreStyle,
       statusBanner: !!v.statusBanner,
-      beliefs, touches, you, rows, voice, notif, app: app_, check, cals, models, snap, mac, watch, browser, notion, tabs, train,
+      beliefs, touches, journal, you, rows, voice, notif, app: app_, check, cals, models, snap, mac, watch, browser, notion, tabs, train,
       wake: voice.wake,
       calm: app_.calm,
     },

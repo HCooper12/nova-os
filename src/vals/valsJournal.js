@@ -203,6 +203,11 @@ export function buildJournal(app, ctx) {
       connect: () => app.connectNotion(),
       retry: () => app.retryNotionJournal(),
     },
+    // who may read this page: said only once the Mac has answered
+    privacy: (() => {
+      const on = demo ? true : ns?.private;
+      return { known: typeof on === 'boolean', on: on !== false, text: on === false ? "Nova's agents can read what you write here." : "Private. Nova's agents can't read what you write here.", open: () => app.openJournalPrivacy() };
+    })(),
     news: notionState === 'not-connected' && todayMine.length ? { lead: `${word(todayMine.length)} ${todayMine.length === 1 ? 'entry' : 'entries'} today,`, bold: 'saved in your vault.' } : mineNews(todayMine),
     composer,
     ribbon,
