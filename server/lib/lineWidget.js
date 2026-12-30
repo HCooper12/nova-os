@@ -6,6 +6,7 @@ import { localDateISO } from './localDate.js';
 import { quoteFor } from './reviewQuote.js';
 import { inReview, laneOf, leadable, ideaSentence, reviewPool } from './conceptReview.js';
 import { readHarvest, harvestPool, harvestSweep } from './lineHarvest.js';
+import { samePages } from './vault.js';
 
 // "THE LINE", THE HOME-SCREEN WIDGET (his ask, 17 Nov 2026, mockup 122): one
 // real line a day from his own vault. The words are never written by a model:
@@ -432,6 +433,11 @@ export function judgePool(pool, { runner = defaultJudge } = {}) {
 
 /* ---------------------------------- the build ---------------------------------- */
 
+// The widget asks about 75 times a day and his pages change a few times: his
+// own lines are worked out again only when a page has changed (31 Dec 2026;
+// it was 1.25 s of every ask, on the thread that answers his taps).
+const ownLines = samePages(poolFrom);
+
 // Reads the vault view and the two files, composes, records today's pick, and
 // (unless `fill` is false) starts a background fill for today's line when it
 // has no record. The caller never waits on a model.
@@ -439,7 +445,7 @@ export async function buildLineWidget(vaultPath, vault, { now = new Date(), fill
   const { pages, ctx } = await reviewPool(vaultPath, vault);
   // his own concept-page lines first, then lines harvested from word-for-word
   // sources (the same wording is one line, the first keeps it)
-  const own = poolFrom(pages, ctx);
+  const own = ownLines(pages, ctx);
   const every = oncePerWording([...own, ...harvestPool(await readHarvest())]);
   const pool = standing(every, await readStands());
   const stored = await readJson(DAYS_FILE(), { days: [] });

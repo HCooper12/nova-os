@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeSource, findInTranscript, normWords, timeToSeconds, secondsToTime } from './reviewQuote.js';
+import { samePages } from './vault.js';
 
 // THE HARVEST (his approval, 18 Nov 2026): "The Line" drew only on quotes already
 // marked on his concept pages, so few came from the voices he wants
@@ -283,6 +284,7 @@ const defaultRunner = async (prompt) => {
 };
 
 let running = null;
+const sourcesNow = samePages(discoverSources); // the same pages hold the same sources
 
 // Background, one pass at a time, never inside a GET. Each chunk of each source
 // is asked once per wording of that chunk; a runner that throws ends the pass
@@ -292,7 +294,7 @@ export function harvestSweep({ pages, ctx, shows = [], runner = defaultRunner, o
   if (running) return running;
   running = (async () => {
     try {
-      const found = discoverSources(pages, ctx, shows).filter((s) => !only || only(s));
+      const found = sourcesNow(pages, ctx, shows).filter((s) => !only || only(s));
       let store = await readHarvest();
       for (const s of found) {
         const sig = sha(s.raw);

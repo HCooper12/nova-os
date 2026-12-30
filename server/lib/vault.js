@@ -1,6 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import matter from 'gray-matter';
 
 const SKIP_DIRS = new Set(['.obsidian', '.claude', 'assets']);
@@ -50,6 +51,35 @@ async function walk(dir, root) {
   return files;
 }
 
+// A PAGE IS PARSED ONCE PER VERSION OF ITS FILE (31 Dec 2026). Every sync of
+// the phone listed the whole wiki several times over (Notes, Library, Graph,
+// the review, the Line widget), and each list read and parsed all of it again:
+// about 1,850 files and 23 MB, on the one thread that also answers his taps.
+// His sync took 1.2 s at the median because of it. A page is now kept until its
+// file's stamp (modified, changed, size) moves, so an edit made anywhere,
+// Obsidian and iCloud included, is read on the very next call. The stat comes
+// BEFORE the read: a write landing between the two leaves an old stamp on new
+// words, which only costs one more read, never a stale page. A read that fails
+// is not kept. Keyed by full path, shared by every Vault instance.
+const pageCache = new Map(); // full path -> { stamp, page: Promise }
+const stampOf = (st) => `${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+// a caller gets its own object and its own lists: changing one never reaches
+// the kept copy
+const handOut = (p) => ({ ...p, tags: Array.isArray(p.tags) ? [...p.tags] : p.tags, sources: p.sources.map((s) => ({ ...s })), paragraphs: [...p.paragraphs], links: [...p.links] });
+export function _pageCacheSize() { return pageCache.size; }
+
+// Work done from the pages alone, kept until a page changes. `fn` must read
+// nothing else. A list with no mark (a test's own array) is always worked out.
+export function samePages(fn) {
+  let version = null;
+  let kept = null;
+  return (pages, ...rest) => {
+    if (!pages?.version) return fn(pages, ...rest);
+    if (pages.version !== version) { kept = fn(pages, ...rest); version = pages.version; }
+    return kept.map((x) => ({ ...x }));
+  };
+}
+
 export class Vault {
   constructor(vaultPath) {
     this.vaultPath = vaultPath;
@@ -74,8 +104,27 @@ export class Vault {
 
   async readPage(relPath) {
     const full = path.join(this.vaultPath, relPath);
+    let st;
+    try { st = await stat(full); } catch (e) { pageCache.delete(full); throw e; }
+    const stamp = stampOf(st);
+    const kept = pageCache.get(full);
+    if (kept?.stamp === stamp) return handOut(await kept.page);
+    const page = this.parsePage(relPath, full, st);
+    const entry = { stamp, page };
+    pageCache.set(full, entry);
+    try {
+      return handOut(await page);
+    } catch (e) {
+      if (pageCache.get(full) === entry) pageCache.delete(full);
+      throw e;
+    }
+  }
+
+  async parsePage(relPath, full, st) {
     const raw = await readFile(full, 'utf8');
-    const { data: frontmatter, content } = matter(raw);
+    // the empty options turn off gray-matter's own cache, which keeps every
+    // version of every file it has ever been given and never lets go
+    const { data: frontmatter, content } = matter(raw, {});
     const headingMatch = content.match(/^#\s+(.+)$/m);
     const filename = path.basename(relPath, '.md');
     const title = frontmatter.title || (headingMatch ? headingMatch[1].trim() : filename);
@@ -83,7 +132,6 @@ export class Vault {
     const topFolder = parts[0]; // "Wiki" or "Raw"
     const category = parts.length > 2 ? parts[1] : topFolder;
     const type = (frontmatter.type || (topFolder === 'Raw' ? 'raw' : category)).toString();
-    const st = await stat(full);
     const date = frontmatter.updated || frontmatter.created || st.mtime.toISOString().slice(0, 10);
     const bodyNoHeading = headingMatch ? content.replace(headingMatch[0], '') : content;
     const paragraphs = bodyNoHeading
@@ -124,7 +172,20 @@ export class Vault {
 
   async listPages() {
     const relPaths = await this.listRelativePaths();
-    return Promise.all(relPaths.map((p) => this.readPage(p)));
+    const pages = await Promise.all(relPaths.map((p) => this.readPage(p)));
+    // a page deleted or renamed in Obsidian leaves the cache with its file
+    const root = this.vaultPath + path.sep;
+    if (pageCache.size > relPaths.length) {
+      const live = new Set(relPaths.map((p) => path.join(this.vaultPath, p)));
+      for (const k of pageCache.keys()) if (k.startsWith(root) && !live.has(k)) pageCache.delete(k);
+    }
+    // WHICH WIKI THIS IS: one mark over every file's name and stamp, so work
+    // that depends on the pages alone can be kept until one of them changes
+    // (samePages below). Not enumerable: it is about the list, not in it.
+    const h = createHash('sha1');
+    for (const p of [...relPaths].sort()) h.update(`${p}\0${pageCache.get(path.join(this.vaultPath, p))?.stamp || Math.random()}\n`);
+    Object.defineProperty(pages, 'version', { value: `${this.vaultPath}:${h.digest('hex')}`, enumerable: false });
+    return pages;
   }
 
   async getPage(id) {
