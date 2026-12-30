@@ -169,3 +169,13 @@ test('the trip is stable: words that have made it once come back the same every 
   assert.equal(B.settled('2 * 3 * 4'), '2 * 3 * 4');
   assert.ok(!/\uFFFD/.test(B.settled('x'.repeat(1999) + '😀')));
 });
+
+test('no entry is too long for Notion: every request stays under 100 blocks and 500 KB, in any script', async () => {
+  const { inBatches, wordsToBlocks } = await import('../lib/notionBlocks.js');
+  for (const w of ['A long year with no break in it. '.repeat(40000), '\u9577\u3044\u4e00\u5e74'.repeat(100000), Array.from({ length: 3000 }, (_, i) => `Line ${i}.`).join('\n\n')]) {
+    const blocks = wordsToBlocks(w);
+    const parts = inBatches(blocks);
+    assert.equal(parts.flat().length, blocks.length);
+    for (const p of parts) assert.ok(p.length <= 100 && Buffer.byteLength(JSON.stringify({ children: p })) < 500_000);
+  }
+});

@@ -13,7 +13,22 @@
 // Pure: no network, no disk.
 
 export const TEXT_MAX = 2000; // Notion's limit for one piece of rich text
-export const PIECES_MAX = 100; // and for the pieces in one block
+// and for the pieces in one block it is 100; fewer here, so that one block of
+// any script stays well inside a single request
+export const PIECES_MAX = 60;
+// Notion takes at most 100 blocks and 500 KB a request
+const BLOCKS_MAX = 100;
+const BYTES_MAX = 400_000;
+export function inBatches(blocks) {
+  const out = [];
+  let size = 0;
+  for (const b of blocks) {
+    const n = Buffer.byteLength(JSON.stringify(b)) + 1;
+    const last = out[out.length - 1];
+    if (!last || last.length >= BLOCKS_MAX || size + n > BYTES_MAX) { out.push([b]); size = n; } else { last.push(b); size += n; }
+  }
+  return out;
+}
 
 const INLINE = /(\*\*(?=\S)[^\n]+?(?<=\S)\*\*|\*(?=[^\s*])[^*\n]+?(?<=[^\s*])\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/;
 
@@ -68,7 +83,7 @@ export function wordsToBlocks(words) {
   return out;
 }
 
-// a paragraph past Notion's hundred pieces (about 200,000 characters) goes on
+// a paragraph past Notion's hundred pieces (about 120,000 characters) goes on
 // in the next block rather than being refused
 function splitLong(type, text) {
   const pieces = richText(text);
