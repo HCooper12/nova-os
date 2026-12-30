@@ -1,5 +1,6 @@
 import { DEMO_LIFE_SOURCES, journalScenarioFromUrl } from '../journalDemo.js';
 import { dtf } from './fmt.js';
+import { lineLeft } from '../journalWays.js';
 
 // HIS JOURNAL's view model (mockup 95). ONE shape, read by the Journal page
 // and by the Daily review on both Homes. Two places from one list: Mine is
@@ -19,7 +20,7 @@ export const AUTHORS = {
   cfo: { label: 'CFO', hue: 'var(--nv-ink50)' },
   unknown: { label: 'Unknown', hue: 'var(--nv-ink40)' },
 };
-const KIND = { deep: { label: 'Deep', hue: 'var(--nv-mg)', glyph: 'deep' }, review: { label: 'Daily review', hue: 'var(--nv-cy)', glyph: 'review' }, life: { label: 'My life', hue: 'var(--nv-cy)', glyph: 'life' } };
+const KIND = { host: { label: 'Interview', hue: 'var(--nv-mg)', glyph: 'host' }, deep: { label: 'Deep', hue: 'var(--nv-mg)', glyph: 'deep' }, review: { label: 'Daily review', short: 'Review', hue: 'var(--nv-cy)', glyph: 'review' }, life: { label: 'My life', hue: 'var(--nv-cy)', glyph: 'life' } };
 const SRC = [['cal', 'Calendar'], ['train', 'Training'], ['lead', 'Lead'], ['money', 'Money'], ['review', 'Review']];
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 const word = (n) => WORDS[n] || String(n);
@@ -147,7 +148,7 @@ export function buildJournal(app, ctx) {
     setIndex: (i) => app.setJournalPickIndex(i),
     close: () => app.closeJournalPicker(),
     fromHome: !!p.fromHome,
-    cards: ['deep', 'review', 'life'].map((k) => {
+    cards: ['host', 'deep', 'review', 'life'].map((k) => {
       const c = p.cards[k];
       const meta = c.meta || {};
       const lit = meta.sources || (k === 'life' && demo ? DEMO_LIFE_SOURCES : null);
@@ -155,7 +156,7 @@ export function buildJournal(app, ctx) {
         kind: k, ...KIND[k],
         status: c.status, prompt: c.prompt, error: c.error,
         demo: !!meta.demo,
-        from: k === 'deep' ? 'Stands alone; reads nothing of your schedule.'
+        from: k === 'host' ? meta.kept ? 'One the app keeps. It asks follow-ups, like a conversation.' : `${meta.tone ? `A ${meta.tone} one. ` : ''}It asks follow-ups, like a conversation.` : k === 'deep' ? 'Stands alone; reads nothing of your schedule.'
           : k === 'review' ? (meta.concept ? { lead: "From today's Daily review: ", bold: meta.concept, tail: meta.demo ? ' (demo concept)' : '' } : null)
             : meta.from ? `${meta.from}${meta.demo ? ' (demo)' : ''}${lit && lit.money === false && meta.source !== 'money' ? '' : ''}` : null,
         sources: k === 'life' && lit ? SRC.map(([key, label]) => ({ key, label, lit: meta.source === key, gone: lit[key] === false })) : null,
@@ -203,6 +204,19 @@ export function buildJournal(app, ctx) {
       connect: () => app.connectNotion(),
       retry: () => app.retryNotionJournal(),
     },
+    // the writing room (mockup 155), and the line he left himself last time
+    room: st.journalRoom ? {
+      begin: st.journalRoom.begin,
+      close: () => app.closeJournalRoom(),
+      askHost: () => app.askJournalHost(),
+      save: (...a) => app.saveJournalRoom(...a),
+      toast: (t) => app.toastMsg(t),
+    } : null,
+    openRoom: (begin) => app.openJournalRoom(begin || null),
+    left: (() => {
+      const latest = allMine.reduce((a, e) => (!a || `${e.date}${e.time}` >= `${a.date}${a.time}` ? e : a), null);
+      return latest ? lineLeft(latest.words) : '';
+    })(),
     // who may read this page: said only once the Mac has answered
     privacy: (() => {
       const on = demo ? true : ns?.private;

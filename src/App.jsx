@@ -991,6 +991,7 @@ export default class App extends Component {
     journalOpenDate: null, journalFilter: 'all',
     // his Journal, mockup 95 (src/journalActions.js)
     journalView: 'mine', journalTagFilter: 'all', journalWho: 'all', journalFilterOpen: false,
+    journalRoom: null,
     journalPick: null, journalStep: null, journalTagPop: null, journalLanding: {},
     liveNotionJournal: null, journalDemoEntries: null,
 
@@ -1447,6 +1448,9 @@ export default class App extends Component {
       // state change, so the pages line above stays as the tests pin it
       const portalNow = this.portalFromHistory();
       if (portalNow.portalOpen === null) this.setState(portalNow);
+      // the writing room too (mockup 155)
+      const roomNow = this.journalRoomFromHistory();
+      if ('journalRoom' in roomNow) this.setState(roomNow);
       if (dragged || changed || settingsHop || pageHop || leaderHop) apply(); else this.withTransition(apply);
       this.consumeDeepLink();
     };
@@ -14335,6 +14339,8 @@ export default class App extends Component {
     // let the app settle and the connection prove itself before it speaks
     this.morningT = setTimeout(() => {
       if (this.state.connectionStatus === 'offline') return;
+      // never out from under his pen: the next sync tries again
+      if (this.state.journalRoom) { this.briefChecked = false; return; }
       // the brief IS the greeting today — stand the doorman down BEFORE we
       // land on Voice, or Nova says hello over the top of its own brief
       try {
@@ -15039,6 +15045,8 @@ export default class App extends Component {
     if (this.greetInFlight) return;
     // standing by: no doorman. The greeting is still due when he is back.
     if (this.standbyOn()) return;
+    // nor while he is writing in his Journal: the hello stays due until he closes it
+    if (this.state.journalRoom) return;
     const now = Date.now();
     const today = new Date().toDateString();
     let last = {};

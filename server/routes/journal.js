@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { addEntry, listEntries, updateEntry, getEntry, quietIndex, JOURNAL_TAGS } from '../lib/journal.js';
 import { journalPrivate, setJournalPrivate } from '../lib/journalWall.js';
-import { startPromptJob, getPromptJob, PROMPT_KINDS, readLifeSources, pickLifeSource, reviewConcept, LIFE_SOURCES, himForPrompt } from '../lib/journalPrompt.js';
+import { startPromptJob, getPromptJob, PROMPT_KINDS, HOST_TONES, HOST_SUBJECTS, readLifeSources, pickLifeSource, reviewConcept, LIFE_SOURCES, himForPrompt } from '../lib/journalPrompt.js';
 import { syncStatus, syncOnce, kickSync, unsaveEntry } from '../lib/notionJournal.js';
 
 function sampleConcepts(pages, n) {
@@ -79,9 +79,14 @@ export function journalRouter(vault, vaultPath, deps = {}) {
   router.post('/journal/prompts', async (req, res) => {
     try {
       const kind = req.body?.kind;
-      if (!PROMPT_KINDS.includes(kind)) return res.status(400).json({ error: 'kind must be deep, review or life' });
+      if (!PROMPT_KINDS.includes(kind)) return res.status(400).json({ error: 'kind must be host, deep, review or life' });
       const avoid = req.body?.avoid ? String(req.body.avoid).slice(0, 400) : null;
       if (kind === 'deep') return res.json({ jobId: startPromptJob({ kind, avoid }, { kind }), meta: { kind } });
+      if (kind === 'host') {
+        const turn = Math.abs(Math.trunc(Number(req.body?.turn) || 0));
+        const meta = { kind, tone: HOST_TONES[turn % HOST_TONES.length][0] };
+        return res.json({ jobId: startPromptJob({ kind, turn, avoid, subject: HOST_SUBJECTS[Math.floor(Math.random() * HOST_SUBJECTS.length)] }, meta), meta });
+      }
       if (kind === 'review') {
         const c = await reviewConcept(vaultPath, vault).catch(() => null);
         if (!c) return res.json({ empty: true, meta: { kind }, reason: 'No Daily review concept today. Add concepts to your wiki and they arrive here.' });

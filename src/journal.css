@@ -164,7 +164,7 @@ span.nv-jr-tag { cursor: default; }
 
 /* the prompt sheet */
 .nv-jr-sheet.pick { padding-bottom: 18px; }
-.nv-jr-kseg { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 40px; margin-top: 10px; padding: 2px; border-radius: 20px; background: rgba(120, 120, 128, .22); box-sizing: border-box; }
+.nv-jr-kseg { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 40px; margin-top: 10px; padding: 2px; border-radius: 20px; background: rgba(120, 120, 128, .22); box-sizing: border-box; }
 .nv-jr-kseg button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; border: 0; background: none; font: 600 13px var(--nv-font-ui) !important; color: var(--nv-jr-ink3) !important; white-space: nowrap; cursor: pointer; transition: color 200ms ease; }
 .nv-jr-kseg button::before { content: ""; position: absolute; inset: -2px 0; }
 .nv-jr-kseg button i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
@@ -172,7 +172,7 @@ span.nv-jr-tag { cursor: default; }
 .nv-jr-kseg button .ck { width: 14px; height: 14px; color: var(--c); display: none; }
 .nv-jr-kseg button.used .ck { display: block; }
 .nv-jr-kseg button.used i { display: none; }
-.nv-jr-kseg .th { position: absolute; left: 2px; top: 2px; bottom: 2px; width: calc((100% - 4px) / 3); border-radius: 18px; background: rgba(255, 255, 255, .16); box-shadow: 0 1px 3px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .12); transition: transform 320ms var(--nv-jr-ease); }
+.nv-jr-kseg .th { position: absolute; left: 2px; top: 2px; bottom: 2px; width: calc((100% - 4px) / 4); border-radius: 18px; background: rgba(255, 255, 255, .16); box-shadow: 0 1px 3px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .12); transition: transform 320ms var(--nv-jr-ease); }
 .nv-jr-cards { overflow: hidden; margin: 12px -4px 0; touch-action: pan-y; }
 .nv-jr-track { display: flex; transition: transform 380ms var(--nv-jr-ease); }
 .nv-jr-pcard { flex: 0 0 100%; min-width: 0; padding: 0 4px; box-sizing: border-box; }

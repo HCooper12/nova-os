@@ -21,7 +21,18 @@ const jobs = registerJobMap('journalPrompt', new Map());
 //           picture, money, the Daily review topic), named under the prompt.
 //           A source with nothing readable is skipped, never guessed.
 // Every prompt goes through the journal-prompt lane with NOVA_LENS first.
-export const PROMPT_KINDS = ['deep', 'review', 'life'];
+//   host    the opening question of a long-form podcast interview (his ask,
+//           31 Dec 2026), in one of three tones that take turns. It reads
+//           nothing of his, and never claims to be a real host.
+export const PROMPT_KINDS = ['host', 'deep', 'review', 'life'];
+export const HOST_TONES = [
+  ['curious', 'The tone is curious and precise: a psychological pattern most people never notice in themselves, named plainly, then turned on him. It likes a paradox about ambition, self-deception, status or meaning.'],
+  ['blunt', 'The tone is blunt and practical: short words, no comfort. It asks about the trade-off he is making, the thing he avoids while calling it complicated, or the price he pays and pretends is free.'],
+  ['personal', 'The tone is quiet and personal: it goes to where something began, to family, fear, love or what success has cost. It is gentle and it does not look away.'],
+];
+// what the question is about: without one, the same tone asks nearly the same
+// question every time (measured 31 Dec 2026)
+export const HOST_SUBJECTS = ['friendship', 'money', 'being liked', 'rest', 'ambition', 'pride', 'an apology', 'being good at something', 'saying no', 'asking for help', 'envy', 'discipline', 'courage', 'being alone', 'keeping a promise', 'luck', 'being underestimated', 'changing your mind', 'forgiveness', 'time', 'leading other people', 'what you admire in someone', 'home', 'being wrong'];
 export const LIFE_SOURCES = ['cal', 'train', 'lead', 'money', 'review'];
 const SOURCE_NAME = { cal: 'your calendar', train: 'your training', lead: 'your Lead picture', money: 'your money', review: 'the Daily review topic' };
 
@@ -31,6 +42,10 @@ export function buildPrompt(seed = {}) {
   const role = (() => {
     if (seed.kind === 'deep') {
       return `You write journaling questions for Hayden at the depth of a long-form podcast conversation about psychology, philosophy and how to live: questions that make a thoughtful person stop. Write an ORIGINAL question. Never quote or paraphrase a known host, guest, book or famous line. Do not mention his schedule, training, work or anything from his data: this question stands alone.${seed.avoid ? `\nDo not repeat this one: "${seed.avoid}"` : ''}\n${OUT}`;
+    }
+    if (seed.kind === 'host') {
+      const [, tone] = HOST_TONES[(((Number(seed.turn) || 0) % HOST_TONES.length) + HOST_TONES.length) % HOST_TONES.length];
+      return `You are the host of a long-form podcast and Hayden is across the table. Ask the ONE opening question that makes a guest stop, breathe out and tell the truth. ${tone} The subject is ${HOST_SUBJECTS.includes(seed.subject) ? seed.subject : HOST_SUBJECTS[0]}. It must sound spoken: under 35 words, one question, no preamble, no "so". It must be answerable with a story from a life. Write an ORIGINAL question: never quote, paraphrase or name a real host, guest, book or famous line. You know nothing about him, so assume no fact about his work, family, health or past.${seed.avoid ? `\nDo not repeat this one: "${seed.avoid}"` : ''}\n${OUT}`;
     }
     if (seed.kind === 'review') {
       if (!seed.concept) throw new Error('no Daily review concept today');
@@ -50,7 +65,7 @@ export function buildPrompt(seed = {}) {
   // WHO HE IS (27 Oct 2026) rides the review and life prompts, so a question
   // about his week knows his values, people and aims. The deep kind stays
   // blind by his design: it "stands alone".
-  const him = seed.kind !== 'deep' && seed.him ? `\n\nWHO HE IS (his profile page; let it shape the question, never quote it back at him):\n${seed.him}` : '';
+  const him = seed.kind !== 'deep' && seed.kind !== 'host' && seed.him ? `\n\nWHO HE IS (his profile page; let it shape the question, never quote it back at him):\n${seed.him}` : '';
   return `${NOVA_LENS}\n\n${role}${him}`;
 }
 
@@ -136,7 +151,8 @@ let spawnImpl = nodeSpawn;
 export function _setSpawnForTests(fn) { spawnImpl = fn || nodeSpawn; }
 
 export function startPromptJob(seed, meta = {}) {
-  if (!laneEnabled('journal-prompt')) throw laneOffError('journal-prompt');
+  const lane = seed.kind === 'host' ? 'journal-interview' : 'journal-prompt';
+  if (!laneEnabled(lane)) throw laneOffError(lane);
   const prompt = buildPrompt(seed); // throws before any spend when there is nothing to ask from
   const jobId = randomUUID().slice(0, 8);
   const job = { id: jobId, status: 'running', result: null, error: null, meta };
@@ -145,7 +161,7 @@ export function startPromptJob(seed, meta = {}) {
   // Claude (model pinned from the board, lib/modelPrefs.js), or the model on
   // this Mac (lib/textLane.js). On Claude the CLI is spawned within this call,
   // through spawnImpl, so "one call, at the tap" stays true and testable.
-  runTextLane('journal-prompt', prompt, { json: true, spawnImpl }).then((out) => {
+  runTextLane(lane, prompt, { json: true, spawnImpl }).then((out) => {
     try {
       const text = (out.text || '').trim();
       const jsonMatch = firstBalancedObjectMatch(text);

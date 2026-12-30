@@ -166,7 +166,7 @@ export const JOURNAL_AUTHORSHIP_RULE = `WHO WROTE A JOURNAL ENTRY. Most of Wiki/
 // deep = answered a Deep question. "notion" = he wrote it in Notion and it was
 // brought home. The label after the dash names the prompt kind he answered.
 export const JOURNAL_TAGS = ['own', 'life', 'deep'];
-export const PROMPT_FROM = { deep: 'Deep question', review: 'Daily review', life: 'My life' };
+export const PROMPT_FROM = { host: 'Interview', deep: 'Deep question', review: 'Daily review', life: 'My life' };
 const PROMPT_FROM_KEY = Object.fromEntries(Object.entries(PROMPT_FROM).map(([k, v]) => [v, k]));
 
 function headingLine(s) {
@@ -320,7 +320,7 @@ export async function addEntry(vaultPath, entry) {
     const full = path.join(dir, `${date}.md`);
 
     const his = author === 'hayden' && !entry.linkedTitle;
-    let tag = his ? (JOURNAL_TAGS.includes(entry.tag) ? entry.tag : (entry.promptFrom === 'deep' ? 'deep' : entry.promptFrom ? 'life' : 'own')) : null;
+    let tag = his ? (JOURNAL_TAGS.includes(entry.tag) ? entry.tag : (['deep', 'host'].includes(entry.promptFrom) ? 'deep' : entry.promptFrom ? 'life' : 'own')) : null;
     const prompt = his && entry.prompt ? String(entry.prompt) : null;
     if (prompt && tag === 'own' && !PROMPT_FROM[entry.promptFrom]) tag = 'life'; // an answer to a prompt is never Own
     const newSection = {

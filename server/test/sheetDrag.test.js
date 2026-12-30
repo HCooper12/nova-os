@@ -117,7 +117,9 @@ test('EVERY aria-modal sheet names the element that moves (data-sheet)', () => {
   // over Train that go back by the edge swipe; their roots say data-sheet="off"
   // a cook under way (mockup 148) is a full page he touches with wet hands: a drag
   // must never put it away, only its button or the edge swipe
-  const allowed = ['CookKitchen.jsx', 'NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx', 'portal/PortalScreen.jsx', 'ProgramPage.jsx', 'PhotoCompare.jsx'];
+  // the Journal's writing room (mockup 155) is a page he is writing on: a drag
+  // scrolls his words and must never close it
+  const allowed = ['JournalRoom.jsx', 'CookKitchen.jsx', 'NovaFocus.jsx', 'BarcodeScanner.jsx', 'leader/LeaderPages.jsx', 'leader/LeaderRehearse.jsx', 'portal/PortalScreen.jsx', 'ProgramPage.jsx', 'PhotoCompare.jsx'];
   assert.deepEqual(missing.filter((m) => !allowed.some((a) => m.startsWith(a))), [],
     'these sheets cannot be pulled down: mark the moving element data-sheet (or data-sheet="root")');
 });

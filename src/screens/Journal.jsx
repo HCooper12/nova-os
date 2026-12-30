@@ -4,6 +4,8 @@ import '../journal.css';
 import { Interactive } from '../Interactive.jsx';
 import { LocalInput } from '../LocalInput.jsx';
 import { CountUp } from '../CountUp.jsx';
+import { JournalRoom } from '../JournalRoom.jsx';
+import { readRoom, unfinished, WAYS } from '../journalWays.js';
 
 // HIS JOURNAL (mockup 95, his calls of 11 Oct 2026). One page with a quiet
 // switch: it always opens to HIS words (Mine), and Nova's log, the agents'
@@ -27,6 +29,7 @@ const P = {
   spin: <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" />,
   arrive: <><path d="M12 3.5v10M7.5 9 12 13.5 16.5 9" /><path d="M4 14.5V19h16v-4.5" /></>,
   offline: <path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a9.5 9.5 0 0 1 4-2.3M19 13a9.5 9.5 0 0 0-2.6-1.8M12 20h.01" />,
+  host: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M9 20.5h6" /></>,
   lock: <><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.6" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>,
   eye: <><path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6Z" /><circle cx="12" cy="12" r="2.6" /></>,
   warn: <><path d="M12 4 21 19.5H3Z" /><path d="M12 10v4M12 17h.01" /></>,
@@ -222,12 +225,12 @@ function PickerSheet({ j }) {
   const n = p.chosen;
   return (
     <Sheet open={p.open} onClose={p.close} label="Prompts for today" className="pick">
-      <div className="nv-jr-shh"><h5>Three prompts for today</h5><Press className="nv-jr-x" onClick={p.close} label="Close"><JrIcon name="close" /></Press></div>
+      <div className="nv-jr-shh"><h5>Four prompts for today</h5><Press className="nv-jr-x" onClick={p.close} label="Close"><JrIcon name="close" /></Press></div>
       <div className="nv-jr-kseg" role="tablist" aria-label="Kind of prompt">
         <span className="th" style={{ transform: `translateX(${p.index * 100}%)` }} />
         {p.cards.map((c, i) => (
           <Press key={c.kind} className={`${i === p.index ? 'on' : ''}${c.used ? ' used' : ''}`} role="tab" aria-selected={i === p.index} onClick={() => p.setIndex(i)} style={{ '--c': c.hue }}>
-            <i /><JrIcon name="check" className="nv-jr-ic ck" />{c.label}
+            <i /><JrIcon name="check" className="nv-jr-ic ck" />{c.short || c.label}
           </Press>
         ))}
       </div>
@@ -331,6 +334,18 @@ function Composer({ j }) {
   );
 }
 
+// the way into the writing room, and what he left himself last time
+function WriteRow({ j }) {
+  const open = !!j.room;
+  const [on, setOn] = useState([]);
+  useEffect(() => { if (!open) setOn(unfinished(readRoom().all)); }, [open, j.today.length]);
+  return (
+    <Press className={`${j.glass} nv-jr-glass nv-jr-lead`} onClick={() => j.openRoom()}>
+      <span><b>Help me write</b><small>{on.length ? `Unfinished: ${WAYS[on[on.length - 1]].label.toLowerCase()}` : 'One question at a time'}</small></span><JrIcon name="chev" />
+    </Press>
+  );
+}
+
 function Mine({ j }) {
   return (
     <div className="nv-jr-body mine">
@@ -338,9 +353,15 @@ function Mine({ j }) {
       {j.offline && <span className="nv-jr-offl"><JrIcon name="offline" />Offline · entries wait on this phone</span>}
       <p className="nv-jr-news">{j.news.lead} {j.news.bold && <b>{j.news.bold}</b>}</p>
       <Composer j={j} />
+      <WriteRow j={j} />
       {j.privacy.known && (
         <Press className="nv-jr-priv" onClick={j.privacy.open} label={`${j.privacy.text} Change it in Settings`}>
           <JrIcon name={j.privacy.on ? 'lock' : 'eye'} />{j.privacy.text}
+        </Press>
+      )}
+      {j.left && (
+        <Press className={`${j.glass} nv-jr-glass nv-jr-lead left`} onClick={() => j.openRoom({ way: 'mind' })}>
+          <span><small>Last time, you left yourself this</small><b>{j.left}</b></span>
         </Press>
       )}
       <Ribbon r={j.ribbon} glass={j.glass} />
@@ -415,6 +436,7 @@ export function Journal({ v }) {
       {j.demo && <p className="nv-jr-demo">Demo journal: every entry and prompt here is invented.</p>}
       <FilterSheet j={j} />
       <PickerSheet j={j} />
+      {j.room && <JournalRoom r={j.room} />}
       <TagPop j={j} />
     </div>
   );

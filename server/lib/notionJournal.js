@@ -43,8 +43,8 @@ export const SYNC_EVERY_MS = 5 * 60_000;
 
 const TAG_NAME = { own: 'Own', life: 'Life', deep: 'Deep' };
 const TAG_KEY = { Own: 'own', Life: 'life', Deep: 'deep' };
-const FROM_NAME = { deep: 'Deep question', review: 'Daily review', life: 'My life' };
-const FROM_KEY = { 'Deep question': 'deep', 'Daily review': 'review', 'My life': 'life' };
+const FROM_NAME = { host: 'Interview', deep: 'Deep question', review: 'Daily review', life: 'My life' };
+const FROM_KEY = { Interview: 'host', 'Deep question': 'deep', 'Daily review': 'review', 'My life': 'life' };
 
 const dataRoot = () => process.env.NOVA_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const stateFile = () => path.join(dataRoot(), 'notion-journal.json');

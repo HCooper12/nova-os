@@ -28,7 +28,7 @@ const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return is
 
 const his = (time, words, { tag = 'own', prompt = null, promptFrom = null, notion = false } = {}) => ({
   time, category: 'personal', by: 'Hayden', author: 'hayden', tag, prompt, promptFrom, words,
-  writtenIn: notion ? 'notion' : undefined, heading: promptFrom ? { deep: 'Deep question', review: 'Daily review', life: 'My life' }[promptFrom] : null,
+  writtenIn: notion ? 'notion' : undefined, heading: promptFrom ? { host: 'Interview', deep: 'Deep question', review: 'Daily review', life: 'My life' }[promptFrom] : null,
   text: prompt ? `> ${prompt}\n\n${words}` : words,
 });
 const log = (time, author, by, heading, text, category = 'system') => ({ time, category, by, heading, author, text });

@@ -407,6 +407,14 @@ export const LANES = [
     off: 'No plan is drafted; the brief still reports the day’s real numbers.',
   },
   {
+    // Claude only (31 Dec 2026): asked the same four, the small model claimed
+    // to know him ("you say you chase the peak") and once asked nothing. The
+    // app has written questions of its own for when this cannot answer.
+    id: 'journal-interview', label: 'Interview question', group: 'daily', def: 'sonnet', defEffort: 'low',
+    hint: 'the opening question of an interview in your Journal; it reads nothing of yours',
+    off: 'The interview opens with one of the questions the app keeps.',
+  },
+  {
     id: 'journal-prompt', label: 'Journal prompt', group: 'daily', local: true, def: 'sonnet', defEffort: 'low',
     hint: 'the one question worth answering tonight',
     off: 'The journal opens blank instead of prompted.',

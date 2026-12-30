@@ -3,15 +3,17 @@ import { isOfflineError, newIdempotencyKey } from './outbox.js';
 import { tickReceipt } from './receipt.js';
 import { holdSending, releaseSending } from './journalDraft.js';
 import { isQueuedId, queuedItemId } from './outboxOverlay.js';
+import { depthOf } from './edgeBack.js';
 import { haptic } from './haptics.js';
+import { OPENERS, readRoom, writeRoom } from './journalWays.js';
 import { DEMO_DEEP, DEMO_REVIEW, DEMO_LIFE, DEMO_LIFE_SOURCES, demoJournalEntries, journalScenarioFromUrl } from './journalDemo.js';
 
 // HIS JOURNAL'S ACTIONS (mockup 95), installed on App.prototype. `this` is
 // the App. Demo mode runs the same paths over an in-memory copy of the demo
 // day (journalDemoEntries), so every write is acted out without the network.
 
-export const PROMPT_ORDER = ['deep', 'review', 'life'];
-const TAG_OF = { deep: 'deep', review: 'life', life: 'life' };
+export const PROMPT_ORDER = ['host', 'deep', 'review', 'life'];
+const TAG_OF = { host: 'deep', deep: 'deep', review: 'life', life: 'life' };
 const TAG_WORD = { own: 'Own', life: 'Life', deep: 'Deep' };
 const pad = (n) => String(n).padStart(2, '0');
 const nowParts = () => { const d = new Date(); return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; };
@@ -72,7 +74,7 @@ export const journalActions = {
   // ---------------------------------------------------------------- the sheet
   openJournalPicker({ preset = null } = {}) {
     haptic('tick');
-    const cards = { deep: blankCard(), review: blankCard(), life: blankCard() };
+    const cards = { host: blankCard(), deep: blankCard(), review: blankCard(), life: blankCard() };
     const index = preset ? PROMPT_ORDER.indexOf(preset) : 0;
     this.setState({ journalPick: { open: true, index: Math.max(0, index), cards, used: preset ? [preset] : [], fromHome: !!preset }, journalTagPop: null });
     // the three are written now, at the tap, never ahead of time
@@ -82,7 +84,7 @@ export const journalActions = {
     this.setState((s) => (s.journalPick ? { journalPick: { ...s.journalPick, open: false } } : null));
   },
   setJournalPickIndex(i) {
-    this.setState((s) => (s.journalPick ? { journalPick: { ...s.journalPick, index: Math.max(0, Math.min(2, i)) } } : null));
+    this.setState((s) => (s.journalPick ? { journalPick: { ...s.journalPick, index: Math.max(0, Math.min(PROMPT_ORDER.length - 1, i)) } } : null));
   },
   patchJournalCard(kind, patch) {
     this.setState((s) => {
@@ -100,7 +102,8 @@ export const journalActions = {
     this.patchJournalCard(kind, { status: 'loading', turn, error: null });
     if (this.journalIsDemo()) {
       setTimeout(() => {
-        if (kind === 'deep') this.patchJournalCard(kind, { status: 'ready', prompt: DEMO_DEEP[turn % DEMO_DEEP.length], meta: { kind, demo: true } });
+        if (kind === 'host') this.patchJournalCard(kind, { status: 'ready', prompt: OPENERS.host[turn % OPENERS.host.length], meta: { kind, tone: ['curious', 'blunt', 'personal'][turn % 3], demo: true } });
+        else if (kind === 'deep') this.patchJournalCard(kind, { status: 'ready', prompt: DEMO_DEEP[turn % DEMO_DEEP.length], meta: { kind, demo: true } });
         else if (kind === 'review') {
           // the same concept the demo Home shows today, so the two agree
           const concept = this.currentReviewItem?.()?.title || DEMO_REVIEW.concept;
@@ -115,14 +118,17 @@ export const journalActions = {
       return;
     }
     const conn = getConnection();
+    // the interview always has a question: one the app keeps, and said so
+    const kept = () => { const list = OPENERS.host.filter((q) => q !== avoid); this.patchJournalCard('host', { status: 'ready', prompt: list[Math.floor(Math.random() * list.length)], meta: { kind, kept: true } }); };
     api.journalPrompts(conn, kind, { turn, avoid }).then((r) => {
       if (r.empty) { this.patchJournalCard(kind, { status: 'empty', error: r.reason, meta: r.meta }); return; }
       this.patchJournalCard(kind, { meta: r.meta });
       this.startPoll(`journalPrompt-${kind}`, () => api.journalPromptJob(conn, r.jobId), {
         onReady: (job) => this.patchJournalCard(kind, { status: 'ready', prompt: job.result.prompt, meta: { ...r.meta, ...job.result } }),
-        onError: () => this.patchJournalCard(kind, { status: 'error', error: "Couldn't write this one." }),
+        onError: () => (kind === 'host' ? kept() : this.patchJournalCard(kind, { status: 'error', error: "Couldn't write this one." })),
       });
     }).catch((e) => {
+      if (kind === 'host') { kept(); return; }
       const off = /off/i.test(e.message || '');
       this.patchJournalCard(kind, { status: off ? 'off' : 'error', error: off ? 'Prompts are off in Settings (the journal-prompt lane).' : "Couldn't write this one." });
     });
@@ -142,9 +148,102 @@ export const journalActions = {
       .map((k) => ({ kind: k, tag: TAG_OF[k], prompt: p.cards[k].prompt, from: p.cards[k].meta?.from || (k === 'review' ? `Daily review: ${p.cards[k].meta?.concept || ''}` : null) }));
     if (!queue.length) return;
     haptic('commit');
-    this.setState({ journalPick: { ...p, open: false }, journalStep: { queue, i: 0 } });
+    // the interview has follow-ups, so it opens the writing room; any others
+    // he chose wait in the box behind it
+    const host = queue.find((q) => q.kind === 'host');
+    const rest = queue.filter((q) => q.kind !== 'host');
+    this.setState({ journalPick: { ...p, open: false }, ...(rest.length ? { journalStep: { queue: rest, i: 0 } } : {}) });
+    if (host) this.openJournalRoom({ way: 'host', opener: host.prompt });
   },
   cancelJournalStep() { this.setState({ journalStep: null }); },
+
+  // ---------------------------------------------------------------- the writing room
+  // (mockup 155, src/JournalRoom.jsx). A history level of its own, so the back
+  // swipe closes it; its words live in the room and on the phone, not here.
+  openJournalRoom(begin = null) {
+    const st = window.history.state;
+    if (st?.novaOverlay !== 'journalRoom') window.history.pushState({ novaDepth: depthOf(st) + 1, novaOverlay: 'journalRoom' }, '');
+    this.setState({ journalRoom: { begin } });
+  },
+  // the saved page closes with the same receipt every entry gets; its Undo
+  // takes the entry back and puts his words in the room again
+  journalRoomReceipt() {
+    const r = this.roomSaved;
+    this.roomSaved = null;
+    if (!r) return;
+    tickReceipt({ key: `journal:${r.novaId}`, label: 'entry', done: true, title: 'Saved to your Journal', undo: () => {
+      this.unsaveJournalEntry(r.novaId);
+      const room = readRoom();
+      if (!room.all[r.way]) writeRoom({ ...room, all: { ...room.all, [r.way]: r.words } });
+    } });
+  },
+  closeJournalRoom() {
+    if (window.history.state?.novaOverlay === 'journalRoom') { window.history.back(); return; }
+    if (this.state.journalRoom) this.setState({ journalRoom: null }, () => this.journalRoomReceipt());
+  },
+  journalRoomFromHistory() {
+    const on = window.history.state?.novaOverlay === 'journalRoom';
+    if (!on && this.state.journalRoom) { setTimeout(() => this.journalRoomReceipt(), 0); return { journalRoom: null }; }
+    if (on && !this.state.journalRoom) return { journalRoom: { begin: null } };
+    return {};
+  },
+  // one opening question, or '' in nine seconds: he never waits longer than that
+  async askJournalHost() {
+    const conn = getConnection();
+    if (this.journalIsDemo() || !conn) return '';
+    const until = Date.now() + 9000;
+    const { jobId } = await api.journalPrompts(conn, 'host', { turn: Math.floor(Math.random() * 3) });
+    while (jobId && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 500));
+      const job = await api.journalPromptJob(conn, jobId);
+      if (job.status === 'ready') return job.result.prompt;
+      if (job.status === 'error') return '';
+    }
+    return '';
+  },
+  // Rejects only when the Mac refused it. `held` runs once the words are safe
+  // in the send queue; `tell` reports each place as it answers.
+  async saveJournalRoom(text, body, held, tell, back) {
+    const payload = { text, tag: body.tag, ...(body.prompt ? { prompt: body.prompt } : {}), ...(body.promptFrom ? { promptFrom: body.promptFrom } : {}) };
+    if (this.journalIsDemo()) {
+      const { date, time } = nowParts();
+      const entry = { time, category: 'personal', by: 'Hayden', author: 'hayden', tag: body.tag, prompt: body.prompt || null, promptFrom: body.promptFrom || null, words: text, text, novaId: `${date}T${time}-demo${Date.now() % 100000}`, demoNew: true };
+      this.setJournalDemoDays((days) => (days.some((d) => d.date === date) ? days.map((d) => (d.date === date ? { ...d, sections: [...d.sections, entry] } : d)) : [{ date, sections: [entry] }, ...days]));
+      this.roomSaved = { novaId: entry.novaId, ...back };
+      held(); tell({ journal: 'ok', notion: 'ok' });
+      return;
+    }
+    const conn = getConnection();
+    const key = newIdempotencyKey('journal');
+    if (holdSending(key, payload)) held();
+    let entry;
+    try {
+      ({ entry } = await withIdempotencyKey(key, () => api.addJournalEntry(conn, text, null, body)));
+    } catch (e) {
+      if (!isOfflineError(e)) { releaseSending(key); throw e; }
+      this.enqueueOutbox('journal', text.slice(0, 44), payload, key);
+      releaseSending(key); held();
+      tell({ journal: 'wait', notion: 'wait' });
+      return;
+    }
+    releaseSending(key); held();
+    this.roomSaved = { novaId: entry.novaId, ...back };
+    if (!this.state.journalRoom) this.journalRoomReceipt(); // he had already closed it
+    this.setState((s) => ({ journalLanding: { ...s.journalLanding, [entry.novaId]: 'busy' } }));
+    tell({ journal: 'ok' });
+    this.refreshJournalEntries();
+    // Notion is ticked when Notion has it
+    for (let i = 0; i < 14; i++) {
+      await new Promise((r) => setTimeout(r, i ? 1500 : 900));
+      const n = await api.journalNotion(conn).catch(() => null);
+      if (!n) continue;
+      const at = n.entries?.[entry.novaId];
+      if (at === 'ok') { this.setState({ liveNotionJournal: n, journalLanding: {} }); tell({ notion: 'ok' }); return; }
+      if (n.state === 'not-connected') { this.setState({ liveNotionJournal: n, journalLanding: {} }); tell({ notion: 'off' }); return; }
+    }
+    this.refreshNotionJournal();
+    tell({ notion: 'wait' });
+  },
 
   // ---------------------------------------------------------------- saving
   submitJournalEntry() {

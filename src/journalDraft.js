@@ -16,7 +16,7 @@ import { makeOutboxItem } from './outbox.js';
 export const DRAFTS_KEY = 'novaos.drafts';
 export const SENDING_KEY = 'novaos.journalSending';
 const store = () => (typeof localStorage !== 'undefined' ? localStorage : null);
-const KINDS = ['deep', 'review', 'life'];
+const KINDS = ['host', 'deep', 'review', 'life'];
 
 const goodStep = (s) => {
   if (!s || !Array.isArray(s.queue)) return null;
