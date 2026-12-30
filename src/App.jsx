@@ -119,6 +119,7 @@ import { mergeWatch, tickedCount } from './sessionMerge.js';
 import { readVideoLink, readLink } from './videoDrop.js';
 import { isLongForm } from './captureTag.js';
 import { journalActions } from './journalActions.js';
+import { saveDrafts, restoreDrafts, takeUnsent } from './journalDraft.js';
 import { cookActions, cookFromDevice, cookSpeaks } from './cookActions.js';
 import { pickReviewItem } from './reviewPick.js';
 import { GAPS as REVIEW_GAPS, nextStep as nextReviewStep, shiftISO, localISO, demoDrawn, DEMO_UNREVIEWED } from './reviewDemo.js';
@@ -442,18 +443,7 @@ function restoreChats() {
 }
 
 // Composer drafts (capture box, journal entry) survive a reclaim/refresh the
-// same way the workout session does — typed thoughts are never disposable.
-const DRAFTS_KEY = 'novaos.drafts';
-function restoreDrafts() {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFTS_KEY) || 'null');
-    if (!d || Date.now() - (d.savedAt || 0) > SESSION_KEEP_MS) return {};
-    const out = {};
-    if (d.inboxInput) out.inboxInput = d.inboxInput;
-    if (d.journalComposerText) out.journalComposerText = d.journalComposerText;
-    return out;
-  } catch { return {}; }
-}
+// same way the workout session does (src/journalDraft.js).
 
 function screenFromHash() {
   // #/projects/<id> is the Projects screen with a project open: the screen is the first segment
@@ -904,7 +894,7 @@ export default class App extends Component {
     liveProfile: null, profileEditing: false, profileDraft: { focus: '', priorities: '', bestSelf: '', notes: '' }, profileSaving: false,
     liveLearning: null,
     // offline outbox — writes queued while the backend is unreachable
-    outbox: typeof localStorage !== 'undefined' ? loadOutbox() : [],
+    outbox: typeof localStorage !== 'undefined' ? takeUnsent(loadOutbox(), saveOutbox) : [],
     nudgeDismissed: {},
     ritualDone: (() => { try { return JSON.parse(localStorage.getItem('novaos.ritualDone')) || {}; } catch { return {}; } })(),
     outboxOpen: false,
@@ -2541,14 +2531,8 @@ export default class App extends Component {
     // whichever of the many paths above wrote it (conversationSync.js)
     if (prevState.voiceChat !== this.state.voiceChat) this.syncConversationSoon();
     // mirror composer drafts — typed-but-unsubmitted text survives a refresh
-    if (prevState.inboxInput !== this.state.inboxInput || prevState.journalComposerText !== this.state.journalComposerText) {
-      try {
-        if (this.state.inboxInput || this.state.journalComposerText) {
-          localStorage.setItem(DRAFTS_KEY, JSON.stringify({ inboxInput: this.state.inboxInput, journalComposerText: this.state.journalComposerText, savedAt: Date.now() }));
-        } else {
-          localStorage.removeItem(DRAFTS_KEY);
-        }
-      } catch { /* storage full — drafts just won't persist */ }
+    if (prevState.inboxInput !== this.state.inboxInput || prevState.journalComposerText !== this.state.journalComposerText || prevState.journalStep !== this.state.journalStep) {
+      saveDrafts(this.state);
     }
     // mirror the in-progress workout to device storage on every change —
     // this is what survives Chrome reclaiming the tab mid-treadmill

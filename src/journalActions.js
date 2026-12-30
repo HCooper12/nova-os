@@ -1,6 +1,7 @@
 import { api, getConnection, withIdempotencyKey } from './api.js';
 import { isOfflineError, newIdempotencyKey } from './outbox.js';
 import { tickReceipt } from './receipt.js';
+import { holdSending, releaseSending } from './journalDraft.js';
 import { isQueuedId, queuedItemId } from './outboxOverlay.js';
 import { haptic } from './haptics.js';
 import { DEMO_DEEP, DEMO_REVIEW, DEMO_LIFE, DEMO_LIFE_SOURCES, demoJournalEntries, journalScenarioFromUrl } from './journalDemo.js';
@@ -162,9 +163,12 @@ export const journalActions = {
 
     const conn = getConnection();
     if (!conn) return;
-    this.setState({ journalSaveBusy: true, journalSaveError: null, journalComposerText: '', journalStep: nextStep });
     const idemKey = newIdempotencyKey('journal');
+    // held on the phone BEFORE the box empties, until the Mac has it
+    holdSending(idemKey, { text, ...body });
+    this.setState({ journalSaveBusy: true, journalSaveError: null, journalComposerText: '', journalStep: nextStep });
     withIdempotencyKey(idemKey, () => api.addJournalEntry(conn, text, null, body)).then(({ entry }) => {
+      releaseSending(idemKey);
       this.setState((s) => ({ journalSaveBusy: false, journalLanding: { ...s.journalLanding, [entry.novaId]: 'busy' } }));
       this.journalSavedReceipt(entry.novaId, body.tag, cur);
       this.refreshJournalEntries();
@@ -175,10 +179,15 @@ export const journalActions = {
       if (isOfflineError(e)) {
         this.setState({ journalSaveBusy: false });
         this.enqueueOutbox('journal', text.slice(0, 44), { text, ...body }, idemKey);
+        releaseSending(idemKey); // the Outbox has it now
         return;
       }
-      // a real rejection must never eat what he wrote
-      this.setState({ journalSaveBusy: false, journalComposerText: previousText, journalStep: step, journalSaveError: e.message });
+      // a real rejection must never eat what he wrote: it goes back in the
+      // box, in front of anything he has typed there since
+      this.setState((s) => {
+        const since = s.journalComposerText.trim();
+        return { journalSaveBusy: false, journalComposerText: since ? `${previousText.trim()}\n\n${since}` : previousText, journalStep: step, journalSaveError: e.message };
+      }, () => releaseSending(idemKey));
     });
   },
   journalSavedReceipt(novaId, tag, cur) {
