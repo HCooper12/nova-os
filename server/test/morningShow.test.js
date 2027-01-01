@@ -276,7 +276,7 @@ test('concern beat: an open injury from 5 days ago is listed with since when; on
   assert.ok(beat);
   assert.equal(beat.card.items.length, 1);
   assert.equal(beat.card.items[0].name, 'Left shoulder');
-  assert.match(beat.card.items[0].note, /^niggle · since \w{3} \d{1,2} \w{3}$/);
+  assert.match(beat.card.items[0].note, /^niggle · since \w{3} \d{1,2} \w{3}( \d{4})?$/);
   assert.doesNotMatch(JSON.stringify(steps), /Right knee/);
   // his "not yet" on a pain check about it keeps the old one current
   const said = await composeShow('/tmp/vault', { variant: 'morning', now: AT_7AM }, {

@@ -131,7 +131,7 @@ test('yes files one Injury Log entry and Undo removes it; no writes nothing and 
   const entry = after.find((i) => i.area === 'Wrist (right)');
   assert.ok(entry && !entry.resolvedAt);
   assert.equal(entry.severity, 'niggle');
-  assert.match(entry.note, /^Logged pain on Overhead Press on \w{3} \d{1,2} \w{3}; he said it is still going on\.$/);
+  assert.match(entry.note, /^Logged pain on Overhead Press on \w{3} \d{1,2} \w{3}( \d{4})?; he said it is still going on\.$/);
   await undoRecord(vault, yes.id);
   assert.equal((await listInjuries(vault)).length, before, 'undo removes exactly that entry');
 
@@ -156,7 +156,7 @@ test('an old open entry is asked "has it cleared up?": yes resolves it and Undo 
   const { raised } = await raisePainChecks(vault, { sessions: [], now: NOW });
   const ask = raised.find((r) => r.injuryId === 'oldknee');
   assert.ok(ask);
-  assert.match(ask.text, /^Your Injury Log still has Left knee open, since \w{3} \d{1,2} \w{3}\. Has it cleared up\?$/);
+  assert.match(ask.text, /^Your Injury Log still has Left knee open, since \w{3} \d{1,2} \w{3}( \d{4})?\. Has it cleared up\?$/);
 
   await approveRecord(vault, ask.id);
   assert.ok((await listInjuries(vault)).find((i) => i.id === 'oldknee').resolvedAt, 'yes means it has cleared');
