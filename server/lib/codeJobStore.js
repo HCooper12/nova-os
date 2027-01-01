@@ -22,7 +22,10 @@ export async function saveCodeJob(job) {
   if (!job || !ID_RE.test(job.id || '')) return;
   const dir = dirOf();
   await mkdir(dir, { recursive: true });
-  const body = { id: job.id, status: job.status, result: job.result ?? null, error: job.error ?? null, savedAt: Date.now() };
+  // the other fields the poll hands over with a finished answer (1 Jan 2027,
+  // when ask jobs joined): the glass, who was consulted, the pages looked up
+  const extra = Object.fromEntries(['visuals', 'consult', 'lookup', 'noGlass', 'effort'].filter((k) => job[k] != null).map((k) => [k, job[k]]));
+  const body = { id: job.id, status: job.status, result: job.result ?? null, error: job.error ?? null, ...extra, savedAt: Date.now() };
   await writeFile(path.join(dir, `${job.id}.json`), JSON.stringify(body));
 }
 
@@ -65,4 +68,13 @@ export function watchCodeJobs({ getJob, everyMs = 2000 } = {}) {
   timer.unref?.();
   sweepCodeJobs().catch(() => {});
   return { add: (id) => pending.add(id), tick, stop: () => clearInterval(timer), pending };
+}
+
+// ONE WATCHER FOR EVERY DOOR (1 Jan 2027). A spoken or typed answer lived only
+// in memory, so a restart before his phone collected it lost it. The ask route
+// and the Code route share this watcher: they read the same job map.
+let shared = null;
+export function sharedJobWatch(getJob) {
+  shared ||= watchCodeJobs({ getJob });
+  return shared;
 }

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { startMessage, getMessageJob, startBreaker } from '../lib/claudeCode.js';
 import { isValidModel } from '../lib/modelPrefs.js';
 import { listWorkspaces } from '../lib/codeWorkspaces.js';
-import { watchCodeJobs, loadCodeJob } from '../lib/codeJobStore.js';
+import { sharedJobWatch, loadCodeJob } from '../lib/codeJobStore.js';
 import { stageLineOf } from '../lib/handsFree.js';
 import { lookupSummary } from '../lib/lookupSprint.js';
 import { noteAnswerPoll } from '../lib/alerts.js';
@@ -18,7 +18,7 @@ export function claudeCodeRouter({ repoPath, vaultPath }) {
   const router = Router();
   // every Builder/Breaker answer is written to disk once it settles, so a
   // restart cannot turn a finished run into one that says "working" forever
-  const settled = watchCodeJobs({ getJob: getMessageJob });
+  const settled = sharedJobWatch(getMessageJob);
   // Where the Builder runs: Nova OS, the Vault, or a folder named in
   // server/data/code-workspaces.json (Science Atlas and Wren, 10 Oct 2026).
   // Anything else is refused, never quietly sent to Nova OS.

@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const dir = await mkdtemp(path.join(os.tmpdir(), 'nova-codejobs-'));
 process.env.NOVA_DATA_DIR = dir;
-const { saveCodeJob, loadCodeJob, sweepCodeJobs, watchCodeJobs } = await import('../lib/codeJobStore.js');
+const { saveCodeJob, loadCodeJob, sweepCodeJobs, watchCodeJobs, sharedJobWatch } = await import('../lib/codeJobStore.js');
 test.after(() => rm(dir, { recursive: true, force: true }));
 
 test('a settled job is written once it settles, and read back after memory forgets it', async () => {
@@ -41,4 +41,26 @@ test('a week-old answer is swept', async () => {
   await utimes(path.join(dir, 'code-jobs', 'aaaaaaaa.json'), old, old);
   assert.equal(await sweepCodeJobs(), 1);
   assert.equal(await loadCodeJob('aaaaaaaa'), null);
+});
+
+// 1 Jan 2027: an ask job (lib/askDispatch.js) is kept too, with what the poll
+// route hands over beside the text, and both routes share the one watcher
+test('the shared watcher keeps a settled ask answer and everything the poll reads from it', async () => {
+  const memory = new Map([['0a1b2c3d', {
+    id: '0a1b2c3d', status: 'running', result: null, error: null, partial: 'Your', visuals: { a: 1 }, consult: [{ agent: 'coach' }], lookup: null, noGlass: true,
+  }]]);
+  const w = sharedJobWatch((id) => memory.get(id));
+  assert.equal(sharedJobWatch(() => null), w, 'one watcher, whoever asks second');
+  w.add('0a1b2c3d');
+  Object.assign(memory.get('0a1b2c3d'), { status: 'ready', result: { text: 'Your answer', sessionId: 's-1' } });
+  await w.tick();
+  w.stop();
+  memory.clear();
+  const back = await loadCodeJob('0a1b2c3d');
+  assert.equal(back.status, 'ready');
+  assert.deepEqual(back.result, { text: 'Your answer', sessionId: 's-1' });
+  assert.deepEqual(back.visuals, { a: 1 });
+  assert.deepEqual(back.consult, [{ agent: 'coach' }]);
+  assert.equal(back.noGlass, true);
+  assert.equal('partial' in back, false);
 });

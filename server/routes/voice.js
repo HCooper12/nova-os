@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { startGreeting, getMessageJob, prewarmAsk, conversationGone } from '../lib/claudeCode.js';
 import { startAsk } from '../lib/askDispatch.js';
+import { sharedJobWatch } from '../lib/codeJobStore.js';
 import { composeDispatch } from '../lib/dispatch.js';
 import { ttsConfigured, ttsEngine, ttsReady, listVoices, synthesize } from '../lib/tts.js';
 import { buildAskContext, todayLocalContext } from '../lib/askContext.js';
@@ -49,10 +50,14 @@ function markNoGlass(jobId, place) {
 
 // THE PUSH THAT WAKES HIM (18 Oct 2026): an ask that finishes while the
 // phone is frozen mid-poll raises a tier-now alert (lib/alerts.js
-// watchAnswer); a client that keeps polling never sees one.
-function watchAnswerFor(jobId, agent) {
+// watchAnswer); a client that keeps polling never sees one. `ask` is his own
+// words, so the notice can say what the answer is about. The same job is
+// written to disk once it settles (1 Jan 2027), so a restart before his phone
+// collects the answer no longer loses it.
+function watchAnswerFor(jobId, agent, ask = '') {
+  sharedJobWatch(getMessageJob).add(jobId);
   import('../lib/alerts.js')
-    .then(({ watchAnswer }) => watchAnswer(jobId, { agent, getJob: getMessageJob }))
+    .then(({ watchAnswer }) => watchAnswer(jobId, { agent, ask, getJob: getMessageJob }))
     .catch(() => { /* an unwatched answer is today's behaviour, not a fault */ });
 }
 
@@ -245,7 +250,7 @@ export function voiceRouter(vaultPath, deps = {}) {
       if (!text) return res.status(400).json({ error: 'say what the project is' });
       const { startVoiceIntake } = await import('../lib/voiceIntake.js');
       const { jobId, sessionId } = await startVoiceIntake(vaultPath, { text });
-      watchAnswerFor(jobId, 'nova');
+      watchAnswerFor(jobId, 'nova', text);
       res.json({ jobId, intake: { sessionId } });
     } catch (e) {
       res.status(e.code === 'intake' ? 400 : 500).json({ error: e.message });
@@ -414,7 +419,7 @@ export function voiceRouter(vaultPath, deps = {}) {
       if (intakeSid) {
         const { startVoiceIntake } = await import('../lib/voiceIntake.js');
         const { jobId, sessionId: isid } = await startVoiceIntake(vaultPath, { text: raw, sessionId: intakeSid });
-        watchAnswerFor(jobId, 'nova');
+        watchAnswerFor(jobId, 'nova', raw);
         return res.json({ jobId, intake: { sessionId: isid } });
       }
       const reflex = attachmentPreamble || docTurn ? null : await tryReflex(raw).catch(() => null);
@@ -524,7 +529,7 @@ export function voiceRouter(vaultPath, deps = {}) {
         // Coach speaks its first sentence before any tool call (coachTurn.js)
         const jobId = await startCoachTurn(vaultPath, { question, sessionId: coachSession, liveSession: req.body?.liveSession || null, where: ctx.where, spoken: req.body?.spoken === true });
         markNoGlass(jobId, ctx.where.place);
-        watchAnswerFor(jobId, 'coach');
+        watchAnswerFor(jobId, 'coach', raw);
         console.log(`ask → coach (${coachSession ? 'resumed' : 'new'}) q=${JSON.stringify(question.slice(0, 60))}`);
         const ack = await ackForTurn({ question: raw, lane: 'coach', voiceId: req.body?.voiceId });
         // A DEEP ASK ("re-evaluate my program") thinks at high effort and takes
@@ -560,7 +565,7 @@ export function voiceRouter(vaultPath, deps = {}) {
           jobId = startAskLeader(vaultPath, { question: placed(question), context: await buildLeaderChatContext(vaultPath), sessionId: null, spoken });
         }
         markNoGlass(jobId, ctx.where.place);
-        watchAnswerFor(jobId, 'leader');
+        watchAnswerFor(jobId, 'leader', raw);
         console.log(`ask → leader (${leaderSession ? 'resumed' : 'new'})`);
         const ack = await ackForTurn({ question: raw, lane: 'leader', voiceId: req.body?.voiceId });
         return res.json({ jobId, agent: 'leader', ...(ack ? { ack } : {}) });
@@ -618,7 +623,7 @@ export function voiceRouter(vaultPath, deps = {}) {
       const want = docTurn ? null : lookupWanted(raw, { previous });
       const looking = want && lookupCanRun() ? want : null;
       const jobId = startAsk(vaultPath, { question, raw, previous, context, sessionId, liveLine, spoken: req.body?.spoken === true, where: ctx.where, vaultPages, ...(docTurn ? { lookup: null } : {}), ...(pid && pid.length === 8 ? { projectId: pid } : {}) });
-      watchAnswerFor(jobId, 'nova');
+      watchAnswerFor(jobId, 'nova', raw);
       const ack = await ackForTurn({ question: raw, lane: looking ? 'lookup' : 'ask', voiceId: req.body?.voiceId, topic: looking ? (looking.name || looking.query) : null });
       res.json({ jobId, ...(ack ? { ack } : {}), ...(looking ? { lookup: { query: looking.query } } : {}) });
     } catch (e) {

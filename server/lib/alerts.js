@@ -342,7 +342,7 @@ async function realDeps() {
  * Raise one alert. Returns { id, tier, deduped?, pushed?, pending?, recordId? }.
  *
  *   raiseAlert({ tier, label, what, where, source, action, kind, dedupeKey,
- *                at, urgent, push: { title, body, url, tag }, recordId })
+ *                at, urgent, push: { title, body, url, tag, pastQuiet }, recordId })
  *
  * `push` overrides the notification's own words (the pocket keeps its exact
  * lock-screen text); `recordId` on a tier-later alert names the Inbox record
@@ -420,6 +420,8 @@ export async function raiseAlert(input = {}) {
         url: input.push?.url || (a.action?.open ? `./${a.action.open}` : './#/inbox'),
         tier: 'now',
         urgent: !!input.urgent,
+        // an answer he asked for moments ago is not held for quiet hours
+        ...(input.push?.pastQuiet ? { pastQuiet: true } : {}),
       };
       try {
         const r = await d.push(note);
@@ -641,18 +643,34 @@ export const ANSWER_UNSEEN_MS = 5000;
 const ANSWER_LABEL = { nova: 'NOVA', coach: 'COACH', leader: 'LEAD' };
 const ANSWER_NAME = { nova: 'Nova', coach: 'Coach', leader: 'Leader' };
 
-export function answerReadyAlert({ jobId, agent }) {
+export function answerReadyAlert({ jobId, agent, line = null }) {
   const who = ANSWER_LABEL[agent] ? agent : 'nova';
   return {
     tier: 'now', label: ANSWER_LABEL[who], kind: 'answer-ready',
     what: `${ANSWER_NAME[who]}'s answer is ready`,
     action: { label: 'Open', open: '#/voice' },
     dedupeKey: `answer:${jobId}`,
-    push: { url: './#/voice', tag: `answer-${String(jobId).replace(/[^a-z0-9-]/gi, '').slice(0, 24)}` },
+    push: {
+      ...(line ? { title: 'Nova', body: line } : {}),
+      url: './#/voice',
+      tag: `answer-${String(jobId).replace(/[^a-z0-9-]/gi, '').slice(0, 24)}`,
+      pastQuiet: true,
+    },
   };
 }
 
-const answerWatch = new Map(); // jobId → { agent, lastPollAt, completedAt, alertId }
+// What the answer opens with, as the notice's only view of it: the first
+// sentence, with the document tokens and the markdown taken out.
+export function answerTitle(text) {
+  const flat = String(text || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  const first = flat.match(/^.*?[.!?](?=\s|$)/)?.[0] || flat;
+  return first.length <= 120 ? first : first.slice(0, 120).replace(/\s+\S*$/, '');
+}
+
+const composeAnswerLine = async (input) => (await import('./doneLine.js')).composeDoneLine(input);
+const telegramLine = async (line) => (await import('./telegram.js')).sendTelegramText(line);
+
+const answerWatch = new Map(); // jobId → { agent, ask, lastPollAt, completedAt, alertId }
 
 /**
  * The client looked at this job (routes/claudeCode.js poll handler).
@@ -684,10 +702,14 @@ export function noteAnswerPoll(jobId, { now = Date.now(), delivered = false } = 
  * reader; a job that errors or vanishes is dropped quietly (no "ready" to
  * announce). No cap on how long it runs: a long Coach answer is his to wait
  * for, and the check is one Map lookup a second.
+ *
+ * THE NOTICE SAYS WHAT IT IS ABOUT (1 Jan 2027, his ask): `ask` is his own
+ * words, and `compose` turns them into one checked sentence (lib/doneLine.js).
+ * When no device took the push, the same sentence goes by `telegram`.
  */
-export function watchAnswer(jobId, { agent = 'nova', getJob, now = () => Date.now(), setT = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, everyMs = 1000, unseenMs = ANSWER_UNSEEN_MS, raise = raiseAlert } = {}) {
+export function watchAnswer(jobId, { agent = 'nova', ask = '', getJob, now = () => Date.now(), setT = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, everyMs = 1000, unseenMs = ANSWER_UNSEEN_MS, raise = raiseAlert, compose = composeAnswerLine, telegram = telegramLine } = {}) {
   if (!jobId || typeof getJob !== 'function') return;
-  const w = { agent, lastPollAt: now(), completedAt: null, alertId: null };
+  const w = { agent, ask, lastPollAt: now(), completedAt: null, alertId: null };
   answerWatch.set(jobId, w);
   const look = () => {
     if (answerWatch.get(jobId) !== w) return; // picked up, or replaced
@@ -700,9 +722,18 @@ export function watchAnswer(jobId, { agent = 'nova', getJob, now = () => Date.no
       if (answerWatch.get(jobId) !== w) return;
       if (w.lastPollAt >= w.completedAt) { answerWatch.delete(jobId); return; }
       try {
-        const out = await raise(answerReadyAlert({ jobId, agent: w.agent }));
+        const { hisWords } = await import('./doneLine.js');
+        const { line } = await compose({ ask: hisWords(w.ask), title: answerTitle(job.result?.text), gist: '', outcome: 'done', mode: 'answer' });
+        // wording it takes seconds, and he may have come back in them: a poll
+        // drops the watch, and then there is nothing to tell him
+        if (answerWatch.get(jobId) !== w) return;
+        if (w.lastPollAt >= w.completedAt) { answerWatch.delete(jobId); return; }
+        const out = await raise(answerReadyAlert({ jobId, agent: w.agent, line }));
         if (out?.id) w.alertId = out.id; else answerWatch.delete(jobId);
-        console.log(`answer ready, unseen ${Math.round((now() - w.lastPollAt) / 1000)}s: alert ${out?.id || 'deduped'} [${jobId}]`);
+        const p = out?.pushed;
+        let via = p?.sent > 0 ? 'push' : p?.held ? 'push, held for quiet hours' : p?.quiet ? 'none: kept quiet' : p?.standby ? 'none: standing by' : 'none';
+        if (out?.id && via === 'none') via = (await telegram(line)) === true ? 'telegram' : 'none: no device and no Telegram took it';
+        console.log(`answer ready, unseen ${Math.round((now() - w.lastPollAt) / 1000)}s: alert ${out?.id || 'deduped'}, notice ${via} [${jobId}]`);
       } catch (e) {
         answerWatch.delete(jobId);
         console.log(`answer-ready alert failed: ${e.message}`);
