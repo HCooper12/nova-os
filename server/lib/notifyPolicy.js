@@ -70,6 +70,8 @@ const ASKED_KINDS = {
   'recipe-saved': 'a recipe he shared, saved',
   // 29 Dec 2026: the weekly reinstall he asked for, done, or what it needs
   'nova-resign': 'the weekly reinstall he asked for',
+  // 1 Jan 2027 (lib/followThrough.js): work he handed over in the chat, back
+  'answer-returned': 'the job he asked for in conversation, finished',
 };
 
 /** Should a direct push of this kind go out? { push, why }. */

@@ -207,7 +207,7 @@ export const JOB_VERBS = [
   },
   {
     id: 'video.watch', tier: 'act', gate: 'watch',
-    describe: 'hand ONE video link to the Watcher when he asks you to watch, review, summarise or evaluate it: it pulls the transcript and drafts a verdict (training content, checked against the evidence) or a reference note — pending in his Inbox. Never describe a video you have not seen',
+    describe: 'hand ONE video link to the Watcher when he asks you to watch, review, summarise or evaluate it: it pulls the transcript and drafts a verdict (training content, checked against the evidence) or a reference note, kept in his vault, and brought back to the conversation. Never describe a video you have not seen',
     args: { url: 'the exact video link he gave', question: 'optional — his specific ask about it' },
     async run(vaultPath, args) {
       const link = classifyLink(args.url);
@@ -215,7 +215,7 @@ export const JOB_VERBS = [
       const record = await lanes.startVideoWatch(vaultPath, link.url, say(args.question), args.model ? { model: args.model } : {});
       return {
         destination: `Watcher — ${short(link.host)}${args.question ? ` (${short(args.question, 40)})` : ''}`,
-        said: 'The Watcher has it — the transcript first, then its read lands in your Inbox in a few minutes.',
+        said: 'The Watcher has it. The transcript first, then its read comes back to you here in a few minutes.',
         undo: { recordId: record.id, what: 'the Watcher\'s read' },
         extra: { watch: { recordId: record.id, url: link.url } },
       };

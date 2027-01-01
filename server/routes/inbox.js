@@ -145,6 +145,11 @@ export function inboxRouter(vaultPath) {
       const { markHisWords } = await import('../lib/consult.js');
       markHisWords(String(req.body?.question || '').trim());
       const record = await startResearch(vaultPath, req.body?.question, { model: req.body?.model });
+      // asked in the conversation (the app says so): the brief comes back
+      // there when it lands (lib/followThrough.js, 1 Jan 2027)
+      if (req.body?.chat === true) {
+        import('../lib/followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(record.id, { ask: req.body?.question, what: 'the research', verb: 'research.run', door: 'voice' })).catch(() => {});
+      }
       res.json({ record });
     } catch (e) {
       res.status(400).json({ error: e.message });
@@ -165,6 +170,9 @@ export function inboxRouter(vaultPath) {
         question = question || found.question;
       }
       const record = await startVideoWatch(vaultPath, url, question, { model: req.body?.model });
+      if (req.body?.chat === true) {
+        import('../lib/followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(record.id, { ask: question || url, what: "the Watcher's read", verb: 'video.watch', door: 'voice' })).catch(() => {});
+      }
       res.json({ record });
     } catch (e) {
       res.status(400).json({ error: e.message });

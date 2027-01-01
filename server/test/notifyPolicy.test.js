@@ -76,3 +76,25 @@ test('pushForRecord: a food suggestion buzzes nothing; research he asked for doe
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(sent.map((n) => n.tag), ['record-r2']);
 });
+
+// 1 Jan 2027 (lib/followThrough.js): the job he asked for moments ago
+test('pastQuiet goes through quiet hours; a plain push is held; the policy still rules both', async () => {
+  const { setQuietHours } = await import('../lib/quietHours.js');
+  // 14:00 UTC is past midnight in Melbourne, all year round
+  const night = Date.parse('2027-01-10T14:00:00Z');
+  push._setPushTransportForTests(async (note) => { sent.push(note); return { sent: 1 }; }, { now: () => night });
+  await setQuietHours({ enabled: true, start: '22:00', end: '07:00' });
+  try {
+    assert.equal(kindPush('answer-returned').push, true);
+    const through = await push.sendPush({ title: 'Nova', body: 'Sir, I have finished.', tag: 'ft-1', kind: 'answer-returned', pastQuiet: true });
+    assert.equal(through.sent, 1);
+    assert.deepEqual(sent.map((n) => n.tag), ['ft-1']);
+    const held = await push.sendPush({ title: 'Nova', body: 'x', tag: 'ft-2', kind: 'answer-returned' });
+    assert.equal(held.held, true);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(await push.sendPush({ title: 'x', body: 'y', tag: 'z', kind: 'daily-review', pastQuiet: true }), { sent: 0, quiet: true });
+  } finally {
+    await setQuietHours({ enabled: false });
+    push._setPushTransportForTests(async (note) => { sent.push(note); return { sent: 1 }; });
+  }
+});

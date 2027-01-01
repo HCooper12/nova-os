@@ -177,6 +177,13 @@ export const LANES = [
     off: 'Nova opens without a spoken greeting. Nothing is faked in its place.',
   },
   {
+    // 1 Jan 2027: his ask, "a very cheap model that won't really waste any
+    // usage". One sentence, checked by code before it goes (lib/doneLine.js).
+    id: 'done-line', label: 'Finished-work notice', group: 'conversation', local: true, def: 'haiku', defEffort: 'low',
+    hint: 'the one sentence that tells you a job you asked for is finished',
+    off: 'The notice still arrives, in a plain code-written sentence.',
+  },
+  {
     // one id from a list code built, and code checks the id (lib/nutritionFacts.js)
     id: 'food-pick', label: 'Food database match', group: 'conversation', def: 'haiku', defEffort: 'low',
     hint: 'picks the right USDA entry for a food you logged; the numbers are always USDA\'s',

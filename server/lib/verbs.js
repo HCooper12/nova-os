@@ -1694,6 +1694,13 @@ export async function runVerb(vaultPath, question, raw, { source = 'voice', from
   // `recordId`: the receipt this act will file, so a verb that keeps its own
   // record of the act (leader.try) can point at the one Undo
   const out = await execute(vaultPath, { verb: id, args }, { fromMac, direct, recordId: base.id, ...(projectId ? { projectId } : {}), ...(intakeSessionId ? { intakeSessionId } : {}) });
+  // A JOB IT STARTED COMES BACK TO HIM (1 Jan 2027, lib/followThrough.js).
+  // Every job verb names the record its job will settle, so this one line
+  // covers them all; a record that is already settled is ignored there.
+  if (typeof out?.undo?.recordId === 'string') {
+    const job = { ask: (typeof args.question === 'string' && args.question.trim()) || question, what: out.undo.what || null, verb: id, door: source, projectId };
+    import('./followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(out.undo.recordId, job)).catch(() => {});
+  }
   // a verb that changed nothing he owns (a screen opened, a session drafted
   // for his tap) lands no receipt: there is nothing to undo or to find later
   if (out.receipt === false) {

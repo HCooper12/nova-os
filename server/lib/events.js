@@ -6,9 +6,11 @@
 
 import { slicesForKind } from './writeSlices.js';
 
-const clients = new Set();
+const clients = new Map(); // res → { remote }
 
-export function subscribe(res) {
+// `remote` is the address the stream came from (index.js passes the same one
+// the request log prints), so the server can tell his phone from the Mac.
+export function subscribe(res, { remote } = {}) {
   res.set({
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
@@ -17,7 +19,7 @@ export function subscribe(res) {
   });
   res.flushHeaders?.();
   res.write(`data: {"kind":"hello"}\n\n`);
-  clients.add(res);
+  clients.set(res, { remote: String(remote || '').split(',')[0].trim() });
   res.on('close', () => clients.delete(res));
 }
 
@@ -42,7 +44,7 @@ export function broadcast(kind, meta = null) {
     try { fn(kind, slices || null); } catch { /* a listener never costs a phone its nudge */ }
   }
   const line = `data: ${JSON.stringify({ kind, at: Date.now(), ...(meta || {}), ...(slices ? { slices } : {}) })}\n\n`;
-  for (const res of clients) {
+  for (const res of clients.keys()) {
     try {
       res.write(line);
     } catch {
@@ -53,7 +55,7 @@ export function broadcast(kind, meta = null) {
 
 // keep intermediaries from timing the streams out
 setInterval(() => {
-  for (const res of clients) {
+  for (const res of clients.keys()) {
     try {
       res.write(': ping\n\n');
     } catch {
@@ -64,4 +66,15 @@ setInterval(() => {
 
 export function clientCount() {
   return clients.size;
+}
+
+// IS HE LOOKING AT NOVA ON HIS PHONE? (1 Jan 2027) The app closes this stream
+// the moment it leaves the screen, so a stream from anywhere but this Mac
+// means Nova is open in his hand, and a notice would only repeat what he can
+// see. The Mac's own tab can sit open all day with nobody at it, so loopback
+// (and an address nobody passed) does not count.
+const LOOPBACK = new Set(['', '127.0.0.1', '::1', '::ffff:127.0.0.1']);
+export function phoneWatching() {
+  for (const { remote } of clients.values()) if (!LOOPBACK.has(remote)) return true;
+  return false;
 }

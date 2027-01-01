@@ -306,7 +306,7 @@ async function main() {
   app.use('/api', mentorsArtRouter()); // MENTORS, the pictures: his cut-out portrait and the wall of his thumbnails (lib/mentorArt.js)
   app.use('/api', practiceRouter(process.env.VAULT_PATH)); // PRACTICE — a skill prepared from his sources, rehearsed in a scene, debriefed with undo
   app.use('/api', reviewRouter(process.env.VAULT_PATH, vault)); // THE DAILY REVIEW — concepts on a forgetting curve, undoable
-  app.get('/api/events', (req, res) => subscribe(res));
+  app.get('/api/events', (req, res) => subscribe(res, { remote: req.headers['x-forwarded-for'] || req.socket.remoteAddress }));
   // what is running right now — scripts/reload-server.mjs waits for zero
   // before any restart (lib/jobRegistry.js; the 25 Sep lost Coach answer)
   app.get('/api/jobs/active', async (req, res) => {
@@ -374,6 +374,13 @@ async function main() {
       const { resumed } = await resumeInterruptedPlans(process.env.VAULT_PATH);
       if (resumed.length) console.log(`plans: resuming ${resumed.length} plan(s) a restart cut off (${resumed.join(', ')})`);
     } catch (e) { console.error('plan resume failed:', e.message); }
+    // FOLLOW THROUGH (1 Jan 2027, lib/followThrough.js): a job he asked for in
+    // the chat comes back to the chat. After the reaper, so one a restart cut
+    // off is already marked failed; after the plans, so a resumed one is not.
+    try {
+      const { initFollowThrough } = await import('./lib/followThrough.js');
+      await initFollowThrough({ vaultPath: process.env.VAULT_PATH });
+    } catch (e) { console.error('follow-through failed to start:', e.message); }
     // and age out failures nobody will retry — twelve were sitting in the
     // queue on 4 Sep, four of them ENOTFOUND blips from 9 August
     const stale = await reapStaleErrors();

@@ -298,9 +298,11 @@ test('a lane that cannot run locally refuses the local provider, plainly', async
 // the Coach joined 27 Oct 2026: its answers run here, its changes on Claude (lib/localCoach.js)
 // Phase B joined 2 Nov 2026: five lanes that write from numbers code computed
 // (design/audits/2026-11-02-phase-b-lanes.md)
+// done-line joined 1 Jan 2027, unbenched: code checks every word it may say
+// (lib/doneLine.js) and writes the sentence itself when the check fails
 test('exactly the measured lanes may run locally', () => {
   assert.deepEqual(LANES.filter((l) => l.local).map((l) => l.id).sort(),
-    ['ask-nova', 'briefing-plan', 'calendar-command', 'coach', 'daily-review', 'greeting', 'health-insight', 'inbox-classify', 'journal-prompt',
+    ['ask-nova', 'briefing-plan', 'calendar-command', 'coach', 'daily-review', 'done-line', 'greeting', 'health-insight', 'inbox-classify', 'journal-prompt',
       'note-summary', 'plan-today', 'profile-talk', 'rewards-offer-read', 'session-debrief', 'shopping-categorize']);
 });
 
@@ -413,7 +415,7 @@ test('getModelPrefs carries the local model and the fallback on the board', asyn
   assert.ok('headroom' in board.local && 'checkedAt' in board.local);
   assert.equal(board.fallback.enabled, true);
   assert.deepEqual([...board.fallback.lanes].sort(),
-    ['ask-nova', 'calendar-command', 'greeting', 'inbox-classify', 'journal-prompt', 'note-summary', 'profile-talk', 'rewards-offer-read', 'shopping-categorize']);
+    ['ask-nova', 'calendar-command', 'done-line', 'greeting', 'inbox-classify', 'journal-prompt', 'note-summary', 'profile-talk', 'rewards-offer-read', 'shopping-categorize']);
   for (const lane of board.lanes) {
     // the RESOLVED provider: local first puts every local lane on this Mac
     // (the Coach too since 2 Nov, behind lib/coachRoute.js's hand-ups), except

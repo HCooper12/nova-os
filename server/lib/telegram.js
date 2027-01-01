@@ -57,10 +57,12 @@ export function proposalKeyboard(recordId) {
 // Every caller is proactive (replies to his own messages go through tg()
 // directly), so this is where STANDBY holds them (lib/standby.js): queued,
 // not sent, unless `urgent`.
+// Answers whether Telegram really took it (1 Jan 2027), so a caller with no
+// other channel can say so honestly. It still never throws.
 export async function sendTelegramText(text, { urgent = false } = {}) {
-  if (!telegramConfigured() || !CHAT_ID()) return;
-  if (!(await standbyAllows('telegram', text, urgent))) return;
-  await tg('sendMessage', { chat_id: CHAT_ID(), text: String(text).slice(0, 4000) }).catch(() => {});
+  if (!telegramConfigured() || !CHAT_ID()) return false;
+  if (!(await standbyAllows('telegram', text, urgent))) return false;
+  return tg('sendMessage', { chat_id: CHAT_ID(), text: String(text).slice(0, 4000) }).then(() => true, () => false);
 }
 
 // Poke-style proactivity: a record newly waiting on Hayden is ANNOUNCED in

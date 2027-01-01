@@ -86,7 +86,11 @@ export async function subscriptionCount() {
 // five"), a push that is not urgent is QUEUED there instead (one line, for
 // "Back. Two things landed while you were out.") and not sent. `tier: 'now'`
 // passes standby but still respects quiet hours; `urgent` passes both.
-export async function sendPush({ title, body, tag, url, urgent = false, tier = null, kind = null } = {}) {
+//
+// `pastQuiet` (1 Jan 2027, lib/followThrough.js): the answer to something he
+// asked for moments ago. He is awake and waiting for it, so the quiet-hours
+// hold is skipped. Only the hold: the policy above and standby still decide.
+export async function sendPush({ title, body, tag, url, urgent = false, tier = null, kind = null, pastQuiet = false } = {}) {
   // a kind the policy keeps quiet lands in the feed, never on his lock screen
   const verdict = kindPush(kind);
   if (!verdict.push) {
@@ -102,7 +106,7 @@ export async function sendPush({ title, body, tag, url, urgent = false, tier = n
       return { sent: 0, standby: true };
     }
   } catch { /* an unreadable standby is no standby: the push goes */ }
-  if (!urgent) {
+  if (!urgent && !pastQuiet) {
     const { getQuietHours, inQuietHours, quietEndsAt } = await import('./quietHours.js');
     const prefs = getQuietHours();
     if (inQuietHours(prefs, at)) {

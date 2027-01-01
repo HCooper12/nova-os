@@ -903,7 +903,9 @@ async function fileWatchNote(vaultPath, recordId, decision, url) {
 }
 
 function notifyFiled(recordId, title, destination, heading = 'Watched and filed — Nova') {
-  import('./push.js').then(({ sendPush }) => sendPush({
+  // a watch he asked for in the conversation is told to him once, by the rail
+  // that brings it back there (lib/followThrough.js ownsNotice, 1 Jan 2027)
+  import('./followThrough.js').then(({ ownsNotice }) => ownsNotice(recordId)).catch(() => false).then((owned) => (owned ? null : import('./push.js'))).then((m) => m?.sendPush({
     title: heading,
     body: `${title}${destination ? ` → ${destination}` : ''}`,
     tag: `watched-${recordId}`,

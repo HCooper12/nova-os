@@ -107,8 +107,13 @@ function notifyIfPending(record, previousStatus) {
   // a tier-later alert (lib/alerts.js) is the Inbox ONLY, by definition:
   // no push, no Telegram
   if (record.kind === 'alert') return;
-  import('./push.js').then(({ pushForRecord }) => pushForRecord(record)).catch(() => {});
-  import('./telegram.js').then(({ announceRecord }) => announceRecord(record)).catch(() => {});
+  // a job he started in the conversation is told to him once, by the rail
+  // that brings it back there (lib/followThrough.js ownsNotice, 1 Jan 2027)
+  import('./followThrough.js').then(({ ownsNotice }) => ownsNotice(record.id)).catch(() => false).then((owned) => {
+    if (owned) return;
+    import('./push.js').then(({ pushForRecord }) => pushForRecord(record)).catch(() => {});
+    import('./telegram.js').then(({ announceRecord }) => announceRecord(record)).catch(() => {});
+  });
 }
 
 export async function createRecord(record) {
@@ -136,6 +141,9 @@ export async function updateRecord(id, patch) {
     store.items[idx] = { ...store.items[idx], ...patch };
     await persist();
     notifyIfPending(store.items[idx], previousStatus);
+    // a job the conversation is waiting on comes back to it (1 Jan 2027,
+    // lib/followThrough.js); for every other record this is one Set lookup
+    import('./followThrough.js').then(({ onRecordChange }) => onRecordChange(store.items[idx], previousStatus)).catch(() => {});
     return store.items[idx];
   });
 }

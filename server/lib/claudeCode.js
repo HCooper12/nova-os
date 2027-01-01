@@ -1109,6 +1109,8 @@ export async function settleAskReply(cwd, replyText, turnJob, { question, noGlas
           try {
             const record = await startResearch(cwd, res.research.question);
             research = { recordId: record.id, question: res.research.question };
+            // it comes back to the conversation when it lands (lib/followThrough.js)
+            import('./followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(record.id, { ask: res.research.question || question, what: 'the research', verb: 'research.run', door: 'voice', projectId })).catch(() => {});
           } catch (e) {
             text = `${text} (I tried to dispatch the research, but ${e.message}.)`;
           }
@@ -1132,6 +1134,7 @@ export async function settleAskReply(cwd, replyText, turnJob, { question, noGlas
         try {
           const record = await startVideoWatch(cwd, wd.watch.url, wd.watch.question);
           watch = { recordId: record.id, url: wd.watch.url };
+          import('./followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(record.id, { ask: wd.watch.question || question, what: "the Watcher's read", verb: 'video.watch', door: 'voice', projectId })).catch(() => {});
         } catch (e) {
           text = `${text} (I tried to hand that video to the Watcher, but ${e.message}.)`;
         }
