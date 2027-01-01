@@ -144,3 +144,24 @@ test('a Claude answer this Mac escalated goes up and comes back with "asked Clau
   assert.deepEqual(answeredBy({ text: 'x', provider: 'claude', sessionId: 's' }), {});
   assert.deepEqual(answeredBy({ provider: 'local', fallback: false }), { provider: 'local' });
 });
+
+// 1 Jan 2027: what the Mac brought back from a handed-off job is told once.
+const { isReturned, returnedArrivals } = await import('../../src/conversationSync.js');
+
+test('a returned line is known by the id the Mac gave it, and is news only once and only while recent', () => {
+  const now = Date.UTC(2026, 0, 5, 12, 0, 0);
+  const turn = (id, minsAgo, text = 'Done, sir.') => ({ id, who: 'nova', text, at: new Date(now - minsAgo * 60_000).toISOString() });
+  assert.equal(isReturned({ cid: 'ft-a1b2c3d4' }), true);
+  assert.equal(isReturned({ cid: 'ft-a1b2c3d4-r2' }), true);
+  assert.equal(isReturned({ cid: `${DEV}-123-nova` }), false);
+  assert.equal(isReturned({}), false);
+
+  const chat = [{ who: 'you', at: now - 10 * 60_000, text: 'Watch this' }];
+  const merged = mergeRecord(chat, [turn('ft-a1b2c3d4', 2), turn('ft-old00001', 60 * 30), turn('0kteukmv-1-nova', 1, 'Welcome back.')], { dev: DEV });
+  const news = returnedArrivals(chat, merged, { now });
+  assert.deepEqual(news.map((m) => m.cid), ['ft-a1b2c3d4'], 'the recent returned line only: not the old one, not a plain line');
+  // the same record read again brings nothing new
+  const again = mergeRecord(merged, [turn('ft-a1b2c3d4', 2)], { dev: DEV });
+  assert.equal(again, merged);
+  assert.deepEqual(returnedArrivals(merged, again, { now }), []);
+});

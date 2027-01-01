@@ -9,6 +9,7 @@
 // a door marker says, and the shape of a recording kept after a failure.
 import { mergeVisual, dataCard, lightOn } from './glassBeats.js';
 import { DATA_KINDS, hostOf, marksOfHost, resolveMark, sentenceAfter, sentenceIndexAt, finderOf } from './glassMarks.js';
+import { isReturned } from './conversationSync.js';
 
 // ------------------------------------------------------------ opening --
 
@@ -345,6 +346,9 @@ export function lineKinds(lines, { seenAt = null } = {}) {
     if (m.who !== 'nova') { prev = { who: 'you', at: m.at }; continue; }
     const prompted = !!prev && (prev.who === 'you' || (prev.prompted && Number.isFinite(m.at) && Number.isFinite(prev.at) && m.at - prev.at < ANSWER_RUN));
     prev = { who: 'nova', prompted, at: m.at };
+    // what the Mac brought back from a job he handed off answers him, however
+    // long it took and whatever Nova said in between: it stays in the open
+    if (isReturned(m)) { prev.prompted = true; continue; }
     if (waitsOnHim(m)) continue;
     if (m.brief) { out[i] = 'brief'; continue; }
     if (prompted) continue;

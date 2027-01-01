@@ -301,7 +301,8 @@ export function valsMisc(app, ctx) {
     // count > 1 means a whole sequence (e.g. the morning brief) was blocked
     // line by line — say so, rather than naming just the last sentence.
     speechBlocked: st.speechBlocked ? {
-      message: st.speechBlocked.texts.length > 1
+      // a line the Mac brought back is named by its own first words
+      message: st.speechBlocked.says ? st.speechBlocked.says : st.speechBlocked.texts.length > 1
         ? `Nova has ${st.speechBlocked.texts.length} lines ready but ${st.speechBlocked.reason}.`
         : `Nova answered but ${st.speechBlocked.reason}.`,
       replay: () => app.replayBlockedSpeech(),

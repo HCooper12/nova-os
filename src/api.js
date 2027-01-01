@@ -899,14 +899,17 @@ export const api = {
   overnightRun: (conn) => post(conn, '/api/overnight/run'),
   // model: the model-choice gate's answer ('opus'/'sonnet') — omitted, the
   // lane's own standing default runs, same as always.
-  research: (conn, question, model) => post(conn, '/api/research', { question, model }),
+  // `chat`: asked in the conversation, so the Mac brings the brief back there
+  // when it lands, app open or not (server/lib/followThrough.js, 1 Jan 2027)
+  research: (conn, question, model, { chat = false } = {}) => post(conn, '/api/research', { question, model, ...(chat ? { chat: true } : {}) }),
   // a project set up by voice (1 Nov 2026): a new intake from his words, and calling one off
   voiceIntakeStart: (conn, text) => post(conn, '/api/voice/intake', { text }),
   voiceIntakeCancel: (conn, sessionId) => post(conn, '/api/voice/intake/cancel', { sessionId }),
   videoWatch: (conn, text, model) => post(conn, '/api/video', { text, model }),
   // the gate already has url/question split (a voice directive, a played
   // offer) — this skips the text-sniffing /api/video does for the other form
-  videoWatchDirect: (conn, url, question, model) => post(conn, '/api/video', { url, question, model }),
+  // Both callers are the conversation, so the read comes back to it (`chat`).
+  videoWatchDirect: (conn, url, question, model) => post(conn, '/api/video', { url, question, model, chat: true }),
   followupDone: (conn, label, time) => post(conn, '/api/followups', { label, time }),
   studioSetStatus: (conn, id, status) => post(conn, `/api/studio/idea/${encodeURIComponent(id)}/status`, { status }),
   studioOutline: (conn, id) => post(conn, `/api/studio/idea/${encodeURIComponent(id)}/outline`, {}),

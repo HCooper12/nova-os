@@ -487,3 +487,25 @@ test('folds: an old brief is known by its cards, check-ins fold, answers and wai
   // read before his question: open on his question, with the answer under it
   assert.equal(openingIndex(lines, d(15, 30)), 5);
 });
+
+// 1 Jan 2027, his report: he asks, leaves the app, and the answer never
+// shows. The Mac now writes a finished job's result into the record under
+// `ft-<record>`. It is an answer to him, so it stays in the open.
+test('a line the Mac brought back never folds away, however late, and whatever Nova said in between', () => {
+  const t0 = Date.UTC(2026, 0, 5, 9, 0, 0);
+  const min = 60_000;
+  const lines = [
+    { who: 'you', at: t0, text: 'Watch this and give me three recipes' },
+    { who: 'nova', at: t0 + 1000, text: 'The Watcher has it.' },
+    { who: 'nova', at: t0 + 40 * min, text: 'Welcome back.' },                                 // unprompted
+    { who: 'nova', at: t0 + 41 * min, text: 'Done, sir. Three bases.', cid: 'ft-a1b2c3d4' },   // the result, 41 minutes on
+    { who: 'nova', at: t0 + 90 * min, text: 'Evening check-in.' },
+  ];
+  const seenAt = t0 + 120 * min; // he has seen all of it
+  assert.deepEqual(lineKinds(lines, { seenAt }), [null, null, 'quiet', null, 'quiet']);
+  // the same line without the Mac's id is what used to happen: folded
+  const old = lines.map((m) => ({ ...m, cid: undefined }));
+  assert.deepEqual(lineKinds(old, { seenAt }), [null, null, 'quiet', 'quiet', 'quiet']);
+  const rows = threadRows(lines, { seenAt, now: seenAt });
+  assert.ok(rows.some((r) => r.type === 'line' && r.i === 3), 'the returned line is a row of its own');
+});

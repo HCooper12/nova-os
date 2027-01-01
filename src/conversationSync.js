@@ -136,6 +136,24 @@ export function mergeRecord(chat, turns, { dev } = {}) {
     .map(({ m }) => m);
 }
 
+// AN ANSWER THE MAC BROUGHT BACK (1 Jan 2027). A job he handed off (a reel
+// watched, a brief researched) finishes on the Mac, which writes its result
+// into the record under `ft-<record>` (server/lib/followThrough.js). His
+// report: he asks, leaves, comes back, and nothing is there. Such a line is
+// an answer to him however late it lands, so the thread never folds it away
+// (src/novaThreadFacts.js lineKinds) and the app says so once when it arrives.
+export const isReturned = (m) => /^ft-[a-z0-9]/i.test(String(m?.cid || ''));
+
+// The returned lines a merge has just brought into this thread, oldest
+// first. Old ones are not news: a fresh install reading months of record
+// must not announce every job he ever ran. Pure.
+export const RETURNED_NEWS_MS = 24 * 3600_000;
+export function returnedArrivals(before, after, { now = Date.now(), keepMs = RETURNED_NEWS_MS } = {}) {
+  const had = new Set((before || []).filter(isReturned).map((m) => m.cid));
+  return (after || []).filter((m) => isReturned(m) && !had.has(m.cid) && m.who === 'nova'
+    && Number.isFinite(m.at) && now - m.at >= 0 && now - m.at < keepMs);
+}
+
 const VIA_WORDS = { siri: 'Siri', 'action-button': 'Action Button' };
 
 // Where a line came from, for the voice chat's small time label — only when

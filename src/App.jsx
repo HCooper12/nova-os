@@ -139,7 +139,7 @@ import { nowPlayingSpeaking, nowPlayingIdle } from './nowPlaying.js';
 import { ContextMenuHost } from './ContextMenu.jsx';
 import { HoldLabelHost } from './GlassButton.jsx';
 import { VoicePresence } from './VoicePresence.jsx';
-import { deviceName, deviceId, textKey, pendingTurns, mergeRecord, trimConsult, answeredBy } from './conversationSync.js';
+import { deviceName, deviceId, textKey, pendingTurns, mergeRecord, trimConsult, answeredBy, returnedArrivals } from './conversationSync.js';
 import { retryOf, backInBox } from './askRetry.js';
 import { heardOn, dayKey } from './firstLine.js';
 import { firstThingNow, pickFirstThing, heardWith } from './firstThingTurn.js';
@@ -2444,6 +2444,10 @@ export default class App extends Component {
           if (payload?.kind === 'session') { this.checkSharedSession(); continue; }
           // the browser hand took a step — put it on the glass, not in a resync
           if (payload?.kind === 'browseLive' && payload.id) { this.pullBrowseLive(payload.id); continue; }
+          // a job he asked for finished and the Mac wrote its line into the
+          // conversation (server/lib/followThrough.js, 1 Jan 2027): the open
+          // thread shows it now, with no resync and no leaving and coming back
+          if (payload?.kind === 'conversation') { this.loadConversationRecord(); continue; }
           this.queueStreamRefresh(payload);
         }
       }
@@ -10864,7 +10868,7 @@ export default class App extends Component {
           else if (mc) {
             this.gateModelChoice(mc.kind, (model) => {
               if (mc.kind === 'research') {
-                api.research(conn, mc.question, model).then(({ record }) => {
+                api.research(conn, mc.question, model, { chat: true }).then(({ record }) => {
                   const line = 'On it — the brief lands in your Inbox.';
                   this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'nova', text: line, research: { recordId: record.id, question: mc.question, status: 'running' } }] }));
                   if (this.state.voiceSpeak) this.speak(line);
@@ -10875,7 +10879,7 @@ export default class App extends Component {
                 });
               } else if (mc.kind === 'watch') {
                 api.videoWatchDirect(conn, mc.url, mc.question, model).then(() => {
-                  const line = "On it — the Watcher has it. The read lands in your Inbox.";
+                  const line = "On it. The Watcher has it, and its read comes back to you here.";
                   this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'nova', text: line }] }));
                   if (this.state.voiceSpeak) this.speak(line);
                 }).catch((e) => {
@@ -13082,6 +13086,9 @@ export default class App extends Component {
           research: { ...m.research, status: 'done', title: record.decision.title, body: record.decision.payload.body },
           proposal: { recordId, title: `File "${record.decision.title}" into the vault`, status: 'pending' },
         }));
+        // the Mac's own line for this brief may have reached the thread a few
+        // seconds before this card knew: the card says it, so the line goes
+        this.setState((s) => (s.voiceChat.some((m) => m.cid === `ft-${recordId}`) ? { voiceChat: s.voiceChat.filter((m) => m.cid !== `ft-${recordId}`) } : null));
         // FINISHED WORK COMES BACK BY ITSELF (the Rose study §2.5, 8 Nov 2026):
         // while he is on Nova's page with the voice on, the brief is SAID with
         // its counts and one offer; a plain "yes" puts it on the glass. The
@@ -13353,7 +13360,7 @@ export default class App extends Component {
     if (!conn || !offer?.url) return;
     this.gateModelChoice('watch', (model) => {
       api.videoWatchDirect(conn, offer.url, '', model).then(() => {
-        const line = 'On it — the Watcher has it. The read lands in your Inbox.';
+        const line = 'On it. The Watcher has it, and its read comes back to you here.';
         this.setState((s) => ({ voiceChat: [...s.voiceChat, { at: Date.now(), who: 'nova', text: line }] }));
         if (this.state.voiceSpeak) this.speak(line);
         this.refreshLiveData();
@@ -15741,10 +15748,38 @@ export default class App extends Component {
       // what came down is already in the record: never send it back up
       this.markConvSynced((turns || []).map((t) => ({ id: t.id, text: t.text })));
       this.setState((s) => {
-        const merged = mergeRecord(s.voiceChat, turns, { dev });
-        return merged === s.voiceChat ? null : { voiceChat: merged };
-      });
+        // a brief this thread already shows finished on its own card is not
+        // said a second time by the Mac's line for the same record
+        const shown = new Set(s.voiceChat.filter((m) => m.research?.status === 'done' && m.research.recordId).map((m) => `ft-${m.research.recordId}`));
+        const fresh = shown.size ? (turns || []).filter((t) => !shown.has(t.id)) : turns;
+        const merged = mergeRecord(s.voiceChat, fresh, { dev });
+        if (merged === s.voiceChat) return null;
+        // what the Mac brought back from a job he handed off (an `ft-` line):
+        // told once, after this merge is on screen
+        const back = returnedArrivals(s.voiceChat, merged);
+        if (back.length) this.returnedQueue = [...(this.returnedQueue || []), ...back];
+        return { voiceChat: merged };
+      }, () => this.receiveReturned());
     } catch { /* the local chat stands; the next open tries again */ }
+  }
+  // AN ANSWER CAME BACK (1 Jan 2027, his report: "it always seems to lose
+  // what I asked her to do and it never follows through"). The newest one is
+  // put where he is: its document stands on the stage (as a reply's own does,
+  // novaStageFacts.replyDocument), one tap says it aloud, and anywhere but the
+  // Nova page the island names it with a way there. Nothing is spoken unasked:
+  // iOS plays audio only from a tap, and he may be somewhere public.
+  receiveReturned() {
+    const back = this.returnedQueue || [];
+    this.returnedQueue = [];
+    const m = back[back.length - 1];
+    if (!m) return;
+    const docId = replyDocument(m.text, []);
+    if (docId) this.setState({ voiceDoc: { id: docId, at: Date.now() } });
+    const said = lintSpoken(toSpokenProse(speakableText(String(m.text || ''), { final: true })));
+    // the strip names it by its first line ("Done, sir. <what>."), two lines
+    // at most: a longer one covered the chips
+    if (said && !this.state.voiceBusy && !this.replyStreaming) this.noteSpeechUnavailable([said], 'has not said it aloud', previewLine(said.split('\n')[0], 72));
+    this.announceAway({ here: this.state.screen === 'voice', title: 'Nova', text: m.text, tone: 'nova', go: () => this.navigate('voice') });
   }
   rememberFromChat(text) {
     const conn = getConnection();
@@ -16532,11 +16567,13 @@ export default class App extends Component {
   // Speech was never ATTEMPTED (engine off, replies off, status not in yet) —
   // distinct from attempted-and-refused, but it costs him the same silence,
   // so it earns the same visible bar and the same one-tap replay.
-  noteSpeechUnavailable(texts, reason) {
+  // `says`: the strip names what is waiting (a line the Mac brought back)
+  // in place of the reason it went unheard.
+  noteSpeechUnavailable(texts, reason, says = '') {
     if (!texts?.length) return;
     this.speechBlockedTexts = texts.slice();
     this.speechBlockedGen = this.ttsGen || 0;
-    this.setState({ speechBlocked: { texts: texts.slice(), reason } });
+    this.setState({ speechBlocked: { texts: texts.slice(), reason, ...(says ? { says } : {}) } });
   }
   // He left mid-brief and came back. Whether iOS kept the audio running while
   // the app was backgrounded is not knowable from here — so this measures it
