@@ -62,15 +62,49 @@ const jobsDir = () => path.join(process.env.NOVA_DATA_DIR || path.join(path.dirn
 async function persistJob(job) {
   try {
     await mkdir(jobsDir(), { recursive: true });
-    const { id, status, summary, cost, changes, error, vaultPath, workDir, stagingVault, digested, createdAt, book, person, progress, heartbeatAt, appliedAt, undoneAt, receiptId, merged, stagedMerged } = job;
+    const { id, status, summary, cost, changes, error, vaultPath, workDir, stagingVault, digested, createdAt, book, person, progress, heartbeatAt, appliedAt, undoneAt, receiptId, merged, stagedMerged, keptAs, keptWhy } = job;
     const full = path.join(jobsDir(), `${id}.json`);
     const tmp = `${full}.${process.pid}.${Date.now()}.tmp`;
     await writeFile(tmp,
-      JSON.stringify({ id, status, summary, cost, changes, error, vaultPath, workDir, stagingVault, digested, createdAt, book, person, progress, heartbeatAt, appliedAt, undoneAt, receiptId, merged, stagedMerged }), 'utf8');
+      JSON.stringify({ id, status, summary, cost, changes, error, vaultPath, workDir, stagingVault, digested, createdAt, book, person, progress, heartbeatAt, appliedAt, undoneAt, receiptId, merged, stagedMerged, keptAs, keptWhy }), 'utf8');
     await rename(tmp, full);
   } catch (e) {
     console.error(`ingest job ${job.id} failed to persist:`, e.message);
   }
+  // one he asked for in the chat comes back to the chat (lib/followThrough.js)
+  import('./followThrough.js').then(({ onJobChange }) => onJobChange(job.id)).catch((e) => console.log(`follow-through ${job.id}: ${e.message}`));
+}
+
+const TERMINAL = ['ready', 'error', 'applied', 'undone'];
+
+/** What the work was about, from the work itself: the book, the person, or the
+ *  source page the weave wrote for a video or an article. Pure. */
+export function weaveTitle(job) {
+  if (job.book?.title) return `${job.book.title}${job.book.author ? ` by ${job.book.author}` : ''}`;
+  if (job.person?.label) return job.person.label;
+  const page = (job.changes || []).find((c) => c.kind === 'new' && /(^|\/)Sources\/[^/]+\.md$/.test(c.path || ''));
+  return page ? path.basename(page.path, '.md').replace(/^Source\s*[—–-]\s*/, '') : null;
+}
+
+/** This job in the shape of an Inbox record, for the follow-through rail. */
+export async function followView(jobId) {
+  const live = jobs.get(jobId);
+  const job = live || await loadJobFromDisk(jobId);
+  if (!job) return null;
+  const base = { id: job.id, createdAt: job.createdAt, decision: { title: weaveTitle(job), payload: { body: '' } } };
+  // its process went with a restart; nothing was written and nothing was kept
+  if (!live && !TERMINAL.includes(job.status)) return { ...base, status: 'error', error: 'Interrupted — the server restarted', retryWords: 'Nothing was written. Ask me again and I will start it over.' };
+  if (job.status === 'error') {
+    // what he can retry is still being put in the Inbox: wait for it, so the
+    // line never points at a card that is not there
+    if (live?.keeping) return { ...base, status: 'classifying' };
+    return { ...base, status: 'error', error: job.keptWhy || job.error, ...(job.keptAs ? {} : { retryWords: 'Nothing was written. Ask me again and I will start it over.' }) };
+  }
+  const n = (job.changes || []).length;
+  const settled = { ...base, decision: { title: base.decision.title, payload: { text: job.summary || '' } } };
+  if (job.status === 'ready') return { ...settled, status: 'pending', waitingWords: `${n} page${n === 1 ? ' is' : 's are'} drafted, waiting for your yes. Nothing is written until then.` };
+  if (job.status === 'applied') return { ...settled, status: 'filed', destination: `your vault, ${n} page${n === 1 ? '' : 's'}` };
+  return { ...base, status: job.status === 'undone' ? 'undone' : 'classifying' };
 }
 
 async function loadJobFromDisk(jobId) {
@@ -329,7 +363,7 @@ export function keptMessage({ sourceUrl, book }, reason = '') {
   return keptBecause(reason, `Nova kept ${what} and will weave it when you retry.`);
 }
 
-export async function keepIngestForRetry({ text = null, sourceUrl = null, book = null, opts = {} }, reason = '') {
+export async function keepIngestForRetry({ text = null, sourceUrl = null, book = null, opts = {}, fromJob = null }, reason = '') {
   const label = sourceUrl || (book ? `${book.title} — ${book.author}` : String(text || '').trim().slice(0, 80));
   const record = {
     id: randomUUID().slice(0, 8),
@@ -346,6 +380,7 @@ export async function keepIngestForRetry({ text = null, sourceUrl = null, book =
       book: book || null,
       autoApply: !!opts.autoApply,
       notifyLabel: opts.notifyLabel || null,
+      ...(fromJob ? { fromJob } : {}),
       reason: String(reason || '').slice(0, 300),
     },
   };
@@ -358,6 +393,8 @@ export async function retryIngest(vaultPath, record) {
   const k = record.ingestRetry;
   if (!k || (!k.text && !k.sourceUrl && !k.book)) throw new Error('this record kept nothing to weave');
   const jobId = startIngest(vaultPath)(k.text || null, k.sourceUrl || undefined, k.book || null, null, { autoApply: !!k.autoApply, notifyLabel: k.notifyLabel || null });
+  // asked for in the chat the first time: this run comes back there as well
+  if (k.fromJob) import('./followThrough.js').then(({ followRetry }) => followRetry(k.fromJob, { id: jobId, lane: 'ingest' })).catch(() => {});
   return updateRecord(record.id, { status: 'discarded', discardedAt: new Date().toISOString(), reason: 'retried', retriedAs: jobId, error: null });
 }
 
@@ -386,10 +423,12 @@ export function startIngest(vaultPath) {
     // dossier is regenerated by its own lane, so it is not kept here)
     const keep = (why) => {
       if (person || opts.noKeep) return;
-      keepIngestForRetry({ text: transcriptText, sourceUrl, book, opts }, why).then(() => {
+      job.keeping = true;
+      keepIngestForRetry({ text: transcriptText, sourceUrl, book, opts, fromJob: jobId }, why).then((rec) => {
+        job.keptAs = rec.id;
+        job.keptWhy = why;
         job.error = keptMessage({ sourceUrl, text: transcriptText, book }, why);
-        persistJob(job);
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => { job.keeping = false; persistJob(job); });
     };
 
     (async () => {

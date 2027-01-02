@@ -307,7 +307,7 @@ test('"analyse this video" reaches the deep weave from every door; by the model\
     assert.equal(a.acted.ingest.jobId, 'ing1', 'the client polls the weave\'s review from this');
     assert.deepEqual(take(), [['weave', YT]]);
     const s = await post(server, '/ask/sync', { question: `Analyse this video ${YT}` });
-    assert.match(s.text, /Nothing is written until you approve/);
+    assert.match(s.text, /nothing is written until you say yes/);
     assert.deepEqual(take(), [['weave', YT]]);
   } finally { server.close(); }
   // the model decides when the grammar is not sure: its ACT reaches the same lane

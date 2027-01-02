@@ -372,3 +372,118 @@ test('a promised record is told once: the Inbox\'s own push stands aside for the
     push._setPushTransportForTests(null);
   }
 });
+
+/* ---------------------------------------------- jobs that are not records -- */
+
+// 2 Jan 2027, his yes: a deep weave, a book and research queued for tonight
+// come back too. None of them settles an Inbox record, so each describes its
+// job in that shape (followView) and the rail is the same one.
+const ingest = await import('../lib/ingest.js');
+const overnight = await import('../lib/overnight.js');
+const JOBS = path.join(process.env.NOVA_DATA_DIR, 'ingest');
+const weaveFile = async (job) => { await mkdir(JOBS, { recursive: true }); await writeFile(path.join(JOBS, `${job.id}.json`), JSON.stringify({ createdAt: new Date(T0).toISOString(), changes: [], summary: '', ...job })); };
+const page = (p, kind = 'new') => ({ path: p, kind, content: 'x' });
+
+test('jobRef reads the job an act started from its undo, whichever store holds it', () => {
+  assert.deepEqual(F.jobRef({ ingestJobId: 'aaaa1111', what: 'the weave' }), { id: 'aaaa1111', lane: 'ingest' });
+  assert.deepEqual(F.jobRef({ overnightId: 'bbbb2222' }), { id: 'bbbb2222', lane: 'overnight' });
+  assert.deepEqual(F.jobRef({ recordId: 'cccc3333' }), { id: 'cccc3333', lane: null });
+  assert.equal(F.jobRef({ verb: 'timer.start' }), null);
+  assert.equal(F.jobRef(null), null);
+});
+
+test('a weave comes back once its pages are drafted: what it was about, how many, and that nothing is written yet', async () => {
+  let view = { id: 'aaaa1111', status: 'classifying', createdAt: new Date(T0).toISOString(), decision: { title: null } };
+  stub({ getIngest: async () => view });
+  await F.promiseIfRunning('aaaa1111', { ...job, what: 'the weave', verb: 'video.analyse', lane: 'ingest' });
+  assert.equal(await F.jobRunning({ id: 'aaaa1111', lane: 'ingest' }), true);
+  await F.onJobChange('aaaa1111'); // progress, not an end
+  assert.equal((await rowsFor('aaaa1111')).length, 0);
+  await weaveFile({ id: 'aaaa1111', status: 'ready', summary: 'Two ideas worth keeping from the talk.', changes: [page('Wiki/Concepts/A.md'), page('Wiki/Sources/Source — The Talk.md'), page('Wiki/index.md', 'updated')] });
+  view = await ingest.followView('aaaa1111');
+  clock += 300_000;
+  await Promise.all([F.onJobChange('aaaa1111'), F.onJobChange('aaaa1111'), F.reconcile()]);
+  await until(() => entry('aaaa1111')?.notice, 'the return');
+  const rows = await rowsFor('aaaa1111');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].text, 'Done, sir. The Talk.\n\nTwo ideas worth keeping from the talk.\n\n3 pages are drafted, waiting for your yes. Nothing is written until then.');
+  assert.equal(await rawRowCount('aaaa1111'), 1);
+  assert.equal(calls.push.length, 1);
+});
+
+test('a book is named by title and author, and an applied or undone weave reads as such', async () => {
+  await weaveFile({ id: 'aaaa2222', status: 'ready', book: { title: 'A Book', author: 'An Author' }, changes: [page('Wiki/Sources/X.md')] });
+  const v = await ingest.followView('aaaa2222');
+  assert.equal(v.decision.title, 'A Book by An Author');
+  assert.match(v.waitingWords, /^1 page is drafted, /);
+  await weaveFile({ id: 'aaaa3333', status: 'applied', changes: [page('a.md')] });
+  assert.deepEqual([(await ingest.followView('aaaa3333')).status, (await ingest.followView('aaaa3333')).destination], ['filed', 'your vault, 1 page']);
+  await weaveFile({ id: 'aaaa4444', status: 'undone' });
+  assert.equal((await ingest.followView('aaaa4444')).status, 'undone');
+  assert.equal(await ingest.followView('aaaa9999'), null);
+});
+
+test('a weave that failed points at the Inbox only when something was kept there', async () => {
+  await weaveFile({ id: 'aaaa5555', status: 'running' }); // its process went with a restart
+  const lost = F.returnLine(await ingest.followView('aaaa5555'), { what: 'the weave' }, { cause: 'the server restarted while it was running' });
+  assert.equal(lost.text, 'Sir, the weave did not finish: the server restarted while it was running. Nothing was written. Ask me again and I will start it over.');
+  await weaveFile({ id: 'aaaa6666', status: 'error', error: 'x', keptAs: 'dddd4444', keptWhy: 'no transcript' });
+  const kept = await ingest.followView('aaaa6666');
+  assert.equal(kept.error, 'no transcript');
+  assert.match(F.returnLine(kept, { what: 'the weave' }, { cause: 'no transcript' }).text, /It is in your Inbox, where you can run it again\.$/);
+});
+
+test('a kept weave he retries is a new job, and the promise follows it', async () => {
+  const views = { aaaa7777: { id: 'aaaa7777', status: 'classifying', createdAt: new Date(T0).toISOString(), decision: {} } };
+  stub({ getIngest: async (id) => views[id] || null });
+  await F.promiseIfRunning('aaaa7777', { ...job, what: 'the weave', lane: 'ingest' });
+  views.aaaa7777 = { ...views.aaaa7777, status: 'error', error: 'no transcript' };
+  clock += 60_000;
+  await F.onJobChange('aaaa7777');
+  assert.equal(entry('aaaa7777').outcome, 'failed');
+  views.aaaa8888 = { id: 'aaaa8888', status: 'classifying', createdAt: new Date(clock).toISOString(), decision: {} };
+  await F.followRetry('aaaa7777', { id: 'aaaa8888', lane: 'ingest' });
+  assert.equal(entry('aaaa8888').ask, entry('aaaa7777').ask);
+  assert.equal(entry('aaaa8888').lane, 'ingest');
+  assert.equal(await F.followRetry('nobody00', { id: 'aaaa9990', lane: 'ingest' }), null, 'one he never asked for in the chat is not promised');
+});
+
+test('research queued for tonight: a first failure stays quiet, the brief comes back once, and its record does not notify as well', async () => {
+  const item = await overnight.enqueueOvernight({ question: 'what does the evidence say about naps' });
+  await F.promiseIfRunning(item.id, { ...job, what: 'the overnight research', verb: 'research.run', lane: 'overnight' });
+  assert.equal(entry(item.id).lane, 'overnight');
+  const put = async (patch) => { // the queue file, as the runner leaves it
+    const f = path.join(process.env.NOVA_DATA_DIR, (await readdir(process.env.NOVA_DATA_DIR)).find((x) => /overnight/.test(x)));
+    const s = JSON.parse(await readFile(f, 'utf8')); s.items = s.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)); await writeFile(f, JSON.stringify(s));
+  };
+  await put({ status: 'error', error: 'the web was unreachable' });
+  await F.reconcile();
+  assert.equal(entry(item.id).returnedAt, null, 'it runs again tomorrow night: nothing to say yet');
+  const rec = newId();
+  await store.createRecord({ id: rec, kind: 'research', text: 'naps', status: 'filed', destination: 'Research', createdAt: new Date(clock).toISOString(), decision: { title: 'Naps, the evidence', payload: { body: LONG } } });
+  F.linkResult(item.id, rec);
+  assert.equal(F.ownsNotice(rec), true);
+  await put({ status: 'done', recordId: rec, error: null });
+  clock += 5 * 3600_000;
+  await F.reconcile(); await F.reconcile();
+  const rows = await rowsFor(item.id);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].text, /^Done, sir\. Naps, the evidence\./);
+  assert.match(rows[0].text, /\[\[artifact:[a-z0-9]+\]\]$/);
+  assert.equal(calls.push[0].pastQuiet, false, 'asked hours ago: quiet hours hold it until morning');
+});
+
+test('tonight\'s research that failed on both nights says so, and one taken off the queue says nothing', async () => {
+  const view = { id: 'bbbb3333', status: 'classifying', createdAt: new Date(T0).toISOString(), decision: {} };
+  const held = { bbbb3333: view, bbbb4444: { ...view, id: 'bbbb4444' } };
+  stub({ getOvernight: async (id) => held[id] || null });
+  await F.promiseIfRunning('bbbb3333', { ...job, what: 'the overnight research', lane: 'overnight' });
+  await F.promiseIfRunning('bbbb4444', { ...job, lane: 'overnight' });
+  held.bbbb3333 = { ...view, status: 'error', error: 'no sources', retryWords: 'I tried on two nights.' };
+  delete held.bbbb4444;
+  clock += 60_000;
+  await F.reconcile();
+  assert.match((await rowsFor('bbbb3333'))[0].text, /^Sir, the overnight research did not finish: .+\. I tried on two nights\.$/);
+  assert.equal(entry('bbbb4444').outcome, 'gone');
+  assert.equal((await rowsFor('bbbb4444')).length, 0);
+});

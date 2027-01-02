@@ -15,6 +15,12 @@
 // disk, so a restart in the middle of a job still ends in a line: the boot
 // reaper marks the record failed and reconcile() says so honestly.
 //
+// Not every job settles an Inbox record (2 Jan 2027). A deep weave and a book
+// settle their own job file (lib/ingest.js), and research he queues for tonight
+// sits in the overnight queue until it runs (lib/overnight.js). Each of those
+// describes its job to this rail in the shape of a record (followView), so
+// there is one promise, one line and one notice whatever did the work.
+//
 // Code writes every line here from the record itself. The one model in it
 // words the notice (lib/doneLine.js), and code checks that too.
 
@@ -47,6 +53,8 @@ export const ASKED_RECENTLY_MS = 60 * 60_000;
 
 const realDeps = {
   getRecord: async (id) => (await import('./inboxStore.js')).getRecord(id),
+  getIngest: async (id) => (await import('./ingest.js')).followView(id),
+  getOvernight: async (id) => (await import('./overnight.js')).followView(id),
   appendTurns: async (rows) => (await import('./conversationLog.js')).appendTurns(rows),
   broadcast: async (kind) => (await import('./events.js')).broadcast(kind),
   writeArtifactFile: async (...a) => (await import('./artifacts.js')).writeArtifactFile(...a),
@@ -62,6 +70,25 @@ let testDeps = null;
 /** Tests only: replace any of the above. null restores the real ones. */
 export function _setFollowThroughDepsForTests(over) { testDeps = over || null; }
 const depsWith = (over) => ({ ...realDeps, ...(testDeps || {}), ...(over || {}) });
+
+// Which store holds the job this entry is about, read as a record.
+const readJob = (d, id, lane) => (lane === 'ingest' ? d.getIngest(id) : lane === 'overnight' ? d.getOvernight(id) : d.getRecord(id));
+
+/** The job an act started, from the undo it handed back: every job verb names
+ *  it there (lib/verbJobs.js). null when it started nothing. Pure. */
+export function jobRef(undo) {
+  const is = (v) => typeof v === 'string' && v;
+  if (is(undo?.ingestJobId)) return { id: undo.ingestJobId, lane: 'ingest' };
+  if (is(undo?.overnightId)) return { id: undo.overnightId, lane: 'overnight' };
+  if (is(undo?.recordId)) return { id: undo.recordId, lane: null };
+  return null;
+}
+
+/** Is that job still to come? The receipt in the chat says "Started" rather
+ *  than "Done" while it is. Never throws: unknown reads as not running. */
+export async function jobRunning(ref, deps) {
+  try { return !!ref && (await readJob(depsWith(deps), ref.id, ref.lane))?.status === 'classifying'; } catch { return false; }
+}
 
 /* ----------------------------------------------------------------- state -- */
 
@@ -142,7 +169,24 @@ export function _resetFollowThroughForTests() {
  *  aside for it (lib/inboxStore.js notifyIfPending, lib/watcher.js). Without
  *  this a research brief he asked for in the chat would buzz twice. */
 export function ownsNotice(recordId) {
-  return !!recordId && !!entryOf(recordId);
+  return !!recordId && entries.some((e) => e.recordId === recordId || e.resultId === recordId);
+}
+
+/** A promised overnight question has started: this is the record its brief
+ *  lands on, so that record's own notices stand aside too. */
+export function linkResult(id, recordId) {
+  const e = entryOf(id);
+  if (!e || !recordId) return;
+  e.resultId = recordId;
+  save().catch((err) => console.log(`follow-through ${id}: not saved (${err.message})`));
+}
+
+/** A kept weave he pressed Retry on runs as a NEW job: the promise follows it. */
+export async function followRetry(oldId, { id, lane }, deps) {
+  await load();
+  const e = entryOf(oldId);
+  if (!e || e.outcome !== 'failed') return null;
+  return promiseIfRunning(id, { ask: e.ask, what: e.what, verb: e.verb, door: e.door, projectId: e.projectId, lane }, deps);
 }
 
 /** Tests only: the entries as they stand. */
@@ -206,11 +250,11 @@ export function returnLine(record, entry, { documentId = null, cause = '' } = {}
   const title = String(record?.decision?.title || what).trim().replace(/\.$/, '').trim();
   if (record?.status === 'error') {
     const why = String(cause || 'no reason was recorded').trim().replace(/\.$/, '');
-    return { title, outcome: 'failed', text: `Sir, ${what} did not finish: ${why}. Nothing was lost. It is in your Inbox, where you can run it again.` };
+    return { title, outcome: 'failed', text: `Sir, ${what} did not finish: ${why}. ${record.retryWords || 'Nothing was lost. It is in your Inbox, where you can run it again.'}` };
   }
   const gist = gistOf(record?.decision?.payload?.body || record?.decision?.payload?.text || '');
   const head = `Done, sir. ${title.charAt(0).toUpperCase()}${title.slice(1)}${/[!?…]$/.test(title) ? '' : '.'}${gist ? `\n\n${gist}` : ''}`;
-  if (record?.status === 'pending') return { title, outcome: 'waiting', text: `${head}\n\nIt is in your Inbox, waiting for your yes.` };
+  if (record?.status === 'pending') return { title, outcome: 'waiting', text: `${head}\n\n${record.waitingWords || 'It is in your Inbox, waiting for your yes.'}` };
   const where = documentId ? `\n[[artifact:${documentId}]]`
     : record?.destination ? `\n\nIt is kept in ${String(record.destination).trim().replace(/\.$/, '')}.` : '';
   return { title, outcome: 'done', text: `${head}${where}` };
@@ -221,18 +265,19 @@ export function returnLine(record, entry, { documentId = null, cause = '' } = {}
 /** A job the conversation just started: remember to bring it back. Ignores a
  *  record that is not running (an instant capture has nothing to come back
  *  with). Never throws. */
-export async function promiseIfRunning(recordId, { ask, what, verb, door, projectId } = {}, deps) {
+export async function promiseIfRunning(recordId, { ask, what, verb, door, projectId, lane } = {}, deps) {
   try {
     if (!recordId) return null;
     const d = depsWith(deps);
     await load();
-    const record = await d.getRecord(recordId);
+    const record = await readJob(d, recordId, lane);
     if (!record || entryOf(recordId)) return entryOf(recordId);
     const at = d.now();
     const failedAtOnce = record.status === 'error' && at - Date.parse(record.createdAt || '') < FAILED_AT_ONCE_MS;
     if (record.status !== 'classifying' && !failedAtOnce) return null;
     const entry = {
       recordId,
+      ...(lane ? { lane } : {}),
       ask: hisWords(ask),
       what: what || null,
       verb: verb || null,
@@ -248,13 +293,22 @@ export async function promiseIfRunning(recordId, { ask, what, verb, door, projec
     openIds.add(recordId);
     await save();
     // it may have settled in the moment between the read and the promise
-    const again = failedAtOnce ? record : await d.getRecord(recordId);
+    const again = failedAtOnce ? record : await readJob(d, recordId, lane);
     if (again && SETTLED.has(again.status)) await returnToChat(recordId, deps);
     return entry;
   } catch (e) {
     console.log(`follow-through ${recordId}: could not be promised (${e.message})`);
     return null;
   }
+}
+
+/** A weave's job file changed (lib/ingest.js persistJob). A weave writes its
+ *  progress often, so the Set lookup comes first here as well. */
+export async function onJobChange(id) {
+  if (!openIds.has(id)) return;
+  const e = entryOf(id);
+  const view = await readJob(depsWith(), id, e.lane);
+  if (view && SETTLED.has(view.status)) await returnToChat(id);
 }
 
 /** Every Inbox write lands here (lib/inboxStore.js updateRecord), so the
@@ -304,7 +358,7 @@ export async function returnToChat(recordId, deps) {
   let record;
   let info;
   try {
-    record = await d.getRecord(recordId);
+    record = await readJob(d, recordId, entry.lane);
     if (!record || !SETTLED.has(record.status)) return null;
     const body = String(record.decision?.payload?.body || '');
     const gist = gistOf(body || record.decision?.payload?.text || '');
@@ -408,7 +462,7 @@ export async function reconcile(deps) {
   await load();
   for (const e of entries.filter((x) => !x.returnedAt)) {
     try {
-      const record = await d.getRecord(e.recordId); // a failed read throws: that is not "missing"
+      const record = await readJob(d, e.recordId, e.lane); // a failed read throws: that is not "missing"
       if (!record) await closeQuietly(e.recordId, 'gone', deps);
       else if (SETTLED.has(record.status)) await returnToChat(e.recordId, deps);
       else if (WITHDRAWN.has(record.status)) await closeQuietly(e.recordId, 'withdrawn', deps);

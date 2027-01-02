@@ -68,6 +68,24 @@ export async function listOvernight() {
   };
 }
 
+/** One queued question, or null once it is off the queue. */
+export async function getOvernightItem(id) {
+  return (await load()).items.find((i) => i.id === id) || null;
+}
+
+/** This question in the shape of an Inbox record, for the follow-through rail.
+ *  A first failure reads as still to come: it runs again the next night. */
+export async function followView(id) {
+  const item = await getOvernightItem(id);
+  if (!item) return null;
+  const base = { id, createdAt: item.queuedAt, decision: { title: item.title || item.question } };
+  if (item.status === 'error' && item.failedTwice) return { ...base, status: 'error', error: item.error, retryWords: 'I tried on two nights. Ask me again and I will queue it once more.' };
+  if (item.status !== 'done') return { ...base, status: 'classifying' };
+  const record = item.recordId ? await (await import('./inboxStore.js')).getRecord(item.recordId) : null;
+  // the brief is the record; gone means he cleared it, which is an answer too
+  return record ? { ...record, id } : { ...base, status: 'discarded' };
+}
+
 export async function enqueueOvernight({ kind = 'research', question, ideaId, ideaTitle }) {
   // Two kinds of real work run in the window now: Researcher questions and
   // Studio outlines ("drafts waiting at dawn"). Both are queued BY HAYDEN —
@@ -188,6 +206,7 @@ export async function runOvernightQueue(vaultPath, { startJob, pollRecord, pollM
     await markItem(item.id, { status: 'running', startedAt: new Date().toISOString() });
     try {
       const record = await start(vaultPath, item);
+      import('./followThrough.js').then(({ linkResult }) => linkResult(item.id, record.id)).catch(() => {});
       const deadline = Date.now() + itemTimeoutMs;
       let final = null;
       while (Date.now() < deadline) {

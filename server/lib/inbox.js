@@ -1024,9 +1024,11 @@ async function fileRoute(vaultPath, decision, { source = 'inbox', recordId = nul
     const out = await execute(vaultPath, payload, recordId ? { recordId } : {});
     // a job his yes started comes back to the conversation when it lands, as
     // one started at once does (lib/followThrough.js, 1 Jan 2027)
-    if (typeof out.undo?.recordId === 'string' && out.undo.recordId !== recordId) {
-      const job = { ask: payload?.args?.question || null, what: out.undo.what || null, verb: payload?.verb || null, door: 'voice' };
-      import('./followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(out.undo.recordId, job)).catch(() => {});
+    const { jobRef, promiseIfRunning } = await import('./followThrough.js');
+    const ref = jobRef(out.undo);
+    if (ref && ref.id !== recordId) {
+      const job = { lane: ref.lane, ask: payload?.args?.question || null, what: out.undo.what || null, verb: payload?.verb || null, door: 'voice' };
+      promiseIfRunning(ref.id, job).catch(() => {});
     }
     return { destination: out.destination, undo: out.undo ? { route, ...out.undo } : null };
   }

@@ -1102,6 +1102,7 @@ export async function settleAskReply(cwd, replyText, turnJob, { question, noGlas
             const { enqueueOvernight } = await import('./overnight.js');
             const item = await enqueueOvernight({ question: res.research.question });
             research = { queued: true, queueId: item.id, question: res.research.question };
+            import('./followThrough.js').then(({ promiseIfRunning }) => promiseIfRunning(item.id, { lane: 'overnight', ask: res.research.question || question, what: 'the overnight research', verb: 'research.run', door: 'voice', projectId })).catch(() => {});
           } catch (e) {
             text = `${text} (I tried to queue the research, but ${e.message}.)`;
           }

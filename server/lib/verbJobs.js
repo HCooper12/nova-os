@@ -49,6 +49,7 @@ const REAL = {
   undoIngestJob: async (vaultPath, jobId) => (await import('./ingest.js')).undoIngestJob(vaultPath, jobId),
   startResearch: async (vaultPath, q, opts) => (await import('./researcher.js')).startResearch(vaultPath, q, opts),
   enqueueOvernight: async (item) => (await import('./overnight.js')).enqueueOvernight(item),
+  getOvernightItem: async (id) => (await import('./overnight.js')).getOvernightItem(id),
   removeOvernightItem: async (id) => (await import('./overnight.js')).removeOvernightItem(id),
   startBriefing: async (vaultPath, opts) => (await import('./briefing.js')).startBriefing(vaultPath, opts),
   startStudy: async (vaultPath, opts) => (await import('./studyLane.js')).startStudy(vaultPath, opts),
@@ -113,10 +114,19 @@ async function withdrawIngest(vaultPath, jobId, what) {
   throw new Error(`${what} is still running — nothing is written until you approve its review`);
 }
 
+// before it runs, Undo takes it off the queue; once the brief is in, there is
+// no queue to take it off and Undo means the brief itself
+async function withdrawOvernight(vaultPath, id, what) {
+  const item = await lanes.getOvernightItem(id);
+  if (item?.status === 'done' && item.recordId) return withdrawRecord(vaultPath, item.recordId, what);
+  await lanes.removeOvernightItem(id);
+  return `took ${what} off tonight's queue`;
+}
+
 const undoJob = async (vaultPath, u) => (u.ingestJobId
   ? withdrawIngest(vaultPath, u.ingestJobId, u.what || 'the weave')
   : u.overnightId
-    ? (await lanes.removeOvernightItem(u.overnightId), `took "${u.what}" off tonight's queue`)
+    ? withdrawOvernight(vaultPath, u.overnightId, u.what || 'that')
     : withdrawRecord(vaultPath, u.recordId, u.what || 'that'));
 
 // what a started record IS, in his words, for the receipt
@@ -293,7 +303,7 @@ export const JOB_VERBS = [
       const jobId = await lanes.startWeave(vaultPath, link.url);
       return {
         destination: `Deep weave — ${short(link.host)}`,
-        said: 'Analysing it properly — the transcript first, then every concept and person as draft pages. Nothing is written until you approve the review.',
+        said: 'Analysing it properly. The transcript first, then every concept and person as draft pages. It comes back to you here when they are ready, and nothing is written until you say yes.',
         undo: { ingestJobId: jobId, what: 'the weave' },
         extra: { ingest: { jobId, url: link.url } },
       };
@@ -313,8 +323,8 @@ export const JOB_VERBS = [
         const item = await lanes.enqueueOvernight({ question: q });
         return {
           destination: `Research — queued for tonight: "${short(q)}"`,
-          said: 'Queued for tonight — the brief will be waiting in your Inbox by morning.',
-          undo: { overnightId: item.id, what: short(q, 40) },
+          said: 'Queued for tonight. The brief comes back to you here by morning.',
+          undo: { overnightId: item.id, what: `the research on "${short(q, 40)}"` },
           extra: { research: { queued: true, queueId: item.id, question: q } },
         };
       }
@@ -353,7 +363,7 @@ export const JOB_VERBS = [
       const jobId = await lanes.startBook(vaultPath, book);
       return {
         destination: `Librarian — "${short(book.title, 40)}" by ${short(book.author, 30)}`,
-        said: `The Librarian is researching "${book.title}" — the draft pages land for your review.`,
+        said: `The Librarian is researching "${book.title}". The draft pages come back to you here for your yes.`,
         undo: { ingestJobId: jobId, what: `"${short(book.title, 40)}"` },
         extra: { ingest: { jobId, book: { title: book.title, author: book.author } } },
       };
