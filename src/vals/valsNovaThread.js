@@ -1,6 +1,6 @@
 import { bubbleProse } from '../bubbleProse.js';
 import { fixOffered } from '../turnSense.js';
-import { providerNote, receiptNote, whereLabel, deviceName } from '../conversationSync.js';
+import { providerNote, receiptNote, whereLabel, deviceName, jobState, cameBack } from '../conversationSync.js';
 import { enrichBody, enrichProgram, activeBeat, lookupCards } from '../glassBeats.js';
 import { tabLabel } from '../tabOrder.js';
 import { undoLabel } from '../chatUndo.js';
@@ -72,7 +72,10 @@ export function valsNovaThread(app, ctx, v) {
       byline: bylineOf(m),
       settled,
       acted: live && m.acted ? {
-        title: m.acted.title, status: m.acted.status || 'done',
+        title: m.acted.title, status: m.acted.status || 'done', job: jobState(m, chat),
+        // a weave that is drafted waits for his yes: one tap opens the review
+        review: jobState(m, chat) === 'landed' && m.acted.ingest?.jobId && (st.liveIngestJobs || []).some((j) => j.id === m.acted.ingest.jobId && j.status === 'ready')
+          ? () => app.openIngestJob(m.acted.ingest.jobId) : null,
         undo: (m.acted.status || 'done') === 'done' && m.acted.undoable ? () => app.undoVoiceAct(m.acted.recordId, m.at) : null,
         // A WISHLIST ADD BY VOICE asks what code could not read, as the same
         // taps Quick Capture shows (vals/quickCapture.js wishlistAsk). The
@@ -96,7 +99,8 @@ export function valsNovaThread(app, ctx, v) {
         keep: m.planReport.status === 'open' ? () => app.keepPlanReport(m.planReport.recordId, m.at) : null,
         openInbox: () => app.openCapture(m.planReport.recordId),
       } : null,
-      research: live && m.research ? {
+      // a question queued for tonight stands until its brief is back in the thread
+      research: live && m.research && !(m.research.queued && cameBack(m.research.queueId, chat)) ? {
         status: m.research.status, question: m.research.question,
         title: m.research.title || null, body: m.research.body || null, error: m.research.error || null,
       } : null,

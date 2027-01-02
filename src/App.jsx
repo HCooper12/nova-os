@@ -15775,6 +15775,7 @@ export default class App extends Component {
     if (!m) return;
     const docId = replyDocument(m.text, []);
     if (docId) this.setState({ voiceDoc: { id: docId, at: Date.now() } });
+    this.refreshIngestJobs(); // a drafted weave shows its Review on the receipt
     const said = lintSpoken(toSpokenProse(speakableText(String(m.text || ''), { final: true })));
     // the strip names it by its first line ("Done, sir. <what>."), two lines
     // at most: a longer one covered the chips

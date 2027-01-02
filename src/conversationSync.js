@@ -154,6 +154,32 @@ export function returnedArrivals(before, after, { now = Date.now(), keepMs = RET
     && Number.isFinite(m.at) && now - m.at >= 0 && now - m.at < keepMs);
 }
 
+// WHAT BECAME OF A JOB HE STARTED (2 Jan 2027, his yes: the card said "Done on
+// your word" with a green tick while the work had only begun). The server puts
+// the job's id on the receipt while it runs (`acted.job`, lib/verbs.js), and
+// the line it comes back on carries the same id. A receipt without one did its
+// work at once and is simply done. Pure.
+//   'done' | 'queued' | 'started' | 'landed' | 'failed'
+const jobOfLine = (m) => (isReturned(m) ? String(m.cid).slice(3).replace(/-r\d+$/, '') : null);
+export const cameBack = (job, lines) => !!job && (lines || []).some((x) => jobOfLine(x) === job);
+const FAILED_LINE = /^Sir, .+ did not finish: /;
+export function jobState(m, lines) {
+  const job = m?.acted?.job;
+  if (!job) return 'done';
+  // a brief shown on its own card in this thread leaves no returned line
+  if (m.research?.status === 'done') return 'landed';
+  const back = (lines || []).filter((x) => jobOfLine(x) === job).pop(); // a retry's line is the later one
+  if (back) return FAILED_LINE.test(String(back.text || '')) ? 'failed' : 'landed';
+  if (m.research?.status === 'error') return 'failed';
+  return m.acted.research?.queued ? 'queued' : 'started';
+}
+
+// The receipt's second line, in both voice screens.
+export const ACTED_WORDS = {
+  done: 'Done on your word', landed: 'Done on your word', started: 'Started on your word',
+  queued: 'Queued for tonight, on your word', failed: 'Started on your word, did not finish',
+};
+
 const VIA_WORDS = { siri: 'Siri', 'action-button': 'Action Button' };
 
 // Where a line came from, for the voice chat's small time label — only when

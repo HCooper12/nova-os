@@ -5999,6 +5999,15 @@ button.nv-rp-mi[aria-expanded="true"] span { text-decoration: underline; text-un
 .nv-nt-offl > .nv-nt-ico { width: 22px; height: 22px; color: var(--nv-ink60); }
 .nv-nt-receipt .ok { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--nv-good); color: var(--nv-void); }
 .nv-nt-receipt .ok .nv-nt-ico { width: 15px; height: 15px; stroke-width: 3; }
+/* a job that has only begun (Receipt in NovaThread.jsx): the working ring, the
+   moon for tonight, the mark for one that stopped; the tick springs in once */
+.nv-nt-receipt.two { grid-template-columns: 28px minmax(0, 1fr) auto auto; }
+.nv-nt-receipt.two .go { color: var(--nv-gold); padding: 0 6px; }
+.nv-nt-receipt .ok.queued { background: color-mix(in srgb, var(--nv-ink) 14%, transparent); color: var(--nv-ink); }
+.nv-nt-receipt .ok.queued .nv-nt-ico { stroke-width: 2; }
+.nv-nt-receipt .ok.failed { background: var(--nv-warn); }
+.nv-nt-receipt .ok.pop { animation: nvNtTickIn var(--nv-spring-bouncy-ms) var(--nv-spring-bouncy) backwards; }
+@keyframes nvNtTickIn { from { transform: scale(.4); opacity: 0; } }
 .nv-nt-receipt .rx, .nv-nt-job .rx, .nv-nt-offl > span { min-width: 0; }
 .nv-nt-receipt .rx b, .nv-nt-job .rx b, .nv-nt-offl b { display: block; font: 600 15px/1.25 var(--nv-font-ui); overflow-wrap: anywhere; }
 .nv-nt-receipt .rx span, .nv-nt-job .rx span, .nv-nt-offl span span { display: block; font: 400 13px/1.35 var(--nv-font-ui); color: var(--nv-sum-ink3); }
@@ -6012,7 +6021,7 @@ button.nv-rp-mi[aria-expanded="true"] span { text-decoration: underline; text-un
 .nv-nt-ask { margin: -2px 0 8px; }
 .nv-nt-ask .nv-qc-ask { margin: 0; }
 .nv-nt-ask .nv-qc-opt { min-height: 44px; }
-.nv-nt-job .spin { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--nv-ink) 18%, transparent); border-top-color: var(--nv-ink); animation: nvNtSpin 1s linear infinite; justify-self: center; }
+.nv-nt-job .spin, .nv-nt-receipt .spin { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--nv-ink) 18%, transparent); border-top-color: var(--nv-ink); animation: nvNtSpin 1s linear infinite; justify-self: center; }
 
 /* the close and a proposal: the Coach deck's card, gold because it waits */
 .nv-nt-decide {
@@ -6193,7 +6202,7 @@ button.nv-rp-mi[aria-expanded="true"] span { text-decoration: underline; text-un
 }
 @media (prefers-reduced-motion: reduce) {
   .nv-nt-stage, .nv-nt-stage.leaving { animation: fadeIn .2s ease both; }
-  .nv-nt-chase, .nv-nt-glyph i, .nv-nt-skel, .nv-nt-job .spin { animation: none; }
+  .nv-nt-chase, .nv-nt-glyph i, .nv-nt-skel, .nv-nt-job .spin, .nv-nt-receipt .spin, .nv-nt-receipt .ok.pop { animation: none; }
   .nv-nt-chase circle.b { display: none; }
   .nv-nt-you.in, .nv-nt-nova.in, .nv-nt-spanel, .nv-nt-held, .nv-nt-cmenu, .nv-nt-send { animation: none; }
   .nv-nt-sheet { animation: fadeIn .2s ease both; }

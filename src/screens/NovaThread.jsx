@@ -19,6 +19,7 @@ import { NovaMac } from '../NovaMac.jsx';
 import { ONE_NOVA_CHROME } from '../novaStageFacts.js';
 import { audioLevel } from '../audioLevel.js';
 import { CAPTIONS_KEY, captionsOn } from '../novaFocusFacts.js';
+import { ACTED_WORDS } from '../conversationSync.js';
 import { FiledRows } from '../motion/FiledRows.jsx';
 import { AskTaps } from '../QuickCapture.jsx';
 import { VoiceAttach } from '../VoiceAttach.jsx';
@@ -528,11 +529,7 @@ export function Line({ i, m, fresh, onHold, onOpen, onReplay, settledAs = null }
       )}
       {m.research && <Research r={m.research} at={m.at} />}
       {m.acted && (
-        <div className="nv-nt-receipt">
-          <span className="ok"><Ico name="check" /></span>
-          <span className="rx"><b>{m.acted.title}</b><span>{m.acted.status === 'undone' ? 'Undone' : 'Done on your word · Undo lives here and in the Inbox'}</span></span>
-          {m.acted.undo ? <button type="button" className="nv-nt-undo" onClick={m.acted.undo}>Undo</button> : <span />}
-        </div>
+        <Receipt a={m.acted} />
       )}
       {/* a Wishlist add's one open question, the same taps as Quick Capture */}
       {m.acted?.ask && <div className="nv-nt-ask"><AskTaps ask={m.acted.ask} /></div>}
@@ -548,6 +545,29 @@ function TakeRow({ t, busy, onRetry, onType, onHold }) {
   return <KeptTake t={t} busy={busy} onRetry={onRetry} onType={onType} onHold={lp} />;
 }
 
+// THE RECEIPT TELLS THE TRUTH ABOUT WHEN (2 Jan 2027, his yes). A job that has
+// only begun wears the working ring and says "Started"; the ring becomes the
+// tick when its result is back in this thread (src/conversationSync.js
+// jobState). The tick springs in only if he sees it happen.
+function Receipt({ a }) {
+  const undone = a.status === 'undone';
+  const job = undone ? 'done' : a.job || 'done';
+  const ticked = job === 'done' || job === 'landed';
+  const was = useRef(ticked);
+  const [pop, setPop] = useState(false);
+  useEffect(() => { if (ticked && !was.current) setPop(true); was.current = ticked; }, [ticked]);
+  return (
+    <div className={`nv-nt-receipt${a.review ? ' two' : ''}`} data-job={job}>
+      {ticked ? <span className={`ok${pop ? ' pop' : ''}`}><Ico name="check" /></span>
+        : job === 'started' ? <span className="spin" aria-hidden="true" />
+          : <span className={`ok ${job}`}><Ico name={job === 'queued' ? 'moon' : 'bang'} /></span>}
+      <span className="rx"><b>{a.title}</b><span>{undone ? 'Undone' : a.review ? 'Ready for your review' : `${ACTED_WORDS[job]}${a.undo ? ' · Undo lives here and in the Inbox' : ''}`}</span></span>
+      {a.review && <button type="button" className="nv-nt-undo go" onClick={a.review}>Review</button>}
+      {a.undo ? <button type="button" className="nv-nt-undo" onClick={a.undo}>Undo</button> : <span />}
+    </div>
+  );
+}
+
 function Research({ r, at }) {
   if (r.status === 'done') return <SafeVisual what="sources" resetKey={at}><div className="nv-nt-vpanel"><SourcesPanel r={r} /></div></SafeVisual>;
   if (r.status === 'error') {
@@ -557,7 +577,7 @@ function Research({ r, at }) {
     <div className="nv-nt-job" role="status">
       {r.status === 'running' ? <span className="spin" aria-hidden="true" /> : <Ico name="moon" />}
       <span className="rx"><b>{r.status === 'running' ? 'Researching' : 'Queued for tonight'}{r.question ? `: ${r.question}` : ''}</b>
-        <span>{r.status === 'running' ? 'lands here and in your Inbox' : 'the brief lands in your Inbox by morning'}</span></span>
+        <span>{r.status === 'running' ? 'lands here and in your Inbox' : 'the brief comes back here by morning'}</span></span>
     </div>
   );
 }

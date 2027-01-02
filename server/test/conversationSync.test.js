@@ -165,3 +165,23 @@ test('a returned line is known by the id the Mac gave it, and is news only once 
   assert.equal(again, merged);
   assert.deepEqual(returnedArrivals(merged, again, { now }), []);
 });
+
+// 2 Jan 2027, his yes: the receipt said "Done on your word" with a tick while
+// the job had only begun.
+const { jobState, ACTED_WORDS, cameBack } = await import('../../src/conversationSync.js');
+test('a receipt says Started until its job is back, and Done only then', () => {
+  const m = { who: 'nova', acted: { title: 'Watcher', job: 'a1b2c3d4' } };
+  const back = (text, cid = 'ft-a1b2c3d4') => ({ who: 'nova', cid, text });
+  assert.equal(jobState({ acted: { title: 'Timer' } }, []), 'done', 'work done at once is simply done');
+  assert.equal(jobState(m, [m]), 'started');
+  assert.equal(jobState(m, [m, back('Done, sir. X.', 'ft-ffff0000')]), 'started', 'another job landing is not this one');
+  assert.equal(jobState(m, [m, back('Done, sir. X.')]), 'landed');
+  const bad = back("Sir, the Watcher's read did not finish: no transcript. Nothing was lost.");
+  assert.equal(jobState(m, [m, bad]), 'failed');
+  assert.equal(jobState(m, [m, bad, back('Done, sir. X.', 'ft-a1b2c3d4-r1')]), 'landed', 'a retry that landed wins');
+  assert.equal(jobState({ ...m, research: { status: 'done' } }, [m]), 'landed', 'a brief shown on its own card');
+  assert.equal(jobState({ acted: { job: 'bbbb2222', research: { queued: true } } }, []), 'queued');
+  assert.equal(cameBack('a1b2c3d4', [back('x')]), true);
+  assert.match(ACTED_WORDS.started, /^Started/);
+  assert.match(ACTED_WORDS.landed, /^Done/);
+});

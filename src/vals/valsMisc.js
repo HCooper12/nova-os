@@ -16,7 +16,7 @@ import { fixOffered } from '../turnSense.js';
 // Nova thread's view model reads the same rule (src/bubbleProse.js)
 import { bubbleProse } from '../bubbleProse.js';
 import { dtf } from './fmt.js';
-import { providerNote, receiptNote, whereLabel, deviceName } from '../conversationSync.js';
+import { providerNote, receiptNote, whereLabel, deviceName, jobState } from '../conversationSync.js';
 
 // this device, named once: a record line from another one says where it was said
 const THIS_DEVICE = deviceName(typeof navigator === 'undefined' ? '' : navigator.userAgent);
@@ -362,7 +362,7 @@ export function valsMisc(app, ctx) {
       // written, receipted on the rails. The strip says what, and offers the
       // undo that rides the same rail as the Inbox's.
       acted: !demoMode && m.acted ? {
-        title: m.acted.title, status: m.acted.status || 'done',
+        title: m.acted.title, status: m.acted.status || 'done', job: jobState(m, arr),
         undo: (m.acted.status || 'done') === 'done' && m.acted.undoable ? () => app.undoVoiceAct(m.acted.recordId, m.at) : null,
       } : null,
       proposal: !demoMode && m.proposal ? {
