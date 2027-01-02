@@ -269,3 +269,10 @@ test('watcher: resolveWatchScript honors NOVA_WATCH_DIR and fails honestly when 
     await rm(fake, { recursive: true, force: true });
   }
 });
+
+// 1 Jan 2027, seen in a real document: "transcript via whisper (groq".
+test('a transcript source that carries its own brackets is read whole', () => {
+  const at = (via) => parseWatchReport(`- **Title:** T\n- **Transcript:** 21 segments (via ${via})\n`).transcriptSource;
+  assert.equal(at('whisper (groq)'), 'whisper (groq)');
+  assert.equal(at('captions'), 'captions');
+});

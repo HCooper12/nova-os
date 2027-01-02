@@ -130,7 +130,7 @@ export function parseWatchReport(stdout) {
   const title = grab(/^- \*\*Title:\*\* (.+)$/m);
   const uploader = grab(/^- \*\*Uploader:\*\* (.+)$/m);
   const duration = grab(/^- \*\*Duration:\*\* (\S+)/m);
-  const transcriptSource = grab(/^- \*\*Transcript:\*\* \d+ segments[^(]*\(via ([^)]+)\)/m);
+  const transcriptSource = grab(/^- \*\*Transcript:\*\* \d+ segments[^(]*\(via ((?:[^()]|\([^)]*\))+)\)/m);
   let transcript = null;
   const section = text.split(/^## Transcript$/m)[1];
   if (section) {
